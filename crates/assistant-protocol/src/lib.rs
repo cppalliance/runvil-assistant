@@ -482,6 +482,8 @@ pub struct Resume {
     pub id: String,
     /// An unanswered tool request. A decision never needs to be resent.
     pub approval: Option<u32>,
+    /// Last admitted steering request, if any. Never resend it on reconnect.
+    pub steering: Option<String>,
     /// Number of non-preview events already recorded at this approval snapshot.
     pub through: u32,
 }

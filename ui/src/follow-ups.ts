@@ -11,10 +11,15 @@ export type QueuedMessage = Outgoing & { id: string };
 type Draft = Outgoing & { start: number; end: number; direction: "forward" | "backward" | "none" };
 type Edit = {
   original: QueuedMessage;
+  consumed?: boolean;
   previous: QueuedMessage | undefined;
   next: QueuedMessage | undefined;
   draft: Draft;
 };
+
+function plainText(message: Outgoing) {
+  return !message.files.length && !message.quotes.length;
+}
 
 export class FollowUps {
   messages: readonly QueuedMessage[] = [];
@@ -32,7 +37,7 @@ export class FollowUps {
   // message without the files or quotes the user intended to include.
   textRows(): QueuedText[] {
     const rows = this.editing ? this.withEdit(this.editing) : this.messages;
-    return rows.filter(row => !row.files.length && !row.quotes.length)
+    return rows.filter(plainText)
       .map(({ id, prompt }) => ({ id, text: prompt }));
   }
 
@@ -48,6 +53,20 @@ export class FollowUps {
     if (!this.messages.length && !this.editing) this.paused = "";
   }
 
+  // Admission may race the reconnect snapshot. A late or replayed
+  // confirmation still consumes the exact original, even during an edit.
+  consume(request: string, text: string): void {
+    const matches = (row: QueuedMessage) => row.id === request && row.prompt === text && plainText(row);
+    if (this.editing && matches(this.editing.original)) {
+      this.editing.consumed = true;
+      return;
+    }
+    const row = this.messages.find(matches);
+    if (!row) return;
+    if (this.steering === row) this.steering = undefined;
+    this.remove(row);
+  }
+
   beginEdit(original: QueuedMessage, draft: Draft): boolean {
     const index = this.messages.indexOf(original);
     if (index < 0 || this.editing || original === this.steering) return false;
@@ -58,11 +77,14 @@ export class FollowUps {
 
   // Earlier messages may already have been sent. Restore relative to
   // the surviving neighbors, never to a stale array index.
-  private withEdit({ previous, next, original }: Edit, replacement?: Outgoing): QueuedMessage[] {
+  private withEdit({ previous, next, original, consumed }: Edit, replacement?: Outgoing): QueuedMessage[] {
     const messages = [...this.messages];
+    // Steering request IDs cannot be reused for a changed instruction.
+    const unchanged = !replacement || (plainText(original) && plainText(replacement) && replacement.prompt === original.prompt);
+    if (consumed && unchanged) return messages;
     const after = previous ? messages.indexOf(previous) : -1;
     const before = next ? messages.indexOf(next) : -1;
-    const row = replacement ? { ...replacement, id: original.id } : original;
+    const row = unchanged ? original : { ...replacement, id: crypto.randomUUID() };
     messages.splice(after >= 0 ? after + 1 : Math.max(0, before), 0, row);
     return messages;
   }
@@ -72,7 +94,8 @@ export class FollowUps {
     const { draft } = this.editing;
     this.messages = this.withEdit(this.editing, replacement);
     this.editing = undefined;
-    if (!running && !this.paused) this.pause(false);
+    if (!this.messages.length) this.paused = "";
+    else if (!running && !this.paused) this.pause(false);
     return draft;
   }
 

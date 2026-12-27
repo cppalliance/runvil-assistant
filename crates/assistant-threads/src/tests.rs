@@ -147,7 +147,6 @@ where
     let (control, commands) = mpsc::channel(8);
     let (steering, input) = mpsc::channel(Steering::LIMIT);
     let (publish, feed) = watch::channel(Timeline::default());
-    let follow_up = watch::Sender::new(FollowUp::default());
     let request = TurnInput {
         thread: "chat".into(),
         id: "turn".into(),
@@ -165,12 +164,11 @@ where
         commands,
         steering,
         publish,
-        follow_up.clone(),
     ));
     let mut threads = Threads::default();
     threads.latest = Some(Turn {
         input: Arc::new(request),
-        follow_up,
+        follow_up: watch::Sender::new(FollowUp::default()),
         started: Instant::now(),
         feed,
         control,
@@ -559,6 +557,7 @@ async fn steering_preserves_the_review_and_only_consumed_input_replays() {
 
     let resumed = threads.resume(&turn, 1).unwrap();
     assert_eq!(resumed.status().approval, Some(1));
+    assert_eq!(resumed.status().steering.as_deref(), Some("msg"));
     assert_eq!(resumed.restore().steering.as_deref(), Some("msg"));
     queue.reverse();
     resumed.remember_follow_up(&turn, "edited draft".into(), Some(queue.clone()));
@@ -597,6 +596,61 @@ async fn steering_preserves_the_review_and_only_consumed_input_replays() {
     ));
 }
 
+#[tokio::test(flavor = "current_thread")]
+async fn late_steering_admission_survives_a_lost_queue_snapshot() {
+    use std::task::{Context, Waker};
+
+    let (mut threads, tx, mut input) = running();
+    let turn = key("chat", "turn");
+    let mut original = threads.resume(&turn, 0).unwrap();
+    let decision = review(&tx, 1);
+    original.next().await.unwrap();
+    let first = queued("a", "same");
+    let second = queued("b", "same");
+    original.remember_follow_up(&turn, String::new(), Some(vec![first.clone()]));
+    // Queue the command, then lose the window before the actor can admit
+    // it. The missing queue edit arrives only after the reconnect.
+    {
+        let mut steer =
+            std::pin::pin!(original.steer(&turn, second.id.clone(), second.text.clone()));
+        assert!(
+            steer
+                .as_mut()
+                .poll(&mut Context::from_waker(Waker::noop()))
+                .is_pending()
+        );
+    }
+    drop(original);
+    let resumed = threads.resume(&turn, 1).unwrap();
+    assert_eq!(resumed.status().steering, None);
+    let accepted = timeout(Duration::from_secs(2), input.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(accepted.request, "b");
+    let status = resumed.status();
+    assert_eq!(status.steering.as_deref(), Some("b"));
+    assert_eq!((status.through, status.approval), (1, Some(1)));
+    assert_eq!(resumed.restore().steering, None);
+
+    resumed.remember_follow_up(&turn, "draft".into(), Some(vec![first, second]));
+    let mut reload = threads.resume(&turn, 0).unwrap();
+    assert_eq!(reload.restore().steering.as_deref(), Some("b"));
+    assert!(input.try_recv().is_err());
+    reload.next().await.unwrap();
+    reload.decide("turn", 1, Decision::Deny).await;
+    assert!(!decision.await.unwrap());
+    tx.try_send(Activity::Steered {
+        request: accepted.request,
+        text: accepted.text,
+    })
+    .unwrap();
+    assert!(
+        matches!(&*reload.next().await.unwrap(), TurnEvent::Steered { request, .. } if request == "b")
+    );
+    threads.shutdown().await;
+}
+
 #[tokio::test]
 async fn a_steering_marker_requires_the_exact_accepted_row() {
     let (mut threads, _tx, input) = running();
@@ -619,6 +673,7 @@ async fn a_steering_marker_requires_the_exact_accepted_row() {
             .is_err()
     );
     assert_eq!(window.restore().steering, None);
+    assert_eq!(window.status().steering.as_deref(), Some("other"));
     window
         .steer(&turn, "b".into(), "same".into())
         .await
@@ -628,6 +683,7 @@ async fn a_steering_marker_requires_the_exact_accepted_row() {
     queue[1].text = "edited".into();
     window.remember_follow_up(&turn, "draft".into(), Some(queue));
     assert_eq!(window.restore().steering, None);
+    assert_eq!(window.status().steering.as_deref(), Some("b"));
     drop(input);
     threads.shutdown().await;
 }
@@ -690,7 +746,8 @@ async fn stop_rejects_racing_messages_and_never_confirms_unconsumed_input() {
     let replay = threads.resume(&turn, 0).unwrap();
     let saved = replay.restore();
     assert_eq!(saved.queue, queue);
-    assert_eq!(saved.steering.as_deref(), Some("first"));
+    assert_eq!(saved.steering, None);
+    assert_eq!(replay.status().steering, None);
     assert_eq!(saved.follow_up, "draft");
     assert_eq!(replay.status().through, 1);
     assert_eq!(

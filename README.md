@@ -470,6 +470,10 @@ takes effect after the current model response and any tool replies. You
 still decide each approval separately. The instruction appears in the
 conversation once the turn uses it. If the turn ends first, the message
 stays in the paused queue. You can steer up to eight times per turn.
+If a connection drops before the app accepts **Steer**, the row becomes
+editable again on reconnect. The app won't retry it automatically. A late
+confirmation removes only the exact message used, keeping any edits you
+saved and other rows with the same text.
 Messages containing attachments or selected passages need a new turn.
 
 Choose **… → Edit message** to take a waiting message out of the queue

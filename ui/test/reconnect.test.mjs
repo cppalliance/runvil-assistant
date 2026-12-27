@@ -119,7 +119,7 @@ test("rejoin an approval and a live response without replaying prompts or decisi
   assert.equal(await prompt.inputValue(), "Typed while reconnecting");
   assert.ok(await prompt.evaluate(node => node === document.activeElement));
   assert.equal(reviews.length, 2);
-  assert.deepEqual(resumed, [{ id: reviews[1][0], approval: 2, through: 5 }]);
+  assert.deepEqual(resumed, [{ id: reviews[1][0], approval: 2, steering: null, through: 5 }]);
   assert.equal(await page.locator(".approval").count(), 1);
   await page.locator(".approval").getByText("echo next", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Allow once" }).click();
@@ -144,7 +144,7 @@ test("rejoin an approval and a live response without replaying prompts or decisi
   await online();
   assert.equal(attempts, 7);
   await reply.getByText("Hello while offline", { exact: true }).waitFor();
-  assert.deepEqual(resumed[1], { id: reviews[1][0], approval: null, through: 7 });
+  assert.deepEqual(resumed[1], { id: reviews[1][0], approval: null, steering: null, through: 7 });
   assert.deepEqual(sent, ["ask", "ask", "decide", "decide"]);
   assert.equal(await page.locator(".approval").count(), 0);
   fixture.finish(" finished");

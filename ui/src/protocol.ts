@@ -354,6 +354,10 @@ id: string,
  */
 approval: number | null,
 /**
+ * Last admitted steering request, if any. Never resend it on reconnect.
+ */
+steering: string | null,
+/**
  * Number of non-preview events already recorded at this approval snapshot.
  */
 through: number, };

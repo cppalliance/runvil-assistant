@@ -18,7 +18,9 @@ const reply = update.extend({ partial: z.boolean() }) satisfies z.ZodType<Reply>
 const message = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("ready"),
-    resume: z.object({ id: z.string(), approval: z.uint32().positive().nullable(), through: z.uint32() }).nullable(),
+    resume: z.object({
+      id: z.string(), approval: z.uint32().positive().nullable(), steering: z.string().nullable(), through: z.uint32(),
+    }).nullable(),
     restore: restoredTurn.nullable(),
     projects: z.array(project),
     unsaved: z.boolean(),

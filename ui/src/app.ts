@@ -1090,6 +1090,9 @@ function resumeTurn(resume: Resume | null) {
   }
   const { chat, view } = pending;
   const follow = chat === active && atBottom() && !find.hasMatch();
+  // Release a dropped request. Only a full reload supplies a steering
+  // marker checked by the server against the queued text.
+  if (chat.queue.steering?.id !== resume.steering) chat.queue.steering = undefined;
   rememberFollowUp();
   retractRetryDraft(pending);
   // The server streams any missed items and a fresh preview. Keep the
@@ -1212,11 +1215,7 @@ function receive(event: Event) {
       break;
     case "steered": {
       const { chat } = pending;
-      const message = chat.queue.steering;
-      if (message?.id === event.request) {
-        chat.queue.steering = undefined;
-        chat.queue.remove(message);
-      }
+      chat.queue.consume(event.request, event.text);
       chat.history.record(event.text);
       view.steer(event.text);
       refreshFollowUps();

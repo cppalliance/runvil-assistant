@@ -388,7 +388,7 @@ async fn reconnect_only_returns_the_matching_turn_and_forget_removes_it() {
             if expected {
                 assert_eq!(
                     ready["resume"],
-                    serde_json::json!({"id":"a", "approval":null, "through":1})
+                    serde_json::json!({"id":"a", "approval":null, "steering":null, "through":1})
                 );
                 assert_eq!(ready["restore"]["input"]["thread"], thread);
                 assert_eq!(ready["restore"]["input"]["id"], id);

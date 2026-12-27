@@ -43,7 +43,6 @@ struct Thread {
 struct FollowUp {
     text: String,
     queue: Vec<QueuedText>,
-    steering: Option<String>,
 }
 
 struct Turn {
@@ -112,8 +111,6 @@ impl Threads {
         let conversation = Arc::clone(&history.conversation);
         let (control, commands) = mpsc::channel(8);
         let (publish, feed) = watch::channel(Timeline::default());
-        let follow_up = watch::Sender::new(FollowUp::default());
-        let recovery = follow_up.clone();
         let id = input.id.clone();
         let started = Instant::now();
         let task = tokio::spawn(async move {
@@ -121,11 +118,11 @@ impl Threads {
             let (tx, rx) = mpsc::channel(128);
             let (steering, input) = mpsc::channel(Steering::LIMIT);
             let answer = chat.ask_with_steering(settings, question, tx, input);
-            run_turn(id, answer, rx, commands, steering, publish, recovery).await;
+            run_turn(id, answer, rx, commands, steering, publish).await;
         });
         let turn = Turn {
             input: Arc::new(input),
-            follow_up,
+            follow_up: watch::Sender::new(FollowUp::default()),
             started,
             feed,
             control,
@@ -194,7 +191,7 @@ impl Turn {
 }
 
 impl Subscription {
-    /// Report the replay boundary and any unanswered review at that boundary.
+    /// Report the replay boundary, pending review and last steering admission.
     #[must_use]
     pub fn status(&self) -> Resume {
         self.cursor.status(&self.input.id)
@@ -220,16 +217,6 @@ impl Subscription {
         self.follow_up.send_modify(|saved| {
             saved.text = text;
             if let Some(queue) = queue {
-                // Reordering preserves admission. Editing or removing the
-                // exact message must never transfer it to another row.
-                if let Some(id) = &saved.steering
-                    && !saved
-                        .queue
-                        .iter()
-                        .any(|row| row.id == *id && queue.contains(row))
-                {
-                    saved.steering = None;
-                }
                 saved.queue = queue;
             }
         });
@@ -244,7 +231,7 @@ impl Subscription {
             input: self.input.as_ref().clone(),
             follow_up: saved.text.clone(),
             queue: saved.queue.clone(),
-            steering: saved.steering.clone(),
+            steering: self.cursor.restored_steering(&saved.queue),
             elapsed_ms: u32::try_from(self.started.elapsed().as_millis()).unwrap_or(u32::MAX),
         })
     }
@@ -318,7 +305,7 @@ fn enqueue(
     steering: &mpsc::Sender<Steering>,
     submitted: &mut HashSet<String>,
     input: Steering,
-    follow_up: &watch::Sender<FollowUp>,
+    publish: &watch::Sender<Timeline>,
 ) -> Result<(), &'static str> {
     if submitted.len() >= Steering::LIMIT {
         return Err("This turn has reached its steering limit.");
@@ -327,16 +314,13 @@ fn enqueue(
     if !submitted.insert(input.request.clone()) {
         return Err("This message has already been submitted.");
     }
-    // Record admission even if the requesting window closed. A replayed
-    // Steered event tells a reloaded window which row to remove.
-    follow_up.send_modify(|saved| {
-        if saved
-            .queue
-            .iter()
-            .any(|row| row.id == input.request && row.text == input.text)
-        {
-            saved.steering = Some(input.request.clone());
-        }
+    // The queue snapshot can arrive after admission. Keep one exact
+    // request independently until the next admission or terminal event.
+    publish.send_modify(|state| {
+        state.steering = Some(QueuedText {
+            id: input.request.clone(),
+            text: input.text.clone(),
+        });
         permit.send(input);
     });
     Ok(())
@@ -349,7 +333,6 @@ async fn run_turn(
     mut commands: mpsc::Receiver<Control>,
     steering: mpsc::Sender<Steering>,
     publish: watch::Sender<Timeline>,
-    follow_up: watch::Sender<FollowUp>,
 ) {
     let mut reviews = approvals::Reviews::default();
     let mut submitted = HashSet::new();
@@ -362,7 +345,7 @@ async fn run_turn(
                 control = commands.recv() => match control {
                     None | Some(Control::Stop) => break None,
                     Some(Control::Steer { input, admitted }) => {
-                        let _ = admitted.send(enqueue(&steering, &mut submitted, input, &follow_up));
+                        let _ = admitted.send(enqueue(&steering, &mut submitted, input, &publish));
                     }
                     Some(Control::Decide { step, decision }) => {
                         reviews.decide(step, decision, &publish);

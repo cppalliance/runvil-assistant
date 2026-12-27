@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use assistant_protocol::{Resume, TurnEvent};
+use assistant_protocol::{QueuedText, Resume, TurnEvent};
 use tokio::sync::watch;
 
 const PREVIEW_LIMIT: usize = 1024 * 1024;
@@ -15,6 +15,7 @@ pub(super) struct Timeline {
     preview: String,
     clipped: bool,
     pub(super) approval: Option<u32>,
+    pub(super) steering: Option<QueuedText>,
 }
 
 impl Timeline {
@@ -31,6 +32,7 @@ impl Timeline {
         if event.is_terminal() {
             self.preview = String::new();
             self.approval = None;
+            self.steering = None;
         } else if matches!(event, TurnEvent::Update { .. }) {
             self.preview.clear();
             self.clipped = false;
@@ -67,8 +69,17 @@ impl Cursor {
         Resume {
             id: id.to_owned(),
             approval: snapshot.approval,
+            steering: snapshot.steering.as_ref().map(|row| row.id.clone()),
             through: u32::try_from(snapshot.items.len()).unwrap_or(u32::MAX),
         }
+    }
+
+    // A queue edit can reuse the original id. A reload must only lock the
+    // admitted text, even if another row carries identical words.
+    pub(super) fn restored_steering(&self, queue: &[QueuedText]) -> Option<String> {
+        let snapshot = self.feed.borrow();
+        let admitted = snapshot.steering.as_ref()?;
+        queue.contains(admitted).then(|| admitted.id.clone())
     }
 
     pub(super) fn can_decide(&self, step: u32) -> bool {
