@@ -32,10 +32,15 @@ test("an invalid path gets a correction and only a reviewed request can run", {
   await page.getByText(/Read needs an absolute file path/).waitFor();
   assert.doesNotMatch(await page.getByRole("log").innerText(), /bad-private-relative-path/);
   assert.equal(await card.count(), 1);
-  fixture.requestCommands({ path: "/source.txt", offset: 2, limit: 1 });
+  fixture.requestCommands(
+    { path: "/source.txt", limit: 0 },
+    { path: "/source.txt", lines: 2 },
+    { path: "/source.txt", offset: 2, limit: 1 },
+  );
   await card.getByRole("button", { name: "Deny" }).click();
   await card.getByText("/source.txt", { exact: true }).waitFor();
   await card.getByText(/Offset 2 · Limit 1/).waitFor();
+  assert.equal(await blocked.count(), 3);
   assert.equal(fixture.exchanges.length, 2);
   const prior = fixture.exchanges[1].messages;
   assert.match(JSON.stringify(prior.at(-2)), /absolute file path/);
@@ -44,11 +49,15 @@ test("an invalid path gets a correction and only a reviewed request can run", {
   await card.getByRole("button", { name: "Allow once" }).click();
   await page.locator(".answer").getByText("Hello", { exact: true }).waitFor();
   const last = fixture.exchanges[2].messages.at(-1);
+  for (const reply of fixture.exchanges[2].messages.slice(-3, -1)) {
+    assert.match(JSON.stringify(reply), /positive integer/);
+    assert.doesNotMatch(JSON.stringify(reply), /private row one|approved second row/);
+  }
   assert.match(JSON.stringify(last), /approved second row/);
   assert.doesNotMatch(JSON.stringify(last), /private row one|not selected/);
   fixture.finish(" corrected");
   await page.getByText("Hello corrected", { exact: true }).waitFor();
-  await page.getByText(/Read needs an absolute file path/).waitFor();
+  await page.getByText(/Read needs an absolute file path/).first().waitFor();
   assert.equal(await page.getByText("Read a file", { exact: true }).count(), 1);
   assert.equal(await page.getByText("Ran a command", { exact: true }).count(), 0);
   assert.equal(await prompt.inputValue(), "");

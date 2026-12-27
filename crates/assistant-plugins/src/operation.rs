@@ -252,7 +252,13 @@ impl Operation {
             }
             "Read" => {
                 let path = args.get("path")?.as_str()?;
-                if !path.starts_with('/') || path.len() > 4096 || !visible(path) {
+                if !path.starts_with('/')
+                    || path.len() > 4096
+                    || !visible(path)
+                    || args
+                        .keys()
+                        .any(|key| !matches!(key.as_str(), "path" | "offset" | "limit"))
+                {
                     return None;
                 }
                 let offset = match args.get("offset").filter(|v| !v.is_null()) {
@@ -261,7 +267,10 @@ impl Operation {
                 };
                 let limit = match args.get("limit").filter(|v| !v.is_null()) {
                     None => None,
-                    Some(n) => Some(u32::try_from(n.as_u64()?).ok()?),
+                    Some(n) => match u32::try_from(n.as_u64()?).ok()? {
+                        0 => return None,
+                        count => Some(count),
+                    },
                 };
                 let label = match project.filter(|_| path.starts_with("/project/")) {
                     Some(folder) if crate::project::valid(path) => Some(folder.review_label()?),

@@ -407,7 +407,10 @@ itself is unavailable.
 In a project chat, try “Read line two of note.txt”. For a request such as
 `/project/note.txt`, check the project name, virtual path and line range.
 **Allow once** lets Runvil's standard **Read** plugin read that file and send
-the result to the model. The app uses a read-only Runvil filesystem scoped
+the result to the model. A line limit must be a positive integer. An offset
+of 0 starts at the first line, and a negative offset counts from the end.
+Unknown Read arguments and invalid ranges are blocked before approval.
+The app uses a read-only Runvil filesystem scoped
 to this call and file. **Deny** returns a refusal. Blocked filesystem reads
 stay separate from completed reads. A plugin message after a successful
 disk read can still describe a problem such as an out-of-range offset.

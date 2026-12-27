@@ -294,6 +294,15 @@ fn describe_tools(offers: &mut [ToolOffer], project: bool, attachments: bool) {
             }
         }
         match offer.name.as_str() {
+            "Read" => {
+                offer.input_schema["properties"]["limit"]["minimum"] = 1.into();
+                offer.input_schema["additionalProperties"] = false.into();
+                if project {
+                    offer.description.push_str(
+                        " For files in the current project use /project/ followed by the relative path. Each project read requires approval. Other paths refer to temporary files.",
+                    );
+                }
+            }
             "Grep" => {
                 offer.description.push_str(" Specify an exact path. Searches require approval.");
                 if project {
@@ -304,9 +313,6 @@ fn describe_tools(offers: &mut [ToolOffer], project: bool, attachments: bool) {
                 }
             }
             _ if !project => {},
-            "Read" => offer.description.push_str(
-                " For files in the current project use /project/ followed by the relative path. Each project read requires approval. Other paths refer to temporary files.",
-            ),
             "Shell" => offer.description.push_str(
                 " Shell can only use temporary files. Use Read for project files.",
             ),
@@ -466,6 +472,25 @@ mod tests {
 
     fn call(command: &str) -> ToolCall {
         ToolCall::from_parts("id", "Shell", json!({ "command": command })).unwrap()
+    }
+
+    #[test]
+    fn read_approval_only_accepts_a_supported_line_range() {
+        let review = |args| {
+            let call = ToolCall::from_parts("id", "Read", args).unwrap();
+            Operation::describe(&call, None, &[])
+        };
+        for invalid in [json!(0), json!(-1), json!(1.5), json!("1"), json!(u64::MAX)] {
+            assert!(review(json!({"path":"/note", "limit": invalid})).is_none());
+        }
+        assert!(review(json!({"path":"/note", "lines": 1})).is_none());
+        assert!(review(json!({"path":"/note", "offset":null, "limit":null})).is_some());
+        for offset in [-1, 0, 1] {
+            assert!(matches!(
+                review(json!({"path":"/note", "offset":offset, "limit":1})),
+                Some(Operation::Read { offset: Some(value), limit: Some(1), .. }) if value == offset
+            ));
+        }
     }
 
     #[test]
@@ -759,6 +784,14 @@ mod tests {
         assert_eq!(shell.offers()[2].name, "Grep");
         assert_eq!(shell.offers()[0].name, "Shell");
         assert_eq!(shell.offers()[1].name, "Read");
+        let read = &shell.offers()[1].input_schema;
+        assert_eq!(read["additionalProperties"], false);
+        assert_eq!(read["properties"]["limit"]["minimum"], 1);
+        let fields = read["properties"].as_object().unwrap();
+        assert_eq!(fields.len(), 3);
+        for field in ["path", "offset", "limit"] {
+            assert!(fields.contains_key(field));
+        }
         assert!(shell.describe(&call(" ")).is_none());
         let mut unsupported = call("echo no");
         unsupported.name = "Unknown".into();

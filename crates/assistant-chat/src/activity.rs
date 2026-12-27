@@ -59,7 +59,7 @@ fn correction(tools: &Tools, call: &ToolCall) -> &'static str {
             "Grep needs an unambiguous search path, a pattern and valid options. Use an exact attachment path or an available project path."
         }
         "Read" => {
-            "Read needs an absolute file path and valid line numbers. Check the offset and limit. Paths must be free of control and text direction characters."
+            "Read needs an absolute file path. Only path, offset and limit are accepted. Use an integer offset and a positive integer limit if supplied. Paths must be free of control and text direction characters."
         }
         "ListDir" => "ListDir needs an available project directory and valid exclusion patterns.",
         "Glob" => "Glob needs an available project directory and a file name pattern.",
