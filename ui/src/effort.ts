@@ -13,7 +13,11 @@ export function effortPicker(
   show: (model: string, effort: string | null, busy: boolean) => void;
   receive: (model: string, levels: string[]) => void;
   reload: () => void;
+  clear: () => void;
 } {
+  // A deployment profile belongs to one server connection. Keep only
+  // confirmed choices. An empty reply can also mean a timed-out lookup.
+  const known = new Map<string, string[]>();
   let selector = "";
   let selected: string | null = null;
   let choices: string[] = [];
@@ -30,7 +34,11 @@ export function effortPicker(
   }
   picker.onchange = () => { change(picker.value || null); };
   return {
+    clear() {
+      known.clear();
+    },
     reload() {
+      known.clear();
       if (selector) inspect(selector);
     },
     show(model, effort, busy) {
@@ -38,14 +46,21 @@ export function effortPicker(
       if (model === selector && effort === selected) return;
       if (selector !== model) {
         selector = model;
-        choices = [];
-        if (model) inspect(model);
+        choices = known.get(model) ?? [];
+        if (model && !choices.length) inspect(model);
       }
       selected = effort;
       render();
     },
     receive(model, levels) {
       if (model !== selector) return;
+      if (levels.length) {
+        if (known.size >= 32) {
+          const first = known.keys().next();
+          if (!first.done) known.delete(first.value);
+        }
+        known.set(model, levels);
+      }
       choices = levels;
       render();
     },

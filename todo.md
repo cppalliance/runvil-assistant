@@ -6,11 +6,7 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Return to a previously selected model and see its known effort choices
-immediately. A local test timed out on a repeated settings lookup under
-load. Keep the choices only on this connection, invalidate on catalog
-refresh and revalidate before a turn. Never send a request just to show
-the menu. Then add project ListDir from std/dir. The plugin lists
+Add project ListDir from std/dir. The plugin lists
 recursively, no depth option. Show target_directory and ignore_globs
 in approval and allow only names and metadata below the selected path.
 
@@ -41,7 +37,8 @@ lookup. No inference or model discovery request at startup.
 Loaded providers refresh their own context windows and effort levels via
 Runvil's verified model descriptors. Other models use local profiles.
 Each turn freezes its settings, including follow-ups. Choosing another
-model resets the effort.
+model resets the effort. Known nonempty options are reused per connection
+until a catalog reload. The server still validates the choice at send time.
 Use README.md for existing commands and behaviors. Select up to eight
 files. UTF-8 text names must differ, 64 KB combined. PNG and JPEG total
 4 MB, sent as inline blocks without filenames or shell copies. Links and
@@ -58,7 +55,7 @@ Ctrl+Alt+A jumps to an approval in another chat. Scroll to bottom resumes
 following. Use tools/build-portable.ps1 to build and exercise the Windows ZIP from
 an isolated directory. Last verified with the shutdown fix.
 Check Actions and PR feedback after each commit. Green through 7f9f808.
-Check project removal. Both desktop scenarios passed on the isolated rerun.
+Check project removal and reasoning option reuse.
 The real WebView2 test uses a temporary standard
 user on disposable GitHub runners, with its own profile. Verify each push.
 

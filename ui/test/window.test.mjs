@@ -980,14 +980,21 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   await page.getByRole("button", { name: /vendor\/fixture.*Recent/i }).click();
   assert.equal(await page.locator("#model-name").textContent(), "openrouter/vendor/fixture");
   let failNext = true;
+  let connection;
+  let inspections = 0;
   await page.routeWebSocket("**/socket", socket => {
     if (failNext) {
       failNext = false;
       return socket.close();
     }
     const server = socket.connectToServer();
+    connection = socket;
     server.onMessage(message => {
       const event = JSON.parse(message);
+      if (event.kind === "levels" && event.model === "openrouter/vendor/fixture") {
+        inspections++;
+        event.levels = inspections === 1 ? ["high"] : ["low"];
+      }
       if (event.kind === "ready") {
         event.models = {
           default: "openrouter/vendor/fixture",
@@ -1011,6 +1018,9 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   await reconnect.click();
   await page.waitForFunction(() => document.getElementById("connection")?.textContent === "");
   assert.equal(await prompt.inputValue(), "Written while offline");
+  const levels = page.getByRole("combobox", { name: "Reasoning effort" });
+  await levels.waitFor();
+  assert.deepEqual(await levels.locator("option").allTextContents(), ["Default", "High"]);
   await page.getByTitle("Select model").click();
   const group = page.getByRole("group", { name: "Available models" });
   assert.equal(await group.getByRole("button").count(), 2);
@@ -1025,6 +1035,13 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   assert.equal(await page.locator("#model-name").textContent(), "openrouter/vendor/swift");
   await page.getByRole("button", { name: "New chat" }).click();
   assert.equal(await page.locator("#model-name").textContent(), "openrouter/vendor/fixture");
+  assert.deepEqual(await levels.locator("option").allTextContents(), ["Default", "High"]);
+  assert.equal(inspections, 1);
+  await connection.close();
+  await reconnect.click();
+  await levels.waitFor();
+  assert.deepEqual(await levels.locator("option").allTextContents(), ["Default", "Low"]);
+  assert.equal(inspections, 2);
   await page.getByRole("button", { name: "Show sidebar" }).click();
   await page.getByRole("button", { name: "Written while offline" }).click();
   await page.locator("#source").setInputFiles([{

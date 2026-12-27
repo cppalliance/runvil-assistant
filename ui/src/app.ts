@@ -637,6 +637,7 @@ function receive(event: Event) {
 
 function disconnected() {
   online = false;
+  effort.clear();
   picking = false;
   catalog.configure([]);
   deletion.disconnected();

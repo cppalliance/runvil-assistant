@@ -72,7 +72,9 @@ Other models continue to use their local profiles.
 
 When Runvil knows the model's supported reasoning levels, a **Reasoning
 effort** selector appears next to the model. **Default** leaves the
-choice to the provider. A selection applies to each request in the turn,
+choice to the provider. Switching back to a model immediately restores
+its known options. Reconnecting or refreshing the catalog clears the
+cached options. A selection applies to each request in the turn,
 including tool follow-ups. Switching models resets the override.
 
 Press **Enter** to send or **Shift+Enter** for a new line. The button becomes
