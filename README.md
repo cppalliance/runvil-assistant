@@ -245,6 +245,10 @@ permissions. Stop and timeouts cannot undo external actions. Check what
 happened before trying again. The current client accepts up to 64 tools
 and 64 KiB of tool definitions. A larger catalog fails before inference.
 
+If the server rejects the arguments, you and the model see guidance to
+check the parameters and the previous outcome. The server's private error
+details stay out of the transcript. A corrected call needs a new approval.
+
 The model list shows context limits when Runvil reports them. Loading a
 provider refreshes its model details for this app session. Runvil applies
 the selected deployment's limits and reasoning levels to the next turn.

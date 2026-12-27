@@ -53,7 +53,17 @@ impl Fixture {
                     }),
                     "tools/list" => json!({"tools":tools}),
                     "tools/call" => {
-                        let who = req["params"]["arguments"]["who"].as_str().unwrap();
+                        let who = match req["params"]["arguments"]["who"].as_str() {
+                            Some(name) if name != "backend" => name,
+                            other => {
+                                let code = if other.is_none() { -32602 } else { -32603 };
+                                return Json(json!({
+                                    "jsonrpc":"2.0","id":req["id"],
+                                    "error":{"code":code,"message":"private-server-message",
+                                        "data":{"reason":"private-parameter-details"}}
+                                }));
+                            }
+                        };
                         let text = match who {
                             "large" => "x".repeat(65537),
                             "error" => "sensitive server diagnostic".into(),
@@ -402,14 +412,40 @@ async fn helpers_and_unreviewable_calls_never_reach_the_server() {
 }
 
 #[tokio::test]
+async fn rejected_arguments_are_private_and_correction_is_a_separate_call() {
+    let mut greet = tool("greet");
+    greet["inputSchema"]["required"] = json!(["who"]);
+    let fixture = Fixture::start(vec![greet]).await;
+    let client = fixture.connect("demo").await.unwrap();
+    let call = |id: &str, args| ToolCall::from_parts(id, "mcp_demo__greet", args).unwrap();
+    let invalid = call("empty", json!({}));
+    assert_eq!(client.describe(&invalid).unwrap().arguments, "{}");
+    assert_eq!(
+        client.call(&invalid).await.unwrap_err(),
+        "The MCP server rejected the arguments. Check the tool parameters and the \
+         previous outcome before requesting a corrected call."
+    );
+    assert_eq!(fixture.requests.lock().unwrap().len(), 3);
+
+    let corrected = call("valid", json!({"who":"Ada"}));
+    let result = client.call(&corrected).await.unwrap();
+    assert_eq!(result.trust(), ToolOutputTrust::Untrusted);
+    assert_eq!(result.text(), "Hello Ada");
+    let requests = fixture.requests.lock().unwrap();
+    assert_eq!(requests.len(), 4);
+    assert_eq!(requests[2]["params"]["arguments"], json!({}));
+    assert_eq!(requests[3]["params"]["arguments"], json!({"who":"Ada"}));
+}
+
+#[tokio::test]
 async fn failures_and_oversized_results_are_private_and_never_retried() {
     let fixture = Fixture::start(vec![tool("greet")]).await;
     let client = fixture.connect("demo").await.unwrap();
-    for who in ["error", "large"] {
+    for who in ["backend", "error", "large"] {
         let call = ToolCall::from_parts("id", "mcp_demo__greet", json!({"who":who})).unwrap();
         assert_eq!(client.call(&call).await.unwrap_err(), FAILED);
     }
-    assert_eq!(fixture.requests.lock().unwrap().len(), 4);
+    assert_eq!(fixture.requests.lock().unwrap().len(), 5);
 }
 
 #[tokio::test]

@@ -15,6 +15,11 @@ async function mcpServer(t, profile, onCall) {
     for await (const chunk of req) chunks.push(chunk);
     const message = JSON.parse(Buffer.concat(chunks));
     requests.push(message);
+    if (message.method === "tools/call" && typeof message.params.arguments?.who !== "string") {
+      const error = { code: -32602, message: "private-server-message", data: { reason: "private-parameter-details" } };
+      return res.writeHead(200, { "Content-Type": "application/json" })
+        .end(JSON.stringify({ jsonrpc: "2.0", id: message.id, error }));
+    }
     if (message.method === "tools/call" && onCall) await onCall();
     const result = {
       "server/discover": {
@@ -41,6 +46,63 @@ async function mcpServer(t, profile, onCall) {
   execFileSync(seed, [join(profile, "vault"), String(server.address().port)], { windowsHide: true });
   return requests;
 }
+
+test("an MCP argument rejection is private and the corrected call needs a new approval", {
+  skip: process.platform !== "win32", timeout: 45000,
+}, async t => {
+  const { profile, fixture, launch } = await session(t);
+  const requests = await mcpServer(t, profile);
+  const desktop = await launch();
+  const { page } = desktop;
+  await chooseModel(page);
+  await page.getByRole("button", { name: "MCP servers", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "demo", exact: true }).click();
+  const mcpTool = "mcp_demo__greet";
+  fixture.requestCommands({ mcpTool, args: {} });
+  const editor = page.getByRole("textbox", { name: "Message" });
+  await editor.fill("Greet Ada");
+  await editor.press("Enter");
+  const log = page.getByRole("log");
+  const review = log.getByRole("region", { name: "MCP tool approval" });
+  const allow = review.getByRole("button", { name: "Allow once" });
+  await review.waitFor();
+  const offered = fixture.exchanges[0].tools.find(entry => entry.function.name === mcpTool);
+  assert.deepEqual(offered.function.parameters.required, ["who"]);
+  assert.deepEqual(JSON.parse(await review.locator("pre").textContent()), {});
+  assert.deepEqual(requests.map(request => request.method), ["server/discover", "tools/list"]);
+
+  const args = { who: "Ada" };
+  fixture.requestCommands({ mcpTool, args });
+  await allow.click();
+  await review.locator("pre").getByText(/Ada/).waitFor();
+  assert.deepEqual(JSON.parse(await review.locator("pre").textContent()), args);
+  const calls = () => requests.filter(request => request.method === "tools/call")
+    .map(request => [request.params.name, request.params.arguments]);
+  assert.deepEqual(calls(), [["greet", {}]]);
+  const failure = "The MCP server rejected the arguments. Check the tool parameters and the previous outcome before requesting a corrected call.";
+  const rejected = fixture.exchanges[1].messages.at(-1);
+  assert.equal(rejected.role, "tool");
+  assert.deepEqual(JSON.parse(rejected.content), { error: failure });
+
+  await allow.click();
+  await log.locator(".answer").getByText("Hello", { exact: true }).waitFor();
+  const messages = fixture.exchanges[2].messages;
+  const replies = messages.filter(message => message.role === "tool");
+  assert.equal(replies.length, 2);
+  assert.deepEqual(replies[0], rejected);
+  assert.deepEqual(JSON.parse(replies[1].content), { untrusted_mcp_output: "Welcome Ada" });
+  fixture.finish(" greeted");
+  await log.getByText("Hello greeted", { exact: true }).waitFor();
+  await log.getByText(/^Worked for /).click();
+  await log.getByText("demo · greet failed", { exact: true }).click();
+  await log.getByText(failure, { exact: true }).waitFor();
+  const sensitive = /private-server-message|private-parameter-details/;
+  assert.doesNotMatch(JSON.stringify(messages), sensitive);
+  assert.doesNotMatch(await log.textContent(), sensitive);
+  assert.deepEqual(calls(), [["greet", {}], ["greet", args]]);
+  assert.equal(fixture.exchanges.length, 3);
+  await desktop.close(true);
+});
 
 test("only the selected MCP server connects and every call needs its own approval", {
   skip: process.platform !== "win32", timeout: 55000,

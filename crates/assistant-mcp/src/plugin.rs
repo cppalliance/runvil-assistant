@@ -277,6 +277,10 @@ impl Run {
             {
                 Ok(value)
             }
+            Err(error) if error.code == runvil_types::ErrorCode::ToolInvalidArguments => Err(
+                "The MCP server rejected the arguments. Check the tool parameters and the \
+                 previous outcome before requesting a corrected call.",
+            ),
             _ => Err(FAILED),
         }
     }
