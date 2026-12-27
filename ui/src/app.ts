@@ -242,11 +242,11 @@ function restore(savedDrafts: Drafts | null) {
   remember();
 }
 
-function markApproval(chat: Chat, waiting: boolean) {
-  chat.button.classList.toggle("waiting", waiting);
-  if (waiting) {
-    chat.button.title = "Command approval (Ctrl+Alt+A)";
-    chat.button.setAttribute("aria-description", "Waiting for approval");
+function markApproval(chat: Chat, approval: string | null) {
+  chat.button.classList.toggle("waiting", !!approval);
+  if (approval) {
+    chat.button.title = approval + " (Ctrl+Alt+A)";
+    chat.button.setAttribute("aria-description", approval);
     chat.button.setAttribute("aria-keyshortcuts", "Control+Alt+A");
   } else {
     chat.button.removeAttribute("title");
@@ -288,12 +288,12 @@ function refresh() {
   modelName.textContent = selector || "Choose model";
   effort.show(online ? selector : "", active?.effort ?? null, running);
   showContext(active && active.usage?.model === active.model ? active.usage : undefined);
-  const waiting = !!pending?.approval && !stopping;
+  const approval = stopping ? null : pending?.approval?.ariaLabel ?? null;
   if (pending) {
-    markApproval(pending.chat, waiting);
+    markApproval(pending.chat, approval);
     pending.chat.button.classList.add("running");
   }
-  const elsewhere = waiting ? "Command approval · Ctrl+Alt+A" : "Working in another chat";
+  const elsewhere = approval ? approval + " · Ctrl+Alt+A" : "Working in another chat";
   status.textContent = online
     ? (pending && !running ? elsewhere : "")
     : (retry.hidden ? "Connecting…" : "Disconnected");
@@ -638,7 +638,7 @@ function finish(label: string, restore: boolean) {
       showQuotes();
     }
   }
-  markApproval(chat, false);
+  markApproval(chat, null);
   chat.button.classList.remove("running");
   pending = undefined;
   refresh();

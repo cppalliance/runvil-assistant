@@ -6,12 +6,17 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Tell which approval is waiting from another chat. Use the approval
+Match the soft top edge while scrolling under the chat title. Check
+the Codex overlappingThreadFade rule, keep the first message and Find
+matches legible and respect high contrast in normal and narrow windows. Use the approval
 card's existing label in the sidebar and footer. Check Ctrl+Alt+A for
 a file request, retaining the unsent draft in the other chat.
 
 ## Where to resume
 
+Pending approval alerts now name the requested action from the same
+label as the review card. Ctrl+Alt+A focuses it without affecting the other
+draft. Tested File read approval changing to Command approval.
 Thinking uses a visible-only sweep, delayed 600 ms, one second per
 three seconds, following thinkingShimmer.default and BWlx in webview.asar.
 Test normal and reduced motion in checkTimeline. See target/timeline.png.
@@ -66,7 +71,7 @@ Check Actions and PR feedback after every commit. No PR yet. The Windows desktop
 under a temporary standard user on CI. Older transient failures 0edb135
 (close timeout) and 3d2b164 (stale draft) have fixes and retries in progress.
 c2e2aa1 through d13a3af failed on the narrow submenu. Reproduced and fixed
-in 17f90ec, confirmed green. Check Grep and the Thinking sweep.
+in 17f90ec, confirmed green. Grep green. Check Thinking and approval labels.
 Actions groups by SHA so adjacent pushes can finish.
 
 VibeLight reviewed both outlines at 7c15d22. Next run at 50 commits after

@@ -1530,6 +1530,17 @@ async function checkProjectRead(page, fixture, project, profile) {
   await card.getByText("/project/note.txt", { exact: true }).waitFor();
   await card.getByText(/Project Runvil · Read-only · Offset 2 · Limit 1/).waitFor();
   await card.getByText(/result will be sent to the model/).waitFor();
+  const other = page.locator("#projects").getByText("Teachpad", { exact: true });
+  await other.click();
+  assert.equal(await prompt.inputValue(), "Teachpad");
+  const waiting = page.getByTitle("File read approval (Ctrl+Alt+A)");
+  assert.equal(await waiting.textContent(), "runvil-assistant");
+  assert.equal(await waiting.getAttribute("aria-description"), "File read approval");
+  await page.getByText("File read approval · Ctrl+Alt+A").waitFor();
+  await page.keyboard.press("Control+Alt+a");
+  await card.waitFor();
+  assert.ok(await card.evaluate(node => node === document.activeElement));
+  assert.equal(await prompt.inputValue(), "");
   const request = fixture.exchanges.at(-1);
   assert.match(request.tools.find(tool => tool.function.name === "Read").function.description, /\/project\//);
   assert.doesNotMatch(JSON.stringify(request.messages), /approved content|not shared/);
@@ -1541,6 +1552,8 @@ async function checkProjectRead(page, fixture, project, profile) {
   await card.getByRole("button", { name: "Deny" }).click();
   const shell = page.getByRole("region", { name: "Command approval" });
   await shell.getByText(/In-memory files only/).waitFor();
+  assert.equal(await waiting.count(), 0);
+  await page.getByTitle("Command approval (Ctrl+Alt+A)").waitFor();
   await shell.getByRole("button", { name: "Allow once" }).click();
   const row = page.locator("article").last();
   await row.locator(".answer").getByText("Hello", { exact: true }).waitFor();

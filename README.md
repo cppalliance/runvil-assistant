@@ -149,8 +149,9 @@ when the answer arrives. Reopen the timeline with **Worked for …**.
 Only public model text and actual tool activity appear here.
 
 When a model requests **Shell**, review the command and its working directory.
-If you're in another chat, **Ctrl+Alt+A** jumps to the waiting command
-without submitting or discarding your current draft.
+If you're in another chat, the composer and sidebar tooltip identify
+the pending request, such as **File read approval** or **Command approval**.
+Press **Ctrl+Alt+A** to focus it without submitting or discarding your draft.
 **Allow once** applies to that request. **Deny** returns the refusal to the
 model. **Stop** ends the turn, including any outstanding approval. Each turn
 can request up to 12 tool calls.
