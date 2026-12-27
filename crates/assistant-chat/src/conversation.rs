@@ -418,6 +418,69 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn steering_at_the_tool_limit_preserves_all_results_without_more_offers() {
+        struct CheckBudget;
+
+        impl Inference for CheckBudget {
+            fn window(&self) -> Option<u32> {
+                Some(8192)
+            }
+
+            fn request(
+                &mut self,
+                messages: &[Message],
+                offers: &[ToolOffer],
+                _progress: &mpsc::Sender<Activity>,
+            ) -> impl Future<Output = Result<InferenceResponse, &'static str>> {
+                let replies = messages
+                    .iter()
+                    .filter(|m| m.role() == MessageRole::Tool)
+                    .count();
+                if replies < 12 {
+                    assert!(offers.iter().any(|tool| tool.name == "Shell"));
+                    return std::future::ready(Ok(shell_request(&format!("call-{replies}"))));
+                }
+                assert_eq!(replies, 12);
+                assert_eq!(offers, []);
+                assert_eq!(messages.last().unwrap(), &Message::user("Summarize"));
+                std::future::ready(Ok(InferenceResponse::text("test", "Finished").unwrap()))
+            }
+        }
+
+        let mut chat = Conversation::default();
+        let tools = Tools::open(&Snapshot::default(), None).await.unwrap();
+        let (tx, mut rx) = mpsc::channel(4);
+        let (steer, pending) = mpsc::channel(1);
+        let turn = chat.run(
+            Message::user("Check"),
+            None,
+            CheckBudget,
+            tools,
+            tx,
+            pending,
+        );
+        let user = async {
+            for step in 1..=12 {
+                let decision = review(&mut rx, step, None).await;
+                if step == 12 {
+                    steer.try_send(instruction("last", "Summarize")).unwrap();
+                }
+                decision.send(false).unwrap();
+                assert!(matches!(
+                    rx.recv().await,
+                    Some(Activity::Output {
+                        approved: false,
+                        ..
+                    })
+                ));
+            }
+            assert!(matches!(rx.recv().await, Some(Activity::Steered { .. })));
+        };
+        let (answer, ()) = tokio::join!(turn, user);
+        assert_eq!(answer.unwrap().text, "Finished");
+    }
+
+    #[tokio::test]
     async fn excess_steering_is_neither_acknowledged_nor_carried_into_another_round() {
         let mut chat = Conversation::default();
         let tools = Tools::open(&Snapshot::default(), None).await.unwrap();

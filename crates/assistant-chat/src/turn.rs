@@ -31,7 +31,13 @@ pub(super) async fn run(
     let mut step = 0;
     let mut remaining = Steering::LIMIT;
     loop {
-        let response = model.request(messages, tools.offers(), &progress).await?;
+        // Let the model finish with the results it has once the budget is spent.
+        let offers = if step < TOOL_LIMIT {
+            tools.offers()
+        } else {
+            &[]
+        };
+        let response = model.request(messages, offers, &progress).await?;
         // Requests share the prompt. Summing them would count it repeatedly.
         let tokens = response.usage().map(|usage| usage.total_tokens);
         let window = model.window();
@@ -52,7 +58,7 @@ pub(super) async fn run(
         }
         let mut replies = Vec::with_capacity(calls.len());
         for call in calls {
-            if step == TOOL_LIMIT {
+            if step >= TOOL_LIMIT {
                 return Err("Tool limit reached. Try a smaller task.");
             }
             step += 1;

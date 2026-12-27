@@ -488,7 +488,9 @@ was still running, a missing result leaves its outcome uncertain.
 Each turn can request up to 12 tool calls. Expand **Tool request blocked**
 to see why a request failed validation. It didn't run. The model can correct
 the request within the same turn. Each attempt counts toward the limit,
-and any corrected request needs its own approval.
+and any corrected request needs its own approval. After the twelfth
+result, the model can summarize the work without further tool offers.
+Steering keeps that limit. A new turn gets a fresh budget.
 
 Assistant blocks commands and paths with explicit text direction controls
 before displaying an approval. A script can use ordinary multilingual text,
@@ -591,6 +593,7 @@ npm test --prefix ui -- paste
 Choose the desktop suites that cover the change. For example, `paste`
 checks long clipboard text, `files` checks on-request sharing,
 `live-context` checks the context ring through approvals, reconnect and Stop,
+`tool-budget` checks the last tool result and the next turn,
 `steer` checks in-turn instructions, approval order, Stop and replay,
 `mcp` checks server selection, discovery and approvals with a local fixture,
 `project-instructions` checks the reviewed copy, tool isolation and follow-ups,
