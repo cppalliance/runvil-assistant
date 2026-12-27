@@ -67,14 +67,25 @@ impl Files {
         }
     }
 
-    fn searched(&self, path: &str) -> bool {
-        // std/grep c3826b4 validates the pattern before stat. Its only
-        // successful regular-file stat with no other operation is a size
-        // skip. Leave the limit and the notice to the plugin.
-        self.listed.load(Ordering::Relaxed)
-            || self.read.load(Ordering::Relaxed)
-            || (!self.other_access.load(Ordering::Relaxed)
-                && self.file_stat.get().is_some_and(|file| file == path))
+    fn check_search(&self, path: &str) -> Result<(), &'static str> {
+        if self.listed.load(Ordering::Relaxed) || self.read.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+        if !self.other_access.load(Ordering::Relaxed) {
+            // std/grep c3826b4 validates the pattern before stat. A single
+            // successful file stat with no other access is a size skip.
+            // Keep the plugin's notice. Never classify errors by file text.
+            match self.file_stat.get() {
+                Some(file) if file == path => return Ok(()),
+                None => {
+                    return Err(
+                        "Grep did not search any files. Check the pattern and filters. To match plain text, use literal=true.",
+                    );
+                }
+                _ => {}
+            }
+        }
+        Err("Could not search file contents. Check the path, pattern and options.")
     }
 }
 
@@ -665,16 +676,18 @@ async fn dispatch(
         Ok(_) if whole_read && files.filled_prefix.load(Ordering::Relaxed) => Err(
             "This file is too large to read in full. For text files, use offset and limit to select fewer lines.",
         ),
-        Ok(_) if grep_path.is_some_and(|path| !files.searched(&path)) => {
-            Err("Could not search file contents. Check the path, pattern and options.")
-        }
         Ok(_) if call.name == "Glob" && !files.listed.load(Ordering::Relaxed) => {
             Err("Could not search file names. Check the pattern and directory.")
         }
         Ok(_) if call.name == "ListDir" && !files.listed.load(Ordering::Relaxed) => {
             Err("Could not list this directory. Check the project and path.")
         }
-        Ok(output) => Ok(output.text().to_owned()),
+        Ok(output) => {
+            if let Some(path) = grep_path {
+                files.check_search(&path)?;
+            }
+            Ok(output.text().to_owned())
+        }
         Err(_) => Err("The plugin rejected the call."),
     }
 }

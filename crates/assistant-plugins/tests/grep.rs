@@ -1,8 +1,38 @@
-//! Project Grep results as seen by activity and the model.
+//! Grep results as seen by activity and the model.
 
 use assistant_plugins::{Project, Snapshot, ThreadPlugins};
 use runvil_types::{ToolCall, ToolReply};
 use serde_json::json;
+
+const NO_SEARCH: &str = "Grep did not search any files. Check the pattern and filters. To match plain text, use literal=true.";
+
+#[tokio::test]
+async fn grep_distinguishes_a_rejected_pattern_from_a_missing_file() {
+    let snapshot = Snapshot::new(vec![("log.txt".into(), "[WARN] orchard\nother".into())]).unwrap();
+    let tools = ThreadPlugins::default()
+        .turn(&snapshot, None)
+        .await
+        .unwrap();
+    let grep = |literal| {
+        ToolCall::from_parts(
+            "search",
+            "Grep",
+            json!({"path":"/log.txt", "pattern":"[WARN", "literal":literal}),
+        )
+        .unwrap()
+    };
+    assert!(tools.describe(&grep(false)).is_some());
+    assert_eq!(tools.run(&grep(false)).await.err(), Some(NO_SEARCH));
+    let hit = tools.run(&grep(true)).await.unwrap();
+    assert_eq!(hit.output, "/log.txt\n  1:[WARN] orchard");
+
+    let remove = ToolCall::from_parts("rm", "Shell", json!({"command":"rm /log.txt"})).unwrap();
+    assert_eq!(tools.run(&remove).await.unwrap().exit_code, Some(0));
+    assert_eq!(
+        tools.run(&grep(true)).await.err(),
+        Some("Could not search file contents. Check the path, pattern and options.")
+    );
+}
 
 #[tokio::test]
 async fn grep_preserves_a_named_file_size_skip_and_rejects_a_bad_pattern() {
@@ -31,7 +61,14 @@ async fn grep_preserves_a_named_file_size_skip_and_rejects_a_bad_pattern() {
 
     // Neither case below reads file bytes. Only the invalid pattern fails.
     let invalid = grep("invalid", "/project/large.log", "[");
-    assert!(tools.run(&invalid).await.is_err());
+    assert_eq!(tools.run(&invalid).await.err(), Some(NO_SEARCH));
+    // An unsupported type also fails before the search. Do not diagnose a regex error.
+    let mut bad_filter = grep("filter", "/project", "needle");
+    bad_filter
+        .arguments
+        .insert("type".into(), json!("no-such-type"));
+    assert!(tools.describe(&bad_filter).is_some());
+    assert_eq!(tools.run(&bad_filter).await.err(), Some(NO_SEARCH));
     let large = grep("skip", "/project/large.log", "needle");
     let skipped = tools.run(&large).await.unwrap();
     assert_eq!(

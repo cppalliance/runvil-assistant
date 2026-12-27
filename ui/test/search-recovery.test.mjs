@@ -92,6 +92,48 @@ test("block invalid project searches and review only the corrected request", {
   await desktop.close(true);
 });
 
+test("Grep suggests a literal search and waits for fresh approval before sharing a matching line", {
+  skip: process.platform !== "win32", timeout: 45000,
+}, async t => {
+  const { fixture, desktop } = await projectSearch(t, "Find the warning marker", "[WARN] orchard\nprivate neighbor\n");
+  const log = desktop.page.getByRole("log");
+  const card = log.getByRole("region", { name: "Content search approval" });
+  const allow = card.getByRole("button", { name: "Allow once" });
+  const grep = { path: "/project/notes.md", pattern: "[WARN" };
+  fixture.requestCommands(grep);
+  const prompt = desktop.page.getByRole("textbox", { name: "Message" });
+  await prompt.click();
+  await prompt.press("Enter");
+  await card.getByText(grep.pattern, { exact: true }).waitFor();
+  fixture.requestCommands({ ...grep, literal: true });
+  await allow.click();
+
+  await card.getByText(/literal=true/).waitFor();
+  await card.getByText(grep.pattern, { exact: true }).waitFor();
+  const reason = "Grep did not search any files. Check the pattern and filters. To match plain text, use literal=true.";
+  await log.getByText("Grep failed · [WARN in /project/notes.md", { exact: true }).click();
+  await log.getByText(reason, { exact: true }).waitFor();
+  assert.equal(fixture.exchanges.length, 2);
+  const retry = fixture.exchanges[1].messages;
+  const failed = retry.at(-1);
+  assert.equal(failed.role, "tool");
+  assert.deepEqual(JSON.parse(failed.content), { error: reason });
+  assert.doesNotMatch(JSON.stringify(retry), /orchard|private neighbor/);
+  assert.doesNotMatch(await log.textContent(), /orchard|private neighbor/);
+
+  await allow.click();
+  await log.locator(".answer").getByText("Hello", { exact: true }).waitFor();
+  assert.equal(fixture.exchanges.length, 3);
+  const replies = fixture.exchanges[2].messages.filter(message => message.role === "tool");
+  assert.equal(replies.length, 2);
+  assert.deepEqual(replies[0], failed);
+  assert.match(replies[1].content, /1:\[WARN\] orchard/);
+  assert.doesNotMatch(replies[1].content, /private neighbor/);
+  fixture.finish(" found");
+  await log.getByText("Hello found", { exact: true }).waitFor();
+  await desktop.close(true);
+});
+
 test("Grep explains a skipped oversized file before a separately approved retry on a smaller file", {
   skip: process.platform !== "win32", timeout: 45000,
 }, async t => {

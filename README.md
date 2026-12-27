@@ -729,6 +729,9 @@ and context lines. Approving this search gives Shell no project access.
 Use `glob` and `type` filters on a project folder. Files must match
 every supplied filter. For a single file or an attachment, omit both
 filters. A filtered request for a named file cannot read its contents.
+If Grep reports that it did not search any files, check the pattern and
+filters. To find plain text such as `[WARN`, use `literal=true`. You can
+review the corrected request before any file contents are searched.
 For a pattern spanning lines, use `multiline=true`. Approval, history and
 Markdown copies show the pattern as a quoted JSON string so you can tell
 a line break (`\n` or `\r\n`) from a literal backslash followed by n (`\\n`).
