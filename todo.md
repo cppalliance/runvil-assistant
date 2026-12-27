@@ -6,14 +6,17 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Match the soft top edge while scrolling under the chat title. Check
-the Codex overlappingThreadFade rule, keep the first message and Find
-matches legible and respect high contrast in normal and narrow windows. Use the approval
+Run cargo vibelight now at offset 50. Use the full index for the
+review in ../vibelight/tools/vibelight.md. Then refresh the portable
+ZIP and prioritize the next concrete user action. Use the approval
 card's existing label in the sidebar and footer. Check Ctrl+Alt+A for
 a file request, retaining the unsent draft in the other chat.
 
 ## Where to resume
 
+Scroll under the chat title to see the 28px fade from the installed
+overlappingThreadFade CSS. Find centers matches in that area. Test
+forced colors and returning to top. See target/scroll.png.
 Pending approval alerts now name the requested action from the same
 label as the review card. Ctrl+Alt+A focuses it without affecting the other
 draft. Tested File read approval changing to Command approval.
@@ -68,10 +71,10 @@ Ctrl+Alt+A jumps to an approval in another chat. Scroll to bottom resumes
 following. Use tools/build-portable.ps1 to build and exercise the Windows ZIP from
 an isolated directory. Last verified with Glob and the sidebar anchor fix.
 Check Actions and PR feedback after every commit. No PR yet. The Windows desktop test runs
-under a temporary standard user on CI. Older transient failures 0edb135
-(close timeout) and 3d2b164 (stale draft) have fixes and retries in progress.
-c2e2aa1 through d13a3af failed on the narrow submenu. Reproduced and fixed
-in 17f90ec, confirmed green. Grep green. Check Thinking and approval labels.
+under a temporary standard user on CI. The old 0edb135 shutdown test passed on retry.
+Check the retry of 3d2b164 (stale draft, now fixed). c2e2aa1 through
+d13a3af failed on the narrow submenu, corrected in 17f90ec. Green from
+there through 39043c5. Check 3c86645 and the fade.
 Actions groups by SHA so adjacent pushes can finish.
 
 VibeLight reviewed both outlines at 7c15d22. Next run at 50 commits after

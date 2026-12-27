@@ -57,7 +57,8 @@ function reveal(range: Range, transcript: HTMLElement) {
     if (hit.left < viewport.left || hit.right > viewport.right) {
       target.scrollLeft += hit.left - viewport.left - Math.max(0, (viewport.width - hit.width) / 2);
     }
-    if (hit.top < viewport.top + 10 || hit.bottom > viewport.bottom) {
+    const inset = target === transcript ? parseFloat(getComputedStyle(target).scrollPaddingTop) : 10;
+    if (hit.top < viewport.top + inset || hit.bottom > viewport.bottom) {
       target.scrollTop += hit.top - viewport.top - Math.max(0, (viewport.height - hit.height) / 2);
     }
   }

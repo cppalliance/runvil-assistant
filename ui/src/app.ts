@@ -304,6 +304,7 @@ function atBottom() {
 }
 
 function syncLatest() {
+  transcript.classList.toggle("scrolled", transcript.scrollTop > 0);
   const hidden = !!transcript.hidden || atBottom();
   if (hidden && document.activeElement === latest) prompt.focus({ preventScroll: true });
   latest.setAttribute("aria-hidden", String(hidden));

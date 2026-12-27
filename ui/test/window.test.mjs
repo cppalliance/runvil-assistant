@@ -241,6 +241,16 @@ async function checkFind(page, prompt) {
   await search.fill("AGAIN. Try this Rust");
   assert.equal(await count.textContent(), "1 / 1 results");
   assert.deepEqual(await active(), ["again. Try this Rust"]);
+  // Use an earlier turn with enough content below to scroll it to the top.
+  await search.fill("cancel this");
+  const matchOffset = () => page.evaluate(() => {
+    const [range] = CSS.highlights.get("chat-current");
+    return range.getBoundingClientRect().top - document.getElementById("transcript").getBoundingClientRect().top;
+  });
+  await page.locator("#transcript").evaluate((node, offset) => { node.scrollTop += offset - 14; }, await matchOffset());
+  assert.ok(Math.abs(await matchOffset() - 14) <= 1);
+  await search.press("Enter");
+  assert.ok(await matchOffset() >= 28);
   await search.fill("println!(");
   assert.deepEqual(await active(), ["println!("]);
   await search.fill("long-line");
@@ -341,6 +351,11 @@ async function checkScrolling(page, prompt, fixture) {
   });
   assert.ok(position > 0);
   await latest.waitFor();
+  const mask = () => transcript.evaluate(node => getComputedStyle(node).maskImage);
+  assert.match(await mask(), /linear-gradient/);
+  await page.emulateMedia({ forcedColors: "active" });
+  assert.equal(await mask(), "none");
+  await page.emulateMedia({ forcedColors: null });
   fixture.preview("\n\nStill streaming");
   await answer.getByText(/Still streaming/).waitFor();
   assert.equal(await transcript.evaluate(node => node.scrollTop), position);
@@ -373,6 +388,7 @@ async function checkScrolling(page, prompt, fixture) {
   await bottom();
   await page.emulateMedia({ reducedMotion: "reduce" });
   await transcript.evaluate(node => { node.scrollTop = 0; });
+  await page.waitForFunction(() => getComputedStyle(document.getElementById("transcript")).maskImage === "none");
   await latest.press("Enter");
   await bottom();
   await page.emulateMedia({ reducedMotion: null });
