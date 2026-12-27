@@ -39,6 +39,10 @@ text: string,
  */
 partial: boolean,
 /**
+ * Time from turn start to completion, including waits for approval.
+ */
+elapsedMs: number,
+/**
  * Last inference usage, when the provider reports it.
  */
 tokens: number | null,
@@ -228,7 +232,7 @@ queue: Array<QueuedText>,
  */
 steering: string | null,
 /**
- * Time since submission, including any disconnected interval.
+ * Time since turn start, frozen when the turn ends.
  */
 elapsedMs: number, };
 export type Command = { "kind": "inspect",

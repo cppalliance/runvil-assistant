@@ -27,7 +27,7 @@ export function turn(
   const message = userMessage(input, inProject, instructions);
   const filenames = files.filter(file => file.payload.kind !== "image").map(file => file.name);
   const source = turnSource(row, prompt, files, quotes, instructions?.path);
-  const progress = activity(model, filenames, source, () => duration(started));
+  const progress = activity(model, filenames, source, () => duration(performance.now() - started));
   const answer = document.createElement("div");
   answer.className = "answer";
   row.append(message, progress.element, answer);
@@ -64,8 +64,8 @@ function userMessage({ prompt, files, quotes }: Outgoing, inProject: boolean, in
   return message;
 }
 
-export function duration(started: number): string {
-  const seconds = Math.floor((performance.now() - started) / 1000);
+export function duration(elapsedMs: number): string {
+  const seconds = Math.floor(elapsedMs / 1000);
   const minutes = Math.floor(seconds / 60);
   if (minutes === 0) return `${seconds.toString()}s`;
   const extra = seconds % 60;

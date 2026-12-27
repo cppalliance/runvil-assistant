@@ -262,7 +262,6 @@ type Pending = Outgoing & {
   effort: string | null;
   key: TurnKey;
   chat: Chat;
-  started: number;
   view: ReturnType<typeof turn>;
   retryDraft?: boolean;
   rememberedFollowUp?: { text: string; queue: QueuedText[] };
@@ -991,7 +990,7 @@ function displayTurn(chat: Chat, message: Outgoing, input: TurnInput, recovery?:
   chat.model = model;
   const view = turn(message, { model, inProject: chat.project !== null, instructions, started });
   pending = {
-    ...message, key: { thread, id }, chat, model, usage: chat.usage, effort: chat.effort, started, view, seen: 0,
+    ...message, key: { thread, id }, chat, model, usage: chat.usage, effort: chat.effort, view, seen: 0,
     rememberedFollowUp: { text: recovery?.followUp ?? "", queue: recovery?.queue ?? [] },
   };
   if (recovery && interruptedStop(pending.key)) pending.stopping = "restored";
@@ -1052,7 +1051,7 @@ function interrupt(label: string, restore = true) {
   releaseTurn();
 }
 
-function showReply(turn: Pending, event: Reply, elapsed: string) {
+function showReply(turn: Pending, event: Reply) {
   const { chat, view } = turn;
   quickModels.used(turn.model, turn.effort);
   chat.usage = reportedUsage(turn.model, event);
@@ -1060,7 +1059,7 @@ function showReply(turn: Pending, event: Reply, elapsed: string) {
   view.finish(event.text);
   view.row.append(answerActions(event.text));
   view.activity.end(
-    "Worked for " + elapsed + (event.partial ? " · Incomplete" : ""),
+    "Worked for " + duration(event.elapsedMs) + (event.partial ? " · Incomplete" : ""),
     event.partial ? "This reply ended early. It’s included in follow-ups, so you can ask the model to continue." : undefined,
   );
   if (chat !== active) markUnread(chat.button, true);
@@ -1225,7 +1224,7 @@ function receive(event: Event) {
   if (event.kind !== "preview") pending.seen++;
   if (pending.replay && pending.seen > pending.replay.through) delete pending.replay;
   const follow = pending.chat === active && atBottom() && !find.hasMatch();
-  const { view, started, key } = pending;
+  const { view, key } = pending;
   switch (event.kind) {
     case "mcp":
     case "passages":
@@ -1281,7 +1280,7 @@ function receive(event: Event) {
       break;
     case "answer": {
       const { chat, stopping } = pending;
-      showReply(pending, event, duration(started));
+      showReply(pending, event);
       if (stopping || event.partial) chat.queue.pause(stopping !== undefined);
       releaseTurn();
       nextFollowUp(chat);

@@ -11,6 +11,7 @@ pub(super) fn finish(
     id: String,
     result: Option<Result<Answer, &'static str>>,
     mut rx: mpsc::Receiver<Activity>,
+    elapsed_ms: u32,
 ) -> Vec<Event> {
     let mut events = Vec::new();
     while let Ok(update) = rx.try_recv() {
@@ -25,6 +26,7 @@ pub(super) fn finish(
             id,
             text: reply.text,
             partial: reply.partial,
+            elapsed_ms,
             tokens: reply.tokens,
             window: reply.window,
         }),
@@ -206,7 +208,7 @@ mod tests {
                 text: "Be brief.".into(),
             })
             .unwrap();
-            let events = finish("turn".into(), result, rx);
+            let events = finish("turn".into(), result, rx, 10);
             assert!(matches!(events.as_slice(), [
                 Event::Steered { id, request, text },
                 terminal,
@@ -246,7 +248,7 @@ mod tests {
         })
         .unwrap();
 
-        let events = finish("turn".into(), None, rx);
+        let events = finish("turn".into(), None, rx, 10);
         assert!(matches!(events.as_slice(), [
             Event::ToolStarted { step: 1, .. },
             Event::Output { step: 1, outcome: Outcome::Completed, duration_ms: Some(318), text, .. },

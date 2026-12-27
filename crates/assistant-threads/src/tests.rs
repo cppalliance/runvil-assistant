@@ -171,8 +171,10 @@ where
     let (control, commands) = mpsc::channel(8);
     let (steering, input) = mpsc::channel(Steering::LIMIT);
     let (publish, feed) = watch::channel(Timeline::default());
+    let started = Instant::now();
     let task = tokio::spawn(run_turn(
         request.id.clone(),
+        started,
         answer(tx.clone()),
         rx,
         commands,
@@ -182,7 +184,7 @@ where
     threads.latest = Some(Turn {
         input: Arc::new(request),
         follow_up: watch::Sender::new(FollowUp::default()),
-        started: Instant::now(),
+        started,
         feed,
         control,
         task,
@@ -215,6 +217,44 @@ fn request(
     })
     .unwrap();
     wait
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_missed_terminal_excludes_time_spent_waiting_for_delivery() {
+    for stop in [false, true] {
+        let (finish, done) = oneshot::channel();
+        let (mut threads, _tx, _) = running_with(|_| async { done.await.unwrap() });
+        let turn = key("chat", "turn");
+        let mut window = threads.resume(&turn, 0).unwrap();
+        tokio::time::advance(Duration::from_millis(345_678)).await;
+        assert_eq!(window.restore().elapsed_ms, 345_678);
+        if stop {
+            window.stop(&turn).await;
+        } else {
+            finish
+                .send(Ok(Answer {
+                    text: "Complete".into(),
+                    partial: false,
+                    tokens: None,
+                    window: None,
+                }))
+                .unwrap();
+        }
+        // The socket took the frame but the window never received it.
+        let terminal = window.next().await.unwrap();
+        drop(window);
+        tokio::time::advance(Duration::from_secs(600)).await;
+        let mut reloaded = threads.resume(&turn, 0).unwrap();
+        assert_eq!(reloaded.restore().elapsed_ms, 345_678);
+        let replay = reloaded.next().await.unwrap();
+        assert!(Arc::ptr_eq(&terminal, &replay));
+        if stop {
+            assert!(matches!(&*replay, TurnEvent::Stopped { .. }));
+        } else {
+            assert!(matches!(&*replay, TurnEvent::Answer(answer) if answer.elapsed_ms == 345_678));
+        }
+        threads.shutdown().await;
+    }
 }
 
 #[tokio::test]

@@ -16,6 +16,7 @@ pub(super) struct Timeline {
     clipped: bool,
     pub(super) approval: Option<u32>,
     pub(super) steering: Option<QueuedText>,
+    pub(super) finished_ms: Option<u32>,
 }
 
 impl Timeline {
@@ -52,6 +53,10 @@ pub(super) struct Cursor {
 }
 
 impl Cursor {
+    pub(super) fn finished_ms(&self) -> Option<u32> {
+        self.feed.borrow().finished_ms
+    }
+
     pub(super) fn open(feed: &watch::Receiver<Timeline>, seen: usize) -> Option<Self> {
         let items = &feed.borrow().items;
         if seen > items.len() || (seen > 0 && items[seen - 1].is_terminal()) {

@@ -40,6 +40,9 @@ pub struct Reply {
     pub text: String,
     /// Whether generation stopped before a normal end.
     pub partial: bool,
+    /// Time from turn start to completion, including waits for approval.
+    #[serde(rename = "elapsedMs")]
+    pub elapsed_ms: u32,
     /// Last inference usage, when the provider reports it.
     pub tokens: Option<u32>,
     /// Effective context capacity for this deployment.
@@ -218,7 +221,7 @@ pub struct RestoredTurn {
     pub queue: Vec<QueuedText>,
     /// Admitted row to reconcile with Steered during turn replay.
     pub steering: Option<String>,
-    /// Time since submission, including any disconnected interval.
+    /// Time since turn start, frozen when the turn ends.
     pub elapsed_ms: u32,
 }
 

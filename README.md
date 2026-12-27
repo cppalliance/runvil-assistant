@@ -590,6 +590,8 @@ While a turn is running, each public update appears above the tools it
 introduced. Select a dimmed count to inspect its calls in order. A mixed
 group might say **Ran 2 commands, read a file**. An open result stays open
 when the answer arrives. Reopen the timeline with **Worked for …**.
+The duration includes time spent waiting for approvals. It stops when
+the reply finishes, even if you reconnect or reload much later.
 Only public model text and actual tool activity appear here.
 
 Select **Ran 2 commands** to see individual commands. A successful command

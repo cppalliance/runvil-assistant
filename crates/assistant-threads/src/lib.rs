@@ -10,7 +10,6 @@ mod tests;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
-use std::time::Instant;
 
 use assistant_chat::{Activity, Answer, Conversation, ModelSettings, Question, Steering};
 use assistant_protocol::{
@@ -18,6 +17,7 @@ use assistant_protocol::{
 };
 use tokio::sync::{Mutex, mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
+use tokio::time::Instant;
 
 use timeline::{Cursor, Timeline};
 
@@ -118,7 +118,7 @@ impl Threads {
             let (tx, rx) = mpsc::channel(128);
             let (steering, input) = mpsc::channel(Steering::LIMIT);
             let answer = chat.ask_with_steering(settings, question, tx, input);
-            run_turn(id, answer, rx, commands, steering, publish).await;
+            run_turn(id, started, answer, rx, commands, steering, publish).await;
         });
         let turn = Turn {
             input: Arc::new(input),
@@ -232,7 +232,10 @@ impl Subscription {
             follow_up: saved.text.clone(),
             queue: saved.queue.clone(),
             steering: self.cursor.restored_steering(&saved.queue),
-            elapsed_ms: u32::try_from(self.started.elapsed().as_millis()).unwrap_or(u32::MAX),
+            elapsed_ms: self
+                .cursor
+                .finished_ms()
+                .unwrap_or_else(|| elapsed_ms(self.started)),
         })
     }
 
@@ -325,8 +328,13 @@ fn enqueue(
     Ok(())
 }
 
+fn elapsed_ms(started: Instant) -> u32 {
+    u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX)
+}
+
 async fn run_turn(
     id: String,
+    started: Instant,
     answer: impl Future<Output = Result<Answer, &'static str>>,
     mut rx: mpsc::Receiver<Activity>,
     mut commands: mpsc::Receiver<Control>,
@@ -361,8 +369,10 @@ async fn run_turn(
             }
         }
     };
-    let closing = events::finish(id, result, rx);
+    let elapsed_ms = elapsed_ms(started);
+    let closing = events::finish(id, result, rx, elapsed_ms);
     publish.send_modify(|state| {
+        state.finished_ms = Some(elapsed_ms);
         for event in closing {
             state.push(event);
         }

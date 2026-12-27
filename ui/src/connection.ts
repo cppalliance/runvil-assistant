@@ -13,7 +13,7 @@ const update = z.object({
   id: z.string(), text: z.string(),
   tokens: z.uint32().nullable(), window: z.uint32().positive().nullable(),
 });
-const reply = update.extend({ partial: z.boolean() }) satisfies z.ZodType<Reply>;
+const reply = update.extend({ partial: z.boolean(), elapsedMs: z.uint32() }) satisfies z.ZodType<Reply>;
 
 const message = z.discriminatedUnion("kind", [
   z.object({

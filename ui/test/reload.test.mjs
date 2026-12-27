@@ -178,6 +178,7 @@ test("a reload recovers a committed reply and leaves a new draft alone", {
   const { page } = desktop;
   const final = Promise.withResolvers();
   const handshake = Promise.withResolvers();
+  let restoredMs, replayedMs;
   const asks = [];
   await page.routeWebSocket("**/socket", client => {
     const server = client.connectToServer();
@@ -192,8 +193,11 @@ test("a reload recovers a committed reply and leaves a new draft alone", {
       server.send(frame);
     });
     server.onMessage(frame => {
-      if (!restoring && JSON.parse(frame).kind === "answer") final.resolve();
-      else client.send(frame);
+      const event = JSON.parse(frame);
+      if (!restoring && event.kind === "answer") return final.resolve(event.elapsedMs);
+      if (restoring && event.kind === "ready") restoredMs = event.restore?.elapsedMs;
+      if (restoring && event.kind === "answer") replayedMs = event.elapsedMs;
+      client.send(frame);
     });
   });
   await page.reload();
@@ -205,7 +209,7 @@ test("a reload recovers a committed reply and leaves a new draft alone", {
   await page.locator(".answer").getByText("Hello", { exact: true }).waitFor();
   await prompt.fill("Replace this earlier text");
   fixture.finish(" **once**");
-  await final.promise;
+  const elapsedMs = await final.promise;
   // The app has sent the terminal frame, but this window hasn't received
   // it yet. It can still update its own composer before the reload.
   await prompt.fill("Last edit before reload");
@@ -217,6 +221,9 @@ test("a reload recovers a committed reply and leaves a new draft alone", {
   assert.equal(await prompt.inputValue(), "Written during authentication");
   await recovered.click();
   await page.locator(".answer strong").getByText("once", { exact: true }).waitFor();
+  assert.ok(Number.isInteger(elapsedMs));
+  assert.equal(restoredMs, elapsedMs);
+  assert.equal(replayedMs, elapsedMs);
   assert.equal(await prompt.inputValue(), "Last edit before reload");
   assert.equal(await page.locator(".question").count(), 1);
   assert.equal(await page.evaluate(() => sessionStorage.getItem("runvil.pendingTurn")), null);

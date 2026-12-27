@@ -16,6 +16,10 @@ test("a silent turn shows elapsed time, catches up on reload and freezes at comp
         // Exercise a long-running turn without a five-minute wait.
         event.restore.elapsedMs = 345000;
         frame = JSON.stringify(event);
+      } else if (event.kind === "answer") {
+        // The final duration belongs to the actor even if delivery is delayed.
+        event.elapsedMs = 387654;
+        frame = JSON.stringify(event);
       }
       client.send(frame);
     });
@@ -43,7 +47,7 @@ test("a silent turn shows elapsed time, catches up on reload and freezes at comp
   }, first, { polling: 100 });
   assert.equal(fixture.exchanges.length, 1);
   fixture.finish("All done");
-  const worked = row.getByText(/^Worked for 5m \d+s$/);
+  const worked = row.getByText("Worked for 6m 27s", { exact: true });
   await worked.waitFor();
   const final = await worked.textContent();
   assert.ok(await clock.isHidden());
