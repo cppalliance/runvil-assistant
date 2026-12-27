@@ -1,0 +1,120 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { chooseModel, session } from "./desktop.mjs";
+
+for (const scenario of ["pending approval", "two lost writes", "completed reply", "stale turn"]) {
+  test("Stop across reconnect with " + scenario, {
+    skip: process.platform !== "win32", timeout: 45000,
+  }, async t => {
+    const { fixture, launch } = await session(t);
+    const desktop = await launch();
+    const { page } = desktop;
+    const late = scenario === "completed reply";
+    const stale = scenario === "stale turn";
+    const twice = scenario === "two lost writes";
+    const asks = [], stops = [], decisions = [], started = [], recoveries = [], resumes = [];
+    let withheld = false;
+    await page.routeWebSocket("**/socket", client => {
+      const server = client.connectToServer();
+      const drop = () => Promise.all([client.close(), server.close()]);
+      let joining = false;
+      client.onMessage(frame => {
+        const command = JSON.parse(frame);
+        if (command.recover) {
+          joining = true;
+          recoveries.push(command.recover);
+          if (stale) {
+            // An expired key yields a genuine Ready without a subscription.
+            return server.send(JSON.stringify({ ...command, recover: { ...command.recover, id: "expired" } }));
+          }
+        }
+        if (command.kind === "ask") asks.push({ thread: command.thread, id: command.id });
+        if (command.kind === "decide") decisions.push(command);
+        if (command.kind === "stop") {
+          stops.push(command.id);
+          if (late && stops.length === 1) {
+            // The model wins the race. Drop the socket only after Rust commits the answer.
+            fixture.finish(" finished before reconnect");
+            return;
+          }
+          if (stops.length <= (twice ? 2 : 1)) return drop();
+        }
+        server.send(frame);
+      });
+      server.onMessage(frame => {
+        const event = JSON.parse(frame);
+        if (event.kind === "ready" && joining) resumes.push(event.resume);
+        if (event.kind === "toolStarted") started.push(event.step);
+        if (event.kind === "answer" && late && !withheld) {
+          withheld = true;
+          return drop();
+        }
+        client.send(frame);
+      });
+    });
+    await page.reload();
+    await page.waitForFunction(() => document.getElementById("connection")?.textContent === "");
+    await chooseModel(page);
+    const prompt = page.getByRole("textbox", { name: "Message" });
+    const stop = page.getByRole("button", { name: "Stop", exact: true });
+    const card = page.getByRole("region", { name: "Command approval" });
+    const queue = page.getByRole("region", { name: "Queued messages" });
+    const answer = page.locator(".answer").last();
+    if (!late) fixture.requestCommands("echo never-run");
+    await prompt.fill("Original turn");
+    await prompt.press("Enter");
+    if (late) await answer.getByText("Hello", { exact: true }).waitFor();
+    else await card.getByText("echo never-run", { exact: true }).waitFor();
+    await prompt.fill("Still queued");
+    await prompt.press("Control+Enter");
+    await prompt.fill("Separate draft");
+    await stop.click();
+
+    // A second loss must not start a reconnect loop or disable manual Stop.
+    if (twice) {
+      await card.getByText("echo never-run", { exact: true }).waitFor();
+      assert.deepEqual(stops, [asks[0].id, asks[0].id]);
+      assert.equal(resumes.length, 2);
+      assert.ok(await stop.isEnabled());
+      await stop.click();
+    }
+    await page.getByRole("button", { name: "Send", exact: true }).waitFor();
+    if (late) {
+      assert.ok(withheld);
+      await answer.getByText("Hello finished before reconnect", { exact: true }).waitFor();
+      assert.equal(await page.getByText("Stopped", { exact: true }).count(), 0);
+    } else if (stale) {
+      assert.deepEqual(resumes, [null]);
+      await page.getByText("Connection lost. The request may have completed.", { exact: true }).waitFor();
+    } else {
+      await page.getByText("Stopped", { exact: true }).waitFor();
+      assert.ok(resumes.every(resume => resume?.approval === 1));
+    }
+    assert.equal(await card.count(), 0);
+    assert.equal(await prompt.inputValue(), "Separate draft");
+    await queue.getByText("Still queued", { exact: true }).waitFor();
+    assert.ok(await queue.getByRole("button", { name: "Resume" }).isEnabled());
+    assert.deepEqual(recoveries, twice ? [asks[0], asks[0]] : [asks[0]]);
+    assert.equal(asks.length, 1);
+    assert.equal(fixture.exchanges.length, 1);
+    const expected = Array(late || stale ? 1 : twice ? 3 : 2).fill(asks[0].id);
+    assert.deepEqual(stops, expected);
+
+    if (!stale) {
+      // A fresh approval fences all earlier writes and cannot inherit cancellation.
+      fixture.requestCommands("echo next-turn");
+      await prompt.press("Enter");
+      await card.getByText("echo next-turn", { exact: true }).waitFor();
+      assert.equal(asks.length, 2);
+      assert.notEqual(asks[1].id, asks[0].id);
+      assert.deepEqual(stops, expected);
+      await stop.click();
+      await page.locator("article").last().getByText("Stopped", { exact: true }).waitFor();
+      assert.deepEqual(stops, [...expected, asks[1].id]);
+      assert.equal(fixture.exchanges.length, 2);
+    }
+    assert.deepEqual(decisions, []);
+    assert.deepEqual(started, []);
+    await desktop.close(true);
+  });
+}

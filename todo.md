@@ -3,11 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — keep Stop effective when its socket write is lost
+## Next story — explain why passage search failed and how to recover
 
-Press Stop once while a tool waits for approval. If the connection drops,
-wait for replay and retry Stop once on the same unfinished turn. Preserve
-a finished response, queued messages and drafts. Never repeat a decision.
+After Shell moves, grows or changes an attachment, surface the exact
+reason in activity and to the model. Check that a subsequent Read needs
+permission and cannot return stale text from a different file.
 
 ## Architecture checkpoint
 
@@ -21,20 +21,22 @@ loader directly until Runvil exposes its engine-independent PluginSet.
 
 Main orchestrates on master. Check all three roles every 30 minutes, at
 each handoff and after compaction per AGENTS.md. Preserve active diffs.
-threads (-1) owns removal.ts and tests for isolating Stop and approval
-by chat and turn. agent_loop (-2) owns passages.rs and MCP review errors.
-desktop (-3) prepares Files keyboard and diff tests. Main owns shared
-changes, desktop and live tests, integration and delivery.
+threads (-1) owns removal.ts and server tests for chat-scoped controls.
+agent_loop (-2) owns passages.rs, live passage scenario and MCP review.
+desktop (-3) prepares control tests and diff keyboard coverage. Main
+owns contracts, desktop and live tests, integration and delivery.
 
 ## Queue after architectural prerequisites
 
-Tab UI follows both Read improvements. Next dropped Stop (-1 target/
-stop-reconnect), typed passage errors (-2), diff folding (-3). Prioritize
-turn-key isolation before allowing concurrent chats. Then MCP argument
-errors, approval jump, delete recovery. Earlier history deferred.
+Stop recovery is first loop improvement after Tab UI. Next passage errors
+(-2 passages.rs and target/passage-recovery-ui.patch), diff folding
+(-3 target/diff-toggle.patch), chat-scoped controls, MCP review errors,
+approval jump. Isolate turns before concurrent chats. History deferred.
 
 ## Verified state
 
+- A dropped Stop retries once after replay of the same unfinished turn.
+  A completed turn wins. Test stop-reconnect, escape-stop, queue, reconnect.
 - Tab completes an active @file in place. Focus traversal still works
   for unavailable results and /model. Test mention-spaces, file-mentions,
   file-filter, model-command.
@@ -44,9 +46,6 @@ errors, approval jump, delete recovery. Earlier history deferred.
 - Temporary Read rejects aliases and limits VFS access to the exact
   reviewed file, including files created by Shell. Test temporary-read,
   project-attachment, files, large-read, tool-errors and assistant-plugins.
-- Grep entries include the virtual path in collapsed activity and
-  Copy as Markdown. Hover to read a long path. Test search-recovery,
-  search-filters, files and projects.
 - README.md indexes features and suites. Compare the Codex screenshot in
   Temp, `codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png`.
   At 1121 × 758 CSS pixels, sidebar 250 px, header 34 px, conversation
@@ -58,15 +57,14 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-used Tab on @release notes in the local release build. Previewed
-the link at 390 px, returned to approval, allowed one line then denied
-a separate Read. No implicit submit or file access. Use --select.
+dropped the first Stop during a Read. The same turn stopped without
+a tool call. Resubmitting and allowing one line succeeded. Use --select.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `c3fb5f2`. Check 6bedb68, Tab commit.
+Push CI passed through `6bedb68`. Check 5fd678d, Stop recovery commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `ab85eb8` (150), all seven outlines.

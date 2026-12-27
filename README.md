@@ -305,6 +305,10 @@ press **Reconnect** to try immediately. If the window opens but cannot
 connect or the retries run out, use **Reconnect**. If the app reports
 that it could not open, dismiss the message and launch it again.
 Reconnecting never resends a prompt or repeats a tool decision.
+If the connection drops when you press **Stop**, the app checks the
+missed events first. It retries Stop once if the same turn is still
+running. If the retry also loses connection, you can press **Stop**
+again after reconnecting.
 
 If the connection drops, the current turn keeps running in the app.
 Reconnect to catch up on missed output or see the same unanswered approval.

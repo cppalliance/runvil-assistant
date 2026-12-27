@@ -259,7 +259,7 @@ type Pending = Outgoing & {
   view: ReturnType<typeof turn>;
   retryDraft?: boolean;
   rememberedFollowUp?: { text: string; queue: QueuedText[] };
-  stopping: boolean;
+  stopping?: "requested" | "replay" | "retried";
   seen: number;
   replay?: Resume;
 };
@@ -393,7 +393,7 @@ function refresh() {
   addProject.disabled = !online || picking || !writable;
   projectName.textContent = projects.find(activeProject)?.name ?? "";
   projectName.hidden = !current.hidden || !projectName.textContent;
-  const stopping = pending?.stopping === true;
+  const stopping = pending?.stopping !== undefined;
   const running = pending !== undefined && pending.chat === active;
   const action = running ? "Stop" : "Send";
   const shortcut = canStopFromEscape();
@@ -798,8 +798,8 @@ element("model-form", HTMLFormElement).onsubmit = event => {
 
 function stopTurn() {
   if (!pending || pending.chat !== active || pending.stopping) return;
-  if (!transmit({ kind: "stop", id: pending.id })) return;
-  pending.stopping = true;
+  pending.stopping = "requested";
+  transmit({ kind: "stop", id: pending.id });
   pending.view.activity.stop();
   refresh();
 }
@@ -983,7 +983,7 @@ function displayTurn(chat: Chat, message: Outgoing, input: TurnInput, recovery?:
   chat.model = model;
   const view = turn(message, { model, inProject: chat.project !== null, instructions, started });
   pending = {
-    ...message, id, chat, model, usage: chat.usage, effort: chat.effort, started, view, stopping: false, seen: 0,
+    ...message, id, chat, model, usage: chat.usage, effort: chat.effort, started, view, seen: 0,
     rememberedFollowUp: { text: recovery?.followUp ?? "", queue: recovery?.queue ?? [] },
   };
   chat.body.append(view.row);
@@ -1036,7 +1036,7 @@ function restorePrompt(turn: Pending) {
 function interrupt(label: string, restore = true) {
   if (!pending) return;
   const { view, chat } = pending;
-  chat.queue.pause(pending.stopping || label === "Stopped");
+  chat.queue.pause(pending.stopping !== undefined || label === "Stopped");
   view.activity.end(label);
   view.finish(label);
   if (restore) restorePrompt(pending);
@@ -1082,6 +1082,14 @@ function retractRetryDraft(turn: Pending) {
   }
 }
 
+// A late answer or Stopped may already be in the replay. Only a turn
+// still pending after its final replay item needs cancellation again.
+function retryStop() {
+  if (pending?.stopping !== "replay" || pending.seen !== pending.replay?.through) return;
+  pending.stopping = "retried";
+  transmit({ kind: "stop", id: pending.id });
+}
+
 function resumeTurn(resume: Resume | null) {
   if (!pending) return;
   if (!resume || pending.id !== resume.id) {
@@ -1099,9 +1107,16 @@ function resumeTurn(resume: Resume | null) {
   // The server streams any missed items and a fresh preview. Keep the
   // completed activity nodes and their disclosure state intact.
   view.answer.replaceChildren();
-  pending.stopping = false;
   pending.replay = resume;
-  view.activity.resume(resume.approval, pending.seen === resume.through);
+  if (pending.stopping && pending.stopping !== "retried") {
+    pending.stopping = "replay";
+    view.activity.stop();
+    retryStop();
+  } else {
+    // If the retry was also lost, leave Stop available to the user.
+    delete pending.stopping;
+    view.activity.resume(resume.approval, pending.seen === resume.through);
+  }
   if (follow) transcript.scrollTop = transcript.scrollHeight;
 }
 
@@ -1246,7 +1261,7 @@ function receive(event: Event) {
     case "answer": {
       const { chat, stopping } = pending;
       showReply(pending, event, duration(started));
-      if (stopping || event.partial) chat.queue.pause(stopping);
+      if (stopping || event.partial) chat.queue.pause(stopping !== undefined);
       releaseTurn();
       nextFollowUp(chat);
       break;
@@ -1258,6 +1273,7 @@ function receive(event: Event) {
       interrupt(event.message);
       break;
   }
+  retryStop();
   if (follow) transcript.scrollTop = transcript.scrollHeight;
 }
 
@@ -1278,7 +1294,7 @@ function disconnected(state: Offline) {
     if (pending) {
       // Reassert both the composer and the queue if the last write was lost.
       delete pending.rememberedFollowUp;
-      pending.chat.queue.pause(pending.stopping);
+      pending.chat.queue.pause(pending.stopping !== undefined);
       pending.view.activity.suspend();
       pending.retryDraft ||= restorePrompt(pending);
     }
