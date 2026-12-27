@@ -74,7 +74,7 @@ impl Drop for Host {
 /// The last live chat or turn using a transport releases it.
 #[derive(Default)]
 pub struct Installation {
-    hosts: Mutex<BTreeMap<String, Weak<Host>>>,
+    hosts: Arc<Mutex<BTreeMap<String, Weak<Host>>>>,
 }
 
 impl Installation {
@@ -85,14 +85,14 @@ impl Installation {
     ) -> Result<(Arc<Host>, KeyStore), &'static str> {
         // Serialize resolution and load, never network discovery or tool calls.
         // Keep at most the plugin's namespace limit across live selections.
-        let mut hosts = self.hosts.lock().await;
+        let mut hosts = Arc::clone(&self.hosts).lock_owned().await;
         hosts.retain(|_, host| host.strong_count() > 0);
         if hosts.len() >= 128 && !hosts.contains_key(server) {
             return Err(UNAVAILABLE);
         }
         let previous = hosts.get(server).and_then(Weak::upgrade);
         let name = server.to_owned();
-        let loaded = tokio::task::spawn_blocking(move || {
+        let load = move || {
             let keys = keys();
             let credentials = credentials(&name, &keys)?;
             if let Some(host) = previous
@@ -111,9 +111,12 @@ impl Installation {
                 attachment: Some(attachment),
             });
             Ok((host, keys))
-        })
-        .await
-        .unwrap_or(Err(UNAVAILABLE));
+        };
+        // Stop or timeout drops the waiter, but cannot stop blocking work.
+        // Keep the lock until that work ends. Only a live waiter may publish.
+        let (mut hosts, loaded) = tokio::task::spawn_blocking(move || (hosts, load()))
+            .await
+            .map_err(|_| UNAVAILABLE)?;
         if let Ok((host, _)) = &loaded {
             hosts.insert(server.to_owned(), Arc::downgrade(host));
         } else {

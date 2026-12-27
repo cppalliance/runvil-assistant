@@ -140,12 +140,13 @@ async fn only_the_same_chat_reuses_its_run_across_selected_turns() {
 }
 
 #[tokio::test]
-async fn stopping_a_settings_recheck_preserves_the_live_run() {
-    let fixture = Fixture::start(vec![tool("greet")]).await;
+async fn stopping_a_settings_recheck_preserves_the_live_run_and_serializes_selection() {
+    use std::sync::mpsc;
+
+    let fixture = Arc::new(Fixture::start(vec![tool("greet")]).await);
     let first = fixture.connect("demo").await.unwrap();
     let run = Arc::downgrade(&first.run);
     drop(first);
-    let keys = fixture.keys.clone();
     let model = ModelDescriptor::new(
         ModelId::new("fixture", "chat").unwrap(),
         "Local",
@@ -153,15 +154,39 @@ async fn stopping_a_settings_recheck_preserves_the_live_run() {
         None,
     );
     let (started, waiting) = tokio::sync::oneshot::channel();
-    let (release, paused) = std::sync::mpsc::channel();
+    let (release, paused) = mpsc::channel();
+    let recheck = tokio::spawn({
+        let fixture = Arc::clone(&fixture);
+        let model = model.clone();
+        async move {
+            fixture
+                .thread
+                .open(&fixture.installed, "demo".into(), &model, move || {
+                    started.send(()).unwrap();
+                    let _ = paused.recv();
+                    // This failed recheck must not evict the installed host after Stop.
+                    KeyStore::in_memory()
+                })
+                .await
+        }
+    });
+    waiting.await.unwrap();
+    recheck.abort();
+    assert!(recheck.await.is_err_and(|error| error.is_cancelled()));
+
+    // Poll another chat's selection once, then cancel it. A waiting future
+    // drops its sender immediately. A spawned worker either holds it or sent.
+    let other = ThreadPlugins::default();
+    let (entered, observed) = mpsc::channel();
     tokio::select! {
-        result = fixture.thread.open(&fixture.installed, "demo".into(), &model, move || {
-            let _ = started.send(());
-            let _ = paused.recv_timeout(Duration::from_secs(5));
-            keys
+        biased;
+        result = other.open(&fixture.installed, "demo".into(), &model, move || {
+            let _ = entered.send(());
+            KeyStore::in_memory()
         }) => panic!("unexpected completion: {:?}", result.err()),
-        ready = waiting => ready.unwrap(),
+        () = std::future::ready(()) => {}
     }
+    assert_eq!(observed.try_recv(), Err(mpsc::TryRecvError::Disconnected));
     release.send(()).unwrap();
     let next = fixture.connect("demo").await.unwrap();
     assert!(Arc::ptr_eq(&run.upgrade().unwrap(), &next.run));

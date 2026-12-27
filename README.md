@@ -717,6 +717,11 @@ run for the last selected server. Selecting a different server replaces
 it. A connection can stay open between turns, even when the model has
 no MCP tools. The last live reference releases the transport.
 
+If you press **Stop** while Runvil checks a server's settings, the next
+selection waits for that local check to finish. Its result cannot replace
+an active connection after cancellation. Other connected servers can
+still handle calls.
+
 ## Build on Windows
 
 Install stable Rust with the MSVC toolchain, Visual Studio C++ build tools,
