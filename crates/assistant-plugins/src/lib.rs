@@ -1,5 +1,5 @@
 //! Linked Runvil plugins. Each turn owns its own in-memory filesystem.
-//! Only an approved project Read can see a file on disk.
+//! Only an approved project Read or Grep can access file contents on disk.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -206,6 +206,7 @@ impl Tools {
             Operation::ListDir { path, .. } | Operation::Glob { path, .. } => {
                 Some(project::Scope::Listing(path))
             }
+            Operation::Grep { path, .. } => Some(project::Scope::Search(path)),
             _ => None,
         };
         let project = match scope {
@@ -234,7 +235,26 @@ impl Tools {
 
 fn describe_project_tools(offers: &mut [ToolOffer]) {
     for offer in offers {
+        // Require an explicit scope for the approval card even when the
+        // standard plugin accepts a default filesystem root.
+        let path_key = match offer.name.as_str() {
+            "Grep" => Some("path"),
+            "Glob" | "ListDir" => Some("target_directory"),
+            _ => None,
+        };
+        if let Some(key) = path_key {
+            if let Some(keys) = offer.input_schema["required"].as_array_mut() {
+                if !keys.iter().any(|item| item == key) {
+                    keys.push(key.into());
+                }
+            } else {
+                offer.input_schema["required"] = serde_json::json!([key]);
+            }
+        }
         match offer.name.as_str() {
+            "Grep" => offer.description.push_str(
+                " Always specify path under /project. Use the narrowest applicable file or directory. Content search requires approval.",
+            ),
             "Read" => offer.description.push_str(
                 " For files in the current project use /project/ followed by the relative path. Each project read requires approval. Other paths refer to temporary files.",
             ),
@@ -279,7 +299,7 @@ fn load_tools(runtime: &tokio::runtime::Handle) -> Option<Vec<Handler>> {
             // Linking std must never grant the model its write or delete tools.
             if matches!(
                 tool.qualified_name().as_ref(),
-                "bash/shell" | "std/read" | "std/dir" | "std/glob"
+                "bash/shell" | "std/read" | "std/dir" | "std/glob" | "std/grep"
             ) {
                 handlers.push(Handler {
                     pack: Arc::clone(&pack),
@@ -293,11 +313,12 @@ fn load_tools(runtime: &tokio::runtime::Handle) -> Option<Vec<Handler>> {
         "Shell" => 0,
         "Read" => 1,
         "ListDir" => 2,
-        _ => 3,
+        "Glob" => 3,
+        _ => 4,
     });
     let names = handlers.iter().map(|handler| handler.offer.name.as_str());
     names
-        .eq(["Shell", "Read", "ListDir", "Glob"])
+        .eq(["Shell", "Read", "ListDir", "Glob", "Grep"])
         .then_some(handlers)
 }
 
@@ -359,6 +380,9 @@ async fn execute(request: Request, handler: &Handler, vfs: &VfsRef) {
             Ok(Ok(_)) if call.name == "Read" && !files.read.load(Ordering::Relaxed) => {
                 Err("Could not read this file. Check the path and file type.")
             }
+            Ok(Ok(_)) if call.name == "Grep" && !files.listed.load(Ordering::Relaxed) && !files.read.load(Ordering::Relaxed) => {
+                Err("Could not search file contents. Check the path, pattern and options.")
+            }
             Ok(Ok(_)) if call.name == "Glob" && !files.listed.load(Ordering::Relaxed) => {
                 Err("Could not search file names. Check the pattern and directory.")
             }
@@ -393,6 +417,53 @@ mod tests {
         let result = execution(&call, warning.clone());
         assert_eq!(result.exit_code, None);
         assert_eq!(result.output, warning);
+    }
+
+    #[tokio::test]
+    async fn grep_uses_the_approved_path_and_options_and_never_mounts_it_in_shell() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        std::fs::create_dir_all(root.join("src/.git")).unwrap();
+        for name in ["src/.git/private.rs", "src/note.txt", "other.rs"] {
+            std::fs::write(root.join(name), b"match private").unwrap();
+        }
+        std::fs::write(root.join("src/hit.rs"), b"context\nMATCH one\nunrelated").unwrap();
+        let grep = |path: &str, pattern: &str| {
+            ToolCall::from_parts(
+                "s",
+                "Grep",
+                json!({"path":path, "pattern":pattern, "-i": true, "glob":"*.rs"}),
+            )
+            .unwrap()
+        };
+        let request = grep("/project/src", "^match");
+        assert!(Operation::describe(&request, None).is_none());
+        let project = Project::new("Sample".into(), root);
+        let tools = Tools::open(&Snapshot::default(), Some(project))
+            .await
+            .unwrap();
+        for path in ["/", "/project/../file", "/project/src/.git", "/tmp"] {
+            assert!(tools.describe(&grep(path, "match")).is_none());
+        }
+        let text = tools.run(&request).await.unwrap().output;
+        assert!(
+            text.contains("/project/src/hit.rs") && text.contains("2:MATCH one"),
+            "{text}"
+        );
+        for absent in ["unrelated", "context", "private", "note.txt", "other.rs"] {
+            assert!(!text.contains(absent), "{text}");
+        }
+        assert!(
+            tools
+                .run(&grep("/project/src/hit.rs", "one"))
+                .await
+                .unwrap()
+                .output
+                .contains("MATCH one")
+        );
+        assert!(tools.run(&grep("/project/src", "[")).await.is_err());
+        let shell = tools.run(&call("cat /project/src/hit.rs")).await.unwrap();
+        assert!(!shell.output.contains("MATCH one"));
     }
 
     #[tokio::test]

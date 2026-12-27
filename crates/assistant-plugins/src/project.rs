@@ -35,6 +35,7 @@ pub(super) struct Grant {
 pub(super) enum Scope {
     File(String),
     Listing(String),
+    Search(String),
 }
 
 pub(super) fn directory(path: &str) -> bool {
@@ -65,16 +66,35 @@ impl Grant {
         let missing = "The project folder is unavailable. Reopen it and try again.";
         let allowed = match &self.scope {
             Scope::File(path) => valid(path),
-            Scope::Listing(path) => directory(path),
+            Scope::Listing(path) | Scope::Search(path) => directory(path),
         };
         if !allowed || !self.root.canonicalize().is_ok_and(|path| path == self.root) {
             return Err(missing);
         }
-        let backend = RealBackend::rooted(self.root)
+        // Reject an alias for a different subtree. Also confine directory
+        // searches to their approved physical root in Runvil's backend.
+        let (mount, root) = match &self.scope {
+            Scope::File(_) => ("/project", self.root),
+            Scope::Search(path) | Scope::Listing(path) => {
+                let mut target = self.root.clone();
+                target.extend(path.split('/').skip(2));
+                if target.canonicalize().map_err(|_| missing)? != target {
+                    return Err(missing);
+                }
+                if target.is_dir() {
+                    (path.as_str(), target)
+                } else if matches!(self.scope, Scope::Search(_)) && target.is_file() {
+                    ("/project", self.root)
+                } else {
+                    return Err(missing);
+                }
+            }
+        };
+        let backend = RealBackend::rooted(root)
             .map_err(|_| missing)?
             .with_writability(Writability::ReadOnly);
         Ok(VfsRef::builder()
-            .mount("/project", backend)
+            .mount(mount, backend)
             .policy(self.scope)
             .build())
     }
@@ -85,8 +105,9 @@ impl Policy for Scope {
         let path = path.as_str();
         let allowed = match self {
             Self::File(file) => matches!(op, Op::Stat | Op::Read) && path == file,
-            Self::Listing(root) => {
-                matches!(op, Op::Stat | Op::List)
+            Self::Listing(root) | Self::Search(root) => {
+                (matches!(op, Op::Stat | Op::List)
+                    || matches!((self, op), (Self::Search(_), Op::Read)))
                     && directory(path)
                     && (path == root
                         || path

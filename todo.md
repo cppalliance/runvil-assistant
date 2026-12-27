@@ -6,13 +6,18 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Find matching lines in approved project files via the Runvil standard
-Grep plugin. Show the exact path, regex, options and content sharing
-before approval. Limit read access to that path. Verify denials, excluded
-paths, invalid patterns and that Shell still cannot read disk.
+Show the Thinking sweep while the assistant is waiting. Match Codex's
+timing and reduced-motion fallback. Progress, approval and final text
+must remain readable, with actual elapsed time after completion.
+Check thinkingShimmer.default, BWlx and sweepTiming in the webview.
 
 ## Where to resume
 
+Grep searches project files only after approval of the exact pattern,
+path and options. Searches allow ignored files and warn accordingly.
+The desktop fixture checks a blocked junction, one matching line,
+unrelated files and a refusal. See target/grep.png. Shell cannot see it.
+Directory listings and searches now also mount the approved subtree.
 Sidebar sections use CSS anchors. Tested immediate layout after opening
 and resizing to 350 px. Old portable app failed the first-frame assertion.
 Glob uses the standard plugin and Scope::Listing under /project. See
@@ -59,8 +64,8 @@ Check Actions and PR feedback after every commit. No PR yet. The desktop
 test runs under a temporary standard user on Windows CI. Green through
 6a3042d except 0edb135 (close timeout), 3d2b164 (stale draft). Later
 commits separately verify listener exit and retry Windows replacement
-for up to 300 ms. c2e2aa1 and 60e6d61 failed on the narrow submenu.
-Reproduced locally and fixed here. Check 3a35aff, d13a3af and the fix.
+for up to 300 ms. c2e2aa1, 60e6d61 and 3a35aff failed on the narrow submenu.
+Reproduced locally and fixed in 17f90ec. Check d13a3af, 17f90ec and Grep.
 Starting with the fix, Actions groups by SHA so adjacent pushes can finish.
 Wait for d13a3af to finish before retrying older checks one at a time.
 
@@ -102,7 +107,7 @@ and transitions in the running app.
 
 - Resume a full conversation and recover after a broken socket.
 - Read larger attached text files on demand, keeping them out of the initial prompt.
-- Search approved project file contents via the standard plugin.
+- Improve ongoing work and command inspection in the activity timeline.
 - Leave GitHub login and other expensive optional integrations until late.
 
 Re-rank after each delivery and remove completed items.

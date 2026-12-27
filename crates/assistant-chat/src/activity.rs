@@ -50,6 +50,7 @@ pub(super) async fn review(
         Operation::Shell { .. } => "The user declined this command.",
         Operation::ListDir { .. } => "The user declined this directory listing.",
         Operation::Glob { .. } => "The user declined this file search.",
+        Operation::Grep { .. } => "The user declined this content search.",
         Operation::Read { .. } => "The user declined this file read.",
     };
     let (decision, wait) = oneshot::channel();

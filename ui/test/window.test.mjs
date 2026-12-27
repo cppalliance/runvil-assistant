@@ -99,7 +99,7 @@ async function provider(t) {
         index, id: "call" + index, type: "function",
         function: typeof command === "string"
           ? { name: "Shell", arguments: JSON.stringify({ command }) }
-          : { name: "glob_pattern" in command ? "Glob" : "target_directory" in command ? "ListDir" : "Read",
+          : { name: "pattern" in command ? "Grep" : "glob_pattern" in command ? "Glob" : "target_directory" in command ? "ListDir" : "Read",
               arguments: JSON.stringify(command) },
       }));
       commands = [];
@@ -1316,6 +1316,7 @@ test("group project drafts and reopen the selected chat", { skip: process.platfo
   await group.getByText("runvil-assistant").waitFor();
   await checkListing(second.page, fixture, project);
   await checkGlob(second.page, fixture, project);
+  await checkGrep(second.page, fixture, project);
   await group.getByRole("button", { name: "Project options" }).click();
   await second.page.getByRole("menuitem", { name: "Remove project" }).click();
   const dialog = second.page.getByRole("dialog", { name: "Remove Runvil?" });
@@ -1565,7 +1566,11 @@ async function checkListing(page, fixture, project) {
   await card.getByText(/Project Runvil · Include subfolders · Exclude \*\.txt/).waitFor();
   await card.getByText(/File and folder names will be sent to the model/).waitFor();
   const offered = fixture.exchanges.at(-1).tools.map(t => t.function.name);
-  assert.deepEqual(offered, ["Shell", "Read", "ListDir", "Glob"]);
+  assert.deepEqual(offered, ["Shell", "Read", "ListDir", "Glob", "Grep"]);
+  for (const { function: tool } of fixture.exchanges.at(-1).tools) {
+    if (tool.name === "Grep") assert.ok(tool.parameters.required.includes("path"));
+    if (["Glob", "ListDir"].includes(tool.name)) assert.ok(tool.parameters.required.includes("target_directory"));
+  }
   if (process.env.ASSISTANT_SCREENSHOT) {
     await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../listing.png"), scale: "css" });
   }
@@ -1617,4 +1622,46 @@ async function checkGlob(page, fixture, project) {
   await row.getByText("Searched files", { exact: true }).press("Enter");
   await row.getByText("Glob · *.rs", { exact: true }).click();
   await row.locator(".output").getByText("/project/src/example.rs", { exact: true }).waitFor();
+}
+
+async function checkGrep(page, fixture, project) {
+  await writeFile(join(project.path, "src", "lib.rs"), "hidden line\npub fn render() {}\nother line");
+  await writeFile(join(project.path, "src", "notes.md"), "render private note");
+  await writeFile(join(project.path, "outside.rs"), "render private root");
+  await symlink(project.path, join(project.path, "src", "back"), "junction");
+  fixture.requestCommands(
+    { path: "/project/src", pattern: "RENDER", "-i": true, glob: "*.rs" },
+    { path: "/project/src/back", pattern: "private" },
+    { path: "/project", pattern: "other" },
+  );
+  await page.locator("#prompt").fill("Find render in Rust sources");
+  await page.locator("#prompt").press("Enter");
+  const card = page.getByRole("region", { name: "Content search approval" });
+  await card.getByText("RENDER", { exact: true }).waitFor();
+  await card.getByText(/Grep · Project Runvil · \/project\/src ·/).waitFor();
+  await card.getByText(/-i=true/).waitFor();
+  await card.getByText(/glob="\*\.rs"/).waitFor();
+  await card.getByText(/matching lines and surrounding text/).waitFor();
+  if (process.env.ASSISTANT_SCREENSHOT) {
+    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../grep.png"), scale: "css" });
+  }
+  await card.getByRole("button", { name: "Allow once" }).press("Enter");
+  await card.getByText(/\/project\/src\/back/).waitFor();
+  await card.getByRole("button", { name: "Allow once" }).click();
+  await card.getByText("other", { exact: true }).waitFor();
+  await card.getByRole("button", { name: "Deny" }).click();
+  const row = page.locator("article").last();
+  await row.locator(".answer").getByText("Hello", { exact: true }).waitFor();
+  const messages = fixture.exchanges.at(-1).messages;
+  assert.match(JSON.stringify(messages.at(-3)), /2:pub fn render/);
+  assert.doesNotMatch(JSON.stringify(messages.slice(-3)), /private note|private root|hidden line|other line/);
+  assert.match(JSON.stringify(messages.at(-2)), /project folder is unavailable/);
+  assert.match(JSON.stringify(messages.at(-1)), /declined this content search/);
+  fixture.finish(" from the search.");
+  await row.getByText(/Worked for/).click();
+  await row.getByText("Searched files", { exact: true }).click();
+  await row.getByText("Grep · RENDER", { exact: true }).click();
+  await row.getByText(/glob="\*\.rs"/).waitFor();
+  await row.locator(".output").getByText(/2:pub fn render/).waitFor();
+  await row.getByText("Grep failed · private", { exact: true }).waitFor();
 }

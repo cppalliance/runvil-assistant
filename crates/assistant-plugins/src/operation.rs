@@ -27,6 +27,17 @@ pub enum Operation {
         /// Exact plugin pattern.
         pattern: String,
     },
+    /// Search project file contents with the standard plugin.
+    Grep {
+        /// Project shown in the approval card.
+        project: String,
+        /// Virtual file or directory.
+        path: String,
+        /// Pattern, interpreted as a regex unless literal is set.
+        pattern: String,
+        /// Remaining arguments, including filters and context lines.
+        options: Vec<String>,
+    },
     /// Read a text file or line range from that workspace.
     Read {
         /// Local project label. Absent for an in-memory file.
@@ -38,6 +49,60 @@ pub enum Operation {
         /// Maximum requested line count.
         limit: Option<u32>,
     },
+}
+
+fn visible(value: &str) -> bool {
+    !value
+        .chars()
+        .any(|c| c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+}
+
+fn grep(call: &ToolCall, project: &crate::Project) -> Option<Operation> {
+    let args = &call.arguments;
+    let path = args.get("path")?.as_str()?;
+    let pattern = args.get("pattern")?.as_str()?;
+    if !crate::project::directory(path)
+        || pattern.trim().is_empty()
+        || !visible(pattern)
+        || pattern.len() > 1024
+    {
+        return None;
+    }
+    let mut options = Vec::new();
+    for (key, value) in args {
+        if matches!(key.as_str(), "path" | "pattern") {
+            continue;
+        }
+        if !matches!(
+            key.as_str(),
+            "glob"
+                | "output_mode"
+                | "-B"
+                | "-A"
+                | "-C"
+                | "-i"
+                | "-n"
+                | "type"
+                | "head_limit"
+                | "offset"
+                | "multiline"
+                | "literal"
+        ) || !(value.is_boolean() || value.is_string() || value.is_number())
+        {
+            return None;
+        }
+        let option = format!("{key}={value}");
+        if option.len() > 1024 || !visible(&option) {
+            return None;
+        }
+        options.push(option);
+    }
+    Some(Operation::Grep {
+        project: project.name.clone(),
+        path: path.into(),
+        pattern: pattern.into(),
+        options,
+    })
 }
 
 impl Operation {
@@ -61,6 +126,7 @@ impl Operation {
                     directory: directory.into(),
                 })
             }
+            "Grep" => grep(call, project?),
             "Glob" => {
                 let project = project?;
                 let path = args.get("target_directory")?.as_str()?;
@@ -68,10 +134,7 @@ impl Operation {
                 if !crate::project::directory(path)
                     || pattern.trim().is_empty()
                     || pattern.len() > 1024
-                    || pattern.chars().any(|c| {
-                        c.is_control()
-                            || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-                    })
+                    || !visible(pattern)
                 {
                     return None;
                 }
@@ -91,10 +154,7 @@ impl Operation {
                 if let Some(values) = args.get("ignore_globs") {
                     for value in values.as_array()? {
                         let pattern = value.as_str()?;
-                        if pattern.len() > 1024
-                            || ignore.len() >= 32
-                            || pattern.chars().any(char::is_control)
-                        {
+                        if pattern.len() > 1024 || ignore.len() >= 32 || !visible(pattern) {
                             return None;
                         }
                         ignore.push(pattern.to_owned());

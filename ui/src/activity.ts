@@ -2,12 +2,16 @@ import { renderAnswer } from "./markdown";
 import { copyButton } from "./clipboard";
 import type { Event } from "./protocol";
 
-type Review = Extract<Event, { kind: "review" | "read" | "listDir" | "glob" }>;
+type Review = Extract<Event, { kind: "review" | "read" | "listDir" | "glob" | "grep" }>;
 type Output = Extract<Event, { kind: "output" }>;
 
 function describe(event: Review) {
   if (event.kind === "review") {
     return { tool: "Shell", target: event.command, detail: "Working directory " + event.directory };
+  }
+  if (event.kind === "grep") {
+    const detail = ["Project " + event.project, event.path, ...event.options].join(" · ");
+    return { tool: "Grep", target: event.pattern, detail };
   }
   if (event.kind === "glob") {
     const detail = "Project " + event.project + " · " + event.path + " · Include subfolders";
@@ -79,7 +83,7 @@ function toolGroup(first: Review) {
   icon.setAttribute("viewBox", "0 0 20 20");
   icon.classList.add("tool-icon");
   icon.setAttribute("aria-hidden", "true");
-  path.setAttribute("d", first.kind === "glob"
+  path.setAttribute("d", first.kind === "glob" || first.kind === "grep"
     ? "M15 8.8a6.2 6.2 0 1 1-12.4 0 6.2 6.2 0 1 1 12.4 0Zm-1.8 4.4 4.3 4.3"
     : first.kind === "listDir"
     ? "M2 5a2 2 0 0 1 2-2h3l3 3h6a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2ZM2 8h16"
@@ -90,11 +94,12 @@ function toolGroup(first: Review) {
   const label = document.createTextNode("");
   summary.append(icon, label);
   const paths = new Set<string>();
-  const counts = new Map<Review["kind"], number>();
+  const counts = new Map<Exclude<Review["kind"], "grep">, number>();
 
   function append(request: Review, item: HTMLDetailsElement) {
     if (request.kind === "read") paths.add(request.path);
-    counts.set(request.kind, request.kind === "read" ? paths.size : (counts.get(request.kind) ?? 0) + 1);
+    const category = request.kind === "grep" ? "glob" : request.kind;
+    counts.set(category, category === "read" ? paths.size : (counts.get(category) ?? 0) + 1);
     const parts = Array.from(counts, ([kind, total], index) => {
       const count = total.toString();
       let text: string;
@@ -161,6 +166,7 @@ export function activity(filenames: string[]): {
       read: ["File read approval", "Allow Runvil to read this file?", "Reading file…"],
       listDir: ["Directory listing approval", "Allow Runvil to list this directory?", "Listing files…"],
       glob: ["File search approval", "Allow Runvil to search file names?", "Searching files…"],
+      grep: ["Content search approval", "Allow Runvil to search file contents?", "Searching file contents…"],
     } as const;
     const [label, question, running] = copy[event.kind];
     const card = document.createElement("section");
@@ -170,7 +176,10 @@ export function activity(filenames: string[]): {
     const heading = document.createElement("h2");
     heading.textContent = question;
     const note = document.createElement("p");
-    if (event.kind === "glob") {
+    if (event.kind === "grep") {
+      note.textContent = "Grep · " + detail
+        + ". Searches this path, including subfolders and ignored files. Results sent to the model can include file paths, matching lines and surrounding text.";
+    } else if (event.kind === "glob") {
       note.textContent = "Glob · " + detail + ". Matching file paths will be sent to the model.";
     } else if (event.kind === "listDir") {
       note.textContent = "ListDir · " + detail + ". File and folder names will be sent to the model.";

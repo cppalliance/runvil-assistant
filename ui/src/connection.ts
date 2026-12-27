@@ -35,6 +35,10 @@ const message = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("deletion"), thread: z.string(), removed: z.boolean() }),
   z.object({ kind: z.literal("review"), id: z.string(), step: z.int().positive(), command: z.string(), directory: z.string() }),
   z.object({
+    kind: z.literal("grep"), id: z.string(), step: z.int().positive(),
+    project: z.string(), path: z.string(), pattern: z.string(), options: z.array(z.string()),
+  }),
+  z.object({
     kind: z.literal("glob"), id: z.string(), step: z.int().positive(),
     project: z.string(), path: z.string(), pattern: z.string(),
   }),

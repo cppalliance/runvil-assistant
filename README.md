@@ -167,6 +167,12 @@ approval shows a pattern such as `*.rs` and a directory such as
 `/project/src`. The plugin searches names in that directory and below it.
 Only matching paths go back to the model. Expand **Searched files** to see them.
 
+To find a definition, ask “Find render in the Rust files under src”.
+**Grep** searches contents and needs its own approval. Check the project,
+path, search pattern and options. A directory search includes subfolders
+and files ignored by Git. Results can include file names, matching lines,
+and context lines. Approving this search gives Shell no project access.
+
 In a project chat, try “Read line two of note.txt”. For a request such as
 `/project/note.txt`, check the project name, virtual path and line range.
 **Allow once** lets Runvil's standard **Read** plugin read that file and send

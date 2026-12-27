@@ -252,6 +252,19 @@ async fn forward(
                     command,
                     directory,
                 },
+                Operation::Grep {
+                    project,
+                    path,
+                    pattern,
+                    options,
+                } => Event::Grep {
+                    id,
+                    step,
+                    project,
+                    path,
+                    pattern,
+                    options,
+                },
                 Operation::Glob {
                     project,
                     path,
