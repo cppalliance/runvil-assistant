@@ -123,7 +123,9 @@ export function findInView(bar: HTMLElement, transcript: HTMLElement, editor: HT
     capped = results.length > limit;
     if (capped) results.length = limit;
     CSS.highlights.set("chat-match", new Highlight(...results));
-    show(changed ? 0 : Math.min(active, results.length - 1), changed || empty);
+    // Expanding a file diff can reveal a match far below the focused header.
+    // Refresh the highlights there, but only navigate on a search action.
+    show(changed ? 0 : Math.min(active, results.length - 1), changed || (empty && !file));
   };
 
   let frame = 0;

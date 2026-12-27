@@ -8,10 +8,20 @@ export function renderDiff(root: HTMLElement, source: string): boolean {
   const preview = document.createElement("div");
   preview.className = "diff-preview";
   for (const file of files) {
-    const section = document.createElement("section");
+    const details = document.createElement("details");
+    details.open = true;
+    const toggle = document.createElement("summary");
     const title = document.createElement("h3");
     title.textContent = file.headers.join("\n");
-    section.append(title);
+    toggle.append(title);
+    toggle.onclick = event => {
+      if (!event.altKey) return;
+      event.preventDefault();
+      const expand = !details.open;
+      for (const item of preview.querySelectorAll("details")) item.open = expand;
+    };
+    const section = document.createElement("section");
+    details.append(toggle, section);
     for (const hunk of file.hunks) {
       const heading = document.createElement("h4");
       heading.textContent = hunk.header;
@@ -26,7 +36,7 @@ export function renderDiff(root: HTMLElement, source: string): boolean {
         section.append(row);
       }
     }
-    preview.append(section);
+    preview.append(details);
   }
   root.classList.remove("formatted");
   root.replaceChildren(preview);

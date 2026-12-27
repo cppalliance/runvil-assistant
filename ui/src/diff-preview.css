@@ -13,16 +13,42 @@
     grid-template-columns: minmax(4ch, max-content) minmax(4ch, max-content) 1fr;
   }
 
-  .diff-preview :where(h3, h4, p) { grid-column: 1 / -1; }
+  .diff-preview :where(h4, p) { grid-column: 1 / -1; }
 
-  .diff-preview :where(h3, h4) {
+  .diff-preview :where(summary, h4) {
     margin: 0;
     padding: 6px 12px;
     font: inherit;
   }
 
-  .diff-preview h3 {
+  .diff-preview summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    outline-offset: -2px;
     background: var(--panel);
+  }
+
+  .diff-preview summary::before {
+    content: "";
+    flex: none;
+    width: 14px;
+    height: 14px;
+    background: currentcolor;
+    forced-color-adjust: preserve-parent-color;
+    clip-path: path("M5.27 2.65C5.43 2.49 5.68 2.47 5.86 2.59L5.93 2.65L9.95 6.67C10.14 6.85 10.14 7.15 9.95 7.33L5.93 11.35C5.75 11.54 5.45 11.54 5.27 11.35C5.09 11.17 5.09 10.88 5.27 10.7L8.97 7L5.27 3.3L5.21 3.23C5.09 3.05 5.11 2.8 5.27 2.65Z");
+  }
+
+  .diff-preview details[open] > summary::before { transform: rotate(90deg); }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .diff-preview summary::before { transition: transform 150ms ease; }
+  }
+
+  .diff-preview h3 {
+    margin: 0;
+    font: inherit;
     font-weight: 600;
   }
 

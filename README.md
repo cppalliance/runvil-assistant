@@ -389,6 +389,10 @@ open so you can try again.
 
 Open a unified `.diff` or `.patch` from Files or an attachment to compare
 removed and added lines with their original and new line numbers.
+Click a file header to fold or expand its changes. With the header
+focused, press Enter or Space. Alt-click a header to fold or expand all
+files together. Find searches the visible changes. Copy still includes
+the full patch.
 This preview displays text only. Opening it does not read the paths in
 the patch or apply any changes. Unsupported, incomplete or oversized
 patches open as plain text. The viewer formats up to 10,000 lines.
