@@ -232,4 +232,20 @@ async fn exercise_picker(socket: &mut Socket) {
     assert!(picked[5]["project"].is_null());
     assert_eq!(picked[6]["project"]["name"], "مشروع-שלום");
     assert_eq!(picked[6]["failed"], false);
+    let id = &picked[2]["project"]["id"];
+    for name in ["Renamed", "Runvil (2)"] {
+        let request = serde_json::json!({"kind":"renameProject","id":id,"name":name});
+        socket
+            .send(Message::text(request.to_string()))
+            .await
+            .unwrap();
+        let frame = socket.next().await.unwrap().unwrap().into_text().unwrap();
+        let reply: serde_json::Value = serde_json::from_str(&frame).unwrap();
+        assert_eq!(reply["kind"], "projectRenamed");
+        if name == "Renamed" {
+            assert_eq!(reply["project"], serde_json::json!({"id":id,"name":name}));
+        } else {
+            assert!(reply["project"].is_null());
+        }
+    }
 }

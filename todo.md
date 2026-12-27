@@ -14,11 +14,10 @@ and UI checks. No live provider calls. Use `ui/test/<suite>.test.mjs`.
 
 ## Current story
 
-Rename a project in its preview. Click the name, select all, save on
-Enter or blur, cancel on Escape. See 116919, D3ym, i8cw. Change the
-local label only. Preserve the actual folder, project ID, pins, drafts
-and permissions. Reject duplicate or unreadable labels in Rust. Verify
-the next approval, failure recovery, reconnect and relaunch.
+Pin a project from the preview. Follow the local desktop reference
+in 116919 (cP, cR), u84i, Sy5U and BRvE. Check where a pinned folder
+appears. Keep chat pins separate and preserve folder identity, unread
+activity and drafts across relaunch. Skip if behavior remains unclear.
 
 ## Verified state
 
@@ -29,6 +28,8 @@ All 38 desktop scenarios passed on the extracted ZIP 1e73054 in 281s.
 See profile for invalid overrides. Never fall back to a default directory.
 See project-preview (116919, G14k) for 240 ms hover, keyboard focus,
 live counts including pinned chats, and wide and narrow alignment.
+See project-rename (116919, D3ym, i8cw) for the inline editor, lost
+acknowledgements, duplicate names and approval labels.
 The picker and tool approvals share Project::supports_label. New labels
 must be safe to display. Existing folders remain removable on retry.
 See project-attachment for /project collisions. Keep all paths for the
@@ -65,7 +66,7 @@ See recovery and reconnect suites for interruptions and offline edits.
 Drafts, registered projects and appearance persist locally. Completed
 chats, attachments and quotes stay in memory.
 
-GitHub Actions green through 1905f9d. Check HEAD (project preview).
+GitHub Actions green through 5dd02cd. Check HEAD (project rename).
 No PR at last check.
 Never wait for CI. Check pushed SHAs and PRs between local changes.
 
@@ -100,5 +101,5 @@ codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png. At 1121 × 758
 CSS pixels, sidebar 250 px, header 34 px, conversation 708 px wide,
 composer 14 px from bottom. Compare both 1121 and 390 wide. Either
 installed Codex bundle works. Check exact icons and fonts. Runvil branding.
-Re-rank after each delivery. Check project rename and
+Re-rank after each delivery. Check project pinning and
 practical project context. Leave GitHub login until late.

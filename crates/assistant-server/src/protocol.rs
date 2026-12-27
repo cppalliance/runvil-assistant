@@ -91,6 +91,10 @@ pub(super) enum Command {
     },
     CancelBrowse,
     AddProject,
+    RenameProject {
+        id: String,
+        name: String,
+    },
     RemoveProject {
         id: String,
     },
@@ -142,6 +146,9 @@ pub(super) enum Event {
     ProjectPicked {
         project: Option<Project>,
         failed: bool,
+    },
+    ProjectRenamed {
+        project: Option<Project>,
     },
     ProjectRemoved {
         id: String,

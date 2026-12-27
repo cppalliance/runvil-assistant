@@ -2,7 +2,8 @@ import type { Project } from "./protocol";
 import { projectMenu } from "./sidebar";
 
 type Group = {
-  name: string;
+  readonly name: string;
+  rename: (name: string) => void;
   list: HTMLUListElement;
   reveal: (chat?: HTMLButtonElement) => void;
   refresh: () => void;
@@ -16,6 +17,8 @@ function folderPages(list: HTMLUListElement, more: HTMLButtonElement, toggle: HT
   more.setAttribute("aria-controls", list.id);
 
   function refresh() {
+    const action = list.hidden ? "Expand folder" : "Collapse folder";
+    toggle.setAttribute("aria-label", action + " " + toggle.textContent.trim());
     const count = list.childElementCount;
     more.hidden = !!list.hidden || count <= firstPage;
     more.textContent = count > limit ? "Show more" : "Show less";
@@ -27,8 +30,6 @@ function folderPages(list: HTMLUListElement, more: HTMLButtonElement, toggle: HT
   function show(open: boolean) {
     list.hidden = !open;
     toggle.setAttribute("aria-expanded", String(open));
-    const action = open ? "Collapse folder" : "Expand folder";
-    toggle.setAttribute("aria-label", action + " " + toggle.textContent.trim());
     refresh();
   }
 
@@ -67,7 +68,11 @@ export function projectGroups(
   const folders = new Map<string, Group>();
 
   function add({ id, name }: Project) {
-    if (folders.has(id)) return;
+    const existing = folders.get(id);
+    if (existing) {
+      if (existing.name !== name) existing.rename(name);
+      return;
+    }
     const node = template.content.cloneNode(true);
     if (!(node instanceof DocumentFragment)) throw new Error("Missing project template");
     const root = node.querySelector(".project");
@@ -78,24 +83,29 @@ export function projectGroups(
     const list = node.querySelector("ul");
     const more = node.querySelector<HTMLButtonElement>(".show-more");
     if (!root || !toggle || !label || !create || !list || !options || !more) throw new Error("Missing project controls");
-    root.setAttribute("aria-label", name);
     options.title = "Project options";
     options.setAttribute("aria-label", options.title);
-    const menu = projectMenu(options, () => { requestRemoval(id, name); });
+    const menu = projectMenu(options, () => { requestRemoval(id, label.textContent); });
     options.after(menu);
     toggle.oncontextmenu = event => {
       event.preventDefault();
       options.focus();
       menu.showPopover();
     };
-    label.textContent = name;
     preview(toggle, id);
     list.id = "chats-" + id;
     toggle.setAttribute("aria-controls", list.id);
-    create.title = "Start new chat in " + name;
-    create.setAttribute("aria-label", create.title);
     create.onclick = () => { start(id); };
-    folders.set(id, { name, list, ...folderPages(list, more, toggle) });
+    const pages = folderPages(list, more, toggle);
+    const rename = (next: string) => {
+      label.textContent = next;
+      root.setAttribute("aria-label", next);
+      create.title = "Start new chat in " + next;
+      create.setAttribute("aria-label", create.title);
+      pages.refresh();
+    };
+    rename(name);
+    folders.set(id, { get name() { return label.textContent; }, rename, list, ...pages });
     host.append(node);
   }
 

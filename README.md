@@ -57,6 +57,14 @@ Hover over a folder or tab to its name to preview the number of chats.
 The count includes pinned chats and those hidden under **Show more**.
 The preview also shows how many are waiting for approval, unread or
 active. Press Escape to dismiss it without opening the folder.
+
+Click the project name in the preview to rename it. From the keyboard,
+focus the folder, press **Right** and then **Enter**. Press Enter again
+or click away to save. Escape cancels the edit. Choose a unique name
+of up to 1,024 UTF-8 bytes. Finish or stop the current turn first so
+that the project name on any approval stays consistent. Renaming only
+changes the local label. The folder and its files stay where they are.
+
 **New chat** starts outside the project. The app keeps folder paths in
 its local draft file. Adding a project sends nothing to a provider.
 Choose a folder with a name that can appear in tool approvals. Names
@@ -506,7 +514,8 @@ checks long clipboard text, `files` checks on-request sharing,
 checks background replies,
 `projects` covers folders and project tools, `project-preview` checks
 folder counts during a reply, `project-attachment` checks
-when a temporary path has the same name as the project root,
+when a temporary path has the same name as the project root, `project-rename`
+checks label changes across approvals and relaunches,
 and `window` covers chat, attachments, approvals and recovery. Pass multiple
 names to cover a change across features. Every selection includes `smoke`,
 which opens the app, sends a message, verifies both a partial and a final

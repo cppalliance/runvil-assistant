@@ -192,6 +192,38 @@ impl Updates {
         });
     }
 
+    /// Change only the label. Return the current summary even on a retry.
+    /// An unavailable store or a rejected name leaves the old label intact.
+    pub(super) fn rename_project(&self, id: &str, name: &str) -> Option<Project> {
+        let name = name.trim();
+        if name.len() > 1024 || !assistant_chat::Project::supports_label(name) {
+            return None;
+        }
+        let mut result = None;
+        self.snapshots.send_if_modified(|current| {
+            let Some(state) = current else { return false };
+            if state.projects.iter().any(|f| f.id != id && f.name == name) {
+                return false;
+            }
+            let Some(index) = state.projects.iter().position(|f| f.id == id) else {
+                return false;
+            };
+            let folder = &mut state.projects[index];
+            if folder.name == name {
+                result = Some(folder.summary());
+                return false;
+            }
+            let original = std::mem::replace(&mut folder.name, name.to_owned());
+            if !projects_fit(&state.projects) {
+                state.projects[index].name = original;
+                return false;
+            }
+            result = Some(state.projects[index].summary());
+            true
+        });
+        result
+    }
+
     pub(super) fn register(&self, path: PathBuf) -> io::Result<Project> {
         let mut result = None;
         self.snapshots.send_if_modified(|current| {
@@ -219,8 +251,7 @@ impl Updates {
             };
             result = Some(folder.summary());
             state.projects.push(folder);
-            // Reserve the draft budget independently of project paths.
-            if serde_json::to_vec(&state.projects).map_or(true, |data| data.len() > 240 * 1024) {
+            if !projects_fit(&state.projects) {
                 state.projects.pop();
                 result = None;
                 return false;
@@ -229,6 +260,11 @@ impl Updates {
         });
         result.ok_or_else(|| io::Error::other("Unable to add this project."))
     }
+}
+
+// Reserve the draft budget independently of project paths and labels.
+fn projects_fit(projects: &[Folder]) -> bool {
+    serde_json::to_vec(projects).is_ok_and(|data| data.len() <= 240 * 1024)
 }
 
 // Add context only if the last save is still failing at shutdown. Keep
@@ -387,6 +423,33 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn rename_only_changes_the_label_and_is_safe_to_retry() {
+        let dir = tempfile::tempdir().unwrap();
+        let (updates, task) = start(Storage::Directory(dir.path().into())).await;
+        let path = dir.path().join("Original");
+        let first = updates.register(path.clone()).unwrap();
+        let other = updates.register(dir.path().join("Other")).unwrap();
+        assert!(updates.rename_project("missing", "new").is_none());
+        for name in ["  ", " Other ", "abc\u{202e}", &"x".repeat(1025)] {
+            assert!(updates.rename_project(&first.id, name).is_none());
+        }
+        assert_eq!(updates.register(path.clone()).unwrap().name, "Original");
+        for name in [" Shared space ", "Shared space"] {
+            let renamed = updates.rename_project(&first.id, name).unwrap();
+            assert_eq!(renamed.id, first.id);
+            assert_eq!(renamed.name, "Shared space");
+        }
+        assert!(updates.rename_project(&other.id, "Shared space").is_none());
+        drop(updates);
+        task.await.unwrap().unwrap();
+        let (_, saved) = Store::open(dir.path().into()).unwrap();
+        assert_eq!(saved.projects[0].path, path);
+        assert_eq!(saved.projects[0].id, first.id);
+        assert_eq!(saved.projects[0].name, "Shared space");
+        assert_eq!(saved.projects[1].name, "Other");
+    }
+
+    #[tokio::test]
     async fn existing_projects_can_still_be_removed_when_the_name_cannot_be_approved() {
         let dir = tempfile::tempdir().unwrap();
         let name = "old\u{202e}";
@@ -420,6 +483,7 @@ mod tests {
         let (updates, task) = start(Storage::Directory(dir.path().into())).await;
         assert!(updates.snapshots.borrow().is_none());
         assert!(!updates.remove_project("missing"));
+        assert!(updates.rename_project("missing", "new").is_none());
         drop(updates);
         task.await.unwrap().unwrap();
         assert_eq!(fs::read_to_string(path).unwrap(), "broken");

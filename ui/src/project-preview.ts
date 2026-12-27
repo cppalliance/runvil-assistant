@@ -19,13 +19,14 @@ function summary(project: string, chats: Chat[]) {
 }
 
 // One preview for the whole sidebar. Only count chats for an open card.
-export function projectPreview(card: HTMLElement, chats: () => Chat[]): {
+export function projectPreview(card: HTMLElement, chats: () => Chat[], rename: (id: string, label: string) => void): {
   track: (button: HTMLButtonElement, id: string) => void;
   refresh: () => void;
 } {
-  const name = card.querySelector("strong");
+  const name = card.querySelector("button");
+  const input = card.querySelector("input");
   const status = card.querySelector("span");
-  if (!name || !status) throw new Error("Missing project summary");
+  if (!name || !input || !status) throw new Error("Missing project summary");
   let current: { button: HTMLButtonElement; id: string } | undefined;
   let timer: number | undefined;
 
@@ -33,8 +34,33 @@ export function projectPreview(card: HTMLElement, chats: () => Chat[]): {
     clearTimeout(timer);
     if (card.matches(":popover-open")) card.hidePopover();
   };
+  const finish = (save: boolean) => {
+    if (!current || input.hidden) return;
+    const id = current.id;
+    const next = input.value.trim();
+    input.hidden = true;
+    name.hidden = false;
+    if (save && next && next !== name.textContent) rename(id, next);
+  };
+  name.onclick = () => {
+    clearTimeout(timer);
+    input.value = name.textContent;
+    name.hidden = true;
+    input.hidden = false;
+    input.focus({ preventScroll: true });
+    input.select();
+  };
+  input.onblur = () => { finish(true); };
+  input.onkeydown = event => {
+    if (event.isComposing || (event.key !== "Enter" && event.key !== "Escape")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    finish(event.key === "Enter");
+    name.focus();
+  };
   card.onbeforetoggle = event => {
     if (event.newState !== "closed") return;
+    finish(true);
     current?.button.removeAttribute("aria-describedby");
     current = undefined;
   };
@@ -42,6 +68,8 @@ export function projectPreview(card: HTMLElement, chats: () => Chat[]): {
     if (!current) return;
     const { button, id } = current;
     if (!button.checkVisibility()) { close(); return; }
+    const label = button.textContent.trim();
+    if (name.textContent !== label) name.textContent = label;
     const text = summary(id, chats());
     if (status.textContent === text) return;
     status.textContent = text;
@@ -55,15 +83,24 @@ export function projectPreview(card: HTMLElement, chats: () => Chat[]): {
   };
   const leave = () => {
     clearTimeout(timer);
-    timer = window.setTimeout(close, 150);
+    timer = window.setTimeout(() => {
+      if (!card.matches(":focus-within")) close();
+    }, 150);
   };
   card.onpointerenter = () => { clearTimeout(timer); };
   card.onpointerleave = leave;
-  document.addEventListener("scroll", close, true);
-  document.addEventListener("wheel", close, { passive: true });
+  // Focusing and selecting a long name can scroll the input itself.
+  const outside = (event: Event) => {
+    if (event.target instanceof Node && !card.contains(event.target)) close();
+  };
+  document.addEventListener("scroll", outside, true);
+  document.addEventListener("wheel", outside, { passive: true });
   window.addEventListener("resize", close);
   window.addEventListener("blur", close);
-  document.addEventListener("pointerdown", close, true);
+  document.addEventListener("pointerdown", outside, true);
+  card.addEventListener("focusout", event => {
+    if (event.relatedTarget instanceof Node && !card.contains(event.relatedTarget)) close();
+  });
 
   const track = (button: HTMLButtonElement, id: string) => {
     const show = () => {
@@ -72,7 +109,6 @@ export function projectPreview(card: HTMLElement, chats: () => Chat[]): {
       close();
       if (document.querySelector("dialog[open], :popover-open")) return;
       current = { button, id };
-      name.textContent = button.textContent.trim();
       status.textContent = "";
       button.setAttribute("aria-describedby", card.id);
       card.showPopover();
@@ -85,7 +121,18 @@ export function projectPreview(card: HTMLElement, chats: () => Chat[]): {
     };
     button.onpointerleave = leave;
     button.onfocus = () => { if (button.matches(":focus-visible")) show(); };
-    button.onblur = close;
+    button.onblur = event => {
+      if (!(event.relatedTarget instanceof Node && card.contains(event.relatedTarget))) close();
+    };
+    button.setAttribute("aria-keyshortcuts", "ArrowRight");
+    button.onkeydown = event => {
+      if (event.key !== "ArrowRight" || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+      show();
+      if (current?.button === button) {
+        event.preventDefault();
+        name.focus();
+      }
+    };
     button.addEventListener("click", close);
   };
   return { track, refresh };

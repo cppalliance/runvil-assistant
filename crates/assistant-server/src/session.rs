@@ -111,6 +111,17 @@ async fn handshake(
     .await
 }
 
+async fn reject(socket: &mut WebSocket, id: String, message: &str) -> Option<()> {
+    send(
+        socket,
+        &Event::Failed {
+            id,
+            message: message.into(),
+        },
+    )
+    .await
+}
+
 async fn session(
     socket: &mut WebSocket,
     chats: Histories,
@@ -127,6 +138,15 @@ async fn session(
             }
             Incoming::Command(command) => command,
         };
+        if let Command::RenameProject { id, name } = next {
+            // Do not change which name identifies a project mid-approval.
+            let project = chats
+                .try_lock()
+                .ok()
+                .and_then(|_guard| inbox.updates.rename_project(&id, &name));
+            send(socket, &Event::ProjectRenamed { project }).await?;
+            continue;
+        }
         if let Command::RemoveProject { id } = next {
             let removed = chats
                 .try_lock()
@@ -172,12 +192,10 @@ async fn session(
         }
         if let Some(project) = project {
             let Some(folder) = inbox.updates.project(&project) else {
-                send(
+                reject(
                     socket,
-                    &Event::Failed {
-                        id,
-                        message: "Project unavailable. Reopen the folder and try again.".into(),
-                    },
+                    id,
+                    "Project unavailable. Reopen the folder and try again.",
                 )
                 .await?;
                 continue;
@@ -193,14 +211,7 @@ async fn session(
         }
         let closing = {
             let Ok(mut histories) = chats.try_lock() else {
-                send(
-                    socket,
-                    &Event::Failed {
-                        id,
-                        message: "Another request is still running.".into(),
-                    },
-                )
-                .await?;
+                reject(socket, id, "Another request is still running.").await?;
                 continue;
             };
             turn(
@@ -249,6 +260,9 @@ async fn turn(
                                 let _ = respond.send(allow);
                             }
                         }
+                        Command::RenameProject { .. } => {
+                            send(socket, &Event::ProjectRenamed { project: None }).await?;
+                        }
                         Command::RemoveProject { id } => {
                             send(socket, &Event::ProjectRemoved { id, removed: false }).await?;
                         }
@@ -257,7 +271,7 @@ async fn turn(
                         }
                         Command::AddProject | Command::Remember { .. } | Command::Browse { .. } | Command::Inspect { .. } | Command::CancelBrowse
                             | Command::Stop { .. } | Command::Decide { .. } => (),
-                        Command::Ask { id: extra, .. } => send(socket, &Event::Failed { id: extra, message: "Wait for this reply or stop it first.".into() }).await?,
+                        Command::Ask { id: extra, .. } => reject(socket, extra, "Wait for this reply or stop it first.").await?,
                     }
                 },
             }

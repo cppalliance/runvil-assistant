@@ -26,7 +26,7 @@ test("preview every chat in a folder and follow its activity without opening it"
   const folder = page.getByRole("group", { name: "Runvil", exact: true });
   const trigger = folder.getByRole("button", { name: /^(Collapse|Expand) folder Runvil/ });
   const other = page.getByRole("button", { name: "Collapse folder Teachpad" });
-  const card = page.getByRole("tooltip");
+  const card = page.getByRole("dialog", { name: "Project preview" });
   const closed = () => card.waitFor({ state: "hidden" });
   const check = async (name, counts) => {
     await card.getByText(name, { exact: true }).waitFor();

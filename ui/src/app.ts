@@ -45,7 +45,7 @@ const showSectionActivity = sectionActivity();
 const addProject = element("add-project", HTMLButtonElement);
 const projectName = element("project-name", HTMLElement);
 const projectWarning = element("project-warning", HTMLElement);
-const preview = projectPreview(element("project-preview", HTMLElement), () => allChats);
+const preview = projectPreview(element("project-preview", HTMLElement), () => allChats, renameProject);
 const projects = projectGroups(
   element("projects", HTMLElement),
   element("folder", HTMLTemplateElement),
@@ -214,6 +214,18 @@ type Pending = Outgoing & {
 let active: Chat | undefined;
 let activeProject: string | null = null;
 let picking = false;
+
+function renameProject(id: string, name: string): void {
+  const busy = !!pending;
+  if (!busy && online && transmit({ kind: "renameProject", id, name })) {
+    projectWarning.hidden = true;
+    return;
+  }
+  projectWarning.hidden = false;
+  projectWarning.textContent = busy
+    ? "Finish or stop the running request before renaming a project."
+    : "Reconnect to rename this project.";
+}
 
 function openFolder() {
   if (addProject.disabled) return;
@@ -903,6 +915,13 @@ function receive(event: Event) {
   }
   if (event.kind === "projectRemoved") {
     removeProject.complete(event.id, event.removed);
+    return;
+  }
+  if (event.kind === "projectRenamed") {
+    projectWarning.hidden = !!event.project;
+    projectWarning.textContent = event.project ? "" : "Failed to rename project. Choose a unique, readable name.";
+    if (event.project) projects.add(event.project);
+    refresh();
     return;
   }
   if (event.kind === "projectPicked") {
