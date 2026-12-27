@@ -82,7 +82,7 @@ const message = z.discriminatedUnion("kind", [
   }),
   z.object({
     kind: z.literal("read"), id: z.string(), step: z.int().positive(),
-    project: z.string().nullable(),
+    automatic: z.boolean(), project: z.string().nullable(),
     path: z.string(), offset: z.int32().nullable(), limit: z.uint32().nullable(),
   }),
   z.object({

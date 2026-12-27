@@ -128,6 +128,7 @@ pub(super) fn approval_event(
         } => Event::Read {
             id,
             step,
+            automatic,
             project,
             path,
             offset,

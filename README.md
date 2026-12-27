@@ -619,6 +619,13 @@ temporary text copies and send results to the model. They cannot access
 host folders. Each command still goes through validation and appears in
 activity. Read, search and MCP calls still ask separately.
 
+For a project **Read**, open **Approval options** and choose **Allow
+reads of this file for this turn**. Later Reads can send any range or
+the whole file at that exact path without asking again. The file may
+have changed since your first approval. Other paths, attachments,
+searches and commands get no permission from this choice.
+Expand a later Read to see **Allowed for this turn**.
+
 The permission survives a reconnect or window reload. **Stop** ends the
 turn, including the grant and any outstanding approval. The next message
 starts with no grant, even when queued or sent in the same chat.
@@ -721,7 +728,8 @@ The app uses a read-only Runvil filesystem scoped to this call and file.
 
 A whole-file read over 16 MiB fails without sending file contents to the
 model. For a large text file, retry with a specific offset and line limit.
-That range needs its own approval. Runvil may scan the entire file locally
+That range needs its own approval unless you already allowed reads of
+this file for this turn. Runvil may scan the entire file locally
 to find the lines. PDFs have to fit in full before conversion, even for
 a line range. Use a smaller PDF or a text excerpt.
 

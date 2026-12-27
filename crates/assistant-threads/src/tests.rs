@@ -400,6 +400,155 @@ async fn command_grant_survives_reconnect_but_never_authorizes_a_file_read() {
 }
 
 #[tokio::test]
+async fn read_grant_covers_only_the_reviewed_project_file_for_one_turn() {
+    const FILE: &str = "/project/note.txt";
+    let read = |project: Option<&str>, path: &str, offset: Option<i32>| Operation::Read {
+        project: project.map(str::to_owned),
+        path: path.into(),
+        offset,
+        limit: offset.map(|_| 1),
+    };
+    timeout(Duration::from_secs(2), async {
+        let (threads, tx, _) = running();
+        let turn = key("chat", "turn");
+        let mut window = threads.resume(&turn, 0).unwrap();
+        let project = Some("Runvil");
+        for (step, decision) in [(1, Decision::Once), (2, Decision::ReadFileThisTurn)] {
+            let wait = request(&tx, step, read(project, FILE, Some(1)));
+            assert!(matches!(
+                &*window.next().await.unwrap(),
+                TurnEvent::Read {
+                    automatic: false,
+                    ..
+                }
+            ));
+            assert_eq!(window.status().approval, Some(step));
+            window.decide("turn", step, decision).await;
+            assert!(wait.await.unwrap());
+        }
+        drop(window);
+
+        for (step, offset) in [(3, Some(2)), (4, None)] {
+            assert!(
+                request(&tx, step, read(project, FILE, offset))
+                    .await
+                    .unwrap()
+            );
+        }
+        let mut window = threads.resume(&turn, 2).unwrap();
+        assert_eq!(window.status().approval, None);
+        for expected in [Some(2), None] {
+            assert!(matches!(
+                &*window.next().await.unwrap(),
+                TurnEvent::Read { automatic: true, offset, .. } if *offset == expected
+            ));
+        }
+
+        for (step, operation) in (5..).zip([
+            read(project, "/project/note.txt.bak", None),
+            read(project, "/project/NOTE.txt", None),
+            read(Some("Other"), FILE, None),
+            read(None, FILE, None),
+            Operation::SearchProjectFile {
+                project: "Runvil".into(),
+                path: FILE.into(),
+                query: "notes".into(),
+            },
+        ]) {
+            let project_file = matches!(
+                operation,
+                Operation::Read {
+                    project: Some(_),
+                    ..
+                }
+            );
+            let wait = request(&tx, step, operation);
+            window.next().await.unwrap();
+            assert_eq!(window.status().approval, Some(step));
+            let wrong_step_or_tool = if project_file { 2 } else { step };
+            window
+                .decide("turn", wrong_step_or_tool, Decision::ReadFileThisTurn)
+                .await;
+            window.decide("turn", step, Decision::Deny).await;
+            assert!(!wait.await.unwrap());
+        }
+        window.stop("turn").await;
+        assert!(matches!(
+            &*window.next().await.unwrap(),
+            TurnEvent::Stopped { .. }
+        ));
+
+        let (fresh, tx, _) = running();
+        let mut window = fresh.resume(&turn, 0).unwrap();
+        let wait = request(&tx, 1, read(project, FILE, None));
+        window.next().await.unwrap();
+        assert_eq!(window.status().approval, Some(1));
+        window.decide("turn", 1, Decision::Deny).await;
+        assert!(!wait.await.unwrap());
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn abandoned_read_cannot_grant_access_and_stop_beats_a_queued_automatic_read() {
+    timeout(Duration::from_secs(2), async {
+        let (threads, tx, _) = running();
+        let turn = key("chat", "turn");
+        let read = |step| {
+            request(
+                &tx,
+                step,
+                Operation::Read {
+                    project: Some("Runvil".into()),
+                    path: "/project/note.txt".into(),
+                    offset: None,
+                    limit: Some(1),
+                },
+            )
+        };
+
+        let mut window = threads.resume(&turn, 0).unwrap();
+        let abandoned = read(1);
+        window.next().await.unwrap();
+        // The tool waiter has canceled. Sending a decision to the actor
+        // is not enough to authorize later reads when delivery fails.
+        drop(abandoned);
+        window.decide("turn", 1, Decision::ReadFileThisTurn).await;
+        drop(window);
+
+        let mut resumed = threads.resume(&turn, 1).unwrap();
+        let second = read(2);
+        assert!(matches!(
+            &*resumed.next().await.unwrap(),
+            TurnEvent::Read {
+                step: 2,
+                automatic: false,
+                ..
+            }
+        ));
+        assert_eq!(resumed.status().approval, Some(2));
+        resumed.decide("turn", 2, Decision::ReadFileThisTurn).await;
+        assert!(second.await.unwrap());
+
+        // Both messages reach the actor before this runtime thread yields.
+        // The prior grant must not allow step 3 to outrun Stop.
+        let queued = read(3);
+        resumed.control.try_send(Control::Stop).unwrap();
+        assert!(queued.await.is_err());
+        assert!(matches!(
+            &*resumed.next().await.unwrap(),
+            TurnEvent::Stopped { .. }
+        ));
+        assert_eq!(resumed.status().through, 3);
+        assert_eq!(resumed.status().approval, None);
+        assert!(resumed.next().await.is_none());
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
 async fn reconnect_replays_a_running_tool_without_reopening_its_review() {
     timeout(Duration::from_secs(2), async {
         let (threads, tx, _) = running();

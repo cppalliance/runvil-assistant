@@ -349,6 +349,8 @@ pub enum Decision {
     Once,
     /// Approve this Shell operation and later Shell commands in this turn's private files.
     CommandsThisTurn,
+    /// Allow Read on any range or the whole reviewed project file for this turn.
+    ReadFileThisTurn,
 }
 
 /// Reported tool result after approval or denial.
@@ -582,6 +584,8 @@ pub enum TurnEvent {
         id: String,
         /// One-based tool step within this turn.
         step: u32,
+        /// Already approved for this exact project file in the current turn.
+        automatic: bool,
         /// Project scope for this operation.
         project: Option<String>,
         /// Selected path.

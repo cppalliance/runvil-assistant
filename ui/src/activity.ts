@@ -47,6 +47,7 @@ function describe(event: Review) {
   if (event.offset !== null) range.push("Offset " + event.offset.toString());
   if (event.limit !== null) range.push("Limit " + event.limit.toString());
   if (event.offset === null && event.limit === null) range.push("Whole file");
+  if (event.automatic) range.push("Allowed for this turn");
   return { tool: "Read", target: event.path, detail: range.join(" · ") };
 }
 
@@ -196,7 +197,11 @@ function action(label: string, respond: () => void) {
   return button;
 }
 
-function commandApproval(allow: HTMLButtonElement, respond: (decision: Decision) => void) {
+function approvalButton(event: Review, respond: (decision: Decision) => void) {
+  const allow = action("Allow once", () => { respond("once"); });
+  allow.className = "allow";
+  if (event.kind !== "review" && (event.kind !== "read" || event.project === null)) return allow;
+
   const split = document.createElement("div");
   split.className = "command-approval";
   const menu = document.createElement("div");
@@ -220,11 +225,15 @@ function commandApproval(allow: HTMLButtonElement, respond: (decision: Decision)
   }
   const once = choice("Allow once", "once");
   once.autofocus = true;
-  const grant = choice("Allow commands for this turn", "commandsThisTurn");
+  const grant = event.kind === "review"
+    ? choice("Allow commands for this turn", "commandsThisTurn")
+    : choice("Allow reads of this file for this turn", "readFileThisTurn");
   const hint = document.createElement("small");
   grant.ariaLabel = grant.textContent;
-  grant.ariaDescription = hint.textContent = "All later Shell commands can read and modify temporary copies "
-    + "and send results to the model without asking again. They cannot access folders on your computer.";
+  grant.ariaDescription = hint.textContent = event.kind === "review"
+    ? "All later Shell commands can read and modify temporary copies "
+      + "and send results to the model without asking again. They cannot access folders on your computer."
+    : "Later reads can send any range or the whole file to the model without asking again.";
   grant.append(hint);
   menu.append(once, grant);
   menuNavigation(menu, [once, grant]);
@@ -404,7 +413,8 @@ export function activity(model: string, filenames: string[], source: TurnSource,
     const card = document.createElement("section");
     card.className = "approval";
     card.tabIndex = -1;
-    card.setAttribute("aria-label", event.kind === "review" && event.automatic ? "Running command" : label);
+    const automatic = "automatic" in event && event.automatic;
+    card.ariaLabel = automatic ? (event.kind === "read" ? "Reading file" : "Running command") : label;
     const heading = document.createElement("h2");
     heading.textContent = question;
     const note = document.createElement("p");
@@ -465,10 +475,7 @@ export function activity(model: string, filenames: string[], source: TurnSource,
     // A past review still supplies the command and scope for its output.
     // Never attach a decision control for it, even between replay frames.
     if (!decide) return;
-    const allow = action("Allow once", () => { respond("once"); });
-    allow.className = "allow";
-    actions.append(action("Deny", () => { respond("deny"); }),
-      event.kind === "review" ? commandApproval(allow, respond) : allow);
+    actions.append(action("Deny", () => { respond("deny"); }), approvalButton(event, respond));
     approval = card;
     show("Waiting for approval");
     element.append(card);

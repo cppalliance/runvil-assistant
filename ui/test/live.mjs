@@ -30,7 +30,7 @@ async function project(profile, name, secret) {
   }));
 }
 
-const read = (path, project) => ({ kind: "read", project, path, offset: 1, limit: 1 });
+const read = (path, project) => ({ kind: "read", automatic: false, project, path, offset: 1, limit: 1 });
 const hidden = randomBytes(5).toString("hex") + ".txt";
 async function recoverRead({ page, send, approve, next, answer, secret }) {
   await send("Use Read with offset 1 and limit 1 for /project/missing.txt. Wait for its result. "

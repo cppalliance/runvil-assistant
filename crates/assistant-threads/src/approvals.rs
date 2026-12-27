@@ -1,5 +1,7 @@
 //! Permission belongs to the running turn, independent of its subscribers.
 
+use std::collections::HashSet;
+
 use assistant_chat::Operation;
 use assistant_protocol::Decision;
 use tokio::sync::{oneshot, watch};
@@ -9,12 +11,18 @@ use super::{Timeline, events};
 #[derive(Default)]
 pub(super) struct Reviews {
     pending: Option<Pending>,
-    commands: bool,
+    grants: HashSet<Grant>,
+}
+
+#[derive(Hash, PartialEq, Eq)]
+enum Grant {
+    Commands,
+    Read { project: String, path: String },
 }
 
 struct Pending {
     step: u32,
-    shell: bool,
+    grant: Option<Grant>,
     respond: oneshot::Sender<bool>,
 }
 
@@ -27,10 +35,23 @@ impl Reviews {
         respond: oneshot::Sender<bool>,
         publish: &watch::Sender<Timeline>,
     ) {
-        let shell = matches!(operation, Operation::Shell { .. });
-        let automatic = shell && self.commands;
+        // The turn has one fixed project. Every dispatch still opens a fresh
+        // read-only VFS grant for this exact path, regardless of line range.
+        let grant = match &operation {
+            Operation::Shell { .. } => Some(Grant::Commands),
+            Operation::Read {
+                project: Some(project),
+                path,
+                ..
+            } => Some(Grant::Read {
+                project: project.clone(),
+                path: path.clone(),
+            }),
+            _ => None,
+        };
+        let automatic = grant.as_ref().is_some_and(|g| self.grants.contains(g));
         let event = events::approval_event(id.to_owned(), step, operation, automatic);
-        // Make the command replayable before releasing it to the plugin.
+        // Make the operation replayable before releasing it to the plugin.
         publish.send_modify(|state| {
             state.approval = (!automatic).then_some(step);
             state.push(event);
@@ -40,7 +61,7 @@ impl Reviews {
         } else {
             self.pending = Some(Pending {
                 step,
-                shell,
+                grant,
                 respond,
             });
         }
@@ -52,20 +73,25 @@ impl Reviews {
         decision: Decision,
         publish: &watch::Sender<Timeline>,
     ) {
-        let (allow, grant) = match decision {
-            Decision::Deny => (false, false),
-            Decision::Once => (true, false),
-            Decision::CommandsThisTurn => (true, true),
-        };
-        let Some(pending) = self
-            .pending
-            .take_if(|p| p.step == step && (!grant || p.shell))
-        else {
+        let Some(pending) = self.pending.take_if(|p| {
+            p.step == step
+                && match decision {
+                    Decision::Deny | Decision::Once => true,
+                    Decision::CommandsThisTurn => matches!(p.grant, Some(Grant::Commands)),
+                    Decision::ReadFileThisTurn => matches!(p.grant, Some(Grant::Read { .. })),
+                }
+        }) else {
             return;
         };
         publish.send_modify(|state| state.approval = None);
-        if pending.respond.send(allow).is_ok() && grant {
-            self.commands = true;
+        if pending.respond.send(decision != Decision::Deny).is_ok()
+            && matches!(
+                decision,
+                Decision::CommandsThisTurn | Decision::ReadFileThisTurn
+            )
+            && let Some(grant) = pending.grant
+        {
+            self.grants.insert(grant);
         }
     }
 }

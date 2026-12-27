@@ -46,7 +46,7 @@ tokens: number | null,
  * Effective context capacity for this deployment.
  */
 window: number | null, };
-export type Decision = "deny" | "once" | "commandsThisTurn";
+export type Decision = "deny" | "once" | "commandsThisTurn" | "readFileThisTurn";
 export type Outcome = "completed" | "failed" | "declined";
 export type Project = {
 /**
@@ -627,6 +627,10 @@ id: string,
  * One-based tool step within this turn.
  */
 step: number,
+/**
+ * Already approved for this exact project file in the current turn.
+ */
+automatic: boolean,
 /**
  * Project scope for this operation.
  */
