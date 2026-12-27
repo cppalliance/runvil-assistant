@@ -318,6 +318,31 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   assert.equal(await prompt.inputValue(), "First draft\nline two");
   await page.keyboard.press("Control+Alt+ArrowLeft");
   assert.equal(await prompt.inputValue(), "<b>another draft</b>");
+  await prompt.press("Control+k");
+  const search = page.getByRole("combobox", { name: "Search chats" });
+  await search.fill("unmatched words");
+  await page.getByText("No matches", { exact: true }).waitFor();
+  await search.press("Enter");
+  assert.ok(await search.isVisible());
+  await search.press("Escape");
+  assert.equal(await prompt.inputValue(), "<b>another draft</b>");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await search.fill("LINE TWO");
+  assert.equal(await page.getByRole("option").count(), 1);
+  await page.getByRole("option", { name: "First draft" }).click();
+  assert.equal(await prompt.inputValue(), "First draft\nline two");
+  await prompt.press("Control+k");
+  await search.fill("draft");
+  assert.equal(await page.getByRole("option").count(), 2);
+  await search.press("ArrowDown");
+  assert.equal(await page.getByRole("option", { selected: true }).textContent(), "First draft");
+  await search.press("ArrowUp");
+  if (process.env.ASSISTANT_SCREENSHOT) {
+    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../search.png"), scale: "css" });
+  }
+  await search.press("Enter");
+  assert.equal(await prompt.inputValue(), "<b>another draft</b>");
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "prompt");
   await page.keyboard.press("Control+Shift+s");
   assert.equal(await page.getByRole("navigation").count(), 1);
   await prompt.fill("Hello there");

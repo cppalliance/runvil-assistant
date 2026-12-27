@@ -4,6 +4,7 @@ import type { Attachment, Drafts } from "./protocol";
 import { connect } from "./connection";
 import { answerActions } from "./clipboard";
 import { renderAnswer } from "./markdown";
+import { chatSearch } from "./search";
 import type { Event } from "./protocol";
 import { duration, turn } from "./transcript";
 
@@ -424,6 +425,21 @@ prompt.onkeydown = event => {
 };
 
 create.onclick = () => { select(); };
+const switcher = element("switcher", HTMLDialogElement);
+const search = chatSearch(
+  switcher,
+  element("query", HTMLInputElement),
+  element("results", HTMLElement),
+  element("no-results", HTMLElement),
+  () => allChats.slice().reverse().map(chat => ({
+    title: chat.button.textContent || "New chat",
+    draft: chat.text,
+    choose: () => { select(chat); },
+  })),
+);
+element("search", HTMLButtonElement).onclick = search;
+element("close-search", HTMLButtonElement).onclick = () => { switcher.close(); };
+
 function moveInSidebar(previous: boolean) {
   // The sidebar presents the newest chat first.
   const index = active ? allChats.indexOf(active) : allChats.length;
@@ -434,8 +450,13 @@ function moveInSidebar(previous: boolean) {
 }
 
 document.addEventListener("keydown", event => {
-  if (picker.open || event.isComposing) return;
+  if (picker.open || switcher.open || event.isComposing) return;
   const primary = event.ctrlKey || event.metaKey;
+  if (primary && !event.altKey && !event.shiftKey && event.code === "KeyK") {
+    event.preventDefault();
+    search();
+    return;
+  }
   if (primary && event.altKey && !event.shiftKey) {
     const previous = event.code === "BracketLeft" || event.code === "ArrowLeft";
     const next = event.code === "BracketRight" || event.code === "ArrowRight";

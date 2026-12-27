@@ -6,11 +6,11 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Find and open a chat with Ctrl+K, even with the sidebar hidden. Start with
-the session's chat titles and drafts. Cover keyboard and pointer selection,
-no matches, Escape, focus and returning to the original draft. In the bundle
-see codex.commandMenu.chatSearchPlaceholder, codex.commandMenu.noResults and
-codex.command.searchChats.
+Let an approved shell command inspect a text file attached to this turn.
+Put only the selected snapshot into the in-memory Runvil VFS. Display
+its virtual path before approval. No host mount, write-back, past attachment
+or automatic execution. Test successful reads in the model loop, isolation
+in the next turn, and invalid names.
 
 ## Where to resume
 
@@ -30,7 +30,7 @@ No engine or orchestration runner. Each approved call can use the turn's
 private runvil-vfs memory files. No host mounts. Expanding Worked for, Ran
 a command, then Shell shows the output. Each decision is scoped to both
 turn and step. See README.md for commands.
-The desktop supports Ctrl+B, Ctrl+Shift+S, Ctrl+Alt+Left and Right, bracket
+Ctrl+K searches chat titles and draft text. The desktop supports Ctrl+B, Ctrl+Shift+S, Ctrl+Alt+Left and Right, bracket
 equivalents and Ctrl+Alt+A for the next chat waiting for approval.
 Check Actions and PR feedback after each commit. First green hosted run
 52054883357 at a314c62. The real WebView2 test uses a temporary standard

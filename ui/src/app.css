@@ -564,4 +564,52 @@
     background: var(--ink);
     color: var(--paper);
   }
+
+  .switcher {
+    width: min(92vw, 540px);
+    padding: 6px;
+    margin-block: min(18dvh, 130px) auto;
+    max-height: 72dvh;
+  }
+
+  .search-field {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 6px 4px 10px;
+    color: var(--secondary);
+  }
+
+  .search-field input {
+    flex: 1;
+    min-width: 0;
+    padding: 4px 0;
+    font-size: 16px;
+    border: 0;
+    outline: none;
+    color: var(--ink);
+  }
+
+  #results:not(:empty) {
+    border-block-start: 1px solid var(--line);
+    max-height: 52dvh;
+    overflow: auto;
+    padding-block-start: 6px;
+  }
+
+  [role="option"] {
+    padding: 9px 12px;
+    border-radius: 9px;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  [role="option"][aria-selected="true"] { background: var(--hover); }
+
+  #no-results {
+    padding: 26px;
+    text-align: center;
+  }
 }
