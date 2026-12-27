@@ -79,11 +79,16 @@ async function provider(t) {
 
 async function checkShell(page, prompt, fixture) {
   const question = "Calculate using a shell";
-  fixture.requestCommands("printf 42", "printf denied");
+  fixture.requestCommands("cat /report.txt", "printf denied");
+  await page.locator("#source").setInputFiles({
+    name: "report.txt", mimeType: "text/plain", buffer: Buffer.from("42 is from the snapshot"),
+  });
+  await page.locator("#filename").getByText("report.txt", { exact: true }).waitFor();
   await prompt.fill(question);
   await prompt.press("Enter");
   const approval = page.locator(".approval");
-  await approval.getByText("printf 42").waitFor();
+  await approval.getByText("cat /report.txt").waitFor();
+  await approval.getByText(/File copy \/report\.txt/).waitFor();
   await page.getByRole("button", { name: "New chat" }).click();
   await prompt.fill("Keep this draft");
   await page.getByText("Command approval · Ctrl+Alt+A").waitFor();
@@ -108,17 +113,17 @@ async function checkShell(page, prompt, fixture) {
   assert.equal(fixture.exchanges.length, first + 1);
   const replies = fixture.exchanges.at(-1).messages.filter(m => m.role === "tool");
   assert.equal(replies.length, 2);
-  assert.match(JSON.stringify(replies[0]), /42/);
+  assert.match(JSON.stringify(replies[0]), /42 is from the snapshot/);
   assert.match(JSON.stringify(replies[1]), /declined/);
   fixture.finish(" again");
   const row = page.locator("article").last();
   await row.getByText(/Worked for/).click();
   await row.getByText("Ran a command", { exact: true }).press("Enter");
-  await row.getByText("Shell · printf 42", { exact: true }).click();
+  await row.getByText("Shell · cat /report.txt", { exact: true }).click();
   await row.locator("pre").filter({ hasText: "42" }).last().waitFor();
   assert.match(await row.locator("pre").last().textContent(), /declined/);
   const output = row.locator("pre").nth(1);
-  assert.match(await output.textContent(), /42/);
+  assert.match(await output.textContent(), /42 is from the snapshot/);
   await page.waitForFunction(node => node.getBoundingClientRect().bottom <=
     node.closest(".transcript").getBoundingClientRect().bottom, await output.elementHandle());
   if (process.env.ASSISTANT_SCREENSHOT) {
@@ -126,17 +131,19 @@ async function checkShell(page, prompt, fixture) {
   }
   await row.getByText(/Worked for/).click();
   assert.ok(await row.getByText("Ran a command", { exact: true }).isHidden());
-  fixture.requestCommands("printf pear > /note", "cat /note");
+  fixture.requestCommands("printf pear > /note", "cat /note; cat /report.txt");
   await prompt.fill("Use a scratch file");
   await prompt.press("Enter");
   await approval.getByText("printf pear > /note").waitFor();
   await approval.getByRole("button", { name: "Allow once" }).click();
-  await approval.getByText("cat /note").waitFor();
+  await approval.getByText("cat /note; cat /report.txt").waitFor();
+  assert.doesNotMatch(await approval.textContent(), /File copy/);
   await approval.getByRole("button", { name: "Allow once" }).click();
   await answer.getByText("Hello", { exact: true }).waitFor();
   const result = fixture.exchanges.at(-1).messages.at(-1);
   assert.equal(result.role, "tool");
   assert.match(JSON.stringify(result), /pear/);
+  assert.doesNotMatch(JSON.stringify(result), /42 is from the snapshot/);
   fixture.finish(" again");
   await row.getByText(/Worked for/).click();
   await row.getByText("Ran 2 commands", { exact: true }).click();

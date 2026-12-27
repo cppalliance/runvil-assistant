@@ -37,7 +37,7 @@ function action(label: string, respond: () => void) {
   return button;
 }
 
-export function activity(): {
+export function activity(filename?: string): {
   element: HTMLElement;
   status: HTMLElement;
   review: (event: Review, decide: (allow: boolean) => boolean) => HTMLElement;
@@ -66,6 +66,7 @@ export function activity(): {
     heading.textContent = "Allow Runvil to run this command?";
     const note = document.createElement("p");
     note.textContent = "Shell · In-memory files only · Working directory " + directory;
+    if (filename) note.append(" · File copy /" + filename);
     const actions = document.createElement("div");
     actions.className = "dialog-actions";
     function respond(allow: boolean) {

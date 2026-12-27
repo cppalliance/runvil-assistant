@@ -23,6 +23,46 @@ struct Request {
     result: oneshot::Sender<Result<String, &'static str>>,
 }
 
+/// The only initial file a turn can expose to its shell. It has no link
+/// to the original on disk.
+pub struct Snapshot {
+    name: String,
+    contents: String,
+}
+
+impl Snapshot {
+    /// Accept a single named, bounded UTF-8 source file.
+    ///
+    /// # Errors
+    /// Rejects path components, reserved names, binary and oversize input.
+    pub fn new(name: String, contents: String) -> Result<Self, &'static str> {
+        if name.trim().is_empty()
+            || matches!(name.as_str(), "." | "..")
+            || name.len() > 1024
+            || name.contains(['/', '\\', ':'])
+            || name.chars().any(char::is_control)
+        {
+            return Err("Choose a file with a valid name.");
+        }
+        if contents.contains('\0') || contents.len() > 64 * 1024 {
+            return Err("Choose a UTF-8 text file of 64 KB or less.");
+        }
+        Ok(Self { name, contents })
+    }
+
+    /// Filename relative to the root of the turn's virtual files.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Original contents, independent of subsequent shell changes.
+    #[must_use]
+    pub fn contents(&self) -> &str {
+        &self.contents
+    }
+}
+
 /// One isolated shell workspace for a single turn. Release it by dropping
 /// the handle. Every call starts a new interpreter over the same memory files.
 pub struct Shell {
@@ -35,12 +75,20 @@ impl Shell {
     ///
     /// # Errors
     /// Fails if the linked plugin cannot initialize or offer the shell tool.
-    pub async fn open() -> Result<Self, &'static str> {
+    pub async fn open(snapshot: Option<&Snapshot>) -> Result<Self, &'static str> {
+        let vfs = VfsRef::new(MemoryBackend::new());
+        if let Some(file) = snapshot {
+            vfs.acquire(Origin::new("attachment"))
+                .and_then(|access| {
+                    access.write(&format!("/{}", file.name()), file.contents().as_bytes())
+                })
+                .map_err(|_| "Could not copy the attachment into the shell.")?;
+        }
         let (ready, opened) = oneshot::channel();
         let (tx, rx) = mpsc::channel(1);
         // Bashkit owns a Tokio runtime. Loading and finally dropping its
         // registry must both happen outside an async task.
-        tokio::task::spawn_blocking(move || worker(ready, rx));
+        tokio::task::spawn_blocking(move || worker(ready, rx, &vfs));
         let offer = opened.await.map_err(|_| "Shell plugin unavailable.")?;
         Ok(Self {
             offer,
@@ -87,7 +135,7 @@ impl Shell {
     }
 }
 
-fn worker(ready: oneshot::Sender<ToolOffer>, mut requests: mpsc::Receiver<Request>) {
+fn worker(ready: oneshot::Sender<ToolOffer>, mut requests: mpsc::Receiver<Request>, vfs: &VfsRef) {
     let mut registry = PackRegistry::new();
     let report = insert_plugin(
         &mut registry,
@@ -117,12 +165,11 @@ fn worker(ready: oneshot::Sender<ToolOffer>, mut requests: mpsc::Receiver<Reques
     let Ok(tool_id) = ToolId::from_tool_info(&tool) else {
         return;
     };
-    let vfs = VfsRef::new(MemoryBackend::new());
     if ready.send(ToolOffer::from(&tool)).is_err() {
         return;
     }
     while let Some(request) = requests.blocking_recv() {
-        runtime.block_on(execute(request, &pack, &tool_id, &vfs));
+        runtime.block_on(execute(request, &pack, &tool_id, vfs));
     }
 }
 
@@ -159,7 +206,15 @@ mod tests {
 
     #[tokio::test]
     async fn only_run_the_offered_plugin_in_ephemeral_files() {
-        let shell = Shell::open().await.unwrap();
+        let file = Snapshot::new("note".into(), "original".into()).unwrap();
+        let shell = Shell::open(Some(&file)).await.unwrap();
+        assert!(
+            shell
+                .run(&call("cat /note"))
+                .await
+                .unwrap()
+                .contains("original")
+        );
         assert_eq!(shell.offer().name, "Shell");
         assert!(shell.command(&call(" ")).is_none());
         let mut unsupported = call("echo no");
@@ -178,7 +233,8 @@ mod tests {
                 .contains("apple")
         );
         drop(shell);
-        let another = Shell::open().await.unwrap();
+        assert_eq!(file.contents(), "original");
+        let another = Shell::open(None).await.unwrap();
         assert!(
             !another
                 .run(&call("cat /note"))

@@ -18,7 +18,7 @@ export function turn(prompt: string, model: string, filename?: string): {
     question.append(file);
   }
   question.append(prompt);
-  const progress = activity();
+  const progress = activity(filename);
   const status = progress.status;
   status.title = model;
   status.textContent = "Working…";

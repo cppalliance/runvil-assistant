@@ -6,11 +6,10 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Let an approved shell command inspect a text file attached to this turn.
-Put only the selected snapshot into the in-memory Runvil VFS. Display
-its virtual path before approval. No host mount, write-back, past attachment
-or automatic execution. Test successful reads in the model loop, isolation
-in the next turn, and invalid names.
+Read earlier messages during streaming without losing the reading position.
+Return to the latest message with the Codex “Scroll to bottom” button.
+Check the control hides at the bottom and on new chats. Switch back and
+verify both the reading position and the ability to resume following.
 
 ## Where to resume
 
@@ -27,13 +26,16 @@ and images stay inert. Tests use a local HTTP provider via the Runvil
 client. No live provider calls. Shell is the actual linked Runvil Bashkit
 plugin, with runvil-plugin and the standalone harness-plugin-loader library.
 No engine or orchestration runner. Each approved call can use the turn's
-private runvil-vfs memory files. No host mounts. Expanding Worked for, Ran
+private runvil-vfs memory files. The approval shows the attachment copy's
+virtual path. The desktop test verifies the copy disappears on the next
+turn. No host mounts. Expanding Worked for, Ran
 a command, then Shell shows the output. Each decision is scoped to both
 turn and step. See README.md for commands.
-Ctrl+K searches chat titles and draft text. The desktop supports Ctrl+B, Ctrl+Shift+S, Ctrl+Alt+Left and Right, bracket
+Ctrl+K searches chat titles and draft text. The desktop supports Ctrl+B,
+Ctrl+Shift+S, Ctrl+Alt+Left and Right, bracket
 equivalents and Ctrl+Alt+A for the next chat waiting for approval.
-Check Actions and PR feedback after each commit. First green hosted run
-52054883357 at a314c62. The real WebView2 test uses a temporary standard
+Check Actions and PR feedback after each commit. Green through 3a4dbde.
+The real WebView2 test uses a temporary standard
 user on disposable GitHub runners, with its own profile. Verify each push.
 
 VibeLight reviewed both outlines at 7c15d22. Next run at 50 commits after
@@ -60,7 +62,7 @@ and transitions in the running app.
 ## Candidates
 
 - Resume a full conversation and recover after a broken socket.
-- Explain model usage and make long conversations easy to navigate.
+- Improve the command output and show model usage.
 - Surface draft write failures immediately and add explicit draft deletion.
 - Leave GitHub login and other expensive optional integrations until late.
 

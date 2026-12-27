@@ -52,8 +52,9 @@ can request up to 12 commands.
 
 The linked Runvil Bashkit plugin uses an in-memory filesystem for that turn.
 Files can pass between commands in one turn. They disappear at the end.
-The plugin has no workspace mount or network access. The model sees an
-attached text snapshot in the prompt. It isn't mounted as a shell file.
+The plugin has no workspace mount or network access. Attach a text file to
+give that turn a copy at `/filename`. The approval card shows its virtual
+path. Commands can edit the copy. The original file stays untouched.
 
 Open **Worked for …**, then **Ran a command** and the **Shell** row to see
 the script and result. Denials appear separately. Closing a disclosure

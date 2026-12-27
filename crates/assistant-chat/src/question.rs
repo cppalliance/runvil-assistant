@@ -1,5 +1,6 @@
 //! A user message and the file the user explicitly chose to include.
 
+use assistant_plugins::Snapshot;
 use runvil_types::{Message, MessageBlock, MessageRole};
 
 /// Pending input. Attachments are snapshots. Constructing or sending a
@@ -23,7 +24,7 @@ impl Question {
         self
     }
 
-    pub(crate) fn message(self) -> Result<Message, &'static str> {
+    pub(crate) fn prepare(self) -> Result<(Message, Option<Snapshot>), &'static str> {
         if self.text.trim().is_empty() {
             return Err("Enter a message first.");
         }
@@ -31,25 +32,21 @@ impl Question {
             return Err("Shorten your message to 64 KB or less.");
         }
         let Some((name, contents)) = self.file else {
-            return Ok(Message::user(self.text));
+            return Ok((Message::user(self.text), None));
         };
-        if name.trim().is_empty()
-            || name.len() > 1024
-            || name.contains(['/', '\\'])
-            || name.chars().any(char::is_control)
-        {
-            return Err("Choose a file with a valid name.");
-        }
-        if contents.contains('\0') || contents.len() > 64 * 1024 {
-            return Err("Choose a UTF-8 text file of 64 KB or less.");
-        }
-        Ok(Message::new(
+        let file = Snapshot::new(name, contents)?;
+        let name = file.name();
+        let message = Message::new(
             MessageRole::User,
             vec![
                 MessageBlock::text(self.text),
-                MessageBlock::text(format!("\n\nAttached file: {name}\n{contents}")),
+                MessageBlock::text(format!(
+                    "\n\nAttached file: {name}\nShell path for this turn: /{name}\n{}",
+                    file.contents()
+                )),
             ],
-        ))
+        );
+        Ok((message, Some(file)))
     }
 }
 
@@ -62,18 +59,19 @@ mod tests {
         let snapshot = |name: &str, content: &str| {
             Question::new("Read this".into())
                 .with_file(name.into(), content.into())
-                .message()
+                .prepare()
         };
-        for name in ["", "a\nb", "../secret", "C:\\secret"] {
+        for name in ["", ".", "..", "a\nb", "../secret", "C:\\secret", "C:name"] {
             assert!(snapshot(name, "test").is_err());
         }
         assert!(snapshot("source", &"é".repeat(32 * 1024 + 1)).is_err());
         assert!(snapshot("binary", "nul\0").is_err());
-        let file = snapshot("hello.rs", "fn main() {}").unwrap();
+        let (file, source) = snapshot("hello.rs", "fn main() {}").unwrap();
+        assert_eq!(source.unwrap().name(), "hello.rs");
         assert_eq!(file.role(), MessageRole::User);
         assert_eq!(
             file.visible_text(),
-            "Read this\n\nAttached file: hello.rs\nfn main() {}"
+            "Read this\n\nAttached file: hello.rs\nShell path for this turn: /hello.rs\nfn main() {}"
         );
     }
 }

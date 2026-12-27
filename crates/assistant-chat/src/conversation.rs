@@ -52,7 +52,7 @@ impl Conversation {
         question: Question,
         progress: mpsc::Sender<Activity>,
     ) -> Result<Answer, &'static str> {
-        let message = question.message()?;
+        let (message, snapshot) = question.prepare()?;
         if selector.trim().is_empty() {
             return Err("Choose a model first.");
         }
@@ -69,7 +69,7 @@ impl Conversation {
 
         let mut messages = self.history.clone();
         messages.push(message);
-        let shell = Shell::open().await?;
+        let shell = Shell::open(snapshot.as_ref()).await?;
         let offers = [shell.offer().clone()];
         let mut step = 0;
         loop {
