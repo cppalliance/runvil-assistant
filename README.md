@@ -190,6 +190,13 @@ session. HTML appears as text and the preview loads no external images.
 **Copy file contents** always copies the source. Larger documents open as
 plain text.
 
+With the file viewer focused, press **Ctrl+F** or choose **Edit → Find**.
+Search the displayed text, including phrases spanning bold or italic words.
+Use **Enter**, **F3** or **↓** for the next match. **Shift+Enter**,
+**Shift+F3** or **↑** goes back. Escape closes Find and returns to the file.
+The chat keeps its own search. Switching files or changing the preview
+mode clears the file search.
+
 If a batch fails, the earlier selections stay in place. Use **×** to remove one.
 
 Use **Ctrl+V** or **Edit → Paste** with 5,000 characters or more to attach the text as

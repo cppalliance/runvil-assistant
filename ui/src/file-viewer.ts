@@ -1,4 +1,5 @@
 import { copyNotice } from "./clipboard";
+import type { findInView } from "./find";
 import { renderMarkdown } from "./markdown";
 
 // A text attachment always opens the exact snapshot shown on its chip.
@@ -20,7 +21,9 @@ export function openFileButton(file: Snapshot): HTMLButtonElement {
   return button;
 }
 
-export function fileViewer(panel: HTMLElement, chat: CurrentChat): () => void {
+export function fileViewer(
+  panel: HTMLElement, chat: CurrentChat, find: Pick<ReturnType<typeof findInView>, "inFile" | "releaseFile">,
+): { sync: () => void; searchTarget: () => HTMLElement | undefined } {
   const title = panel.querySelector("h2");
   const close = panel.querySelector<HTMLButtonElement>(".close");
   const source = panel.querySelector<HTMLPreElement>(".file-source");
@@ -28,8 +31,14 @@ export function fileViewer(panel: HTMLElement, chat: CurrentChat): () => void {
   const main = document.querySelector("main");
   const sidebar = document.getElementById("sidebar");
   if (!title || !close || !source || !preview || !main || !sidebar) throw new Error("Missing file viewer");
-  const showFile = fileOptions(panel, source, preview, chat);
-  const focusFile = () => { (source.hidden ? preview : source).focus({ preventScroll: true }); };
+  const showFile = fileOptions(panel, source, preview, chat, find.releaseFile);
+  const content = () => source.hidden ? preview : source;
+  const focusFile = () => { content().focus({ preventScroll: true }); };
+  // Opening the Edit menu temporarily moves focus out of either pane.
+  let focused = false;
+  panel.addEventListener("focusin", () => { focused = true; });
+  main.addEventListener("focusin", () => { focused = false; });
+  sidebar.addEventListener("focusin", () => { focused = false; });
   const overlay = matchMedia("(width < 940px)");
   let owner: HTMLButtonElement | undefined;
 
@@ -50,7 +59,7 @@ export function fileViewer(panel: HTMLElement, chat: CurrentChat): () => void {
   };
   close.onclick = () => { hide(true); };
   panel.onkeydown = event => {
-    if (event.key !== "Escape" || event.isComposing || panel.querySelector(":popover-open")) return;
+    if (event.key !== "Escape" || event.isComposing || find.inFile() || panel.querySelector(":popover-open")) return;
     event.preventDefault();
     event.stopPropagation();
     hide(true);
@@ -74,10 +83,15 @@ export function fileViewer(panel: HTMLElement, chat: CurrentChat): () => void {
 
   // Dropping a file, sending a draft and changing chats all detach the
   // original control. Release the viewer's copy at the same time.
-  return () => { if (owner && !owner.isConnected) hide(false); };
+  return {
+    sync() { if (owner && !owner.isConnected) hide(false); },
+    searchTarget: () => !panel.hidden && (focused || main.inert) ? content() : undefined,
+  };
 }
 
-function fileOptions(panel: HTMLElement, source: HTMLElement, preview: HTMLElement, chat: CurrentChat) {
+function fileOptions(
+  panel: HTMLElement, source: HTMLElement, preview: HTMLElement, chat: CurrentChat, releaseFind: () => void,
+) {
   const trigger = panel.querySelector<HTMLButtonElement>("#file-options");
   const notice = panel.querySelector<HTMLElement>('[role="status"]');
   const menu = panel.querySelector<HTMLElement>("#file-menu");
@@ -91,6 +105,7 @@ function fileOptions(panel: HTMLElement, source: HTMLElement, preview: HTMLEleme
     trigger.focus();
   };
   const setRich = (enabled: boolean) => {
+    releaseFind();
     const rendered = enabled && renderMarkdown(preview, source.textContent);
     if (!rendered) preview.replaceChildren();
     preview.hidden = !rendered;

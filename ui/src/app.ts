@@ -16,7 +16,7 @@ import { answerActions, chatClipboard } from "./clipboard";
 import { conversationMarkdown } from "./conversation-copy";
 import { renderMarkdown } from "./markdown";
 import { chatSearch } from "./search";
-import { findInChat } from "./find";
+import { findInView } from "./find";
 import { messageNavigation } from "./message-navigation";
 import { quoteSelection, quoteChip } from "./quotes";
 import { sidebarOptions } from "./sections";
@@ -104,10 +104,10 @@ nextChat.onclick = () => { moveInSidebar(false); };
 const transcript = element("transcript", HTMLElement);
 const clipboard = chatClipboard(transcript, element("copy-notice", HTMLElement));
 const messages = messageNavigation(transcript, element("message-nav", HTMLElement));
-const find = findInChat(element("find", HTMLElement), transcript, prompt);
+const find = findInView(element("find", HTMLElement), transcript, prompt);
 function openFind() {
   if (narrow.matches) setSidebar(false);
-  find.open();
+  find.open(viewer.searchTarget());
 }
 const latest = element("latest", HTMLButtonElement);
 const send = element("send", HTMLButtonElement);
@@ -143,7 +143,7 @@ function showQuotes() {
   }));
 }
 imagePreview(element("image-preview", HTMLDialogElement));
-const syncFileViewer = fileViewer(element("file-viewer", HTMLElement), () => active);
+const viewer = fileViewer(element("file-viewer", HTMLElement), () => active, find);
 const showFiles = fileList(selected, element("remove-file", HTMLTemplateElement), prompt, files => {
   if (!active) return;
   if (files.length) active.selection = { kind: "ready", files };
@@ -297,7 +297,7 @@ function refresh() {
   send.classList.toggle("stop", running);
   const selection = active?.selection;
   showFiles(selection);
-  syncFileViewer();
+  viewer.sync();
   attach.disabled = selection?.kind === "reading";
   const blocked = selection && selection.kind !== "ready";
   send.disabled = !online || (pending ? !running || stopping : !!blocked || !prompt.value.trim());

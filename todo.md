@@ -6,22 +6,18 @@ runvil-engine or runvil-harness. Record gaps for the owner here.
 
 ## Testing cadence
 
-For every commit run the AGENTS.md Rust and frontend checks, plus
-`npm test --prefix ui -- <suite>` for each changed gesture (see README).
-This includes the short real desktop smoke. Use separate desktop suites for
-new gestures. See ui/test. The chat-keys suite checks menu P/R,
-Ctrl+Alt+P and Ctrl+Shift+U with an active draft selection.
-Full `npm test --prefix ui` for test infrastructure or unclear scope.
-CI push = smoke + Rust and UI checks. Full on PR, nightly, manual
-and portable ZIP. On this machine ~3s smoke, ~7s smoke plus paste,
-~55s original desktop tests. No live provider calls.
+Run the AGENTS.md Rust and frontend checks, plus
+`npm test --prefix ui -- <suite>` for each gesture. Includes desktop smoke.
+Full desktop suite for shared test infrastructure or unclear scope, plus
+PRs, nightly, manual and portable ZIP. CI on push runs smoke and Rust
+and UI checks. No live provider calls. Use `ui/test/<suite>.test.mjs`.
 
 ## Current story
 
-Ctrl+F when focused in the file viewer searches the visible document.
-Use Find in file, Enter, Shift+Enter, F3, up/down and Escape (154702).
-Keep chat and file searches separate. Check narrow overlay, hidden source,
-scrolling long lines, switching files, disposal and returning focus.
+Select text from a file preview and choose Add to chat. Check how
+996625 onAddSelectedTextToChat carries selection, range and annotation.
+Keep the draft and only quote the selected passage. Preserve On request
+when a file is attached. Verify narrow overlay, cancellation and limits.
 
 ## Verified state
 
@@ -29,35 +25,22 @@ README.md lists features, shortcuts and suites. Windows desktop tests
 redirect RUNVIL_ASSISTANT_DATA_DIR and use a local provider through
 runvil-client. Run tools/build-portable.ps1 for an extracted ZIP test.
 All 23 passed on the extracted ZIP 41f2cd5, including file options (197s).
-One 8s smoke readiness timeout in full desktop testing. Five immediate
-repeats passed. Test readiness now uses timer polling with safe diagnostics
-instead of waiting on paint. Root cause unconfirmed. All 21 passed on rerun.
+One old 8s smoke startup timeout. Readiness now uses timer polling and
+safe diagnostics. Five repeats and the full rerun passed, cause uncertain.
 
-Click a text attachment to preview the local snapshot. Codex 196114
-opens attachments in the side panel. The file-viewer suite checks literal
-text, Escape, disposal, same draft and narrow layout. See target/text-viewer.png.
-File viewer options offers Word wrap and Copy file contents (417083).
-The file-options suite checks keyboard, Escape, clipboard failure, retry,
-and unmodified CRLF at 390px. See target/file-options.png.
-Click a Pasted text preview in the draft or sent message to inspect the
-full snapshot. Show in text field only appears on drafts (196114).
-Rich preview defaults on per chat (sfub, iM7l, Rixd) for md, mdx, markdown,
-mdown and mkd up to 64 KiB. See rich-preview and target/rich-preview.png
-for inert HTML, switching to source, original CRLF copy and other chats.
-Ctrl+Shift+M opens Select model. Alt+M recalls confirmed model/effort
-pairs in this window with three numbered choices. See target/recent-models.png.
-The recent-models and model-keys tests cover draft selection, dismissal,
-keyboard, mouse, repeat uses, stale levels and blocking during live turns.
-Codex j3CJ retains 30 configurations. Skip unsupported service tiers.
-The model-command suite checks /model and the filtered submenu in Codex
-774610, including commands inside a draft. Escape retains literal text.
-Search includes previously loaded provider models. See target/model-command.png.
-
-Copy command takes all lines even in folded history. See shell-command
-for approval, expand, keyboard and resize at 390px. Codex 509236 LnGo.
-Shell output starts at the end, with the reference 2rem scroll fade.
-See target/shell-tail.png. The shell-output suite checks Home, End,
-reopen, copy, Ctrl+F, short results and Read starting at the first line.
+Click text and paste chips to inspect the local snapshot (196114).
+See file-viewer, paste and file-options tests for keyboard, Escape,
+disposal, Word wrap and copying original text. Rich preview defaults
+on per chat (sfub, iM7l, Rixd) for md, mdx, markdown, mdown and mkd
+up to 64 KiB. See rich-preview for inert HTML and original CRLF copy.
+Ctrl+F searches either the chat or the focused file (154702). The
+file-find suite covers separate queries, F3, Enter, arrows, switching
+files and narrow overlays. See target/file-find.png. Activate the
+editor after file selection before sending shortcuts in desktop tests.
+Model shortcuts Ctrl+Shift+M, Alt+M and /model are covered by
+model-keys, recent-models and model-command. See README.
+Shell approval always shows the whole script. See shell-command and
+shell-output for folded history, scroll fade and copy.
 SearchAttachment uses plugin-rag 678a09a in lexical mode on one approved
 temporary copy, up to 3 × 900 characters. The passages desktop test checks
 scope, denial, no hits and provider text against visible results.
@@ -76,7 +59,7 @@ See recovery and reconnect suites for interruptions and offline edits.
 Drafts, registered projects and appearance persist locally. Completed
 chats, attachments and quotes stay in memory.
 
-GitHub Actions green through 3dd45c6. Check HEAD (Markdown) and open
+GitHub Actions green through cecdfe0. Check HEAD (file find) and open
 PRs between changes. No PR at last check. Never wait for CI.
 
 ## VibeLight

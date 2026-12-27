@@ -36,7 +36,7 @@ function matches(root: HTMLElement, query: string): Range[] {
     if (!(text instanceof Text) || !text.length) continue;
     const parent = text.parentElement;
     if (!parent || parent.closest("button, [hidden], [aria-hidden=true]") || !parent.checkVisibility()) continue;
-    const owner = parent.closest("p, pre, h2, h3, h4, h5, h6, li, td, th, summary, .answer, .progress-message");
+    const owner = parent.closest("p, pre, h2, h3, h4, h5, h6, li, td, th, summary, .answer, .progress-message, .file-preview");
     if (block !== owner) {
       scan();
       if (results.length > limit) return results;
@@ -48,26 +48,28 @@ function matches(root: HTMLElement, query: string): Range[] {
   return results;
 }
 
-function reveal(range: Range, transcript: HTMLElement) {
+function reveal(range: Range, root: HTMLElement) {
   const nested = range.startContainer.parentElement?.closest("pre, .table-scroll");
-  for (const target of [nested, transcript]) {
+  for (const target of new Set([nested, root])) {
     if (!target) continue;
     const viewport = target.getBoundingClientRect();
     const hit = range.getBoundingClientRect();
     if (hit.left < viewport.left || hit.right > viewport.right) {
       target.scrollLeft += hit.left - viewport.left - Math.max(0, (viewport.width - hit.width) / 2);
     }
-    const inset = target === transcript ? parseFloat(getComputedStyle(target).scrollPaddingTop) : 10;
+    const inset = parseFloat(getComputedStyle(target).scrollPaddingTop) || 10;
     if (hit.top < viewport.top + inset || hit.bottom > viewport.bottom) {
       target.scrollTop += hit.top - viewport.top - Math.max(0, (viewport.height - hit.height) / 2);
     }
   }
 }
 
-export function findInChat(bar: HTMLElement, transcript: HTMLElement, editor: HTMLTextAreaElement): {
-  open: () => void;
+export function findInView(bar: HTMLElement, transcript: HTMLElement, editor: HTMLTextAreaElement): {
+  open: (file?: HTMLElement) => void;
   close: () => void;
   reset: () => void;
+  releaseFile: () => void;
+  inFile: () => boolean;
   isOpen: () => boolean;
   hasMatch: () => boolean;
 } {
@@ -76,8 +78,14 @@ export function findInChat(bar: HTMLElement, transcript: HTMLElement, editor: HT
   const previous = bar.querySelector<HTMLButtonElement>(".previous");
   const next = bar.querySelector<HTMLButtonElement>(".next");
   const dismiss = bar.querySelector<HTMLButtonElement>(".close");
-  if (!input || !count || !previous || !next || !dismiss) throw new Error("Missing find controls");
+  const home = bar.nextElementSibling;
+  if (!input || !count || !previous || !next || !dismiss || !home) throw new Error("Missing find controls");
 
+  // One visible search bar and one set of highlights. Move the bar into
+  // the panel so it stays accessible when the chat is inert on narrow screens.
+  let root = transcript;
+  let chatQuery = "";
+  let fileQuery = "";
   let results: Range[] = [];
   let active = 0;
   let capped = false;
@@ -93,12 +101,12 @@ export function findInChat(bar: HTMLElement, transcript: HTMLElement, editor: HT
     }
     count.value = (active + 1).toString() + " / " + size.toString() + (capped ? "+ results" : " results");
     CSS.highlights.set("chat-current", new Highlight(range));
-    if (scroll) reveal(range, transcript);
+    if (scroll) reveal(range, root);
   };
 
   const search = (changed: boolean) => {
     const empty = !results.length;
-    results = matches(transcript, input.value);
+    results = matches(root, input.value);
     capped = results.length > limit;
     if (capped) results.length = limit;
     CSS.highlights.set("chat-match", new Highlight(...results));
@@ -123,31 +131,58 @@ export function findInChat(bar: HTMLElement, transcript: HTMLElement, editor: HT
     results = [];
     bar.hidden = true;
   };
+  const target = (view: HTMLElement) => {
+    if (root === view) return;
+    hide();
+    root = view;
+    const file = root !== transcript;
+    (file ? root : home).before(bar);
+    input.placeholder = file ? "Find in file…" : "Search chat…";
+    input.ariaLabel = bar.ariaLabel = file ? "Find in file" : "Find in chat";
+    input.setAttribute("aria-controls", root.id);
+    input.value = file ? fileQuery : chatQuery;
+  };
+  const releaseFile = () => {
+    target(transcript);
+    fileQuery = "";
+  };
   const close = () => {
     hide();
-    editor.focus({ preventScroll: true });
+    (root === transcript ? editor : root).focus({ preventScroll: true });
   };
-  input.oninput = () => { search(true); };
-  input.onkeydown = event => {
-    if (event.isComposing || event.key !== "Enter") return;
+  input.oninput = () => {
+    if (root === transcript) chatQuery = input.value;
+    else fileQuery = input.value;
+    search(true);
+  };
+  bar.onkeydown = event => {
+    if (event.isComposing) return;
+    const arrow = !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey
+      && (event.key === "ArrowDown" || event.key === "ArrowUp");
+    const inFile = root !== transcript;
+    if (!(event.target === input && (event.key === "Enter" || (inFile && arrow)))
+      && !(inFile && event.key === "F3")) return;
     event.preventDefault();
-    show(active + (event.shiftKey ? -1 : 1), true);
+    show(active + (event.shiftKey || event.key === "ArrowUp" ? -1 : 1), true);
   };
   previous.onclick = () => { show(active - 1, true); };
   next.onclick = () => { show(active + 1, true); };
   dismiss.onclick = close;
   return {
     isOpen: () => !bar.hidden,
-    hasMatch: () => results.length > 0,
-    close,
+    hasMatch: () => root === transcript && results.length > 0,
+    inFile: () => root !== transcript && !bar.hidden,
+    close, releaseFile,
     reset() {
+      releaseFile();
       hide();
-      input.value = "";
+      chatQuery = input.value = "";
     },
-    open() {
+    open(file) {
+      target(file ?? transcript);
       if (bar.hidden) {
         bar.hidden = false;
-        observer.observe(transcript, {
+        observer.observe(root, {
           childList: true, characterData: true, subtree: true, attributeFilter: ["open", "hidden"],
         });
         search(true);

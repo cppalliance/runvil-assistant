@@ -776,6 +776,17 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  #file-viewer:has(#find:not([hidden])) {
+    grid-template-rows: 44px auto minmax(0, 1fr);
+  }
+
+  #file-viewer #find:not([hidden]) {
+    position: static;
+    justify-self: end;
+    margin: 8px 12px 0;
+    width: min(340px, 100% - 24px);
+  }
+
   .file-bar {
     display: flex;
     align-items: center;
