@@ -186,29 +186,30 @@ fn grep(
     }
     let mut options = Vec::new();
     for (key, value) in args {
-        if matches!(key.as_str(), "path" | "pattern") {
+        let valid = match key.as_str() {
+            "path" | "pattern" => continue,
+            "glob" | "type" => value.as_str().is_some_and(visible),
+            "output_mode" => matches!(
+                value.as_str(),
+                Some("content" | "files_with_matches" | "count")
+            ),
+            "-A" | "-B" | "-C" | "head_limit" | "offset" => {
+                value.as_f64().is_some_and(|number| number >= 0.0)
+            }
+            "-i" | "multiline" | "literal" => value.is_boolean(),
+            // Runvil always shows line numbers, but accepts an explicit -n.
+            "-n" => value.as_bool() == Some(true),
+            _ => return None,
+        };
+        // Only recognized optional arguments can be omitted via null.
+        if value.is_null() {
             continue;
         }
-        if !matches!(
-            key.as_str(),
-            "glob"
-                | "output_mode"
-                | "-B"
-                | "-A"
-                | "-C"
-                | "-i"
-                | "-n"
-                | "type"
-                | "head_limit"
-                | "offset"
-                | "multiline"
-                | "literal"
-        ) || !(value.is_boolean() || value.is_string() || value.is_number())
-        {
+        if !valid {
             return None;
         }
         let option = format!("{key}={value}");
-        if option.len() > 1024 || !visible(&option) {
+        if option.len() > 1024 {
             return None;
         }
         options.push(option);
@@ -244,7 +245,8 @@ impl Operation {
                 let project = project?;
                 let path = args.get("target_directory")?.as_str()?;
                 let pattern = args.get("glob_pattern")?.as_str()?;
-                if !crate::project::directory(path)
+                if args.len() != 2
+                    || !crate::project::directory(path)
                     || pattern.trim().is_empty()
                     || pattern.len() > 1024
                     || !visible(pattern)
@@ -260,11 +262,15 @@ impl Operation {
             "ListDir" => {
                 let project = project?;
                 let path = args.get("target_directory")?.as_str()?;
-                if !crate::project::directory(path) {
+                if !crate::project::directory(path)
+                    || args
+                        .keys()
+                        .any(|key| !matches!(key.as_str(), "target_directory" | "ignore_globs"))
+                {
                     return None;
                 }
                 let mut ignore = Vec::new();
-                if let Some(values) = args.get("ignore_globs") {
+                if let Some(values) = args.get("ignore_globs").filter(|v| !v.is_null()) {
                     for value in values.as_array()? {
                         let pattern = value.as_str()?;
                         if pattern.len() > 1024 || ignore.len() >= 32 || !visible(pattern) {
@@ -322,6 +328,72 @@ impl Operation {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    fn review_search(name: &str, args: serde_json::Value) -> Option<Operation> {
+        let project = crate::Project::new("Example".into(), "unmounted".into());
+        let call = ToolCall::from_parts("id", name, args).unwrap();
+        Operation::describe(&call, Some(&project), &[])
+    }
+
+    #[test]
+    fn directory_reviews_reject_extra_arguments_even_when_null() {
+        for (name, mut args) in [
+            ("Glob", json!({"glob_pattern":"*.rs"})),
+            ("ListDir", json!({})),
+            ("ListDir", json!({"ignore_globs":["*.log"]})),
+            ("ListDir", json!({"ignore_globs":null})),
+        ] {
+            args["target_directory"] = json!("/project");
+            assert!(review_search(name, args.clone()).is_some());
+            for extra in [json!(null), json!("hidden")] {
+                args["extra"] = extra;
+                assert!(review_search(name, args.clone()).is_none(), "{name}");
+            }
+        }
+    }
+
+    #[test]
+    fn grep_reviews_show_only_supported_options_with_their_original_values() {
+        let review = |key: &str, value| {
+            let mut args = json!({"path":"/project", "pattern":"needle"});
+            args[key] = value;
+            review_search("Grep", args)
+        };
+        for (key, value, invalid) in [
+            ("type", json!("rust"), json!(true)),
+            ("glob", json!("*.rs"), json!(4)),
+            ("output_mode", json!("content"), json!("summary")),
+            ("output_mode", json!("files_with_matches"), json!("")),
+            ("output_mode", json!("count"), json!(3)),
+            ("-A", json!(0.2), json!(-0.1)),
+            ("-B", json!(0), json!(-1)),
+            ("-C", json!(3), json!("1")),
+            ("head_limit", json!(2.2), json!(false)),
+            ("offset", json!(2.9), json!(-1)),
+            ("-i", json!(true), json!(1)),
+            ("-n", json!(true), json!(false)),
+            ("literal", json!(false), json!("true")),
+            ("multiline", json!(true), json!([])),
+        ] {
+            let expected = format!("{key}={value}");
+            assert!(
+                matches!(review(key, value), Some(Operation::Grep { options, .. }) if options == [expected])
+            );
+            assert!(
+                matches!(review(key, json!(null)), Some(Operation::Grep { options, .. }) if options.is_empty())
+            );
+            assert!(review(key, invalid).is_none(), "{key}");
+        }
+        for (key, value) in [
+            ("extra", json!(null)),
+            ("pattern", json!(null)),
+            ("path", json!(null)),
+            ("glob", json!("*.rs\nhidden")),
+            ("type", json!("ru\u{202e}st")),
+        ] {
+            assert!(review(key, value).is_none(), "{key}");
+        }
+    }
 
     fn review_read(path: &str) -> Option<Operation> {
         // Review must not require an existing project or an open file.

@@ -357,18 +357,25 @@ fn describe_tools(offers: &mut Vec<ToolOffer>, project: bool, attachments: &[Str
     for offer in offers {
         // Require an explicit scope for the approval card even when the
         // standard plugin accepts a default filesystem root.
-        let path_key = match offer.name.as_str() {
-            "Grep" => Some("path"),
-            "Glob" | "ListDir" => Some("target_directory"),
+        let scope = match offer.name.as_str() {
+            "Grep" if !project => Some(("path", "Exact temporary path of one attached file.")),
+            "Grep" => Some(("path", "Absolute path of the file or directory to search.")),
+            "Glob" | "ListDir" => Some((
+                "target_directory",
+                "Use /project or the absolute path of a project subdirectory.",
+            )),
             _ => None,
         };
-        if let Some(key) = path_key {
-            if let Some(keys) = offer.input_schema["required"].as_array_mut() {
+        if let Some((key, description)) = scope {
+            let schema = &mut offer.input_schema;
+            schema["additionalProperties"] = false.into();
+            schema["properties"][key]["description"] = description.into();
+            if let Some(keys) = schema["required"].as_array_mut() {
                 if !keys.iter().any(|item| item == key) {
                     keys.push(key.into());
                 }
             } else {
-                offer.input_schema["required"] = serde_json::json!([key]);
+                schema["required"] = serde_json::json!([key]);
             }
         }
         match offer.name.as_str() {
@@ -382,6 +389,9 @@ fn describe_tools(offers: &mut Vec<ToolOffer>, project: bool, attachments: &[Str
                 }
             }
             "Grep" => {
+                for key in ["-A", "-B", "-C", "offset", "head_limit"] {
+                    offer.input_schema["properties"][key]["minimum"] = 0.into();
+                }
                 offer.description.push_str(" Specify an exact path. Searches require approval.");
                 if collision {
                     offer.description.push_str(" For project files use a narrower path such as /project/src.");
@@ -668,6 +678,47 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn search_offers_require_explicit_scope_and_only_declared_options() {
+        let project = Project::new("Sample".into(), "unmounted".into());
+        let tools = ThreadPlugins::default()
+            .turn(&Snapshot::default(), Some(project))
+            .await
+            .unwrap();
+        let schema = |name: &str| {
+            &tools
+                .offers()
+                .iter()
+                .find(|offer| offer.name == name)
+                .unwrap()
+                .input_schema
+        };
+        for (name, key) in [
+            ("ListDir", "target_directory"),
+            ("Glob", "target_directory"),
+            ("Grep", "path"),
+        ] {
+            let input = schema(name);
+            assert_eq!(input["additionalProperties"], false);
+            assert!(input["required"].as_array().unwrap().contains(&json!(key)));
+            let description = input["properties"][key]["description"].as_str().unwrap();
+            assert!(!description.contains("filesystem root"));
+        }
+        let grep = &schema("Grep")["properties"];
+        for key in ["-A", "-B", "-C", "offset", "head_limit"] {
+            assert_eq!(grep[key]["type"], "number");
+            assert_eq!(grep[key]["minimum"], 0);
+        }
+        for key in ["-i", "literal", "multiline"] {
+            assert_eq!(grep[key]["type"], "boolean");
+        }
+        assert_eq!(
+            grep["output_mode"]["enum"],
+            json!(["content", "files_with_matches", "count"])
+        );
+        assert!(grep.get("-n").is_none());
+    }
+
+    #[tokio::test]
     async fn offer_only_searches_that_have_an_unambiguous_attachment() {
         let dir = tempfile::tempdir().unwrap();
         let project = || Project::new("Chosen".into(), dir.path().canonicalize().unwrap());
@@ -928,6 +979,14 @@ mod tests {
         assert_eq!(shell.offers().len(), 4);
         assert_eq!(shell.offers()[3].name, "SearchAttachment");
         assert_eq!(shell.offers()[2].name, "Grep");
+        let grep = &shell.offers()[2].input_schema;
+        assert_eq!(grep["additionalProperties"], false);
+        assert!(
+            grep["properties"]["path"]["description"]
+                .as_str()
+                .unwrap()
+                .contains("attached file")
+        );
         assert_eq!(shell.offers()[0].name, "Shell");
         assert_eq!(shell.offers()[1].name, "Read");
         let read = &shell.offers()[1].input_schema;

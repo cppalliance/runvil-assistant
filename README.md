@@ -557,6 +557,11 @@ and any corrected request needs its own approval. After the twelfth
 result, the model can summarize the work without further tool offers.
 Steering keeps that limit. A new turn gets a fresh budget.
 
+**ListDir**, **Glob** and **Grep** require an explicit search location.
+Assistant blocks unsupported arguments and wrong option types before
+asking you to review the search. Runvil checks patterns and file types
+when the approved search runs.
+
 Assistant blocks commands and paths with explicit text direction controls
 before displaying an approval. A script can use ordinary multilingual text,
 tabs and line breaks. Other control characters, such as a lone carriage

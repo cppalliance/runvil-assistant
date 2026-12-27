@@ -3,13 +3,14 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — correct invalid searches before asking for approval
+## Next story — reduce repeated approvals during testing
 
-Ask for project searches. Reject hidden extra arguments on Glob and
-ListDir and invalid Grep options before review. Return guidance to the
-model without echoing arguments. A corrected call needs fresh approval.
-Check std c3826b4 schemas and grep/args.rs, Codex core/src/tools/handlers/mod.rs.
-Leave pattern compilation to the plugin.
+User asked why approvals are one-shot and why there is a tool cap.
+Compare Codex protocol/src/protocol.rs:4743, core/src/tools/sandboxing.rs:75
+and runtimes/unified_exec.rs:90 with our boolean decision. Distinguish
+explicit scoped grants, persistent rules and automatic review. No silent
+permission changes. Preserve per-call validation, new file grants, Stop,
+replay and activity for approved actions.
 
 ## Architecture checkpoint
 
@@ -35,13 +36,18 @@ stage stale snapshots, commit in a worktree or create branches.
 
 ## Queue after architectural prerequisites
 
-Sent reference menu complete. Two loop stories next. First search
-validation, then review tool guidance on ambiguous workspace paths.
+Reference menu and search validation complete. One loop left in cycle.
+Prioritize scoped approvals and long turns. Do a gating UI story first.
+Codex core/src/session/turn.rs:927 has no ordinary fixed call count.
+Our 12 attempts include denied and blocked calls. Eight limits steering.
+Timeline replay relies on bounded steps. Address runaway loops and retained
+bytes before lifting the cutoff. Test tool-budget, tool-errors and steer.
 Revisit public dynamic tool discovery when available.
 See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
 
 ## Verified state
 
+- Invalid search options blocked before review. Test search-recovery.
 - Sent @ reference context menu Open file and Copy path. Bundle 509236
   markdown.fileReference. Test file-mentions, tree-to-chat, image-copy.
 - Runvil precheck guards known limits. Measurements apply to one turn
@@ -57,8 +63,6 @@ See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
   and its unanswered decision, including a missed reply. No prior rows,
   queues or process restart. Test reload and reconnect.
 - Activate WebView with a click before test keys.
-- No offers after call 12. Check tool-budget, tool-errors and steer.
-  Tool times exclude approval. See 509236 specificElapsed and YQfv.
 - Reviewed project instructions are explicit for one turn. No automatic
   loading pending project trust. Test project-instructions.
 - MCP server selection applies once. Same thread can reselect a cached
@@ -85,7 +89,7 @@ provider calls. Full desktop suite for shared test infrastructure or
 unclear scope, PRs, nightly, manual runs and portable ZIP. All 55 scenarios
 passed on ZIP `c649b1d` in 405s. See `tools/build-portable.ps1`.
 
-Push CI passed through `ec5784a`. Check the reference menu commit next.
+Push CI passed through `4c71f4c`. Check the search validation commit next.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight ran at `fd16e28` (offset 100 from `7c15d22`). Next due at 150. Recount with `git rev-list --count 7c15d22..HEAD`.

@@ -83,13 +83,17 @@ fn correction(tools: &Tools, call: &ToolCall) -> &'static str {
             "SearchAttachment needs one exact attachment path and a short text query. No project files or other options are allowed."
         }
         "Grep" => {
-            "Grep needs an unambiguous search path, a pattern and valid options. Use an exact attachment path or an available project path."
+            "Grep needs an exact attachment or project path and a pattern. Use boolean flags, nonnegative counts and a supported output_mode (content, files_with_matches or count). Omit unknown options."
         }
         "Read" => {
             "Read needs an absolute file path. Project reads exclude .git metadata. Only path, offset and limit are accepted. Use an integer offset and a positive integer limit if supplied. Paths must be free of control and text direction characters."
         }
-        "ListDir" => "ListDir needs an available project directory and valid exclusion patterns.",
-        "Glob" => "Glob needs an available project directory and a file name pattern.",
+        "ListDir" => {
+            "ListDir needs target_directory under /project. Only ignore_globs, an array of exclusion patterns, is optional."
+        }
+        "Glob" => {
+            "Glob needs target_directory under /project and a file name pattern in glob_pattern. No other options are allowed."
+        }
         "Shell" => {
             "Shell needs a command of at most 16 KB and a valid working directory. Avoid control and text direction characters. Scripts can use tabs and line breaks. Use only supported arguments. If supplied, block_until_ms must be a positive integer."
         }
