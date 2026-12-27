@@ -494,6 +494,16 @@
     padding-inline: 11px;
   }
 
+  #image-copy-notice {
+    position: fixed;
+    inset-block-start: 54px;
+    inset-inline-start: 50%;
+    transform: translateX(-50%);
+    z-index: 3;
+    color: var(--ink);
+    pointer-events: none;
+  }
+
   #copy-notice {
     position: absolute;
     inset-block-start: 54px;
@@ -501,7 +511,7 @@
     pointer-events: none;
   }
 
-  #copy-notice:not(:empty) {
+  #copy-notice:not(:empty), #image-copy-notice:not(:empty) {
     max-width: 90%;
     padding: 8px 14px;
     background: var(--panel);
@@ -1120,7 +1130,7 @@
     background: light-dark(#b4b4b4, #626262);
   }
 
-  .copy svg {
+  .copy svg, .image-actions svg {
     width: 16px;
     height: 16px;
     stroke-width: 1.05;

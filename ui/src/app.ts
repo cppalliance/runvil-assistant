@@ -161,7 +161,7 @@ function showQuotes() {
     prompt.focus();
   }));
 }
-imagePreview(element("image-preview", HTMLDialogElement));
+const clearImageCopy = imagePreview(element("image-preview", HTMLDialogElement));
 const viewer = fileViewer(panel, () => active, find, clearSelection);
 const showFiles = fileList(selected, element("remove-file", HTMLTemplateElement), prompt, files => {
   if (!active) return;
@@ -364,6 +364,7 @@ latest.onclick = () => {
 
 function select(chat?: Chat, project = chat?.project ?? null) {
   clipboard.clear();
+  clearImageCopy();
   clearSelection();
   if (chat !== active) find.reset();
   if (active) {

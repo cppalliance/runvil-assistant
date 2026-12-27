@@ -2,9 +2,12 @@
 const squares = "M5.34 5.29V3.96a2 2 0 0 1 2-2H12a2 2 0 0 1 2 2v4.66a2 2 0 0 1-2 2h-1.34M4 5.29h4.66a2 2 0 0 1 2 2v4.67a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7.29a2 2 0 0 1 2-2Z";
 const check = "M4 8.66 7 11.59 12 4.33";
 
-async function write(value: string): Promise<boolean> {
+type ClipboardWrite = string | (() => Promise<void>);
+
+async function write(value: ClipboardWrite): Promise<boolean> {
   try {
-    await navigator.clipboard.writeText(value);
+    if (typeof value === "string") await navigator.clipboard.writeText(value);
+    else await value();
     return true;
   } catch {
     return false;
@@ -12,7 +15,7 @@ async function write(value: string): Promise<boolean> {
 }
 
 export function copyNotice(notice: HTMLElement): {
-  copy: (text: string, success: string, failure: string) => Promise<void>;
+  copy: (value: ClipboardWrite, success: string, failure: string) => Promise<void>;
   clear: () => void;
 } {
   let timer: number | undefined;
@@ -22,10 +25,10 @@ export function copyNotice(notice: HTMLElement): {
     clearTimeout(timer);
     notice.textContent = "";
   }
-  async function copy(text: string, success: string, failure: string) {
+  async function copy(value: ClipboardWrite, success: string, failure: string) {
     clear();
     const request = generation;
-    const copied = await write(text);
+    const copied = await write(value);
     if (generation !== request) return;
     notice.textContent = copied ? success : failure;
     timer = window.setTimeout(clear, 2000);
@@ -52,15 +55,21 @@ export function chatClipboard(transcript: HTMLElement, notice: HTMLElement): {
   };
 }
 
-export function copyButton(value: string, label: string): HTMLButtonElement {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "icon copy";
+export function copyIcon(): { svg: SVGSVGElement; icon: SVGPathElement } {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 16 16");
   svg.setAttribute("aria-hidden", "true");
   const icon = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  icon.setAttribute("d", squares);
   svg.append(icon);
+  return { svg, icon };
+}
+
+export function copyButton(value: string, label: string): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "icon copy";
+  const { svg, icon } = copyIcon();
   const feedback = document.createElement("span");
   feedback.setAttribute("role", "status");
   button.append(svg, feedback);

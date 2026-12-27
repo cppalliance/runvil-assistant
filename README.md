@@ -184,6 +184,11 @@ Click a thumbnail or press Enter on it to see the whole image. Use the
 left and right arrows to step through images in the same draft or message.
 Escape returns to the thumbnail.
 
+Right-click a thumbnail or the image in the preview and choose **Copy image**.
+On a focused thumbnail press **Shift+F10** to open the menu with the keyboard.
+Copying puts a full-size PNG on the clipboard, even for JPEGs and zoomed
+previews. It leaves the draft and any sent message unchanged.
+
 Choose **Zoom** at the top of the preview. Select a percentage to read
 small details, or **Zoom to fit** to see the whole screenshot. At 100%,
 one image pixel takes up one CSS pixel, up to a limit of five times the
@@ -486,6 +491,7 @@ npm test --prefix ui -- paste
 Choose the desktop suites that cover the change. For example, `paste`
 checks long clipboard text, `files` checks on-request sharing,
 `effort-refresh` checks reasoning choices during provider updates,
+`image-copy` checks the clipboard at different zoom levels,
 `bookmarks` checks message navigation, `failures` checks provider errors,
 `sidebar` covers collapsed sections, `unread`
 checks background replies,

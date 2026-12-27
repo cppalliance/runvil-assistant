@@ -14,10 +14,10 @@ and UI checks. No live provider calls. Use `ui/test/<suite>.test.mjs`.
 
 ## Current story
 
-Copy image. Right-click a draft or sent thumbnail or the image in
-the gallery. Copy the PNG or convert the full JPEG to PNG. Leave
-the draft, focus and zoom intact on failure and retry. See Byei,
-842199 and 509236. Mock clipboard writes in the WebView2 test.
+Press Escape to stop the active reply only. HnJW and 774610 leave
+approvals alone. Respect text composition, dialogs, selections, Find,
+menus, file views and the narrow sidebar. Exercise queue pause, draft
+preservation and a turn running in a different chat.
 
 ## Verified state
 
@@ -40,6 +40,8 @@ and Stop. An edit outlasting the turn pauses on restore until Resume.
 See prompt-history for ArrowUp, queue priority and 20 prompts per chat
 (wkMT, hauU).
 
+See image-copy (Byei, 842199, 509236) for original PNG and converted
+JPEG copies from drafts, messages and the gallery. Mock clipboard writes.
 See zoom for image gestures (uHQz, zi5V), file-viewer, paste, file-options,
 rich-preview, file-find and find-options for text files. See file-note for
 Add to chat (996625, 868743). Ctrl+Alt+B toggles the side panel, Ctrl+W
@@ -62,7 +64,7 @@ See recovery and reconnect suites for interruptions and offline edits.
 Drafts, registered projects and appearance persist locally. Completed
 chats, attachments and quotes stay in memory.
 
-GitHub Actions green through 638edf4. Check b91a654 and HEAD (effort).
+GitHub Actions green through f9c39db. Check HEAD (image copy).
 No PR at last check.
 Never wait for CI. Check pushed SHAs and PRs between local changes.
 
@@ -97,5 +99,5 @@ codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png. At 1121 × 758
 CSS pixels, sidebar 250 px, header 34 px, conversation 708 px wide,
 composer 14 px from bottom. Compare both 1121 and 390 wide. Either
 installed Codex bundle works. Check exact icons and fonts. Runvil branding.
-Re-rank after each delivery. Check image copy, stopping from the keyboard
-and practical project context. Leave GitHub login until late.
+Re-rank after each delivery. Check stopping from the keyboard, then
+practical project context. Leave GitHub login until late.

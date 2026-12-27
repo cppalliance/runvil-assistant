@@ -1,19 +1,22 @@
 import { imageZoom } from "./image-zoom";
+import { imageCopy } from "./image-copy";
 
 // Share a single modal between the composer and every message. Navigation
 // stays within the attachments beside the selected image.
-export function imagePreview(dialog: HTMLDialogElement): void {
+export function imagePreview(dialog: HTMLDialogElement): () => void {
   const image = dialog.querySelector("img");
   const close = dialog.querySelector<HTMLButtonElement>(".close");
   const previous = dialog.querySelector<HTMLButtonElement>(".previous");
   const next = dialog.querySelector<HTMLButtonElement>(".next");
   if (!image || !close || !previous || !next) throw new Error("Missing image controls");
   const resetZoom = imageZoom(dialog, image);
+  const resetCopy = imageCopy(dialog, image);
   let images: HTMLImageElement[] = [];
   let index = 0;
   const show = (position: number) => {
     const selected = images[position];
     if (!selected) return;
+    resetCopy();
     resetZoom();
     index = position;
     image.alt = selected.alt;
@@ -47,9 +50,11 @@ export function imagePreview(dialog: HTMLDialogElement): void {
   };
   dialog.onclose = () => {
     if (dialog.open) return;
+    resetCopy();
     resetZoom();
     images = [];
     image.removeAttribute("src");
     image.alt = "";
   };
+  return resetCopy;
 }
