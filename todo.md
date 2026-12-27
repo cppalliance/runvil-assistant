@@ -14,9 +14,9 @@ and UI checks. No live provider calls. Use `ui/test/<suite>.test.mjs`.
 
 ## Current story
 
-Zoom a screenshot around the pointer with Ctrl+wheel, scroll to pan,
-step through zoom levels from the keyboard and reset to Fit with Ctrl+0.
-Keep shortcuts inside the viewer. Check clamping and cursor position.
+Show Shell’s effective time limit alongside the command in approval
+and history. Validate block_until_ms before approval and test a corrected
+request, capped and default limits with the pinned Runvil Bashkit.
 
 ## Verified state
 
@@ -29,7 +29,8 @@ safe diagnostics. Five repeats and the full rerun passed, cause uncertain.
 
 Image preview has Zoom to fit, presets, arrow and drag panning (uHQz,
 56613 and 182679). See zoom and target/zoom.png for focus, resize and
-switching. Use a decorative checkmark outside the accessible name.
+switching. Ctrl+wheel and Ctrl+/−/0 follow uHQz and zi5V. WebView2 can
+scale injected wheel distances. Test focal point and app zoom instead.
 Click text and paste chips to inspect the local snapshot (196114).
 See file-viewer, paste and file-options tests for keyboard, Escape,
 disposal, Word wrap and copying original text. Rich preview defaults
@@ -72,7 +73,7 @@ See recovery and reconnect suites for interruptions and offline edits.
 Drafts, registered projects and appearance persist locally. Completed
 chats, attachments and quotes stay in memory.
 
-GitHub Actions green through 687a4c1. Check HEAD (zoom) and open
+GitHub Actions green through 687a4c1. Check 8ed6eaa, HEAD (zoom keys) and open
 PRs between changes. No PR at last check. Never wait for CI.
 
 ## VibeLight
@@ -102,5 +103,5 @@ codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png. At 1121 × 758
 CSS pixels, sidebar 250 px, header 34 px, conversation 708 px wide,
 composer 14 px from bottom. Compare both 1121 and 390 wide. Either
 installed Codex bundle works. Check exact icons and fonts. Runvil branding.
-Re-rank after each delivery. Next check zoom shortcuts, image copy
+Re-rank after each delivery. Next check tool status, image copy
 and practical project context. Leave GitHub login until late.

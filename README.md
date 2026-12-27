@@ -177,6 +177,10 @@ one image pixel takes up one CSS pixel, up to a limit of five times the
 fitted size. Drag a zoomed image or use the arrow keys while it has focus
 to pan. Use the side buttons to change images. Each image opens at Fit.
 
+In a preview, **Ctrl+wheel** zooms around the pointer. Scroll without Ctrl
+to pan a magnified image. **Ctrl++** and **Ctrl+-** step through zoom levels,
+including Fit. **Ctrl+0** returns to Fit from any level.
+
 Click an attached text file in the composer or a sent message to open
 its original text on the right. In a narrow window the preview fills the
 chat area. Choose **Close tab**, or press **Ctrl+W** or **Ctrl+F4** while

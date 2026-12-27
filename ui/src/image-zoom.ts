@@ -1,3 +1,5 @@
+const steps = [25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500];
+
 // Fit is the image's untransformed CSS size. Presets refer to its original
 // pixel dimensions, so 100% shows the same details after a window resize.
 export function imageZoom(dialog: HTMLDialogElement, image: HTMLImageElement): () => void {
@@ -7,7 +9,7 @@ export function imageZoom(dialog: HTMLDialogElement, image: HTMLImageElement): (
   const check = menu?.querySelector("svg");
   if (!trigger || !label || !menu || !check) throw new Error("Missing zoom controls");
   const presets = Array.from(menu.querySelectorAll("button"));
-  let percent: number | undefined;
+  let fit = 100;
   let scale = 1;
   let x = 0;
   let y = 0;
@@ -30,12 +32,18 @@ export function imageZoom(dialog: HTMLDialogElement, image: HTMLImageElement): (
     image.style.transform = scale === 1 ? "" : "translate(" + x.toString() + "px, " + y.toString()
       + "px) scale(" + scale.toString() + ")";
   };
-  const render = (animate = false) => {
+  const render = (percent?: number, animate = false, pointer?: MouseEvent) => {
     if (!dialog.open || !image.naturalWidth || !image.clientWidth) return;
-    const fit = 100 * Math.min(image.clientWidth / image.naturalWidth, image.clientHeight / image.naturalHeight);
+    fit = 100 * Math.min(image.clientWidth / image.naturalWidth, image.clientHeight / image.naturalHeight);
     if (!fit) return;
+    const previous = scale;
     scale = Math.min(5, Math.max(Math.min(1, 10 / fit), (percent ?? fit) / fit));
-    percent = scale === 1 ? undefined : scale * fit;
+    // Hold the pixel under the pointer stationary until an edge is reached.
+    if (pointer && previous !== scale) {
+      const box = image.getBoundingClientRect();
+      x += (1 - scale / previous) * (pointer.clientX - box.x - box.width / 2);
+      y += (1 - scale / previous) * (pointer.clientY - box.y - box.height / 2);
+    }
     const shown = Math.round(scale * fit);
     const fitted = shown === Math.round(fit);
     label.textContent = fitted ? "Fit" : shown.toString() + "%";
@@ -57,14 +65,46 @@ export function imageZoom(dialog: HTMLDialogElement, image: HTMLImageElement): (
     pan(x, y, animate);
   };
 
+  const choose = (percent?: number) => {
+    if (menu.matches(":popover-open")) menu.hidePopover();
+    render(percent, true);
+    (scale > 1 ? image : trigger).focus({ preventScroll: true });
+  };
   for (const button of presets) {
     button.onclick = () => {
-      menu.hidePopover();
-      percent = button.value ? Number(button.value) : undefined;
-      render(true);
-      (scale > 1 ? image : trigger).focus({ preventScroll: true });
+      choose(button.value ? Number(button.value) : undefined);
     };
   }
+  dialog.addEventListener("keydown", event => {
+    if (!event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+    const increase = event.key === "+" || event.key === "=" || event.code === "NumpadAdd";
+    const decrease = event.key === "-" || event.key === "_" || event.code === "NumpadSubtract";
+    const reset = !event.shiftKey && (event.code === "Digit0" || event.code === "Numpad0");
+    if (!increase && !decrease && !reset) return;
+    event.preventDefault();
+    if (reset) {
+      choose();
+      return;
+    }
+    const fitted = Math.round(fit);
+    const current = Math.round(fit * scale);
+    const levels = [...steps, fitted].sort((a, b) => increase ? a - b : b - a);
+    const next = levels.find(level => increase ? level > current : level < current);
+    if (next !== undefined) choose(next === fitted ? undefined : next);
+  });
+  dialog.addEventListener("wheel", event => {
+    if (event.target instanceof Element && event.target.closest("button, [role=menu]")) return;
+    if (!event.ctrlKey && scale <= 1) return;
+    event.preventDefault();
+    if (event.ctrlKey) {
+      render(fit * scale * Math.exp(-event.deltaY / 100), false, event);
+    } else {
+      const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1;
+      const page = event.deltaMode === WheelEvent.DOM_DELTA_PAGE;
+      pan(x - event.deltaX * (page ? dialog.clientWidth : unit),
+        y - event.deltaY * (page ? dialog.clientHeight : unit));
+    }
+  }, { passive: false });
   menu.onkeydown = event => {
     if (event.key === "Tab") menu.hidePopover();
     if (!event.key.startsWith("Arrow")) return;
@@ -95,14 +135,14 @@ export function imageZoom(dialog: HTMLDialogElement, image: HTMLImageElement): (
     if (drag?.id === event.pointerId) pan(drag.left + event.clientX, drag.top + event.clientY);
   };
   image.onlostpointercapture = stop;
-  const resize = new ResizeObserver(() => { render(); });
+  const resize = new ResizeObserver(() => { render(scale === 1 ? undefined : fit * scale); });
   resize.observe(dialog);
   resize.observe(image);
   image.onload = () => { render(); };
 
   return () => {
     stop();
-    percent = undefined;
+    fit = 100;
     scale = 1;
     pan(0, 0);
     label.textContent = "Fit";

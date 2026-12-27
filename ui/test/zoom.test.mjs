@@ -40,6 +40,43 @@ test("zoom, pan and refit a screenshot without changing the other image or the d
   await page.keyboard.press("Escape");
   assert.ok(await menu.isHidden());
   assert.ok(await gallery.isVisible());
+  await page.keyboard.press("Control+=");
+  near((await bounds()).width, 1120 * 0.75);
+  await page.keyboard.press("Control+-");
+  near((await bounds()).width, 760);
+  assert.equal((await zoom.innerText()).trim(), "Fit");
+  await page.keyboard.press("Control+Shift+=");
+  near((await bounds()).width, 1120 * 0.75);
+  await page.keyboard.press("Control+0");
+  const start = await bounds();
+  near(start.width, 760);
+  const ratio = await page.evaluate(() => devicePixelRatio);
+  const waitForWidth = async expected => page.waitForFunction(width =>
+    Math.abs(document.querySelector("#image-preview img").getBoundingClientRect().width - width) < 3,
+    expected, { timeout: 3000 });
+  const scrollZoom = async amount => {
+    await page.mouse.move(230, 220);
+    await page.keyboard.down("Control");
+    try { await page.mouse.wheel(0, amount); }
+    finally { await page.keyboard.up("Control"); }
+  };
+  // WebView2 can scale the injected wheel distance with Windows display
+  // scaling. Assert the gesture and the fixed image point in CSS pixels.
+  await scrollZoom(-50);
+  await page.waitForFunction(width =>
+    document.querySelector("#image-preview img").getBoundingClientRect().width > width, start.width + 40);
+  const magnified = await bounds();
+  near(magnified.x, 230 - (230 - start.x) * magnified.width / start.width);
+  near(magnified.y, 220 - (220 - start.y) * magnified.height / start.height);
+  assert.equal(await page.evaluate(() => devicePixelRatio), ratio);
+  await page.mouse.wheel(0, 40);
+  await page.waitForFunction(top =>
+    document.querySelector("#image-preview img").getBoundingClientRect().top < top, magnified.y - 5);
+  await scrollZoom(500);
+  await waitForWidth(112);
+  assert.equal((await zoom.innerText()).trim(), "10%");
+  await page.keyboard.press("Control+0");
+  near((await bounds()).width, 760);
   await zoom.click();
   await preset("100%").click();
   assert.ok(await image.evaluate(node => node === document.activeElement));
@@ -56,8 +93,7 @@ test("zoom, pan and refit a screenshot without changing the other image or the d
   near((await bounds()).x, box.x + 60);
   near((await bounds()).y, box.y - 50);
   await page.setViewportSize({ width: 390, height: 758 });
-  await page.waitForFunction(() => Math.abs(document.querySelector("#image-preview img")
-    .getBoundingClientRect().width - 1120) < 3);
+  await waitForWidth(1120);
   await zoom.click();
   assert.equal(await preset("100%").getAttribute("aria-current"), "true");
   await preset("25%").press("ArrowUp");
