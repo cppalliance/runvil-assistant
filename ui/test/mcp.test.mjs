@@ -107,6 +107,70 @@ test("similar MCP tools retain their original names from discovery through appro
   await desktop.close(true);
 });
 
+test("MCP approvals distinguish spaces and literal escapes without rewriting a server or tool", {
+  skip: process.platform !== "win32", timeout: 45000,
+}, async t => {
+  const { profile, fixture, launch } = await session(t);
+  const serverName = "team  demo";
+  const server = '"team\\u0020\\u0020demo"';
+  const names = ["send now", "send\\u0020\\u0020now", "send  now"];
+  const labels = ["send now", JSON.stringify(names[1]), '"send\\u0020\\u0020now"'];
+  const requests = await mcpServer(t, profile, { serverName, names });
+  const desktop = await launch();
+  const { page } = desktop;
+  await chooseModel(page);
+  const send = async text => {
+    await page.getByRole("button", { name: "MCP servers", exact: true }).click();
+    const choice = page.locator("#mcp-menu button:enabled");
+    assert.equal(await choice.innerText(), server);
+    await choice.click();
+    assert.equal(await page.locator("#mcp-name").innerText(), server);
+    await page.locator("#prompt").fill(text);
+    await page.locator("#prompt").press("Enter");
+  };
+  await send("Discover tools");
+  const answer = page.locator(".answer").last();
+  await answer.getByText("Hello", { exact: true }).waitFor();
+  const tools = fixture.exchanges[0].tools.map(item => item.function);
+  const args = { who: "Ada  Lee" };
+  const calls = names.map(name => {
+    const description = "MCP tool " + JSON.stringify(name) + ". Greet a name";
+    return { mcpTool: tools.find(tool => tool.description === description).name, args };
+  });
+  assert.equal(new Set(calls.map(call => call.mcpTool)).size, names.length);
+  fixture.finish(" discovered");
+  await answer.getByText("Hello discovered", { exact: true }).waitFor();
+
+  fixture.requestCommands(...calls);
+  await send("Use only the tool with two spaces");
+  const card = page.getByRole("region", { name: "MCP tool approval" });
+  const detail = index => "MCP server " + server + " · Tool " + (index ? labels[index] : '"send now"');
+  for (const index of [0, 1, 2]) {
+    await card.getByText(detail(index)).waitFor();
+    assert.ok((await card.locator("p").innerText()).startsWith(detail(index) + "."));
+    assert.deepEqual(JSON.parse(await card.locator("pre code").innerText()), args);
+    assert.ok(!requests.some(request => request.method === "tools/call"));
+    await card.getByRole("button", { name: index === 2 ? "Allow once" : "Deny", exact: true }).click();
+  }
+  await answer.getByText("Hello", { exact: true }).waitFor();
+  assert.deepEqual(requests.filter(r => r.method === "tools/call").map(r => [r.params.name, r.params.arguments]),
+    [["send  now", args]]);
+  fixture.finish(" complete");
+  await answer.getByText("Hello complete", { exact: true }).waitFor();
+  const row = page.locator("article").last();
+  await row.getByText(/^Worked for /).click();
+  const group = row.getByText("Used " + server + " integration", { exact: true });
+  await group.click();
+  assert.equal(await group.getAttribute("aria-description"), server + " · 1 MCP call");
+  for (const [index, label] of labels.entries()) {
+    const text = (index === 2 ? "" : "Declined · ") + server + " · " + label;
+    const summary = row.getByText(text, { exact: true });
+    await summary.click();
+    assert.equal(await summary.locator("..").locator("p").innerText(), detail(index));
+  }
+  await desktop.close(true);
+});
+
 test("an oversized MCP catalog restores the draft for a manual retry without MCP", {
   skip: process.platform !== "win32", timeout: 45000,
 }, async t => {

@@ -1,5 +1,6 @@
 import { menuNavigation } from "./menus";
 import type { McpServer } from "./protocol";
+import { toolLabel } from "./tool-labels";
 
 // Opening the menu checks local configuration only. The chat owns the choice
 // and decides when to consume it for the next turn.
@@ -57,7 +58,7 @@ export function mcpPicker(
       button.type = "button";
       button.role = "menuitemradio";
       button.ariaChecked = String(server === selected);
-      button.ariaLabel = button.textContent = server;
+      button.ariaLabel = button.textContent = toolLabel(server);
       if (configurationError) {
         button.disabled = true;
         const hint = document.createElement("small");
@@ -101,7 +102,7 @@ export function mcpPicker(
       if (selected === server) return;
       selected = server;
       chip.hidden = server === null;
-      name.title = name.textContent = server ?? "";
+      name.title = name.textContent = toolLabel(server ?? "");
     },
     receive,
     close,

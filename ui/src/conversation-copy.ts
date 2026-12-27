@@ -1,5 +1,6 @@
 import type { Picked } from "./attachment";
 import type { Outcome } from "./protocol";
+import type { ToolDescription } from "./tool-description";
 
 // Bind the original public text to each transcript row. A detached chat
 // remains copyable, and deleting a chat releases its records with its DOM.
@@ -30,7 +31,8 @@ function insideDetails(text: string): string {
 export type TurnSource = {
   instruction: (text: string) => void;
   progress: (text: string) => void;
-  tool: (name: string, target: string, outcome: Outcome, exit: number | null, searchPath?: string) => void;
+  tool: (description: ToolDescription, outcome: Outcome, exit: number | null) => void;
+  uncertainCall: (title: string, warning: string) => void;
   finish: (text: string) => void;
 };
 
@@ -53,12 +55,18 @@ export function turnSource(
       record.segments.push({ question: clean(text), updates });
     },
     progress(text) { updates.push(insideDetails(clean(text))); },
-    tool(name, target, outcome, exit, searchPath) {
+    tool({ request, tool, target, scope }, outcome, exit) {
+      // Markdown consumes a doubled backslash outside code, making a literal
+      // escape look like the display label for a different MCP tool.
+      const name = request.kind === "mcp" ? code(tool) : tool;
       const action = name === "Shell" ? "Ran" : name;
       const label = outcome === "completed" ? action : (outcome === "declined" ? "Declined " : "Failed ") + name;
       const status = exit !== null && exit !== 0 ? " (exit code " + exit.toString() + ")" : "";
-      const scope = searchPath ? " in " + code(searchPath) : "";
-      updates.push("- " + label + " " + insideDetails(code(target) + scope) + status);
+      const location = scope ? " in " + code(scope.path) : "";
+      updates.push("- " + label + " " + insideDetails(code(target) + location) + status);
+    },
+    uncertainCall(title, warning) {
+      updates.push(code(title) + ". " + warning);
     },
     finish(text) { record.result = clean(text); },
   };

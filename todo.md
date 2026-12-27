@@ -3,12 +3,12 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — distinguish MCP names in tool review and copied Markdown
+## Next story — retain approval scope for passage searches
 
-Apply -2 target/mcp-discovery-review/mcp-labels.patch, -3 target/
-activity-cleanup/activity-cleanup.patch, -2 target/mcp-display-review/
-mcp-markdown.patch in order. Remove final size allowance. Run full
-desktop suite against final local ZIP.
+Choose a single-turn grant for passage searches on one file. Verify a
+different file or turn asks again. Review -2 target/listing-grant/
+search-file.patch, protocol-reference.patch and target/passage-after-
+activity/passage-grant.patch. Regenerate TS from Rust.
 
 ## Architecture checkpoint
 
@@ -22,27 +22,27 @@ loader directly until Runvil exposes its engine-independent PluginSet.
 
 Main orchestrates on master. Check all three roles every 30 minutes, at
 each handoff and after compaction per AGENTS.md. Preserve active diffs.
-threads (-1) checks direct steering validation. desktop (-3) adapts
-legacy rename hints to new project controls. agent_loop (-2) adapts
-passage grants to the activity split. Use scratch in each target.
-Main owns shared contracts, integration, desktop/live tests, commits and CI.
+threads (-1) checks queue rejection and steering. desktop (-3) prepares
+Copy path. agent_loop (-2) checks passage grants. Scratch artifacts
+are in each target. Main owns integration, desktop/live, commits and CI.
 
 ## Queue after architectural prerequisites
 
-TS refactor almost complete. Finish activity and full ZIP. Next two
-loop stories after composer. Direct steering validation from VibeLight
-200 (-1) and passage grants (-2). Then project rename hints (-3),
-Copy path and SPA cleanup after crashes. Earlier history deferred.
+Finish the portable ZIP regression run after the TS refactor. Then
+passage grants and direct steering validation (-1 target/c2-guard).
+For the next UI story restore project rename guidance (-3 target/
+legacy-hint/refactored, requires Project.needsRename in Rust), then Copy
+path. SPA crash cleanup and history deferred.
 
 ## Verified state
 
+- Distinct MCP identities on tool approvals, history, Markdown and menu.
+  17 desktop cases including mcp, working-time, command-grant and read-grant.
+  All 69 handwritten modules below 300 lines, app.ts 249. 17 unit tests.
 - One composer policy covers keyboard, buttons and deletion. Keep previews
   readable while deletion is uncertain. Test delete-ack, queue, sidebar,
   draft-identity, project-instructions, chat-keys, approval-interrupted.
   npm run test:unit --prefix ui includes offline Stop/replay and draft tests.
-- AskQueued saves the remaining draft and text rows outside the input.
-  Test queue-reload, queue-effort, queue-edit, queue, queued-text,
-  stop-reconnect, steer-reconnect. Live probe ui/test/live-queue.mjs.
 - README.md indexes features and suites. Compare the Codex screenshot in
   Temp, `codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png`.
   At 1121 × 758 CSS pixels, sidebar 250 px, header 34 px, conversation
@@ -54,15 +54,15 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Gemma BF16 turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/gemma-4-26B-A4B-it-GGUF
-on the debug build restored both approvals across reload, kept the
-unsent queue and draft, approved one Read and denied the second.
-Local release 2cd17ef. MCP dispatch uses fixtures. Use --select.
+on this local ZIP approved a project Read, expanded tool history and
+denied an attachment Read. Use --select. MCP dispatch uses fixtures.
+The ZIP is local only. The full desktop run is in progress.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `0c5efaa`. Check composer ownership commit.
+Push CI passed through `0c5efaa`. Check 794bfaa, MCP identity commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `e6e39f0` (200), all seven outlines.

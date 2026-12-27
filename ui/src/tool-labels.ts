@@ -9,8 +9,12 @@ export function visibleJson(value: string | readonly string[]): string {
 }
 
 // Approval details, summaries and Markdown can collapse runs of spaces.
-// This is a display label only. Use the original path for all file actions.
-export function toolPathLabel(path: string): string {
-  if (!/[\p{Cf}\\]| {2}/u.test(path)) return path;
-  return visibleJson(path).replace(/ {2,}/gu, escapeUnits);
+export function quotedToolLabel(value: string): string {
+  return visibleJson(value).replace(/ {2,}/gu, escapeUnits);
+}
+
+// Display only. Keep the original identifier for selection and dispatch.
+export function toolLabel(value: string): string {
+  if (!/[\p{Cf}\\]| {2}/u.test(value)) return value;
+  return quotedToolLabel(value);
 }

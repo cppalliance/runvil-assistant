@@ -1,165 +1,12 @@
-import { renderMarkdown } from "./markdown";
-import { copyButton } from "./clipboard";
-import { menuNavigation } from "./menus";
-import { referenceButton } from "./project-reference";
-import { toolPathLabel, visibleJson } from "./tool-labels";
-import { toolSummary, type Review } from "./tool-summary";
+import { activityHistory, toolBlock, type Output } from "./activity-history";
+import { activityIndicator } from "./activity-indicator";
 import type { TurnSource } from "./conversation-copy";
-import type { Decision, Event } from "./protocol";
+import { menuNavigation } from "./menus";
+import type { Decision } from "./protocol";
+import { describeTool, type ToolDescription } from "./tool-description";
+import type { Review } from "./tool-summary";
 
 type Decide = (decision: Decision) => boolean;
-type Output = Extract<Event, { kind: "output" }>;
-
-function describe(event: Review) {
-  if (event.kind === "mcp") {
-    const tool = event.server + " · " + event.tool;
-    const detail = "MCP server " + JSON.stringify(event.server) + " · Tool " + JSON.stringify(event.tool);
-    return { tool, target: event.arguments, detail };
-  }
-  if (event.kind === "review") {
-    const limit = event.timeoutMs % 1000 === 0
-      ? (event.timeoutMs / 1000).toString() + " s" : event.timeoutMs.toString() + " ms";
-    const detail = "Working directory " + toolPathLabel(event.directory) + " · Time limit " + limit;
-    return { tool: "Shell", target: event.command, detail };
-  }
-  const path = toolPathLabel(event.path);
-  if (event.kind === "passages") {
-    if (event.project !== null) {
-      return { tool: "SearchProjectFile", target: event.query, detail: "Project " + event.project + " · " + path };
-    }
-    return { tool: "SearchAttachment", target: event.query, detail: "In-memory file only · " + path };
-  }
-  if (event.kind === "grep") {
-    const scope = event.project === null ? "In-memory file only" : "Project " + event.project;
-    const detail = [scope, path, ...event.options].join(" · ");
-    // Keep line endings distinct from literal escapes, even in a one-line summary.
-    const multiline = event.options.includes("multiline=true");
-    const target = multiline ? JSON.stringify(event.pattern) : event.pattern;
-    return { tool: "Grep", target, detail, multiline, searchPath: path };
-  }
-  if (event.kind === "glob") {
-    const detail = "Project " + event.project + " · " + path + " · Include subfolders";
-    return { tool: "Glob", target: event.pattern, detail, searchPath: path };
-  }
-  if (event.kind === "listDir") {
-    // A comma can belong to one literal pattern. Keep the array intact in both views.
-    const filters = event.ignore.length ? " · Exclude " + visibleJson(event.ignore) : "";
-    return { tool: "ListDir", target: path, detail: "Project " + event.project + " · Include subfolders" + filters };
-  }
-  const range = [];
-  if (event.project !== null) range.push("Project " + event.project, "Read-only");
-  if (event.offset !== null) range.push("Offset " + event.offset.toString());
-  if (event.limit !== null) range.push("Limit " + event.limit.toString());
-  if (event.offset === null && event.limit === null) range.push("Whole file");
-  if (event.automatic) range.push("Allowed for this turn");
-  return { tool: "Read", target: path, detail: range.join(" · ") };
-}
-
-function block(text: string) {
-  const pre = document.createElement("pre");
-  const code = document.createElement("code");
-  code.textContent = text;
-  pre.append(code);
-  return pre;
-}
-
-// Only the history panel folds. Approval must always show every line.
-function foldCommand(pre: HTMLPreElement, command: string) {
-  pre.classList.add("folded");
-  const layout = new ResizeObserver(() => {
-    const clipped = pre.scrollHeight > pre.clientHeight;
-    if (clipped) {
-      pre.tabIndex = 0;
-      pre.setAttribute("role", "button");
-      pre.setAttribute("aria-label", "$ " + command);
-      pre.setAttribute("aria-expanded", "false");
-    } else {
-      pre.removeAttribute("tabindex");
-      clear();
-    }
-  });
-  layout.observe(pre);
-  function clear() {
-    pre.removeAttribute("role");
-    pre.removeAttribute("aria-label");
-    pre.removeAttribute("aria-expanded");
-  }
-  function reveal() {
-    if (!pre.hasAttribute("aria-expanded")) return;
-    layout.disconnect();
-    pre.classList.remove("folded");
-    pre.tabIndex = -1;
-    clear();
-    pre.onclick = null;
-    pre.onkeydown = null;
-  }
-  pre.onclick = reveal;
-  pre.onkeydown = event => {
-    if (event.key !== "Enter" && event.key !== " ") return;
-    event.preventDefault();
-    reveal();
-  };
-}
-
-function shellLine(text: string, command: boolean) {
-  const line = document.createElement("div");
-  line.className = command ? "script" : "output";
-  const pre = block(text || "No output");
-  if (command) foldCommand(pre, text);
-  line.append(pre);
-  if (text) line.append(copyButton(text, command ? "Copy command" : "Copy output"));
-  return line;
-}
-
-function commandSummary(command: string, event: Output): string {
-  if (event.outcome === "declined") return "Declined " + command;
-  if (event.outcome === "failed" || (event.exit !== null && event.exit !== 0)) {
-    return "Command failed (" + command + ")";
-  }
-  const seconds = Math.floor((event.durationMs ?? 0) / 1000);
-  return "Ran " + command + (seconds ? " in " + seconds.toString() + "s" : "");
-}
-
-function shellResult(command: string, event: Output) {
-  const panel = document.createElement("div");
-  panel.className = "shell-result";
-  panel.append(shellLine(command, true), shellLine(event.text, false));
-  if (event.exit !== null) {
-    const footer = document.createElement("p");
-    footer.textContent = "Exit code " + event.exit.toString();
-    panel.append(footer);
-  }
-  return panel;
-}
-
-function details(label: string) {
-  const group = document.createElement("details");
-  const summary = document.createElement("summary");
-  summary.textContent = label;
-  group.append(summary);
-  group.ontoggle = () => {
-    if (summary.hidden || !group.open || !group.isConnected) return;
-    const scroll = group.closest(".transcript");
-    if (!scroll) return;
-    const viewport = scroll.getBoundingClientRect();
-    const item = group.getBoundingClientRect();
-    // Keep the footer above the floating down arrow without losing the heading.
-    const offset = Math.min(item.bottom - viewport.bottom + 52, item.top - viewport.top);
-    if (offset > 0) scroll.scrollTop += offset;
-  };
-  return { group, summary };
-}
-
-function toolGroup(first: Review) {
-  const { group, summary } = details("");
-  group.className = "tool-group";
-  const count = toolSummary(summary, first);
-  function append(request: Review, item: HTMLDetailsElement) {
-    count(request);
-    group.append(item);
-  }
-  return { group, append };
-}
 
 function action(label: string, respond: () => void) {
   const button = document.createElement("button");
@@ -213,64 +60,6 @@ function approvalButton(event: Review, respond: (decision: Decision) => void) {
   return split;
 }
 
-function indicator(model: string, elapsed: () => string) {
-  const status = document.createElement("p");
-  status.className = "activity";
-  status.title = model;
-  let visible = false;
-  let thinking = false;
-  let timer: number | undefined;
-
-  // Measure from turn start, including time spent in another chat or
-  // behind a hidden window. A timer is readable without announcing ticks.
-  function tick() {
-    const time = elapsed();
-    if (time === "0s") return;
-    status.role = "timer";
-    status.textContent = "Working for " + time;
-  }
-  function refresh() {
-    clearInterval(timer);
-    const active = thinking && visible && !document.hidden;
-    status.classList.toggle("thinking", active);
-    if (!active) return;
-    tick();
-    timer = window.setInterval(tick, 1000);
-  }
-  const observer = new IntersectionObserver(([entry]) => {
-    visible = entry?.isIntersecting ?? false;
-    refresh();
-  });
-  observer.observe(status);
-  document.addEventListener("visibilitychange", refresh);
-
-  let stopping = false;
-  // A running tool card supplies its own status.
-  function show(label?: string | null) {
-    const message = stopping ? "Stopping…" : label;
-    thinking = message === undefined;
-    status.hidden = message === null;
-    status.role = "status";
-    status.textContent = message === null ? "" : message ?? "Thinking";
-    refresh();
-  }
-  function stop() {
-    stopping = true;
-    show();
-  }
-  function resume(label?: string) {
-    stopping = false;
-    show(label);
-  }
-  function finish(label: string) {
-    observer.disconnect();
-    document.removeEventListener("visibilitychange", refresh);
-    resume(label);
-  }
-  show();
-  return { status, show, finish, stop, resume };
-}
-
 export function activity(model: string, filenames: string[], source: TurnSource, elapsed: () => string): {
   element: HTMLElement;
   readonly approval: HTMLElement | undefined;
@@ -286,47 +75,11 @@ export function activity(model: string, filenames: string[], source: TurnSource,
   end: (label: string, explanation?: string) => void;
 } {
   const element = document.createElement("div");
-  const { status, show, finish, stop: showStopping, resume: reset } = indicator(model, elapsed);
-  const segment = () => {
-    const section = details("");
-    section.group.className = "history";
-    section.group.open = true;
-    section.summary.hidden = true;
-    return section;
-  };
-  let history = segment();
-  let batch: ReturnType<typeof toolGroup> | undefined;
-  element.append(status);
-
-  function append(item: HTMLElement) {
-    if (!history.group.parentElement) status.before(history.group);
-    history.group.append(item);
-  }
-
-  // Keep each instruction visible even if earlier tools are folded.
-  function instruction(message: HTMLElement) {
-    batch = undefined;
-    if (history.group.parentElement) {
-      history.summary.textContent = "Previous messages";
-      history.summary.className = "activity";
-      history.summary.hidden = false;
-      history = segment();
-    }
-    status.before(message);
-  }
-
-  function update(text: string) {
-    if (!text.trim()) return;
-    source.progress(text);
-    batch = undefined;
-    const message = document.createElement("div");
-    message.className = "progress-message";
-    renderMarkdown(message, text);
-    append(message);
-  }
+  const indicator = activityIndicator(model, elapsed);
+  const history = activityHistory(element, indicator.status, source);
 
   let pending: {
-    event: Review;
+    description: ToolDescription;
     card: HTMLElement;
     decide: Decide | undefined;
     running: boolean;
@@ -342,86 +95,36 @@ export function activity(model: string, filenames: string[], source: TurnSource,
 
   function stop() {
     dismiss();
-    showStopping();
+    indicator.stop();
   }
 
   function suspend() {
     dismiss();
-    reset("Connection lost. The request may have completed.");
+    indicator.resume("Connection lost. The request may have completed.");
   }
 
   function resume(step: number | null, live: boolean) {
-    reset();
+    indicator.resume();
     if (!live) return;
     // A click might have been lost with the old socket. Only offer the
     // decision again if the server still has that exact question open.
     if (pending?.running) pending.showRunning();
-    else if (pending && pending.event.step === step) review(pending.event, pending.decide);
-  }
-
-  function blocked(reason: string) {
-    batch = undefined;
-    const item = details("Tool request blocked");
-    const note = document.createElement("p");
-    note.textContent = reason;
-    item.group.append(note);
-    append(item.group);
-    source.progress(item.summary.textContent + ". " + reason);
+    else if (pending && pending.description.request.step === step) review(pending.description.request, pending.decide);
   }
 
   function review(event: Review, decide: Decide | undefined) {
     dismiss();
-    const { tool, target, detail } = describe(event);
-    const copy = {
-      mcp: ["MCP tool approval", "Allow this MCP tool call?", "Calling MCP tool…"],
-      review: ["Command approval", "Allow Runvil to run this command?", "Running command…"],
-      read: ["File read approval", "Allow Runvil to read this file?", "Reading file…"],
-      listDir: ["Directory listing approval", "Allow Runvil to list this directory?", "Listing files…"],
-      glob: ["File search approval", "Allow Runvil to search file names?", "Searching files…"],
-      grep: ["Content search approval", "Allow Runvil to search file contents?", "Searching file contents…"],
-      passages: ["Passage search approval", "Allow Runvil to find relevant passages?", "Searching file contents…"],
-    } as const;
-    const [label, question, running] = copy[event.kind];
+    const description = describeTool(event, filenames);
+    const { label, question, running, target } = description;
     const card = document.createElement("section");
     card.className = "approval";
     card.tabIndex = -1;
-    const automatic = "automatic" in event && event.automatic;
-    card.ariaLabel = automatic ? (event.kind === "read" ? "Reading file" : "Running command") : label;
+    card.ariaLabel = label;
     const heading = document.createElement("h2");
     heading.textContent = question;
     const note = document.createElement("p");
-    if (event.kind === "mcp") {
-      note.textContent = detail + ". These arguments go to the server. The result goes to the model. This call may change external data.";
-    } else if (event.kind === "passages") {
-      const scope = event.project === null
-        ? "Runvil will rank passages by keyword in this copy."
-        : "Runvil will read this file and rank passages by keyword.";
-      note.textContent = tool + " · " + detail + ". " + scope
-        + " Up to 3 passages of 900 characters each, including surrounding text, will be sent to the model.";
-    } else if (event.kind === "grep" && event.project === null) {
-      note.textContent = "Grep · " + detail + ". Only this temporary file will be searched. Results sent to the model can include matching lines and surrounding text.";
-    } else if (event.kind === "grep") {
-      const filtered = event.options.some(option => /^(?:glob|type)=".+"$/u.test(option));
-      const scope = filtered
-        ? "File filters require a folder. Runvil searches only files that match every filter, including those in subfolders or ignored by Git."
-        : "Searches this path, including subfolders and ignored files.";
-      note.textContent = "Grep · " + detail + ". " + scope
-        + " Results sent to the model can include file paths, matching lines and surrounding text.";
-    } else if (event.kind === "glob") {
-      note.textContent = "Glob · " + detail + ". Matching file paths will be sent to the model.";
-    } else if (event.kind === "listDir") {
-      if (event.ignore.length) note.className = "listing-filters";
-      note.textContent = "ListDir · " + detail + ". File and folder names will be sent to the model.";
-    } else if (event.kind === "read" && event.project !== null) {
-      note.textContent = "Read · " + detail + ". The result will be sent to the model.";
-    } else note.textContent = tool + " · In-memory files only · " + detail;
-    if (event.kind === "review") {
-      if (event.automatic) note.append(" · Allowed for this turn");
-      for (const filename of filenames) note.append(" · File copy " + toolPathLabel("/" + filename));
-      if (filenames.length) note.append(". Shell can read all these copies and share command output with the model.");
-    } else if (event.kind === "read" && event.project === null) {
-      note.append(". The requested text will be sent to the model.");
-    }
+    note.textContent = description.note;
+    if (event.kind === "listDir" && event.ignore.length) note.className = "listing-filters";
     const actions = document.createElement("div");
     actions.className = "dialog-actions";
     function respond(decision: Decision) {
@@ -433,15 +136,15 @@ export function activity(model: string, filenames: string[], source: TurnSource,
       }
       actions.replaceChildren();
       heading.textContent = decision === "deny" ? "Declined" : "Sending approval…";
-      show(null);
+      indicator.show(null);
     }
-    card.append(heading, block(target), note, actions);
+    card.append(heading, toolBlock(target), note, actions);
     pending = {
-      event, card, decide, running: false,
+      description, card, decide, running: false,
       showRunning() {
         actions.replaceChildren();
         heading.textContent = running;
-        show(null);
+        indicator.show(null);
         if (!card.parentElement) element.append(card);
       },
     };
@@ -450,14 +153,14 @@ export function activity(model: string, filenames: string[], source: TurnSource,
     if (!decide) return;
     actions.append(action("Deny", () => { respond("deny"); }), approvalButton(event, respond));
     approval = card;
-    show("Waiting for approval");
+    indicator.show("Waiting for approval");
     element.append(card);
   }
 
   // Only a server event proves that an approval reached the harness.
   // Keep this phase across socket loss without restoring the buttons.
   function started(step: number, live: boolean) {
-    if (!pending || pending.event.step !== step) return;
+    if (!pending || pending.description.request.step !== step) return;
     approval = undefined;
     pending.running = true;
     // A replayed start still matters if Stop arrived without a result.
@@ -466,106 +169,26 @@ export function activity(model: string, filenames: string[], source: TurnSource,
   }
 
   function output(event: Output) {
-    if (!pending || pending.event.step !== event.step) return;
-    const { event: request } = pending;
-    const { tool, target, detail, multiline, searchPath } = describe(request);
-    const scope = request.kind === "passages" ? toolPathLabel(request.path) : searchPath;
-    source.tool(tool, target, event.outcome, event.exit, scope);
+    if (!pending || pending.description.request.step !== event.step) return;
+    const { description } = pending;
     dismiss();
     pending = undefined;
-    show();
-    const outcome = { completed: tool, failed: tool + " failed", declined: "Declined" };
-    const label = outcome[event.outcome];
-    let summary = label + " · " + target;
-    if (searchPath) summary += " in " + searchPath;
-    if (request.kind === "review") summary = commandSummary(target, event);
-    if (request.kind === "mcp") summary = event.outcome === "declined" ? "Declined · " + tool : label;
-    const item = details(summary);
-    // Only a completed project Read identifies a file. Never infer a path
-    // from output text, including paths printed by Shell or an MCP tool.
-    if (request.kind === "read" && request.project !== null && event.outcome === "completed") {
-      const link = referenceButton(request.path, target);
-      link.title = target;
-      link.role = "link";
-      item.summary.replaceChildren(label + " · ", link);
-    }
-    if (request.kind === "mcp") item.summary.classList.add("mcp-call");
-    if (searchPath) item.summary.title = summary;
-    const location = document.createElement("p");
-    if (request.kind === "review") {
-      const name = document.createElement("span");
-      name.textContent = tool;
-      const limits = document.createElement("span");
-      limits.textContent = detail;
-      location.append(name, " · ", limits);
-      if (request.automatic) location.append(" · Allowed for this turn");
-    } else {
-      if (request.kind === "listDir" && request.ignore.length) location.className = "listing-filters";
-      location.textContent = detail;
-    }
-    item.group.append(location);
-    if (request.kind !== "review") {
-      const result = document.createElement("div");
-      result.className = "shell-result";
-      if (request.kind === "passages") result.classList.add("passages");
-      if (request.kind === "mcp" || multiline) result.append(block(target));
-      result.append(shellLine(event.text, false));
-      item.group.append(result);
-    } else {
-      item.group.append(shellResult(target, event));
-    }
-    if (event.outcome === "completed") {
-      if (!batch) {
-        batch = toolGroup(request);
-        append(batch.group);
-      }
-      batch.append(request, item.group);
-    } else {
-      batch = undefined;
-      append(item.group);
-    }
-  }
-
-  function uncertainCall(request: Extract<Review, { kind: "mcp" }>) {
-    const { tool, target, detail } = describe(request);
-    const item = details("Outcome unknown · " + tool);
-    item.summary.classList.add("mcp-call");
-    item.group.className = "history";
-    const location = document.createElement("p");
-    location.textContent = detail;
-    const args = document.createElement("div");
-    args.className = "shell-result";
-    args.append(block(target));
-    item.group.append(location, args);
-    const note = document.createElement("p");
-    note.role = "status";
-    note.textContent = "The server may have made changes. Check before retrying.";
-    element.append(item.group, note);
-    source.progress(item.summary.textContent + ". " + note.textContent);
+    indicator.show();
+    history.output(description, event);
   }
 
   function end(label: string, explanation?: string) {
-    finish(label);
+    indicator.finish(label);
     dismiss();
     // A queued result can arrive after the user clicks Stop. Wait for the end.
-    if (pending?.running && pending.event.kind === "mcp") uncertainCall(pending.event);
+    if (pending?.running && pending.description.request.kind === "mcp") history.uncertainCall(pending.description);
     pending = undefined;
-    const disclosure = element.contains(history.group);
-    if (disclosure) {
-      history.summary.textContent = status.textContent;
-      history.summary.title = status.title;
-      history.summary.className = "activity";
-      history.summary.hidden = false;
-      // Never fold away a result the user opened while the turn was running.
-      history.group.open = !!history.group.querySelector("details[open], :focus");
-      status.remove();
-    }
-    if (explanation) {
-      const target = disclosure ? history.summary : status;
-      target.title = model + "\n" + explanation;
-      target.setAttribute("aria-description", explanation);
-    }
+    history.finish(explanation);
   }
 
-  return { element, get approval() { return approval; }, stop, suspend, resume, update, instruction, blocked, review, started, output, end };
+  return {
+    element, get approval() { return approval; },
+    stop, suspend, resume, review, started, output, end,
+    update: history.update, instruction: history.instruction, blocked: history.blocked,
+  };
 }

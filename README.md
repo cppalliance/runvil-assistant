@@ -282,7 +282,10 @@ the row to see calls in order. Failed and declined calls stay separate.
 
 The model receives the original tool name with its description, even
 when the provider requires an alias. You can request a specific tool by
-name and check that same name before you approve it.
+name and check that same name before you approve it. Repeated spaces in
+a server or tool name appear as `\u0020` for each space. Literal backslashes
+are escaped too, so you can tell the names apart in the picker, approval,
+activity history and copied Markdown. The server receives the original name.
 
 Each proposed call shows the server, original tool name and JSON arguments.
 Invisible formatting controls such as zero-width spaces appear as JSON
@@ -943,8 +946,9 @@ npm test --prefix ui -- paste
 
 The unit tests run UI logic in memory without building or launching the desktop.
 The UI check includes a 300-line limit for handwritten TypeScript modules.
-Reduce existing allowances in `ui/unit/check-size.mjs` as you split each
-feature. Rust generates `protocol.ts`, which is excluded from this check.
+Rust generates `protocol.ts`, which is excluded from this check.
+The linter checks exported function signatures. The TypeScript compiler
+checks every generated server event kind has a matching runtime decoder.
 
 Choose the desktop suites that cover the change. For example, `paste`
 checks long clipboard text, `files` checks on-request sharing,

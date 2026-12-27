@@ -1,4 +1,5 @@
 import type { Event } from "./protocol";
+import { toolLabel } from "./tool-labels";
 
 export type Review = Extract<Event, { kind: "mcp" | "review" | "read" | "listDir" | "glob" | "grep" | "passages" }>;
 
@@ -27,8 +28,9 @@ export function toolSummary(summary: HTMLElement, first: Review): (request: Revi
 
   return request => {
     if (request.kind === "mcp") {
+      const server = toolLabel(request.server);
       if (!calls) {
-        integration = "Used " + request.server + " integration";
+        integration = "Used " + server + " integration";
         icon.setAttribute("viewBox", "0 0 16 16");
         path.setAttribute("stroke", "none");
         path.setAttribute("fill", "currentColor");
@@ -36,7 +38,7 @@ export function toolSummary(summary: HTMLElement, first: Review): (request: Revi
         path.setAttribute("d", "M11.3375 1.975c1.4875 0 2.6875 1.2 2.6875 2.6875 0 1.4875-1.2 2.7-2.6875 2.7-0.5625 0-1.075-0.175-1.5-0.4625l-2.9375 2.9375c0.2875 0.425 0.4625 0.9375 0.4625 1.4875 0 1.4875-1.2125 2.7-2.7 2.7-1.4875 0-2.6875-1.2125-2.6875-2.7 0-1.475 1.2-2.6875 2.6875-2.6875 0.5625 0 1.075 0.175 1.5 0.4625l2.9375-2.9375c-0.2875-0.425-0.4625-0.9375-0.4625-1.5 0-1.4875 1.2125-2.6875 2.7-2.6875zM4.6625 9.6875c-0.9 0-1.6375 0.7375-1.6375 1.6375 0 0.9125 0.7375 1.65 1.6375 1.65 0.9125 0 1.65-0.7375 1.65-1.65 0-0.9-0.7375-1.6375-1.65-1.6375zM11.3375 3.025c-0.9125 0-1.65 0.7375-1.65 1.6375 0 0.9125 0.7375 1.65 1.65 1.65 0.9 0 1.6375-0.7375 1.6375-1.65 0-0.9-0.7375-1.6375-1.6375-1.6375zM11.3375 8.6375c1.4875 0 2.6875 1.2125 2.6875 2.6875 0 1.4875-1.2 2.7-2.6875 2.7-1.4875 0-2.7-1.2125-2.7-2.7 0-1.475 1.2125-2.6875 2.7-2.6875zM11.3375 9.6875c-0.9125 0-1.65 0.7375-1.65 1.6375 0 0.9125 0.7375 1.65 1.65 1.65 0.9 0 1.6375-0.7375 1.6375-1.65 0-0.9-0.7375-1.6375-1.6375-1.6375zM4.6625 1.975c1.4875 0 2.7 1.2 2.7 2.6875 0 1.4875-1.2125 2.7-2.7 2.7-1.4875 0-2.6875-1.2125-2.6875-2.7 0-1.4875 1.2-2.6875 2.6875-2.6875zM4.6625 3.025c-0.9 0-1.6375 0.7375-1.6375 1.6375 0 0.9125 0.7375 1.65 1.6375 1.65 0.9125 0 1.65-0.7375 1.65-1.65 0-0.9-0.7375-1.6375-1.65-1.6375z");
       }
       calls++;
-      summary.ariaDescription = summary.title = request.server + " · " + calls.toString()
+      summary.ariaDescription = summary.title = server + " · " + calls.toString()
         + (calls === 1 ? " MCP call" : " MCP calls");
     } else {
       if (request.kind === "read") paths.add(request.path);
