@@ -18,9 +18,10 @@ and portable ZIP. On this machine ~3s smoke, ~7s smoke plus paste,
 
 ## Current story
 
-Reach the model picker directly from the editor. Confirm Ctrl+Shift+M
-and Alt+M in Codex, including the recent model menu. Preserve the draft
-and selection on cancel or switch. No provider listing until requested.
+Use Alt+M for recent model configurations. Codex modules 774610 and
+j3CJ give up to three recent model/effort choices and number hints.
+Verify ordering, keyboard selection and dismissal without changing a
+draft. Skip stale effort values after catalog changes.
 
 ## Verified state
 
@@ -31,7 +32,9 @@ for an extracted ZIP test. All 11 passed after the unread fix and provider
 guidance at 8490d29, before bookmarks. Runvil typed errors now distinguish context
 limits, credential rejection, quota and other failures. The failures suite
 checks a shorter request preserves earlier exchanges and attachments.
-See target/limit.png.
+See target/limit.png. Ctrl+Shift+M opens the model picker from the
+editor. The model-keys suite verifies cancel, switch, selected text,
+no catalog lookup and no switching while the current turn runs.
 An invalid tool request yields a safe reason and can be corrected.
 tool-errors verifies one blocked read, a denial, approval of a corrected
 path, and the 12-call limit with no approvals or loop for invalid paths.
@@ -77,7 +80,7 @@ for all controls and activity. Attachments, quoted passages and completed
 exchanges stay in memory. First message drafts, theme, sidebar sections
 and registered projects persist locally.
 Never wait for GHA. Track exact SHAs while continuing development.
-Green through 741a0bf, no PR. Check f60410d and HEAD (blocked tools).
+Green through f60410d, no PR. Check ea47d53 and HEAD (model picker).
 
 ## VibeLight
 

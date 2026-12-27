@@ -914,6 +914,11 @@ function moveInSidebar(previous: boolean) {
 document.addEventListener("keydown", event => {
   if (document.querySelector("dialog[open], :popover-open") || event.isComposing) return;
   const primary = event.ctrlKey || event.metaKey;
+  if (event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey && event.code === "KeyM") {
+    event.preventDefault();
+    if (!event.repeat && !choose.disabled) openPicker();
+    return;
+  }
   if (primary && event.shiftKey && !event.altKey && event.code === "Semicolon") {
     event.preventDefault();
     if (!event.repeat) void clipboard.lastCode();

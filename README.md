@@ -97,7 +97,10 @@ On Windows the top bar also moves, minimizes, maximizes and closes the
 window. These controls remain available while the chat reconnects.
 
 Runvil Assistant reads your Runvil default model and provider settings. To
-override the model for a chat, click the model name below the message.
+override the model for a chat, click the model name below the message
+or press **Ctrl+Shift+M**. Use Escape to cancel without changing your
+selection in the draft. Finish or stop a reply before switching models
+in that chat.
 Choose a saved or recent model, or enter a Runvil selector such as
 `openrouter/vendor/model`. For a configured provider, **Load models**
 requests its catalog. Filter by name and use the arrow keys and Enter to
