@@ -1,10 +1,12 @@
 import { fileList, fileTransfers, pastedText, read } from "./attachment";
 import { imagePreview } from "./image-preview";
 import { fileViewer } from "./file-viewer";
+import { FollowUps, queueView } from "./follow-ups";
+import type { Outgoing } from "./follow-ups";
 import { projectGroups } from "./projects";
 import { desktopMenus } from "./menus";
 import { titlebar } from "./titlebar";
-import type { Picked, Selection } from "./attachment";
+import type { Selection } from "./attachment";
 import type { Draft, Drafts } from "./protocol";
 import { connect } from "./connection";
 import type { Offline } from "./connection";
@@ -111,6 +113,14 @@ function openFind() {
 }
 const latest = element("latest", HTMLButtonElement);
 const send = element("send", HTMLButtonElement);
+const queue = element("queue", HTMLButtonElement);
+const showQueue = queueView(element("follow-ups", HTMLElement), element("follow-up", HTMLTemplateElement),
+  prompt, () => {
+    if (active && online && !pending) {
+      nextFollowUp(active, true);
+      prompt.focus();
+    }
+  }, refresh);
 const retry = element("retry", HTMLButtonElement);
 const status = element("connection", HTMLElement);
 const attach = element("attach", HTMLButtonElement);
@@ -163,6 +173,7 @@ const rename = renameDialog(element("rename", HTMLDialogElement));
 const catalog = modelCatalog(picker, command => transmit(command), useModel);
 
 type Chat = {
+  queue: FollowUps;
   richPreview?: boolean;
   quotes: string[];
   pinned: boolean;
@@ -179,14 +190,11 @@ type Chat = {
   usage?: Usage;
 };
 
-type Pending = {
-  quotes: string[];
+type Pending = Outgoing & {
   model: string;
   effort: string | null;
   id: string;
   chat: Chat;
-  prompt: string;
-  files: Picked[];
   started: number;
   view: ReturnType<typeof turn>;
   approval?: HTMLElement;
@@ -303,6 +311,9 @@ function refresh() {
   viewer.sync();
   attach.disabled = selection?.kind === "reading";
   const blocked = selection && selection.kind !== "ready";
+  queue.hidden = !running || stopping || !prompt.value.trim() || !!active?.queue.paused;
+  queue.disabled = !online || !!blocked;
+  showQueue(active?.queue, online && !pending);
   send.disabled = !online || (pending ? !running || stopping : !!blocked || !prompt.value.trim());
   choose.disabled = running;
   const selector = active?.model || defaultModel;
@@ -497,6 +508,7 @@ function addChat(draft?: Draft): Chat {
   button.type = "button";
   button.textContent = "New chat";
   const chat: Chat = {
+    queue: new FollowUps(),
     quotes: [],
     id: crypto.randomUUID(), button, project: activeProject, title: null, pinned: false,
     text: prompt.value, model: defaultModel, effort: null,
@@ -657,42 +669,77 @@ function submit() {
     }
     return;
   }
-  const selector = active.model || defaultModel;
-  if (!selector) {
+  if (!active.model && !defaultModel) {
     openPicker();
     return;
   }
-  const id = crypto.randomUUID();
-  const text = active.text;
-  const passages = active.quotes;
-  const files = active.selection?.files ?? [];
-  if (new TextEncoder().encode(text).length > 65536) {
+  const message = draft(active);
+  if (!message || !startTurn(active, message)) return;
+  clearDraft(active);
+  transcript.scrollTop = transcript.scrollHeight;
+}
+
+function draft(chat: Chat): Outgoing | undefined {
+  if (new TextEncoder().encode(chat.text).length > 65536) {
     prompt.setCustomValidity("Shorten your message to 64 KB or less.");
     prompt.reportValidity();
     return;
   }
-  if (!transmit({
-    kind: "ask", thread: active.id, project: active.project, id, model: selector, effort: active.effort,
-    prompt: text, quotes: passages, files: files.map(file => file.payload),
-  })) return;
-  markUnread(active.button, false);
-  delete active.selection;
-  active.quotes = [];
+  return { prompt: chat.text, files: chat.selection?.files ?? [], quotes: chat.quotes };
+}
+
+function clearDraft(chat: Chat) {
+  delete chat.selection;
+  chat.quotes = [];
   showQuotes();
-  active.model = selector;
-  const view = turn(text, selector, files, passages);
-  pending = {
-    id, chat: active, model: selector, effort: active.effort, prompt: text, files, quotes: passages,
-    started: performance.now(), view, stopping: false,
-  };
-  active.body.append(view.row);
-  transcript.hidden = false;
-  messages.append(view.row);
-  prompt.value = active.text = "";
+  prompt.value = chat.text = "";
+  prompt.setCustomValidity("");
   remember();
   refresh();
-  transcript.scrollTop = transcript.scrollHeight;
   prompt.focus();
+}
+
+function queueDraft() {
+  if (!active || queue.hidden || queue.disabled) return;
+  const message = draft(active);
+  if (!message) return;
+  if (!active.queue.add(message)) {
+    prompt.setCustomValidity("You can queue up to 8 messages.");
+    prompt.reportValidity();
+    return;
+  }
+  clearDraft(active);
+}
+
+function nextFollowUp(chat: Chat, resume = false) {
+  if (!chat.queue.messages.length) return;
+  chat.queue.advance(message => startTurn(chat, message), resume);
+  refresh();
+}
+
+// A queued turn can start in another chat. Appending it must not clear
+// the live composer, switch threads, or move the user's reading position.
+function startTurn(chat: Chat, message: Outgoing): boolean {
+  const model = chat.model || defaultModel;
+  if (pending || !online || !model) return false;
+  const id = crypto.randomUUID();
+  const { prompt: text, files, quotes } = message;
+  if (!transmit({
+    kind: "ask", thread: chat.id, project: chat.project, id, model, effort: chat.effort,
+    prompt: text, quotes, files: files.map(file => file.payload),
+  })) return false;
+  if (chat === active) markUnread(chat.button, false);
+  chat.model = model;
+  const view = turn(text, model, files, quotes);
+  pending = {
+    ...message, id, chat, model, effort: chat.effort, started: performance.now(), view, stopping: false,
+  };
+  chat.body.append(view.row);
+  if (chat === active) {
+    transcript.hidden = false;
+    messages.append(view.row);
+  }
+  return true;
 }
 
 function releaseTurn() {
@@ -706,6 +753,7 @@ function releaseTurn() {
 function interrupt(label: string) {
   if (!pending) return false;
   const { view, chat } = pending;
+  chat.queue.pause(pending.stopping || label === "Stopped");
   view.activity.end(label);
   view.finish(label);
   const restored = !chat.text && !chat.selection && !chat.quotes.length;
@@ -849,10 +897,14 @@ function receive(event: Event) {
     case "preview":
       view.answer.append(event.text);
       break;
-    case "answer":
+    case "answer": {
+      const { chat, stopping } = pending;
       showReply(pending, event, duration(started));
+      if (stopping || event.partial) chat.queue.pause(stopping);
       releaseTurn();
+      nextFollowUp(chat);
       break;
+    }
     case "stopped":
       interrupt("Stopped");
       break;
@@ -891,10 +943,13 @@ retry.onclick = () => {
   prompt.focus();
 };
 send.onclick = submit;
+queue.onclick = queueDraft;
 prompt.onkeydown = event => {
   if (!event.defaultPrevented && !event.isComposing && !event.shiftKey && event.key === "Enter") {
     event.preventDefault();
-    if (!pending && !event.repeat) submit();
+    if (event.repeat) return;
+    if (!pending) submit();
+    else if (event.ctrlKey && !event.altKey && !event.metaKey) queueDraft();
   }
 };
 

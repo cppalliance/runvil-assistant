@@ -14,10 +14,9 @@ and UI checks. No live provider calls. Use `ui/test/<suite>.test.mjs`.
 
 ## Current story
 
-Queue a follow-up in a running chat (Ctrl+Enter, HnJW). Show the message
-above the composer. Allow removal. Send only after a complete reply, even
-if the user switches chats. Pause on Stop, failure or disconnect. Keep
-new edits, files and the other chat intact.
+Read a long queued follow-up before it sends (227463). Hover for 700 ms,
+click or use the keyboard to see all the text. Keep the editor selection,
+close on removal, send or chat switch. Verify Escape, narrow and scroll.
 
 ## Verified state
 
@@ -25,22 +24,19 @@ README.md lists features, shortcuts and suites. Windows desktop tests
 redirect RUNVIL_ASSISTANT_DATA_DIR and use a local provider through
 runvil-client. Run tools/build-portable.ps1 for an extracted ZIP test.
 All 28 passed on the extracted ZIP 983961d, including Close tab (224s).
-One old 8s smoke startup timeout. Readiness now uses timer polling and
-safe diagnostics. Five repeats and the full rerun passed, cause uncertain.
+All 31 desktop scenarios passed with Shell time limits at 382066a.
+Queue (HnJW, 227463, nABZ) uses Ctrl+Enter while a reply runs. See
+queue and recovery for separate drafts, files, interruption and failure.
+Queue is in memory and capped at eight. See target/queue.png.
 
 Image preview has Zoom to fit, presets, arrow and drag panning (uHQz,
 56613 and 182679). See zoom and target/zoom.png for focus, resize and
-switching. Ctrl+wheel and Ctrl+/−/0 follow uHQz and zi5V. WebView2 can
+switching. Ctrl+wheel and Ctrl with plus, minus or 0 follow uHQz and zi5V. WebView2 can
 scale injected wheel distances. Test focal point and app zoom instead.
-Click text and paste chips to inspect the local snapshot (196114).
-See file-viewer, paste and file-options tests for keyboard, Escape,
-disposal, Word wrap and copying original text. Rich preview defaults
-on per chat (sfub, iM7l, Rixd) for md, mdx, markdown, mdown and mkd
-up to 64 KiB. See rich-preview for inert HTML and original CRLF copy.
-Ctrl+F searches either the chat or the focused file (154702). The
-file-find suite covers separate queries, F3, Enter, arrows, switching
-files and narrow overlays. See target/file-find.png. Activate the
-editor after file selection before sending shortcuts in desktop tests.
+See file-viewer, paste, file-options and rich-preview for attachment
+snapshots, original text and inert Markdown up to 64 KiB. Ctrl+F (154702)
+has independent chat and file queries. See file-find and target/file-find.png.
+Activate the editor after file selection before sending shortcuts in desktop tests.
 File-only Match case and Whole word (154702 and 279239) preserve literal
 punctuation. See find-options and target/find-options.png.
 Select a file passage, Add to chat, then attach an optional comment
@@ -75,7 +71,7 @@ See recovery and reconnect suites for interruptions and offline edits.
 Drafts, registered projects and appearance persist locally. Completed
 chats, attachments and quotes stay in memory.
 
-GitHub Actions green through 8f7bb1e. Check HEAD (Shell limits) and open
+GitHub Actions green through 382066a. Check HEAD (queue) and open
 PRs between changes. No PR at last check. Never wait for CI.
 
 ## VibeLight

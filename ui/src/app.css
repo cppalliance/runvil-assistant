@@ -659,6 +659,51 @@
   textarea:focus-visible { outline: none; }
   .composer:has(textarea:focus-visible) { border-color: light-dark(#888, #555); }
 
+  #follow-ups {
+    margin: -12px -7px 10px;
+    padding: 4px 10px;
+    max-height: 24dvh;
+    overflow: auto;
+    color: var(--secondary);
+    background: var(--panel);
+    border-block-end: 1px solid var(--line);
+    border-radius: 20px 20px 0 0;
+  }
+
+  #follow-ups ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .queued-message, .queue-status {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+  }
+
+  .queued-message span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    user-select: text;
+  }
+
+  :where(#follow-ups) button {
+    flex: none;
+    color: var(--ink);
+    font-size: 12px;
+  }
+
+  :where(#follow-ups) button:disabled { opacity: 0.5; }
+
+  .queued-message svg {
+    width: 16px;
+    height: 16px;
+    stroke-width: 1.05;
+  }
+
   .latest {
     position: absolute;
     inset-block-end: calc(100% + 24px);

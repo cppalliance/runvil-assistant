@@ -58,6 +58,10 @@ test("recover a committed reply if only its final frame is lost", {
     assert.equal(followup.split(value).length, 2);
   }
   hold = true;
+  await prompt.fill("Wait until I choose Resume");
+  await prompt.press("Control+Enter");
+  const queue = page.getByRole("region", { name: "Queued messages" });
+  await queue.getByText("Wait until I choose Resume").waitFor();
   fixture.finish(" second reply");
   await page.getByText("Connection lost. The request may have completed.").waitFor();
   await prompt.fill("Draft written offline");
@@ -68,6 +72,8 @@ test("recover a committed reply if only its final frame is lost", {
   assert.ok(release);
   release();
   await answer.getByText("Hello second reply", { exact: true }).waitFor();
+  await queue.getByText("Queue paused", { exact: true }).waitFor();
+  assert.ok(await queue.getByRole("button", { name: "Resume" }).isEnabled());
   assert.deepEqual(await prompt.evaluate(node => [node.value, node.selectionStart, node.selectionEnd]),
     ["Continue", 2, 6]);
   assert.equal(await page.locator(".answer-actions").count(), 2);

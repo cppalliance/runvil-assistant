@@ -171,6 +171,18 @@
           <button type="button" class="icon latest" id="latest" aria-controls="transcript" aria-label="Scroll to bottom" aria-hidden="true" tabindex="-1">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.5v13M4.5 11l5.5 5.5 5.5-5.5"/></svg>
           </button>
+          <section id="follow-ups" aria-label="Queued messages" aria-live="polite" hidden>
+            <div class="queue-status"><p hidden></p><button type="button" hidden>Resume</button></div>
+            <ol></ol>
+          </section>
+          <template id="follow-up">
+            <li class="queued-message">
+              <span></span>
+              <button type="button" title="Delete queued message" class="icon">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.75 3.75 8.5 8.5m0-8.5-8.5 8.5"/></svg>
+              </button>
+            </li>
+          </template>
           <p id="draft-warning" class="draft-warning" role="alert" hidden></p>
           <p id="project-warning" class="draft-warning" role="alert" hidden></p>
           <p id="edit-notice" role="status"></p>
@@ -206,6 +218,9 @@
             </span>
             <p role="status" id="connection">Connecting…</p>
             <button type="button" id="retry" hidden>Reconnect</button>
+            <button type="button" id="queue" aria-label="Queue" class="send icon" title="Queue (Ctrl+Enter)" aria-keyshortcuts="Control+Enter" hidden>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4M4.5 9.5 10 4l5.5 5.5"/></svg>
+            </button>
             <button type="button" id="send" aria-label="Send" class="send icon" title="Send" disabled>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4M4.5 9.5 10 4l5.5 5.5"/></svg>
             </button>
@@ -284,6 +299,7 @@
           <dt>Mark as unread</dt><dd><kbd>Ctrl+Shift+U</kbd></dd>
           <dt>Delete chat</dt><dd><kbd>Ctrl+Shift+Del</kbd></dd>
           <dt>Send message</dt><dd><kbd>Enter</kbd></dd>
+          <dt>Queue follow-up</dt><dd><kbd>Ctrl+Enter</kbd></dd>
           <dt>Insert line break</dt><dd><kbd>Shift+Enter</kbd></dd>
         </dl>
         <div class="dialog-actions"><button type="submit" autofocus>Done</button></div>

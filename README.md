@@ -276,8 +276,17 @@ names, public progress, tool commands and final answers. It omits unsent
 drafts, attachment bodies and raw tool results. Review the text before
 sharing it, since commands and answers may include sensitive information.
 
-Only one turn runs at a time. You can move between chats and keep drafting
-while it runs. Relaunching never starts a model request.
+Only one turn runs at a time. While a reply is running, type a follow-up in
+that chat and choose **Queue** or press **Ctrl+Enter**. You can queue up to
+eight messages with their own attachments and selected passages. Remove a
+waiting message with its **×**. Each starts after the previous reply finishes,
+even if you switch chats. You can keep drafting in either chat.
+
+Stop, a provider error, an incomplete answer or a disconnect pauses the
+remaining messages. Choose **Resume** to continue with the model selected in
+that chat. Check the last answer first. A lost connection can leave the last
+request’s outcome uncertain. Reconnecting never sends waiting messages.
+The queue lasts for this window. Relaunching never starts a model request.
 
 Scroll up to read an earlier message while the reply continues. The down
 arrow above the composer returns to the latest message and resumes following
