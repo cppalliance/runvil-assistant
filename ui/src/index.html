@@ -131,6 +131,19 @@
         </button>
       </div>
       <div id="drop-target" hidden>Drop files to attach</div>
+      <div id="find" role="search" aria-label="Find in chat" hidden>
+        <input type="text" aria-label="Find in chat" placeholder="Search chat…" autocomplete="off" spellcheck="false" aria-keyshortcuts="Control+F" aria-controls="transcript" maxlength="512">
+        <output aria-live="polite"></output>
+        <button type="button" class="previous" aria-label="Previous result" title="Previous result (Shift+Enter)">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 12 5-5 5 5"/></svg>
+        </button>
+        <button type="button" class="next" aria-label="Next result" title="Next result (Enter)">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg>
+        </button>
+        <button type="button" class="close" aria-label="Close find" title="Close find (Esc)">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M5 15 15 5"/></svg>
+        </button>
+      </div>
       <section class="start" id="view">
         <div id="transcript" class="transcript" aria-label="Conversation" role="log" hidden></div>
         <h1>What should we work on?</h1>
@@ -186,6 +199,7 @@
           <dt>New chat</dt><dd><kbd>Ctrl+N</kbd></dd>
           <dt>Open Folder…</dt><dd><kbd>Ctrl+O</kbd></dd>
           <dt>Search chats</dt><dd><kbd>Ctrl+K</kbd></dd>
+            <dt>Find in chat</dt><dd><kbd>Ctrl+F</kbd></dd>
           <dt>Toggle sidebar</dt><dd><kbd>Ctrl+B</kbd></dd>
           <dt>Previous chat</dt><dd><kbd>Ctrl+Alt+←</kbd></dd>
           <dt>Next chat</dt><dd><kbd>Ctrl+Alt+→</kbd></dd>

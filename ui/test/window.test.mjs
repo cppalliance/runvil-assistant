@@ -228,6 +228,47 @@ async function checkCatalog(page, fixture) {
   assert.equal(fixture.exchanges.length, 0);
 }
 
+async function checkFind(page, prompt) {
+  await prompt.fill("Preserve my question");
+  await prompt.press("Control+f");
+  const search = page.getByRole("textbox", { name: "Find in chat" });
+  const count = page.locator("#find output");
+  const active = () => page.evaluate(() => Array.from(CSS.highlights.get("chat-current") ?? [], range => range.toString()));
+  await search.fill("Preserve my question");
+  assert.equal(await count.textContent(), "0 results");
+  assert.ok(await page.getByRole("button", { name: "Next result" }).isDisabled());
+  await search.fill("AGAIN. Try this Rust");
+  assert.equal(await count.textContent(), "1 / 1 results");
+  assert.deepEqual(await active(), ["again. Try this Rust"]);
+  await search.fill("println!(");
+  assert.deepEqual(await active(), ["println!("]);
+  await search.fill("long-line");
+  assert.equal(await count.textContent(), "1 / 24 results");
+  await search.press("Shift+Enter");
+  assert.equal(await count.textContent(), "24 / 24 results");
+  assert.ok(await page.locator(".snippet pre").last().evaluate(node => node.scrollLeft > 0));
+  await search.press("Enter");
+  assert.equal(await count.textContent(), "1 / 24 results");
+  assert.equal(await page.locator(".snippet pre").last().evaluate(node => node.scrollLeft), 0);
+  await page.getByRole("button", { name: "Next result" }).click();
+  assert.equal(await count.textContent(), "2 / 24 results");
+  await page.getByRole("button", { name: "Previous result" }).click();
+  assert.equal(await count.textContent(), "1 / 24 results");
+  await search.fill("again. Try this Rust");
+  if (process.env.ASSISTANT_SCREENSHOT) {
+    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../find.png"), scale: "css" });
+  }
+  await search.press("Escape");
+  assert.deepEqual(await active(), []);
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "prompt");
+  assert.equal(await prompt.inputValue(), "Preserve my question");
+  await page.keyboard.press("Alt+e");
+  await page.getByRole("menuitem", { name: "Find", exact: true }).click();
+  assert.equal(await search.inputValue(), "again. Try this Rust");
+  await page.getByRole("button", { name: "Close find" }).click();
+  await prompt.fill("");
+}
+
 async function checkScrolling(page, prompt, fixture) {
   const transcript = page.getByRole("log");
   const latest = page.getByRole("button", { name: "Scroll to bottom" });
@@ -247,10 +288,21 @@ async function checkScrolling(page, prompt, fixture) {
   });
   assert.ok(position > 0);
   await latest.waitFor();
+  fixture.preview("\n\nStill streaming");
+  await answer.getByText(/Still streaming/).waitFor();
+  assert.equal(await transcript.evaluate(node => node.scrollTop), position);
+  await prompt.press("Control+f");
+  const find = page.getByRole("textbox", { name: "Find in chat" });
+  await find.fill("More lines");
+  assert.equal(await page.locator("#find output").textContent(), "0 results");
   fixture.preview("\n\nMore lines".repeat(40));
   await answer.getByText(/More lines/).waitFor();
-  assert.equal(await transcript.evaluate(node => node.scrollTop), position);
+  await page.getByText("1 / 40 results").waitFor();
+  assert.ok(await transcript.evaluate(node => node.scrollTop) > position);
+  await transcript.evaluate((node, y) => { node.scrollTop = y; }, position);
   await page.keyboard.press("Control+Alt+ArrowRight");
+  assert.ok(await find.isHidden());
+  assert.equal(await page.evaluate(() => CSS.highlights.has("chat-match")), false);
   assert.equal(await prompt.inputValue(), "First draft\nline two");
   assert.equal(await latest.count(), 0);
   await page.keyboard.press("Control+Alt+ArrowLeft");
@@ -653,6 +705,7 @@ async function checkFormattedReply(page, prompt, fixture) {
   await answer.getByRole("button", { name: "Copy code" }).waitFor();
   assert.equal(await answer.locator("pre code").textContent(), code);
   assert.equal(await answer.locator("strong").textContent(), "again");
+  await checkFind(page, prompt);
   assert.equal(await answer.locator("th").count(), 2);
   assert.equal(await answer.locator("script, img, a, iframe").count(), 0);
   await answer.getByRole("button", { name: "Copy code" }).click();

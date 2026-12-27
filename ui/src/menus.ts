@@ -45,6 +45,7 @@ export function desktopMenus(
     openFolder: () => void;
     create: () => void;
     search: () => void;
+    find: () => void;
     sidebar: () => void;
     toggleTheme: () => void;
   },
@@ -56,7 +57,10 @@ export function desktopMenus(
       { label: "New chat", keys: "Ctrl+N", run: actions.create },
       { label: "Open Folder…", keys: "Ctrl+O", run: actions.openFolder },
     ] },
-    { label: "Edit", items: () => editing(editor, notice) },
+    { label: "Edit", items: () => [
+      ...editing(editor, notice),
+      { label: "Find", keys: "Ctrl+F", run: actions.find },
+    ] },
     { label: "View", items: () => [
       { label: "Toggle sidebar", keys: "Ctrl+B", run: actions.sidebar },
       { label: "Search chats", keys: "Ctrl+K", run: actions.search },

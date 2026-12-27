@@ -6,14 +6,16 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Use Ctrl+F inside one chat. Find text, cycle forward or back via Enter
-or Shift+Enter and close with Escape. Keep the editor, chat and copy
-behavior intact. Codex findInThread and codex.threadFindBar.label,
-Search chat…, Previous result, Next result, Close find. Check 154702
-for 340 × 44 px, rounded 20, count and keyboard handling.
+Select part of a completed reply and choose Add to chat. Show a removable
+quote in the composer without changing the draft. Send only with the user's
+next prompt. Test cancel, switch, send and verify the actual provider request.
+See selectedTextOverlay.addToCodex (774610) and selectedTextAttachments (509236).
 
 ## Where to resume
 
+Find in chat via Ctrl+F or Edit → Find. Tested Markdown spanning bold
+and code, long lines, streaming, navigation, Escape and chat changes.
+See target/find.png. Hidden details are excluded.
 Sidebar options → Show sections beside Search hides Pinned or Projects
 and remembers the choice along with the theme even if no drafts remain.
 Hidden chats are still in Ctrl+K. See target/sections.png.
@@ -50,13 +52,13 @@ a command, then Shell shows copyable script, output and the reported exit
 code. Each decision is scoped to both turn and step. See README.md for commands.
 Ctrl+Alt+A jumps to an approval in another chat. Scroll to bottom resumes
 following. Use tools/build-portable.ps1 to build and exercise the Windows ZIP from
-an isolated directory. Last verified with project pagination.
+an isolated directory. Last verified with saved theme and sidebar options.
 Check Actions and PR feedback after each commit. Green through dbdc93b.
 0edb135 timed out waiting for Windows exit on CI, no server deadline in
 the log. 18bc306 checks the listener deadline separately. 3d2b164
 timed out waiting for a draft deletion on disk. Retry both older runs
 only when newer CI is idle (concurrency cancels). 18bc306 is green.
-71a1c58 green. Check 7423546, 6a3042d and appearance.
+71a1c58, 7423546 green. Check 6a3042d, c2e2aa1 and Find.
 A local reader denying delete sharing for 60 ms reproduced stale drafts
 on Windows. Atomic replacement now retries for 300 ms total in the
 blocking writer. Permanent failures still warn and keep earlier data.
@@ -103,7 +105,6 @@ and transitions in the running app.
 - Resume a full conversation and recover after a broken socket.
 - Read larger attached text files on demand, keeping them out of the initial prompt.
 - Search a scoped project folder via the Runvil standard plugin.
-- Quote selected answer text in a follow-up.
 - Leave GitHub login and other expensive optional integrations until late.
 
 Re-rank after each delivery and remove completed items.

@@ -12,6 +12,7 @@ import { effortPicker } from "./effort";
 import { answerActions } from "./clipboard";
 import { renderAnswer } from "./markdown";
 import { chatSearch } from "./search";
+import { findInChat } from "./find";
 import { sidebarOptions } from "./sections";
 import { windowAppearance } from "./appearance";
 import { chatMenu, renameDialog, sidebarRow } from "./sidebar";
@@ -94,6 +95,11 @@ previousChat.onclick = () => { moveInSidebar(true); };
 nextChat.onclick = () => { moveInSidebar(false); };
 
 const transcript = element("transcript", HTMLElement);
+const find = findInChat(element("find", HTMLElement), transcript, prompt);
+function openFind() {
+  if (narrow.matches) setSidebar(false);
+  find.open();
+}
 const latest = element("latest", HTMLButtonElement);
 const send = element("send", HTMLButtonElement);
 const retry = element("retry", HTMLButtonElement);
@@ -285,6 +291,7 @@ latest.onclick = () => {
 };
 
 function select(chat?: Chat, project = chat?.project ?? null) {
+  if (chat !== active) find.reset();
   if (active) {
     active.button.removeAttribute("aria-current");
     active.scroll = atBottom() ? null : transcript.scrollTop;
@@ -647,7 +654,7 @@ function receive(event: Event) {
     return;
   }
   if (!pending || event.id !== pending.id) return;
-  const follow = pending.chat === active && atBottom();
+  const follow = pending.chat === active && atBottom() && !find.hasMatch();
   const { view, started } = pending;
   switch (event.kind) {
     case "listDir":
@@ -742,6 +749,7 @@ desktopMenus(
     {
       openFolder, create: () => { select(); }, search, sidebar: () => { setSidebar(!!sidebar.hidden); },
       toggleTheme: appearance.toggleTheme,
+      find: openFind,
     },
 );
 element("close-search", HTMLButtonElement).onclick = () => { switcher.close(); };
@@ -757,6 +765,16 @@ function moveInSidebar(previous: boolean) {
 document.addEventListener("keydown", event => {
   if (document.querySelector("dialog[open], :popover-open") || event.isComposing) return;
   const primary = event.ctrlKey || event.metaKey;
+  if (primary && !event.shiftKey && !event.altKey && event.code === "KeyF") {
+    event.preventDefault();
+    openFind();
+    return;
+  }
+  if (event.key === "Escape" && find.isOpen()) {
+    event.preventDefault();
+    find.close();
+    return;
+  }
   if (primary && event.shiftKey && !event.altKey && event.code === "Delete" && active) {
     event.preventDefault();
     if (!event.repeat) deletion.open(active.id, active.button.textContent);
