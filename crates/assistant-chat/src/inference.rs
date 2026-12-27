@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use runvil_client::Model;
+use runvil_host::client::Model;
 use runvil_types::{
     Error, ErrorCode, InferenceOptions, InferenceResponse, Message, StreamDelta, ToolOffer,
 };

@@ -35,13 +35,19 @@ impl Problem {
 }
 
 fn main() -> ExitCode {
-    if let Err(error) = launch() {
+    // Restrict invisible windows to the desktop harness's isolated profiles.
+    let hidden_test = std::env::var_os("ASSISTANT_TEST_HIDDEN").is_some_and(|v| v == "1")
+        && std::env::var_os("RUNVIL_ASSISTANT_DATA_DIR").is_some()
+        && std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_some();
+    if let Err(error) = launch(hidden_test) {
         eprintln!("{}", error.message());
-        rfd::MessageDialog::new()
-            .set_title("Runvil Assistant")
-            .set_level(rfd::MessageLevel::Error)
-            .set_description(error.message())
-            .show();
+        if !hidden_test {
+            rfd::MessageDialog::new()
+                .set_title("Runvil Assistant")
+                .set_level(rfd::MessageLevel::Error)
+                .set_description(error.message())
+                .show();
+        }
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS
@@ -59,7 +65,7 @@ fn draft_directory(
     }
 }
 
-fn launch() -> Result<(), Problem> {
+fn launch(hidden_test: bool) -> Result<(), Problem> {
     let app = tauri::Builder::default()
         .build(tauri::generate_context!())
         .map_err(|e| Problem::Startup(e.into()))?;
@@ -73,11 +79,15 @@ fn launch() -> Result<(), Problem> {
     } else {
         server.with_unavailable_drafts()
     };
-    let server = server.with_project_picker(|| {
-        rfd::FileDialog::new()
-            .set_title("Add new project")
-            .pick_folder()
-    });
+    let server = if hidden_test {
+        server
+    } else {
+        server.with_project_picker(|| {
+            rfd::FileDialog::new()
+                .set_title("Add new project")
+                .pick_folder()
+        })
+    };
     let url = tauri::Url::parse(&server.origin()).map_err(|e| Problem::Startup(e.into()))?;
     #[cfg(windows)]
     app.add_capability(
@@ -112,6 +122,10 @@ fn launch() -> Result<(), Problem> {
         .inner_size(1160.0, 800.0)
         .min_inner_size(380.0, 360.0)
         .on_navigation(move |target| target.origin() == url.origin())
+        .visible(!hidden_test)
+        .focused(!hidden_test)
+        .focusable(!hidden_test)
+        .skip_taskbar(hidden_test)
         .build();
 
     if window.is_ok() {

@@ -1,7 +1,7 @@
 //! Seed a new, isolated vault for the desktop loopback test. Never open
 //! the user's default vault, launch a process or contact an MCP server.
 
-use runvil_keys::{KeyStore, McpEnv, McpKeyValue, McpServerInput, McpTargetInput};
+use runvil_host::keys::{KeyStore, McpEnv, McpKeyValue, McpServerInput, McpTargetInput};
 use std::path::PathBuf;
 
 const HOST: &str = "RUNVIL_ASSISTANT_TEST_ONLY_MCP_HOST";

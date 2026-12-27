@@ -1,10 +1,10 @@
-//! Plugin loads belong to the process. The loader keeps a plugin alive
-//! through its attachment and a run alive through its packs.
+//! One Host installation, a separate execution scope for each chat.
 
-use std::sync::{Arc, LazyLock, OnceLock};
+use std::sync::{Arc, LazyLock};
 
-use harness_plugin_loader::{Attachment, HostResources, load_plugin};
-use runvil_plugin::Pack;
+use runvil_host::plugin::Pack;
+use runvil_host::{AttachedPlugins, HostResources, PluginRun, PluginSet};
+use runvil_plugin_sdk::entry;
 use runvil_types::{ToolId, ToolOffer};
 use tokio::sync::{Mutex, OnceCell};
 
@@ -12,51 +12,16 @@ use crate::{LOCAL_TOOLS, passages::Index};
 
 const UNAVAILABLE: &str = "Runvil plugins unavailable.";
 
-type Host = LazyLock<Option<Arc<Attachment>>>;
-
-struct PluginSet {
-    files: Host,
-    shell: Host,
-    rag: Host,
-    mcp: assistant_mcp::Installation,
-    mentions: OnceLock<Option<Handler>>,
-}
-
-// First use is on a blocking worker. Keep the local hosts even after the
-// last chat closes. Never read a credential just to open a conversation.
-static PLUGINS: LazyLock<PluginSet> = LazyLock::new(|| PluginSet {
-    files: LazyLock::new(|| {
-        load_plugin(runvil_plugin_sdk::entry::<plugin_std::Std>)
-            .ok()?
-            .attach()
-            .ok()
-    }),
-    shell: LazyLock::new(|| {
-        load_plugin(runvil_plugin_sdk::entry::<plugin_bashkit::Bashkit>)
-            .ok()?
-            .attach()
-            .ok()
-    }),
-    rag: LazyLock::new(|| {
-        load_plugin(runvil_plugin_sdk::entry::<plugin_rag::Rag>)
-            .ok()?
-            .attach()
-            .ok()
-    }),
-    mcp: assistant_mcp::Installation::default(),
-    mentions: OnceLock::new(),
+// Local plugins share empty settings. Files and grants arrive at call time.
+// Host reports failures individually, so missing RAG cannot block Read.
+static LOCAL: LazyLock<AttachedPlugins> = LazyLock::new(|| {
+    let (set, _) = PluginSet::builder()
+        .with_plugin(entry::<plugin_std::Std>)
+        .with_plugin(entry::<plugin_bashkit::Bashkit>)
+        .with_plugin(entry::<plugin_rag::Rag>)
+        .build();
+    set.attach()
 });
-
-async fn begin(host: &Host, name: &str) -> Result<Arc<dyn Pack>, &'static str> {
-    let pack = host
-        .as_ref()
-        .ok_or(UNAVAILABLE)?
-        .begin_run(HostResources::new())
-        .and_then(|run| run.new_pack(name))
-        .map_err(|_| UNAVAILABLE)?;
-    pack.ready().await.map_err(|_| UNAVAILABLE)?;
-    Ok(pack)
-}
 
 #[derive(Clone)]
 pub(super) struct Handler {
@@ -96,18 +61,18 @@ fn ordered(mut handlers: Vec<Handler>) -> Option<Vec<Handler>> {
 
 // The composer can exist before a chat. Reuse one separate Glob handler
 // for local lookups, each supplied only the selected folder's listing grant.
-pub(super) fn mention_handler() -> Option<&'static Handler> {
-    PLUGINS
-        .mentions
-        .get_or_init(|| {
-            let pack = tokio::runtime::Handle::current()
-                .block_on(begin(&PLUGINS.files, "runvil/std"))
-                .ok()?;
-            handlers(&pack)?
-                .into_iter()
-                .find(|h| h.offer.name == "Glob")
-        })
-        .as_ref()
+pub(super) async fn mention_handler() -> Result<&'static Handler, &'static str> {
+    static GLOB: OnceCell<Handler> = OnceCell::const_new();
+    GLOB.get_or_try_init(|| async {
+        let mut run = LOCAL.begin_run(HostResources::new());
+        let pack = run.pack("runvil/std").await.map_err(|_| UNAVAILABLE)?;
+        handlers(&pack)
+            .ok_or(UNAVAILABLE)?
+            .into_iter()
+            .find(|h| h.offer.name == "Glob")
+            .ok_or(UNAVAILABLE)
+    })
+    .await
 }
 
 /// One live conversation's plugin executions. Keep this across turns and
@@ -135,38 +100,48 @@ impl ThreadPlugins {
 }
 
 pub(super) struct Run {
-    pub handlers: Vec<Handler>,
-    pub calls: Arc<Mutex<()>>,
-    index: OnceCell<Index>,
-    mcp: assistant_mcp::ThreadPlugins,
+    pub handlers: Arc<[Handler]>,
+    pub calls: Arc<Mutex<LocalRun>>,
+    pub mcp: assistant_mcp::ThreadPlugins,
 }
 
 impl Run {
     async fn begin() -> Result<Arc<Self>, &'static str> {
-        let files = begin(&PLUGINS.files, "runvil/std").await?;
-        let shell = begin(&PLUGINS.shell, "runvil/bash").await?;
-        let mut tools = handlers(&files).ok_or(UNAVAILABLE)?;
-        tools.extend(handlers(&shell).ok_or(UNAVAILABLE)?);
+        let mut run = LOCAL.begin_run(HostResources::new());
+        let mut tools = Vec::new();
+        for name in ["runvil/std", "runvil/bash"] {
+            let pack = run.pack(name).await.map_err(|_| UNAVAILABLE)?;
+            tools.extend(handlers(&pack).ok_or(UNAVAILABLE)?);
+        }
+        // A new turn can render offers while a stopped call is winding down.
+        let handlers: Arc<[Handler]> = ordered(tools).ok_or(UNAVAILABLE)?.into();
         Ok(Arc::new(Self {
-            handlers: ordered(tools).ok_or(UNAVAILABLE)?,
-            calls: Arc::default(),
-            index: OnceCell::new(),
+            handlers: Arc::clone(&handlers),
+            calls: Arc::new(Mutex::new(LocalRun {
+                handlers,
+                run,
+                index: None,
+            })),
             mcp: assistant_mcp::ThreadPlugins::default(),
         }))
     }
+}
 
-    pub(super) async fn index(&self) -> Result<&Index, &'static str> {
-        self.index
-            .get_or_try_init(|| async { begin(&PLUGINS.rag, "runvil/rag").await.map(Index::new) })
-            .await
-    }
+// The worker holds the chat's dispatch lock through synchronous plugin I/O.
+// The same lock protects lazy Pack creation and interrupted index writes.
+pub(super) struct LocalRun {
+    pub handlers: Arc<[Handler]>,
+    run: PluginRun,
+    index: Option<Index>,
+}
 
-    pub(super) async fn connect(
-        &self,
-        server: String,
-        model: &runvil_types::ModelDescriptor,
-    ) -> Result<assistant_mcp::Client, &'static str> {
-        self.mcp.connect(&PLUGINS.mcp, server, model).await
+impl LocalRun {
+    pub(super) async fn index(&mut self) -> Result<&mut Index, &'static str> {
+        if let Some(ref mut index) = self.index {
+            return Ok(index);
+        }
+        let pack = self.run.pack("runvil/rag").await.map_err(|_| UNAVAILABLE)?;
+        Ok(self.index.insert(Index::new(pack)))
     }
 }
 
@@ -182,7 +157,7 @@ mod tests {
         let first = a.unwrap();
         let second = b.unwrap();
         assert!(Arc::ptr_eq(&first, &second));
-        assert!(first.index.get().is_none());
+        assert!(first.calls.lock().await.index.is_none());
         let packs = first
             .handlers
             .iter()
@@ -192,7 +167,11 @@ mod tests {
 
         let other = ThreadPlugins::default().run().await.unwrap();
         let turn = chat.turn(&Snapshot::default(), None).await.unwrap();
-        for ((pack, handler), peer) in packs.iter().zip(&turn.run.handlers).zip(&other.handlers) {
+        for ((pack, handler), peer) in packs
+            .iter()
+            .zip(turn.run.handlers.iter())
+            .zip(other.handlers.iter())
+        {
             let original = pack.upgrade().unwrap();
             assert!(Arc::ptr_eq(&original, &handler.pack));
             assert!(!Arc::ptr_eq(&original, &peer.pack));
@@ -205,13 +184,13 @@ mod tests {
     async fn keep_tool_order_and_reject_duplicate_or_missing_registrations() {
         let chat = ThreadPlugins::default();
         let run = chat.run().await.unwrap();
-        let mut tools = run.handlers.clone();
+        let mut tools = run.handlers.to_vec();
         tools.reverse();
         let mut sorted = ordered(tools).unwrap();
         assert!(sorted.iter().map(|h| h.offer.name.as_str()).eq(LOCAL_TOOLS));
         sorted.pop();
         assert!(ordered(sorted).is_none());
-        let mut duplicate = run.handlers.clone();
+        let mut duplicate = run.handlers.to_vec();
         duplicate.push(duplicate[0].clone());
         assert!(ordered(duplicate).is_none());
     }

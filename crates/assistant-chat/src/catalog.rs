@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use crate::inference::Runvil;
-use runvil_client::{Client, Model};
-use runvil_keys::{KeyStore, ModelSourceState};
+use runvil_host::client::{Client, Endpoint, Model};
+use runvil_host::keys::{KeyStore, ModelSourceState};
 use runvil_types::{
     InferenceOptions, ModelControlSupport, ModelDescriptor, ModelWorkload, ThinkingRequest,
     ThinkingSupport,
@@ -151,18 +151,23 @@ impl ModelSettings {
     }
 }
 
+fn ready_endpoints() -> impl Iterator<Item = Endpoint> {
+    KeyStore::open_default()
+        .model_sources()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|source| match source.state {
+            ModelSourceState::Ready(endpoint) => Some(endpoint),
+            _ => None,
+        })
+}
+
 /// Configured providers that can list models. Reads local settings only.
 pub async fn providers() -> Vec<String> {
     tokio::task::spawn_blocking(|| {
-        let Ok(sources) = KeyStore::open_default().model_sources() else {
-            return Vec::new();
-        };
-        let mut ids = Vec::new();
-        for source in sources {
-            if let ModelSourceState::Ready(endpoint) = source.state {
-                ids.push(endpoint.id().to_owned());
-            }
-        }
+        let mut ids: Vec<_> = ready_endpoints()
+            .map(|route| route.id().to_owned())
+            .collect();
         ids.sort_unstable();
         ids.dedup();
         ids
@@ -180,15 +185,9 @@ pub async fn providers() -> Vec<String> {
 pub async fn list_models(provider: String) -> Result<ProviderModels, &'static str> {
     const UNAVAILABLE: &str = "Models unavailable";
     let request = async {
-        let requested = provider.clone();
-        let client = tokio::task::spawn_blocking(move || {
-            let sources = KeyStore::open_default().model_sources().ok()?;
-            sources.into_iter().find_map(|source| match source.state {
-                ModelSourceState::Ready(endpoint) if endpoint.id() == requested => {
-                    Client::new(endpoint).ok()
-                }
-                _ => None,
-            })
+        let (provider, client) = tokio::task::spawn_blocking(move || {
+            let endpoint = ready_endpoints().find(|route| route.id() == provider)?;
+            Some((provider, Client::new(endpoint).ok()?))
         })
         .await
         .ok()

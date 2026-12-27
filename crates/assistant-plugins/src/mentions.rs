@@ -6,9 +6,9 @@ use std::sync::Arc;
 use std::sync::LazyLock;
 use std::time::Duration;
 
-use runvil_plugin::{ToolCallOrigin, ToolContext};
-use runvil_types::ToolCaller;
-use runvil_vfs::{FileType, Origin};
+use runvil_host::plugin::ToolContext;
+use runvil_host::vfs::{Entry, FileType, Origin};
+use runvil_types::{ToolCallOrigin, ToolCaller};
 use tokio::sync::{Semaphore, oneshot};
 
 use crate::project::{self, Project, Scope};
@@ -66,15 +66,11 @@ impl Project {
                 if result.is_closed() {
                     return;
                 }
-                let runtime = tokio::runtime::Handle::current();
-                let Some(glob) = plugins::mention_handler() else {
-                    return;
-                };
-                runtime.block_on(async {
+                tokio::runtime::Handle::current().block_on(async {
                     tokio::select! {
                         biased;
                         () = result.closed() => (),
-                        paths = search(grant, glob, &query) => { let _ = result.send(paths); }
+                        paths = search(grant, &query) => { let _ = result.send(paths); }
                     }
                 });
             });
@@ -86,7 +82,7 @@ impl Project {
     }
 }
 
-fn matching_paths(folder: &str, prefix: &str, entries: Vec<runvil_vfs::Entry>) -> Vec<String> {
+fn matching_paths(folder: &str, prefix: &str, entries: Vec<Entry>) -> Vec<String> {
     // The tree must show every child. Suggestions only need the
     // first twelve files in the same case-insensitive order.
     let mut names = BTreeSet::new();
@@ -107,11 +103,8 @@ fn matching_paths(folder: &str, prefix: &str, entries: Vec<runvil_vfs::Entry>) -
         .collect()
 }
 
-async fn search(
-    grant: project::Grant,
-    glob: &plugins::Handler,
-    query: &str,
-) -> Result<Vec<String>, &'static str> {
+async fn search(grant: project::Grant, query: &str) -> Result<Vec<String>, &'static str> {
+    let glob = plugins::mention_handler().await.map_err(|_| UNAVAILABLE)?;
     let listing = grant.open().map_err(|_| UNAVAILABLE)?;
     let files = Files::project(
         listing

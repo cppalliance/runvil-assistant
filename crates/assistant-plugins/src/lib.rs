@@ -6,11 +6,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use runvil_plugin::{ToolCallOrigin, ToolContext, ToolFiles};
-use runvil_types::{
-    BoxFuture, ModelDescriptor, ToolCall, ToolCaller, ToolExecutor, ToolOffer, validate_tool_offers,
+use runvil_host::plugin::{ToolContext, ToolFiles};
+use runvil_host::vfs::{
+    Access, FileType, MemoryBackend, Origin, VfsError, VfsOp, VfsOutcome, VfsRef,
 };
-use runvil_vfs::{Access, FileType, MemoryBackend, Origin, VfsError, VfsOp, VfsOutcome, VfsRef};
+use runvil_types::{
+    BoxFuture, ModelDescriptor, ToolCall, ToolCallOrigin, ToolCaller, ToolExecutor, ToolOffer,
+    validate_tool_offers,
+};
 use tokio::sync::oneshot;
 use tokio::time::{Instant, timeout_at};
 
@@ -288,7 +291,7 @@ impl Tools {
         if self.mcp.is_some() {
             return Err("Choose one MCP server for this turn.");
         }
-        let client = self.run.connect(server, model).await?;
+        let client = self.run.mcp.connect(server, model).await?;
         check_mcp_offers(client.offers())?;
         self.offers.extend_from_slice(client.offers());
         self.mcp = Some(client);
@@ -384,7 +387,7 @@ impl Tools {
             Operation::Mcp { .. } => {
                 // Remote tools never enter the local worker or receive a VFS grant.
                 let client = self.mcp.as_ref().ok_or("MCP server unavailable.")?;
-                return Ok(Execution::mcp(call, &client.call(call).await?));
+                return Ok(Execution::mcp(call, client.call(call).await?));
             }
             Operation::Read {
                 path,
@@ -446,7 +449,7 @@ impl Tools {
     ) -> Result<String, &'static str> {
         // Stop and timeouts cannot interrupt synchronous filesystem I/O.
         // Keep the lock on the worker, but bound both waits on the caller.
-        let guard = timeout_at(deadline, Arc::clone(&self.run.calls).lock_owned())
+        let mut local = timeout_at(deadline, Arc::clone(&self.run.calls).lock_owned())
             .await
             .map_err(|_| QUEUE_TIMEOUT)?;
         let (result, response) = oneshot::channel();
@@ -456,11 +459,9 @@ impl Tools {
             deadline,
             result,
         };
-        let run = Arc::clone(&self.run);
         let vfs = self.vfs.clone();
         tokio::task::spawn_blocking(move || {
-            let _guard = guard;
-            tokio::runtime::Handle::current().block_on(execute(request, &run, &vfs));
+            tokio::runtime::Handle::current().block_on(execute(request, &mut local, &vfs));
         });
         let timeout = if call.name == "Shell" {
             SHELL_TIMEOUT
@@ -613,7 +614,7 @@ fn check_mcp_offers(offers: &[ToolOffer]) -> Result<(), &'static str> {
     validate_tool_offers(offers).map_err(|_| "The MCP server offered invalid or duplicate tools.")
 }
 
-async fn execute(request: Request, run: &plugins::Run, vfs: &VfsRef) {
+async fn execute(request: Request, local: &mut plugins::LocalRun, vfs: &VfsRef) {
     let Request {
         call,
         mut result,
@@ -639,20 +640,20 @@ async fn execute(request: Request, run: &plugins::Run, vfs: &VfsRef) {
     let answer = tokio::select! {
         biased;
         () = result.closed() => return,
-        output = dispatch(run, call, &files) => output,
+        output = dispatch(local, call, &files) => output,
     };
     let _ = result.send(answer);
 }
 
 async fn dispatch(
-    run: &plugins::Run,
+    local: &mut plugins::LocalRun,
     call: ToolCall,
     files: &Files,
 ) -> Result<String, &'static str> {
     if matches!(call.name.as_str(), passages::NAME | passages::PROJECT_NAME) {
-        return passages::search(&call, files, run.index().await?).await;
+        return passages::search(&call, files, local.index().await?).await;
     }
-    let handler = run
+    let handler = local
         .handlers
         .iter()
         .find(|h| h.offer.name == call.name)
@@ -707,7 +708,7 @@ async fn dispatch(
             if let Some(path) = grep_path {
                 files.check_search(&path)?;
             }
-            Ok(output.text().to_owned())
+            Ok(output.into_text())
         }
         Err(_) => Err("The plugin rejected the call."),
     }
@@ -733,7 +734,6 @@ mod tests {
             let chat = ThreadPlugins::default();
             let files = Snapshot::new(vec![("note".into(), "original".into())]).unwrap();
             let tools = chat.turn(&files, None).await.unwrap();
-            let next = chat.turn(&files, None).await.unwrap();
             let stopped = ThreadPlugins::default().turn(&files, None).await.unwrap();
 
             // Hold the only worker until both waits have ended. An expired
@@ -754,18 +754,23 @@ mod tests {
             }
             assert!(stopped.run.calls.try_lock().is_err());
 
-            tokio::time::timeout(Duration::from_secs(5), async {
+            let next = tokio::time::timeout(Duration::from_secs(5), async {
                 assert_eq!(
                     tools
                         .local(&write, Workspace::Temporary, Instant::now())
                         .await,
                     Err(SHELL_TIMEOUT)
                 );
+                // The next turn can offer Shell while the previous worker
+                // still holds the chat's dispatch lock.
+                let next = chat.turn(&files, None).await.unwrap();
+                assert!(next.offers().iter().any(|offer| offer.name == "Shell"));
                 assert_eq!(
                     next.local(&write, Workspace::Temporary, Instant::now())
                         .await,
                     Err(QUEUE_TIMEOUT)
                 );
+                next
             })
             .await
             .expect("the caller must stop waiting before the worker is released");
@@ -791,7 +796,7 @@ mod tests {
             deadline: Instant::now(),
             result,
         };
-        execute(request, &tools.run, &tools.vfs).await;
+        execute(request, &mut *tools.run.calls.lock().await, &tools.vfs).await;
         assert_eq!(response.await.unwrap(), Err(QUEUE_TIMEOUT));
     }
 
@@ -1273,7 +1278,7 @@ mod tests {
             .unwrap();
         let run = ThreadPlugins::default().run().await.unwrap();
         assert_eq!(
-            dispatch(&run, grep, &files).await,
+            dispatch(&mut *run.calls.lock().await, grep, &files).await,
             Err("Could not search file contents. Check the path, pattern and options.")
         );
         assert_eq!(files.file_stat.get().map(String::as_str), Some(path));

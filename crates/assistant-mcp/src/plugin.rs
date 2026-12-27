@@ -6,14 +6,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
-use harness_plugin_loader::{Attachment, HostResources, RunHandle, load_with};
-use runvil_keys::KeyStore;
-use runvil_plugin::{Pack, RenderContext, ToolCallOrigin, ToolContext, ToolFiles};
+use runvil_host::HostResources;
+use runvil_host::keys::{KeyStore, McpServer};
+use runvil_host::plugin::{Pack, RenderContext, ToolContext, ToolFiles};
+use runvil_host::plugins::{Attachment, RunHandle, await_ready, load_with};
+use runvil_host::vfs::{VfsError, VfsOp, VfsOutcome};
 use runvil_types::{
-    BoxFuture, ModelDescriptor, SecretString, ToolCaller, ToolId, ToolOffer, ToolOutput,
-    ToolOutputTrust, validate_tool_schema,
+    BoxFuture, ModelDescriptor, SecretString, ToolCallOrigin, ToolCaller, ToolId, ToolOffer,
+    ToolOutput, ToolOutputTrust, validate_tool_schema,
 };
-use runvil_vfs::{VfsError, VfsOp, VfsOutcome};
 use serde_json::{Value, json};
 use tokio::sync::Mutex;
 
@@ -34,15 +35,11 @@ impl ToolFiles for NoFiles {
     }
 }
 
-fn credentials(server: &str, keys: &KeyStore) -> Result<SecretString, &'static str> {
-    let mut selected = keys
-        .mcp_server(server)
-        .and_then(|s| s.resolve())
+fn credentials(server: &McpServer) -> Result<SecretString, &'static str> {
+    let mut selected = server
+        .resolve()
         .map_err(|_| UNAVAILABLE)?
         .ok_or(UNAVAILABLE)?;
-    if selected.name != server {
-        return Err(UNAVAILABLE);
-    }
     let limits = selected.limits.get_or_insert_default();
     limits.max_result_bytes = Some(
         limits
@@ -52,7 +49,8 @@ fn credentials(server: &str, keys: &KeyStore) -> Result<SecretString, &'static s
     );
     // Compare the exact effective loader input, including expanded secrets and
     // execution limits. Never use a URL or credential as a public cache key.
-    let input = json!({"mcpResolvedServers":{(server): selected.to_json()}, "mcpDeferred":true});
+    let input =
+        json!({"mcpResolvedServers":{(server.name()): selected.to_json()}, "mcpDeferred":true});
     SecretString::new(input.to_string()).map_err(|_| UNAVAILABLE)
 }
 
@@ -74,33 +72,34 @@ impl Drop for Host {
 /// Process-wide MCP installation. Only selected configurations are loaded.
 /// The last live chat or turn using a transport releases it.
 #[derive(Default)]
-pub struct Installation {
+pub(super) struct Installation {
     hosts: Arc<Mutex<BTreeMap<String, Weak<Host>>>>,
 }
 
 impl Installation {
     async fn select(
         &self,
-        server: &str,
+        name: String,
         keys: impl FnOnce() -> KeyStore + Send + 'static,
-    ) -> Result<(Arc<Host>, KeyStore), &'static str> {
+    ) -> Result<(Arc<Host>, McpServer), &'static str> {
         // Serialize resolution and load, never network discovery or tool calls.
         // Keep at most the plugin's namespace limit across live selections.
         let mut hosts = Arc::clone(&self.hosts).lock_owned().await;
         hosts.retain(|_, host| host.strong_count() > 0);
-        if hosts.len() >= 128 && !hosts.contains_key(server) {
+        if hosts.len() >= 128 && !hosts.contains_key(&name) {
             return Err(UNAVAILABLE);
         }
-        let previous = hosts.get(server).and_then(Weak::upgrade);
-        let name = server.to_owned();
+        let previous = hosts.get(&name).and_then(Weak::upgrade);
         let load = move || {
-            let keys = keys();
-            let credentials = credentials(&name, &keys)?;
+            let server = keys().mcp_server(&name).map_err(|_| UNAVAILABLE)?;
+            let credentials = credentials(&server)?;
             if let Some(host) = previous
                 && host.credentials == credentials
             {
-                return Ok((host, keys));
+                return Ok((host, server));
             }
+            // PluginSet delivers credentials to every queued load. Only the
+            // selected MCP transport may receive this server's secrets.
             let attachment = load_with(
                 runvil_plugin_sdk::entry::<plugin_mcp_client::Mcp>,
                 credentials.expose_secret(),
@@ -111,7 +110,7 @@ impl Installation {
                 credentials,
                 attachment: Some(attachment),
             });
-            Ok((host, keys))
+            Ok((host, server))
         };
         // Stop or timeout drops the waiter, but cannot stop blocking work.
         // Keep the lock until that work ends. Only a live waiter may publish.
@@ -119,8 +118,8 @@ impl Installation {
             .await
             .map_err(|_| UNAVAILABLE)?;
         // A failed lookup in one chat must not evict another chat's live host.
-        if let Ok((host, _)) = &loaded {
-            hosts.insert(server.to_owned(), Arc::downgrade(host));
+        if let Ok((host, server)) = &loaded {
+            hosts.insert(server.name().to_owned(), Arc::downgrade(host));
         }
         loaded
     }
@@ -157,15 +156,15 @@ impl ThreadPlugins {
             let mut active = self.active.lock().await;
             // Keep the existing run if Stop interrupts a settings recheck
             // or a render for a different model on the same server.
-            let (host, keys) = installed
-                .select(&server, keys)
+            let (host, server) = installed
+                .select(server, keys)
                 .await
                 .inspect_err(|_| *active = None)?;
             let handle = if let Some(run) = active.as_ref()
                 && Arc::ptr_eq(&host, &run.host)
             {
                 if !run.refresh_on_select.load(Ordering::Acquire) {
-                    return discover(server, Arc::clone(run), model, keys).await;
+                    return discover(server, Arc::clone(run), model).await;
                 }
                 Arc::clone(&run.handle)
             } else {
@@ -177,7 +176,7 @@ impl ThreadPlugins {
                     .map_err(|_| UNAVAILABLE)?
             };
             let pack = handle.new_pack("runvil/mcp").map_err(|_| UNAVAILABLE)?;
-            pack.ready().await.map_err(|_| UNAVAILABLE)?;
+            await_ready(&pack).await.map_err(|_| UNAVAILABLE)?;
             let run = Arc::new(Run {
                 pack,
                 handle,
@@ -185,7 +184,7 @@ impl ThreadPlugins {
                 refresh_on_select: AtomicBool::new(false),
                 dispatch: Mutex::new(()),
             });
-            let client = discover(server, Arc::clone(&run), model, keys).await?;
+            let client = discover(server, Arc::clone(&run), model).await?;
             *active = Some(run);
             Ok(client)
         })
@@ -195,10 +194,9 @@ impl ThreadPlugins {
 }
 
 async fn discover(
-    server: String,
+    server: McpServer,
     run: Arc<Run>,
     model: &ModelDescriptor,
-    keys: KeyStore,
 ) -> Result<Client, &'static str> {
     let pack = &run.pack;
     // Only rendering filters out Lua-only resource, prompt and task helpers.
@@ -231,7 +229,7 @@ async fn discover(
         else {
             return Err(CATALOG);
         };
-        if namespace != &server || !valid_name(original) || tool.pack() != Some("mcp") {
+        if namespace != server.name() || !valid_name(original) || tool.pack() != Some("mcp") {
             return Err(CATALOG);
         }
         let mut offer = ToolOffer::from(&tool);
@@ -259,15 +257,13 @@ async fn discover(
         offers,
         routes,
         run,
-        keys,
     })
 }
 
 impl Run {
     pub(super) async fn call(
         &self,
-        keys: KeyStore,
-        server: String,
+        server: McpServer,
         id: &ToolId,
         arguments: Value,
     ) -> Result<ToolOutput, &'static str> {
@@ -276,7 +272,7 @@ impl Run {
             .try_lock()
             .map_err(|_| "The MCP server is busy or disconnected.")?;
         // Approval applies only to the exact configuration used for discovery.
-        let current = tokio::task::spawn_blocking(move || credentials(&server, &keys))
+        let current = tokio::task::spawn_blocking(move || credentials(&server))
             .await
             .map_err(|_| UNAVAILABLE)??;
         if current != self.host.credentials {

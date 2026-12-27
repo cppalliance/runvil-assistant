@@ -27,7 +27,7 @@ pub(super) fn reply_bytes(
     messages: &[Message],
     response: &InferenceResponse,
 ) -> usize {
-    let calls = response.pending_calls().len();
+    let calls = response.iter_pending_calls().count();
     if calls == 0 {
         return 0;
     }

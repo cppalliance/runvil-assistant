@@ -3,11 +3,10 @@
 
 use std::sync::Arc;
 
-use runvil_plugin::{Pack, ToolCallOrigin, ToolContext};
-use runvil_types::{ToolCall, ToolCaller, ToolId, ToolOffer};
-use runvil_vfs::VfsError;
+use runvil_host::plugin::{Pack, ToolContext};
+use runvil_host::vfs::VfsError;
+use runvil_types::{ToolCall, ToolCallOrigin, ToolCaller, ToolId, ToolOffer};
 use serde_json::{Value, json};
-use tokio::sync::Mutex;
 
 use crate::Files;
 
@@ -20,7 +19,7 @@ const MAX_HITS: usize = 3;
 
 pub(super) struct Index {
     pack: Arc<dyn Pack>,
-    state: Mutex<State>,
+    state: State,
 }
 
 enum State {
@@ -33,7 +32,7 @@ impl Index {
     pub(super) fn new(pack: Arc<dyn Pack>) -> Self {
         Self {
             pack,
-            state: Mutex::new(State::New),
+            state: State::New,
         }
     }
 }
@@ -86,12 +85,7 @@ async fn invoke(
     name: &str,
     args: Value,
 ) -> Result<String, &'static str> {
-    let tool = pack
-        .tools()
-        .into_iter()
-        .find(|t| t.qualified_name() == name)
-        .ok_or(UNAVAILABLE)?;
-    let id = ToolId::from_tool_info(&tool).map_err(|_| UNAVAILABLE)?;
+    let id = ToolId::parse(name).map_err(|_| UNAVAILABLE)?;
     // The host owns the private index. Script calls retain structured
     // results and surface plugin errors separately from document text.
     let origin = ToolCallOrigin::new("passages", ToolCaller::Script);
@@ -99,13 +93,13 @@ async fn invoke(
         .call(ToolContext::new(&id, &origin, files), args)
         .await
         .map_err(|_| UNAVAILABLE)?;
-    Ok(result.text().to_owned())
+    Ok(result.into_text())
 }
 
 pub(super) async fn search(
     call: &ToolCall,
     files: &Files,
-    index: &Index,
+    index: &mut Index,
 ) -> Result<String, &'static str> {
     let unavailable = match call.name.as_str() {
         NAME => "Could not search this attachment. Try Grep or Read.",
@@ -142,15 +136,14 @@ pub(super) async fn search(
 }
 
 async fn rank(
-    index: &Index,
+    index: &mut Index,
     files: &Files,
     text: &str,
     query: &str,
 ) -> Result<String, &'static str> {
-    let mut state = index.state.lock().await;
     let pack = index.pack.as_ref();
     let clear = || invoke(pack, files, "rag/clear", json!({"index":"file"}));
-    match *state {
+    match index.state {
         State::New => {
             invoke(
                 pack,
@@ -167,7 +160,7 @@ async fn rank(
     }
     // Runvil queues mutations in order. If this future is dropped, the
     // next search must enqueue a clear before adding its own document.
-    *state = State::NeedsClear;
+    index.state = State::NeedsClear;
     invoke(
         pack,
         files,
@@ -185,8 +178,8 @@ async fn rank(
     )
     .await;
     clear().await?;
-    *state = State::Empty;
-    drop(state);
+    index.state = State::Empty;
+
     format_hits(&hits?)
 }
 
@@ -224,8 +217,8 @@ mod tests {
 
     #[tokio::test]
     async fn a_cancelled_query_must_clear_before_the_next_add() {
+        use runvil_host::vfs::{MemoryBackend, Origin, VfsRef};
         use runvil_types::{BoxFuture, Error, ToolDescriptor, ToolOutput};
-        use runvil_vfs::{MemoryBackend, Origin, VfsRef};
 
         #[derive(Default)]
         struct Recording(std::sync::Mutex<Vec<String>>);
@@ -252,16 +245,16 @@ mod tests {
         }
 
         let pack = Arc::new(Recording::default());
-        let index = Index::new(pack.clone());
+        let mut index = Index::new(pack.clone());
         let vfs = VfsRef::new(MemoryBackend::new());
         let files = Files::new(vfs.acquire(Origin::new("test")).unwrap());
         tokio::select! {
             biased;
-            result = rank(&index, &files, "first", "first") => panic!("expected pending query: {result:?}"),
+            result = rank(&mut index, &files, "first", "first") => panic!("expected pending query: {result:?}"),
             () = std::future::ready(()) => {}
         }
         assert_eq!(
-            rank(&index, &files, "second", "first").await.unwrap(),
+            rank(&mut index, &files, "second", "first").await.unwrap(),
             EMPTY
         );
         assert_eq!(

@@ -7,13 +7,10 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-harness-plugin-loader.workspace = true
+runvil-host.workspace = true
 plugin-mcp-client.workspace = true
-runvil-keys.workspace = true
-runvil-plugin.workspace = true
 runvil-plugin-sdk.workspace = true
 runvil-types.workspace = true
-runvil-vfs.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 

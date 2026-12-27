@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use runvil_vfs::{Op, Policy, RealBackend, Verdict, VfsPath, VfsRef, Writability};
+use runvil_host::vfs::{Op, Policy, RealBackend, Verdict, VfsPath, VfsRef, Writability};
 use tokio::sync::Semaphore;
 
 const UNAVAILABLE: &str =
@@ -192,7 +192,7 @@ impl Policy for Scope {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use runvil_vfs::Origin;
+    use runvil_host::vfs::Origin;
 
     #[test]
     fn listing_is_limited_to_names_in_one_subtree() {

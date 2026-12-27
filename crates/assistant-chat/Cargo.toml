@@ -9,8 +9,7 @@ publish = false
 [dependencies]
 base64.workspace = true
 assistant-plugins.workspace = true
-runvil-client.workspace = true
-runvil-keys.workspace = true
+runvil-host.workspace = true
 runvil-lua.workspace = true
 runvil-types.workspace = true
 tokio.workspace = true

@@ -877,11 +877,11 @@ repeating a command in the same turn.
 
 ## Plugin lifetime
 
-One process-wide `PluginSet` loads the linked plugins on demand through
-Runvil's plugin loader. Each live chat owns one logical run. Each plugin
-participating in that run supplies its own handle and pack. Switching
-chats, reconnecting a window and stopping a turn leave the chat alive.
-Deleting the chat or shutting down releases its runs.
+Runvil Host installs the local file, shell and passage plugins in one
+process-wide `PluginSet` on first use. Each live chat owns a `PluginRun`
+and keeps its open Packs across turns, reconnects and Stop. The passage
+Pack opens on the first approved search. Deleting the chat or shutting
+down releases its run once pending work finishes.
 
 Every turn gets fresh temporary files, project permissions, tool offers
 and approval decisions. The local **@** picker shares a separate listing
@@ -988,6 +988,19 @@ and `window` covers chat, attachments, approvals and recovery. Pass multiple
 names to cover a change across features. Every selection includes `smoke`,
 which opens the app, sends a message, verifies both a partial and a final
 reply, then checks that the process and its listener shut down.
+
+This PowerShell example runs only `smoke` in a hidden WebView2 window.
+
+```powershell
+$previous = $env:ASSISTANT_TEST_HIDDEN
+$env:ASSISTANT_TEST_HIDDEN = '1'
+try { npm test --prefix ui -- smoke }
+finally { $env:ASSISTANT_TEST_HIDDEN = $previous }
+```
+
+Hidden tests suppress native dialogs. Use a visible window for native
+controls such as maximize and restore in the `window` suite. Normal app
+launches and CI keep their usual behavior.
 
 Run `npm test --prefix ui` without names for the full desktop suite.
 Use it for shared test infrastructure changes or when coverage is unclear.

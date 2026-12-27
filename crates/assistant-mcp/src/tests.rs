@@ -3,14 +3,14 @@ use super::*;
 use std::sync::{Arc, Mutex};
 
 use axum::{Json, Router, http::HeaderMap, routing::post};
-use runvil_keys::{McpEnv, McpKeyValue, McpServerInput, McpTargetInput};
+use runvil_host::keys::{McpEnv, McpKeyValue, McpServerInput, McpTargetInput};
 use runvil_types::{ModelId, ToolOutputTrust};
 use serde_json::json;
 use tokio::task::JoinHandle;
 
 struct Fixture {
     keys: KeyStore,
-    url: String,
+    settings: McpServerInput,
     installed: Installation,
     thread: ThreadPlugins,
     tools: Arc<Mutex<Vec<Value>>>,
@@ -84,6 +84,17 @@ impl Fixture {
         }));
         let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let keys = KeyStore::in_memory();
+        let settings = McpServerInput {
+            enabled: Some(true),
+            limits: None,
+            target: McpTargetInput::Remote {
+                url,
+                headers: vec![McpKeyValue {
+                    key: "Authorization".into(),
+                    value: Some("Bearer test-only".into()),
+                }],
+            },
+        };
         for name in [
             "demo",
             "other",
@@ -96,21 +107,14 @@ impl Fixture {
         ] {
             let input = McpServerInput {
                 enabled: Some(name != "disabled"),
-                limits: None,
-                target: McpTargetInput::Remote {
-                    url: url.clone(),
-                    headers: vec![McpKeyValue {
-                        key: "Authorization".into(),
-                        value: Some("Bearer test-only".into()),
-                    }],
-                },
+                ..settings.clone()
             };
             keys.add_mcp_server_with(name, &input, &McpEnv::empty())
                 .unwrap();
         }
         Self {
             keys,
-            url,
+            settings,
             installed: Installation::default(),
             thread: ThreadPlugins::default(),
             tools,
@@ -295,28 +299,93 @@ async fn simultaneous_selections_share_a_load_but_never_a_run() {
 }
 
 #[tokio::test]
+async fn a_new_chat_rediscovers_the_server_after_the_last_turn_is_released() {
+    let fixture = Fixture::start(vec![tool("greet")]).await;
+    let chat = ThreadPlugins::default();
+    let turn = fixture.select(&chat, "demo", "chat").await.unwrap();
+    drop(chat);
+    drop(turn);
+
+    fixture.connect("demo").await.unwrap();
+    let requests = fixture.requests.lock().unwrap();
+    assert_eq!(
+        requests
+            .iter()
+            .filter(|r| r["method"] == "server/discover")
+            .count(),
+        2
+    );
+}
+
+#[tokio::test]
+async fn removing_a_server_blocks_a_pending_call_without_affecting_another_server() {
+    let fixture = Fixture::start(vec![tool("greet")]).await;
+    let demo = fixture.connect("demo").await.unwrap();
+    let other = fixture
+        .select(&ThreadPlugins::default(), "other", "chat")
+        .await
+        .unwrap();
+    let call = |name| ToolCall::from_parts("id", name, json!({"who":"Ada"})).unwrap();
+    let pending = call("mcp_demo__greet");
+    assert_eq!(demo.describe(&pending).unwrap().server, "demo");
+    let before = fixture.requests.lock().unwrap().len();
+    fixture.keys.mcp_server("demo").unwrap().remove().unwrap();
+    assert_eq!(demo.call(&pending).await.unwrap_err(), UNAVAILABLE);
+    assert_eq!(fixture.requests.lock().unwrap().len(), before);
+    let result = other.call(&call("mcp_other__greet")).await.unwrap();
+    assert_eq!(result.text(), "Hello Ada");
+    assert_eq!(fixture.requests.lock().unwrap().len(), before + 1);
+}
+
+#[tokio::test]
+async fn only_a_fresh_call_from_the_second_chat_reaches_a_replacement_server() {
+    let original = Fixture::start(vec![tool("greet")]).await;
+    let replacement = Fixture::start(vec![tool("greet")]).await;
+    let call = |who| ToolCall::from_parts(who, "mcp_demo__greet", json!({"who":who})).unwrap();
+    let first = original.connect("demo").await.unwrap();
+    let pending = call("Ada");
+    assert_eq!(first.describe(&pending).unwrap().server, "demo");
+
+    let server = original.keys.mcp_server("demo").unwrap();
+    server
+        .update_with(&replacement.settings, &McpEnv::empty())
+        .unwrap();
+    let second = original
+        .select(&replacement.thread, "demo", "chat")
+        .await
+        .unwrap();
+    let fresh = call("Grace");
+    assert_eq!(second.describe(&fresh).unwrap().server, "demo");
+    let old_count = original.requests.lock().unwrap().len();
+    let new_count = replacement.requests.lock().unwrap().len();
+    let (stale, sent) = tokio::join!(first.call(&pending), second.call(&fresh));
+    assert_eq!(stale.unwrap_err(), UNAVAILABLE);
+    assert_eq!(sent.unwrap().text(), "Hello Grace");
+
+    assert_eq!(original.requests.lock().unwrap().len(), old_count);
+    let requests = replacement.requests.lock().unwrap();
+    assert_eq!(requests.len(), new_count + 1);
+    assert_eq!(requests[new_count]["method"], "tools/call");
+    assert_eq!(
+        requests[new_count]["params"]["arguments"],
+        json!({"who":"Grace"})
+    );
+}
+
+#[tokio::test]
 async fn changed_or_disabled_settings_cannot_reuse_an_approved_route() {
     let fixture = Fixture::start(vec![tool("greet")]).await;
     let first = fixture.connect("demo").await.unwrap();
     let call = ToolCall::from_parts("id", "mcp_demo__greet", json!({"who":"Ada"})).unwrap();
     let server = fixture.keys.mcp_server("demo").unwrap();
-    let mut changed = McpServerInput {
-        enabled: Some(true),
-        limits: None,
-        target: McpTargetInput::Remote {
-            url: fixture.url.clone(),
-            headers: vec![
-                McpKeyValue {
-                    key: "Authorization".into(),
-                    value: Some("Bearer test-only".into()),
-                },
-                McpKeyValue {
-                    key: "X-Revision".into(),
-                    value: Some("private-revision".into()),
-                },
-            ],
-        },
+    let mut changed = fixture.settings.clone();
+    let McpTargetInput::Remote { headers, .. } = &mut changed.target else {
+        unreachable!()
     };
+    headers.push(McpKeyValue {
+        key: "X-Revision".into(),
+        value: Some("private-revision".into()),
+    });
     server.update_with(&changed, &McpEnv::empty()).unwrap();
     assert_eq!(first.call(&call).await.unwrap_err(), UNAVAILABLE);
     assert_eq!(fixture.requests.lock().unwrap().len(), 2);
@@ -330,11 +399,9 @@ async fn changed_or_disabled_settings_cannot_reuse_an_approved_route() {
             .contains("private-revision")
     );
     // A successful replacement supersedes the first host even after a revert.
-    let McpTargetInput::Remote { headers, .. } = &mut changed.target else {
-        unreachable!()
-    };
-    headers.truncate(1);
-    server.update_with(&changed, &McpEnv::empty()).unwrap();
+    server
+        .update_with(&fixture.settings, &McpEnv::empty())
+        .unwrap();
     assert_eq!(next.call(&call).await.unwrap_err(), UNAVAILABLE);
     assert_eq!(fixture.requests.lock().unwrap().len(), 4);
     let reverted = fixture.connect("demo").await.unwrap();

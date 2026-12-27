@@ -6,11 +6,12 @@ mod tests;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
-pub use plugin::{Installation, ThreadPlugins};
-use runvil_keys::{KeyStore, McpServerStatus};
+use plugin::Installation;
+pub use plugin::ThreadPlugins;
+use runvil_host::keys::{KeyStore, McpServer, McpServerStatus};
 use runvil_types::{ModelDescriptor, ToolCall, ToolExecutor, ToolId, ToolOffer, ToolOutput};
 use serde_json::Value;
 
@@ -92,17 +93,17 @@ struct Route {
 
 /// One explicitly selected turn's tool catalog and connection to the chosen server.
 pub struct Client {
-    server: String,
+    server: McpServer,
     offers: Vec<ToolOffer>,
     routes: BTreeMap<String, Route>,
     run: Arc<plugin::Run>,
-    keys: KeyStore,
 }
 
 impl ThreadPlugins {
     /// Select one server for this turn. Discovery can launch a configured
-    /// process or contact a remote endpoint. Recheck the current settings
-    /// and render the chat's catalog for the current model on every selection.
+    /// process or contact a remote endpoint. Every selection rechecks the
+    /// settings and renders the chat's catalog for the current model. Chats
+    /// using identical settings share a transport but keep separate runs.
     /// Omit this call on turns without MCP. Selection never approves a call.
     ///
     /// # Errors
@@ -110,11 +111,11 @@ impl ThreadPlugins {
     /// out, or the server has no usable catalog within the offer budget.
     pub async fn connect(
         &self,
-        installed: &Installation,
         server: String,
         model: &ModelDescriptor,
     ) -> Result<Client, &'static str> {
-        self.open(installed, server, model, KeyStore::open_default)
+        static INSTALLED: LazyLock<Installation> = LazyLock::new(Installation::default);
+        self.open(&INSTALLED, server, model, KeyStore::open_default)
             .await
     }
 }
@@ -134,7 +135,7 @@ impl Client {
     pub fn describe(&self, call: &ToolCall) -> Result<Review, &'static str> {
         let (route, arguments) = self.checked_arguments(call)?;
         Ok(Review {
-            server: self.server.clone(),
+            server: self.server.name().to_owned(),
             tool: route.tool.clone(),
             arguments,
         })
@@ -183,12 +184,12 @@ impl Client {
     /// but cannot undo work at the server.
     ///
     /// # Errors
-    /// Refuses unreviewable calls. A timeout, failure or oversized result can
+    /// Refuses unreviewable calls and calls whose resolved settings have
+    /// changed since discovery. A timeout, failure or oversized result can
     /// follow an external effect. Check the outcome before attempting it again.
     pub async fn call(&self, call: &ToolCall) -> Result<ToolOutput, &'static str> {
         let (route, _) = self.checked_arguments(call)?;
         let dispatch = self.run.call(
-            self.keys.clone(),
             self.server.clone(),
             &route.id,
             Value::Object(call.arguments.clone()),

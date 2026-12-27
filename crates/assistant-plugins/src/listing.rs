@@ -1,6 +1,6 @@
 //! Direct children of one folder expanded in the local project panel.
 
-use runvil_vfs::{Entry, FileType, Origin};
+use runvil_host::vfs::{Entry, FileType, Origin};
 
 use crate::project::{self, Project, Scope};
 
@@ -91,7 +91,7 @@ fn children(path: &str, entries: Vec<Entry>) -> Result<Vec<FolderEntry>, &'stati
 mod tests {
     use std::fs;
 
-    use runvil_vfs::Stat;
+    use runvil_host::vfs::Stat;
 
     use super::*;
 

@@ -146,8 +146,10 @@ async function start(cleanup, profile, environment, binary, { relativeState = fa
   const reservation = createServer();
   const port = await listen(reservation);
   await new Promise(resolve => reservation.close(resolve));
+  const hidden = process.env.ASSISTANT_TEST_HIDDEN === "1";
   const app = spawn(binary, [], {
     cwd: profile,
+    windowsHide: hidden,
     env: {
       ...process.env,
       ...environment,
@@ -186,7 +188,8 @@ async function start(cleanup, profile, environment, binary, { relativeState = fa
     throw new Error("Desktop did not connect: " + JSON.stringify(state), { cause });
   }
   return { page, async close(useTitlebar = false) {
-    if (useTitlebar) {
+    // CloseMainWindow can only find a visible top-level window.
+    if (useTitlebar || hidden) {
       await page.getByRole("button", { name: "Close window" }).click();
     } else {
       execFileSync("powershell.exe", ["-NoProfile", "-Command",

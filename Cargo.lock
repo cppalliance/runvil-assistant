@@ -118,7 +118,7 @@ dependencies = [
  "wayland-backend",
  "wayland-client",
  "wayland-protocols",
- "zbus",
+ "zbus 5.19.0",
 ]
 
 [[package]]
@@ -127,8 +127,7 @@ version = "0.1.0"
 dependencies = [
  "assistant-plugins",
  "base64 0.22.1",
- "runvil-client",
- "runvil-keys",
+ "runvil-host",
  "runvil-lua",
  "runvil-types",
  "tokio",
@@ -139,13 +138,10 @@ name = "assistant-mcp"
 version = "0.1.0"
 dependencies = [
  "axum",
- "harness-plugin-loader",
  "plugin-mcp-client",
- "runvil-keys",
- "runvil-plugin",
+ "runvil-host",
  "runvil-plugin-sdk",
  "runvil-types",
- "runvil-vfs",
  "serde_json",
  "tokio",
 ]
@@ -155,14 +151,12 @@ name = "assistant-plugins"
 version = "0.1.0"
 dependencies = [
  "assistant-mcp",
- "harness-plugin-loader",
  "plugin-bashkit",
  "plugin-rag",
  "plugin-std",
- "runvil-plugin",
+ "runvil-host",
  "runvil-plugin-sdk",
  "runvil-types",
- "runvil-vfs",
  "serde_json",
  "tempfile",
  "tokio",
@@ -2063,18 +2057,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "harness-plugin-loader"
-version = "0.3.0"
-source = "git+https://github.com/cppalliance/runvil-core?rev=c239685d65fa2c477ee145dda90193a7b2886047#c239685d65fa2c477ee145dda90193a7b2886047"
-dependencies = [
- "libloading 0.8.9",
- "runvil-plugin",
- "runvil-plugin-sys",
- "runvil-types",
- "serde_json",
-]
-
-[[package]]
 name = "hashbrown"
 version = "0.17.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2120,6 +2102,107 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6303bc9732ae41b04cb554b844a762b4115a61bfaa81e3e83050991eeb56863f"
 dependencies = [
  "digest 0.11.3",
+]
+
+[[package]]
+name = "host-client"
+version = "0.3.0"
+source = "git+https://github.com/vinniefalco/runvil-core?rev=9690b680aecec6a53fa9dfd3e87179fa8915b022#9690b680aecec6a53fa9dfd3e87179fa8915b022"
+dependencies = [
+ "bytes",
+ "host-providers",
+ "host-resources",
+ "httpdate",
+ "reqwest",
+ "runvil-types",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "url",
+]
+
+[[package]]
+name = "host-keys"
+version = "0.3.0"
+source = "git+https://github.com/vinniefalco/runvil-core?rev=9690b680aecec6a53fa9dfd3e87179fa8915b022#9690b680aecec6a53fa9dfd3e87179fa8915b022"
+dependencies = [
+ "apple-native-keyring-store",
+ "aws-lc-rs",
+ "flate2",
+ "host-providers",
+ "keyring-core",
+ "rand 0.9.5",
+ "runvil-types",
+ "serde",
+ "serde_json",
+ "toml",
+ "tracing",
+ "url",
+ "windows-native-keyring-store",
+ "zbus-secret-service-keyring-store",
+]
+
+[[package]]
+name = "host-mcp-registry"
+version = "0.3.0"
+source = "git+https://github.com/vinniefalco/runvil-core?rev=9690b680aecec6a53fa9dfd3e87179fa8915b022#9690b680aecec6a53fa9dfd3e87179fa8915b022"
+dependencies = [
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.24",
+ "url",
+]
+
+[[package]]
+name = "host-plugin-loader"
+version = "0.3.0"
+source = "git+https://github.com/vinniefalco/runvil-core?rev=9690b680aecec6a53fa9dfd3e87179fa8915b022#9690b680aecec6a53fa9dfd3e87179fa8915b022"
+dependencies = [
+ "host-resources",
+ "libloading 0.8.9",
+ "runvil-plugin",
+ "runvil-plugin-sys",
+ "runvil-prelude",
+ "runvil-types",
+ "serde_json",
+]
+
+[[package]]
+name = "host-plugins"
+version = "0.3.0"
+source = "git+https://github.com/vinniefalco/runvil-core?rev=9690b680aecec6a53fa9dfd3e87179fa8915b022#9690b680aecec6a53fa9dfd3e87179fa8915b022"
+dependencies = [
+ "host-plugin-loader",
+ "host-resources",
+ "runvil-plugin",
+ "runvil-plugin-sys",
+ "runvil-types",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
+name = "host-providers"
+version = "0.3.0"
+source = "git+https://github.com/vinniefalco/runvil-core?rev=9690b680aecec6a53fa9dfd3e87179fa8915b022#9690b680aecec6a53fa9dfd3e87179fa8915b022"
+dependencies = [
+ "percent-encoding",
+ "runvil-types",
+ "serde",
+ "serde_json",
+ "sha2",
+ "url",
+]
+
+[[package]]
+name = "host-resources"
+version = "0.3.0"
+source = "git+https://github.com/vinniefalco/runvil-core?rev=9690b680aecec6a53fa9dfd3e87179fa8915b022#9690b680aecec6a53fa9dfd3e87179fa8915b022"
+dependencies = [
+ "runvil-types",
+ "serde_json",
 ]
 
 [[package]]
@@ -4214,27 +4297,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "runvil-client"
-version = "0.3.0"
-source = "git+https://github.com/cppalliance/runvil-core?rev=c239685d65fa2c477ee145dda90193a7b2886047#c239685d65fa2c477ee145dda90193a7b2886047"
-dependencies = [
- "bytes",
- "httpdate",
- "reqwest",
- "runvil-providers",
- "runvil-types",
- "serde",
- "serde_json",
- "sha2",
- "tokio",
- "url",
-]
-
-[[package]]
 name = "runvil-engine-types"
 version = "0.3.0"
-source = "git+https://github.com/cppalliance/runvil-core?rev=c239685d65fa2c477ee145dda90193a7b2886047#c239685d65fa2c477ee145dda90193a7b2886047"
+source = "git+https://github.com/vinniefalco/runvil-core?rev=9690b680aecec6a53fa9dfd3e87179fa8915b022#9690b680aecec6a53fa9dfd3e87179fa8915b022"
 dependencies = [
+ "indexmap",
  "runvil-types",
  "serde",
  "serde_json",
@@ -4242,34 +4309,31 @@ dependencies = [
 ]
 
 [[package]]
-name = "runvil-keys"
+name = "runvil-host"
 version = "0.3.0"
-source = "git+https://github.com/cppalliance/runvil-core?rev=c239685d65fa2c477ee145dda90193a7b2886047#c239685d65fa2c477ee145dda90193a7b2886047"
+source = "git+https://github.com/vinniefalco/runvil-core?rev=9690b680aecec6a53fa9dfd3e87179fa8915b022#9690b680aecec6a53fa9dfd3e87179fa8915b022"
 dependencies = [
- "apple-native-keyring-store",
- "aws-lc-rs",
- "flate2",
- "keyring-core",
- "rand 0.9.5",
- "runvil-providers",
+ "host-client",
+ "host-keys",
+ "host-mcp-registry",
+ "host-plugin-loader",
+ "host-plugins",
+ "host-providers",
+ "host-resources",
+ "runvil-plugin",
  "runvil-types",
- "serde",
- "serde_json",
- "toml",
- "tracing",
- "url",
- "windows-native-keyring-store",
- "zbus-secret-service-keyring-store",
+ "runvil-vfs",
 ]
 
 [[package]]
 name = "runvil-lua"
 version = "0.3.0"
-source = "git+https://github.com/cppalliance/runvil-core?rev=c239685d65fa2c477ee145dda90193a7b2886047#c239685d65fa2c477ee145dda90193a7b2886047"
+source = "git+https://github.com/vinniefalco/runvil-core?rev=9690b680aecec6a53fa9dfd3e87179fa8915b022#9690b680aecec6a53fa9dfd3e87179fa8915b022"
 dependencies = [
  "mlua",
  "runvil-engine-types",
  "runvil-markdown",
+ "runvil-prelude",
  "runvil-types",
  "runvil-vfs",
  "serde",
@@ -4279,7 +4343,7 @@ dependencies = [
 [[package]]
 name = "runvil-markdown"
 version = "0.3.0"
-source = "git+https://github.com/cppalliance/runvil-core?rev=c239685d65fa2c477ee145dda90193a7b2886047#c239685d65fa2c477ee145dda90193a7b2886047"
+source = "git+https://github.com/vinniefalco/runvil-core?rev=9690b680aecec6a53fa9dfd3e87179fa8915b022#9690b680aecec6a53fa9dfd3e87179fa8915b022"
 dependencies = [
  "pulldown-cmark",
  "serde",
@@ -4290,10 +4354,9 @@ dependencies = [
 [[package]]
 name = "runvil-plugin"
 version = "0.3.0"
-source = "git+https://github.com/cppalliance/runvil-core?rev=c239685d65fa2c477ee145dda90193a7b2886047#c239685d65fa2c477ee145dda90193a7b2886047"
+source = "git+https://github.com/vinniefalco/runvil-core?rev=9690b680aecec6a53fa9dfd3e87179fa8915b022#9690b680aecec6a53fa9dfd3e87179fa8915b022"
 dependencies = [
- "runvil-engine-types",
- "runvil-lua",
+ "runvil-prelude",
  "runvil-types",
  "runvil-vfs",
  "serde_json",
@@ -4315,22 +4378,17 @@ version = "0.14.0"
 source = "git+https://github.com/cppalliance/runvil-plugin-api?rev=71ec7c01a1301587c0e1ae07197a781739fe290a#71ec7c01a1301587c0e1ae07197a781739fe290a"
 
 [[package]]
-name = "runvil-providers"
+name = "runvil-prelude"
 version = "0.3.0"
-source = "git+https://github.com/cppalliance/runvil-core?rev=c239685d65fa2c477ee145dda90193a7b2886047#c239685d65fa2c477ee145dda90193a7b2886047"
+source = "git+https://github.com/vinniefalco/runvil-core?rev=9690b680aecec6a53fa9dfd3e87179fa8915b022#9690b680aecec6a53fa9dfd3e87179fa8915b022"
 dependencies = [
- "percent-encoding",
  "runvil-types",
- "serde",
- "serde_json",
- "sha2",
- "url",
 ]
 
 [[package]]
 name = "runvil-types"
 version = "0.3.0"
-source = "git+https://github.com/cppalliance/runvil-core?rev=c239685d65fa2c477ee145dda90193a7b2886047#c239685d65fa2c477ee145dda90193a7b2886047"
+source = "git+https://github.com/vinniefalco/runvil-core?rev=9690b680aecec6a53fa9dfd3e87179fa8915b022#9690b680aecec6a53fa9dfd3e87179fa8915b022"
 dependencies = [
  "serde",
  "serde_json",
@@ -4339,7 +4397,7 @@ dependencies = [
 [[package]]
 name = "runvil-vfs"
 version = "0.3.0"
-source = "git+https://github.com/cppalliance/runvil-core?rev=c239685d65fa2c477ee145dda90193a7b2886047#c239685d65fa2c477ee145dda90193a7b2886047"
+source = "git+https://github.com/vinniefalco/runvil-core?rev=9690b680aecec6a53fa9dfd3e87179fa8915b022#9690b680aecec6a53fa9dfd3e87179fa8915b022"
 
 [[package]]
 name = "rustc-hash"
@@ -4511,9 +4569,9 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
 name = "secret-service"
-version = "5.2.0"
+version = "6.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5107b24b91445dd2aa449a258a1807b63240942157292354dc5bfdbeb8bc6db8"
+checksum = "02ce5a46d499a2841b922de2d0f11f190efe0013dbd3b9d0fd0fc2bf5a0c24d8"
 dependencies = [
  "aes",
  "cbc",
@@ -4522,10 +4580,10 @@ dependencies = [
  "hkdf",
  "hybrid-array",
  "num",
- "once_cell",
  "serde",
  "sha2",
- "zbus",
+ "zbus 6.9.0",
+ "zruntime",
 ]
 
 [[package]]
@@ -6968,20 +7026,46 @@ dependencies = [
  "uuid",
  "windows-sys 0.61.2",
  "winnow",
- "zbus_macros",
+ "zbus_macros 5.19.0",
  "zbus_names",
  "zvariant",
 ]
 
 [[package]]
-name = "zbus-secret-service-keyring-store"
-version = "1.0.1"
+name = "zbus"
+version = "6.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "74801d001b9e7729adb4f1825b67b398185fed424749aa3d8bacf70417137d9a"
+checksum = "e4adc72f1c326825fe21d3f56b348c70f0c300910f33154204b9b661f0803142"
+dependencies = [
+ "async-trait",
+ "bitflags",
+ "endi",
+ "futures-core",
+ "hex",
+ "libc",
+ "ordered-stream",
+ "serde",
+ "serde_repr",
+ "uds_windows",
+ "uuid",
+ "windows-sys 0.101.0",
+ "winnow",
+ "zbus_macros 6.9.0",
+ "zbus_utils",
+ "zcheapstr",
+ "zocket",
+ "zruntime",
+]
+
+[[package]]
+name = "zbus-secret-service-keyring-store"
+version = "2.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ef257ab0d97569e09b11c55218e88a120959b1ecbb9e265c0776e69b1026cf65"
 dependencies = [
  "keyring-core",
  "secret-service",
- "zbus",
+ "zbus 6.9.0",
 ]
 
 [[package]]
@@ -7000,6 +7084,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "zbus_macros"
+version = "6.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "20a1d9475002d1c9c4384c132dc115c530a26780472885d271202e1c7366e375"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+ "zbus_utils",
+]
+
+[[package]]
 name = "zbus_names"
 version = "4.3.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7008,6 +7104,19 @@ dependencies = [
  "serde",
  "winnow",
  "zvariant",
+]
+
+[[package]]
+name = "zbus_utils"
+version = "6.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7b180774785a9d3ae6695dbf0d0baac91eb4facef62f7be0007d3e3965d86fc6"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "serde",
+ "syn 3.0.10",
+ "winnow",
 ]
 
 [[package]]
@@ -7110,6 +7219,30 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
+
+[[package]]
+name = "zocket"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "17f93525a9098423fbb5e6106aec63a65c00ef72ead7e25b8c494b68ba6ce66c"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "zruntime"
+version = "0.2.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "48c0667dd8e1db295f4b839a567215743351653ab1668026f47bf8ebc848eb23"
+dependencies = [
+ "futures-core",
+ "futures-io",
+ "libc",
+ "tracing",
+ "windows-sys 0.61.2",
+ "zocket",
+]
 
 [[package]]
 name = "zvariant"

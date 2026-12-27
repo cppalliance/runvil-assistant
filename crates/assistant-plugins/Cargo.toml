@@ -8,14 +8,12 @@ publish = false
 
 [dependencies]
 assistant-mcp.workspace = true
-harness-plugin-loader.workspace = true
+runvil-host.workspace = true
 plugin-bashkit.workspace = true
 plugin-rag.workspace = true
 plugin-std.workspace = true
-runvil-plugin.workspace = true
 runvil-plugin-sdk.workspace = true
 runvil-types.workspace = true
-runvil-vfs.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 

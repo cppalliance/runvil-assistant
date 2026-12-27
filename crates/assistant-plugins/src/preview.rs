@@ -1,6 +1,6 @@
 //! A local preview reads one user-selected file without involving a model.
 
-use runvil_vfs::{FileType, Origin};
+use runvil_host::vfs::{FileType, Origin};
 
 use crate::project::{self, Project, Scope};
 
