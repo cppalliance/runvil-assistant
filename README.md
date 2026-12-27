@@ -189,6 +189,9 @@ To find a definition, ask “Find render in the Rust files under src”.
 path, search pattern and options. A directory search includes subfolders
 and files ignored by Git. Results can include file names, matching lines,
 and context lines. Approving this search gives Shell no project access.
+If the requested path is unavailable, check the subfolder or ask for
+a listing of its parent. Reopen the project only if the project folder
+itself is unavailable.
 
 In a project chat, try “Read line two of note.txt”. For a request such as
 `/project/note.txt`, check the project name, virtual path and line range.
@@ -213,7 +216,9 @@ Open **Worked for …**, then **Ran a command** and the **Shell** row to see
 the script, result and exit code. Hover over a line or use Tab to reach
 **Copy command** and **Copy output**. The plugin combines standard output
 and error, adding a final newline when needed. Denials appear separately.
-Closing a disclosure doesn't change anything that ran.
+Closing a disclosure doesn't change anything that ran. A timed-out
+command may have changed the turn's private files. Check them before
+repeating a command in the same turn.
 
 ## Build on Windows
 

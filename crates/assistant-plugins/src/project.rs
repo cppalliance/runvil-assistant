@@ -64,11 +64,16 @@ pub(super) fn valid(path: &str) -> bool {
 impl Grant {
     pub(super) fn open(self) -> Result<VfsRef, &'static str> {
         let missing = "The project folder is unavailable. Reopen it and try again.";
+        let unavailable =
+            "The requested project path is unavailable. Check the path and try again.";
         let allowed = match &self.scope {
             Scope::File(path) => valid(path),
             Scope::Listing(path) | Scope::Search(path) => directory(path),
         };
-        if !allowed || !self.root.canonicalize().is_ok_and(|path| path == self.root) {
+        if !allowed {
+            return Err(unavailable);
+        }
+        if !self.root.is_dir() || !self.root.canonicalize().is_ok_and(|path| path == self.root) {
             return Err(missing);
         }
         // Reject an alias for a different subtree. Also confine directory
@@ -78,20 +83,26 @@ impl Grant {
             Scope::Search(path) | Scope::Listing(path) => {
                 let mut target = self.root.clone();
                 target.extend(path.split('/').skip(2));
-                if target.canonicalize().map_err(|_| missing)? != target {
-                    return Err(missing);
+                if target.canonicalize().map_err(|_| unavailable)? != target {
+                    return Err(unavailable);
                 }
                 if target.is_dir() {
                     (path.as_str(), target)
                 } else if matches!(self.scope, Scope::Search(_)) && target.is_file() {
                     ("/project", self.root)
                 } else {
-                    return Err(missing);
+                    return Err(unavailable);
                 }
             }
         };
         let backend = RealBackend::rooted(root)
-            .map_err(|_| missing)?
+            .map_err(|_| {
+                if mount == "/project" {
+                    missing
+                } else {
+                    unavailable
+                }
+            })?
             .with_writability(Writability::ReadOnly);
         Ok(VfsRef::builder()
             .mount(mount, backend)

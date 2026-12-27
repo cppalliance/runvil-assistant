@@ -1808,7 +1808,8 @@ async function checkGrep(page, fixture, project) {
   const messages = fixture.exchanges.at(-1).messages;
   assert.match(JSON.stringify(messages.at(-3)), /2:pub fn render/);
   assert.doesNotMatch(JSON.stringify(messages.slice(-3)), /private note|private root|hidden line|other line/);
-  assert.match(JSON.stringify(messages.at(-2)), /project folder is unavailable/);
+  assert.match(JSON.stringify(messages.at(-2)), /requested project path is unavailable/);
+  assert.doesNotMatch(JSON.stringify(messages.at(-2)), /Reopen/);
   assert.match(JSON.stringify(messages.at(-1)), /declined this content search/);
   fixture.finish(" from the search.");
   await row.getByText(/Worked for/).click();
@@ -1816,5 +1817,6 @@ async function checkGrep(page, fixture, project) {
   await row.getByText("Grep · RENDER", { exact: true }).click();
   await row.getByText(/glob="\*\.rs"/).waitFor();
   await row.locator(".output").getByText(/2:pub fn render/).waitFor();
-  await row.getByText("Grep failed · private", { exact: true }).waitFor();
+  await row.getByText("Grep failed · private", { exact: true }).click();
+  await row.locator(".output").getByText("The requested project path is unavailable. Check the path and try again.").waitFor();
 }

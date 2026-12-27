@@ -189,8 +189,9 @@ impl Tools {
     }
 
     /// Run a reviewed request. The caller owns the approval decision.
-    /// Dropping this future cancels the call. Earlier effects remain in the
-    /// turn's virtual files until the workspace is dropped.
+    /// Dropping this future cancels the call. Neither cancellation nor a
+    /// timeout rolls back earlier writes to the turn's virtual files.
+    /// Check the files before repeating a command in this turn.
     ///
     /// # Errors
     /// Reports unsupported calls, plugin failures and timeouts. Nonzero
@@ -309,17 +310,14 @@ fn load_tools(runtime: &tokio::runtime::Handle) -> Option<Vec<Handler>> {
             }
         }
     }
-    handlers.sort_by_key(|handler| match handler.offer.name.as_str() {
-        "Shell" => 0,
-        "Read" => 1,
-        "ListDir" => 2,
-        "Glob" => 3,
-        _ => 4,
-    });
+    order_handlers(handlers)
+}
+
+fn order_handlers(mut handlers: Vec<Handler>) -> Option<Vec<Handler>> {
+    const ORDER: [&str; 5] = ["Shell", "Read", "ListDir", "Glob", "Grep"];
+    handlers.sort_by_key(|handler| ORDER.iter().position(|name| *name == handler.offer.name));
     let names = handlers.iter().map(|handler| handler.offer.name.as_str());
-    names
-        .eq(["Shell", "Read", "ListDir", "Glob", "Grep"])
-        .then_some(handlers)
+    names.eq(ORDER).then_some(handlers)
 }
 
 fn worker(
@@ -503,7 +501,13 @@ mod tests {
             "/project/src/nested/a.rs"
         );
         assert!(tools.run(&request("/project/src", "a***")).await.is_err());
-        assert!(tools.run(&request("/project/missing", "*")).await.is_err());
+        for path in ["/project/missing", "/project/src/note.md"] {
+            let error = tools.run(&request(path, "*")).await.err();
+            assert_eq!(
+                error,
+                Some("The requested project path is unavailable. Check the path and try again.")
+            );
+        }
         assert_eq!(
             tools
                 .run(&request("/project/src", "*.cpp"))
@@ -512,6 +516,36 @@ mod tests {
                 .output,
             "No files matched."
         );
+        dir.close().unwrap();
+        let error = tools.run(&call).await.err();
+        assert_eq!(
+            error,
+            Some("The project folder is unavailable. Reopen it and try again.")
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn keep_tool_order_and_reject_duplicate_or_missing_registrations() {
+        let runtime = tokio::runtime::Handle::current();
+        tokio::task::spawn_blocking(move || {
+            let mut registered = load_tools(&runtime).unwrap();
+            registered.reverse();
+            let mut ordered = order_handlers(registered).unwrap();
+            assert!(
+                ordered
+                    .iter()
+                    .map(|h| h.offer.name.as_str())
+                    .eq(["Shell", "Read", "ListDir", "Glob", "Grep"])
+            );
+            let duplicate = load_tools(&runtime).unwrap().pop().unwrap();
+            ordered.push(duplicate);
+            assert!(order_handlers(ordered).is_none());
+            let mut incomplete = load_tools(&runtime).unwrap();
+            incomplete.pop();
+            assert!(order_handlers(incomplete).is_none());
+        })
+        .await
+        .unwrap();
     }
 
     #[tokio::test]
