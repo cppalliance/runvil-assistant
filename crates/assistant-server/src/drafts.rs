@@ -226,19 +226,24 @@ impl Updates {
     }
 }
 
+pub(super) enum Storage {
+    Memory,
+    Unavailable,
+    Directory(PathBuf),
+}
+
 /// The UI can keep running in memory when another instance holds the lease,
 /// or when existing data is unreadable. Never replace such data.
-pub(super) async fn start(
-    path: Option<&Path>,
-) -> (Updates, tokio::task::JoinHandle<io::Result<()>>) {
-    let (store, initial) = if let Some(root) = path {
-        let path = root.to_path_buf();
-        match tokio::task::spawn_blocking(move || Store::open(path)).await {
-            Ok(Ok((store, drafts))) => (Some(store), Some(drafts)),
-            _ => (None, None),
+pub(super) async fn start(storage: Storage) -> (Updates, tokio::task::JoinHandle<io::Result<()>>) {
+    let (store, initial) = match storage {
+        Storage::Memory => (None, Some(State::default())),
+        Storage::Unavailable => (None, None),
+        Storage::Directory(path) => {
+            match tokio::task::spawn_blocking(move || Store::open(path)).await {
+                Ok(Ok((store, drafts))) => (Some(store), Some(drafts)),
+                _ => (None, None),
+            }
         }
-    } else {
-        (None, Some(State::default()))
     };
     let (snapshots, mut rx) = watch::channel(initial);
     let (status, failure) = watch::channel(false);
@@ -285,7 +290,7 @@ mod tests {
     #[tokio::test]
     async fn close_flushes_latest_draft_and_respects_the_writer_lease() {
         let dir = tempfile::tempdir().unwrap();
-        let (updates, task) = start(Some(dir.path())).await;
+        let (updates, task) = start(Storage::Directory(dir.path().into())).await;
         assert!(Store::open(dir.path().into()).is_err());
         for text in ["early", "final"] {
             updates.remember(Drafts {
@@ -313,7 +318,7 @@ mod tests {
     #[tokio::test]
     async fn a_project_survives_draft_updates_and_can_only_come_from_the_desktop() {
         let dir = tempfile::tempdir().unwrap();
-        let (updates, task) = start(Some(dir.path())).await;
+        let (updates, task) = start(Storage::Directory(dir.path().into())).await;
         let folder = directory(dir.path()).unwrap();
         let project = updates.register(folder.clone()).unwrap();
         updates.remember(Drafts::default());
@@ -329,7 +334,7 @@ mod tests {
     #[tokio::test]
     async fn forget_a_project_and_keep_its_drafts_even_if_the_window_disappears() {
         let dir = tempfile::tempdir().unwrap();
-        let (updates, task) = start(Some(dir.path())).await;
+        let (updates, task) = start(Storage::Directory(dir.path().into())).await;
         let root = directory(dir.path()).unwrap();
         let project = updates.register(root).unwrap();
         let drafts = Drafts {
@@ -364,7 +369,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("drafts.json");
         fs::write(&path, "broken").unwrap();
-        let (updates, task) = start(Some(dir.path())).await;
+        let (updates, task) = start(Storage::Directory(dir.path().into())).await;
         assert!(updates.snapshots.borrow().is_none());
         drop(updates);
         task.await.unwrap().unwrap();
@@ -375,7 +380,7 @@ mod tests {
     async fn a_failed_write_keeps_the_lease_and_retries_the_latest_text() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("drafts.json");
-        let (mut updates, task) = start(Some(dir.path())).await;
+        let (mut updates, task) = start(Storage::Directory(dir.path().into())).await;
         fs::create_dir(&path).unwrap();
         updates.remember(Drafts::default());
         updates.failure.changed().await.unwrap();

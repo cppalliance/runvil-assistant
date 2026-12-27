@@ -23,7 +23,7 @@ pub struct Server {
     listener: TcpListener,
     address: SocketAddr,
     token: uuid::Uuid,
-    draft_dir: Option<PathBuf>,
+    storage: drafts::Storage,
     pick: drafts::Picker,
 }
 
@@ -39,16 +39,27 @@ impl Server {
             listener,
             address,
             token: uuid::Uuid::new_v4(),
-            draft_dir: None,
+            storage: drafts::Storage::Memory,
             pick: Arc::new(|| None),
         })
     }
 
     /// Keep unsent text across launches in a private application directory.
-    /// By default the server uses memory only.
+    /// By default the server uses memory only. Opening storage is best
+    /// effort. If opening fails, the window warns and keeps edits in
+    /// memory until restart. A subsequent write failure is retried on
+    /// the next edit with the latest snapshot.
     #[must_use]
     pub fn with_drafts_in(mut self, path: PathBuf) -> Self {
-        self.draft_dir = Some(path);
+        self.storage = drafts::Storage::Directory(path);
+        self
+    }
+
+    /// Report that the host could not locate the draft directory.
+    /// This gives the window the same warning as a failed storage open.
+    #[must_use]
+    pub fn with_unavailable_drafts(mut self) -> Self {
+        self.storage = drafts::Storage::Unavailable;
         self
     }
 
@@ -80,15 +91,16 @@ impl Server {
     /// Slow peers can miss the best-effort close frame.
     ///
     /// # Errors
-    /// Returns an I/O error if the HTTP server fails.
+    /// Returns an I/O error if serving fails, the draft writer cannot finish,
+    /// or the last attempted save failed.
     pub async fn serve(
         self,
         shutdown: impl Future<Output = ()> + Send + 'static,
     ) -> io::Result<()> {
-        let (mut drafts, writer) = drafts::start(self.draft_dir.as_deref()).await;
-        let host = self.address.to_string();
         let origin = self.origin();
         let token = self.window_token();
+        let (mut drafts, writer) = drafts::start(self.storage).await;
+        let host = self.address.to_string();
         let (stop, stopped) = watch::channel(false);
         let listener = crate::closing::Loopback {
             tcp: self.listener,
@@ -153,6 +165,21 @@ fn permitted(req: &Request, host: &str, origin: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn unavailable_drafts_are_distinct_from_intentional_memory_storage() {
+        let server = Server::bind().await.unwrap();
+        let (memory, task) = drafts::start(server.storage).await;
+        assert!(memory.initial().0.is_some());
+        task.await.unwrap().unwrap();
+
+        let server = Server::bind().await.unwrap().with_unavailable_drafts();
+        let (unavailable, task) = drafts::start(server.storage).await;
+        unavailable.remember(crate::protocol::Drafts::default());
+        assert!(unavailable.initial().0.is_none());
+        assert!(!*unavailable.failure.borrow());
+        task.await.unwrap().unwrap();
+    }
 
     #[tokio::test]
     async fn shutdown_waits_for_the_last_socket() {

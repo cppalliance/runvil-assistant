@@ -60,8 +60,11 @@ It cannot recall anything already sent to a provider.
 Unsent new chats reopen with the app. The local draft file holds the text,
 model names and which draft was selected. Clear the text to remove a saved
 draft. File attachments, completed chats and follow-up drafts stay in memory.
-When storage is unavailable at launch, the composer shows a warning and
-keeps the existing file untouched. If Windows briefly blocks replacement,
+If the app cannot locate or open its data folder, or it cannot read
+the saved drafts, the composer warns that edits will stay in this window.
+You can still chat. Copy any drafts you need before closing. Adding projects
+is disabled until storage is available. Relaunch after restoring access.
+The app leaves unreadable files untouched. If Windows briefly blocks replacement,
 the app retries for up to 300 ms. If saving still fails, keep the window
 open. The next edit retries with your latest text. The warning clears
 after the app successfully replaces the draft file.

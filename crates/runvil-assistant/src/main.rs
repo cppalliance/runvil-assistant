@@ -10,6 +10,8 @@ use assistant_server::Server;
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder, async_runtime};
 use tokio::sync::oneshot;
 
+const WINDOW_LABEL: &str = "main";
+
 type Failure = Box<dyn Error>;
 
 #[derive(Debug)]
@@ -56,7 +58,7 @@ fn launch() -> Result<(), Problem> {
     let server = if let Some(dir) = path {
         server.with_drafts_in(dir)
     } else {
-        server
+        server.with_unavailable_drafts()
     };
     let server = server.with_project_picker(|| {
         rfd::FileDialog::new()
@@ -69,7 +71,7 @@ fn launch() -> Result<(), Problem> {
         tauri::ipc::CapabilityBuilder::new("assistant-titlebar")
             .local(false)
             .remote(url.to_string())
-            .window("main")
+            .window(WINDOW_LABEL)
             .permission("core:window:allow-is-maximized")
             .permission("core:window:allow-toggle-maximize")
             .permission("core:window:allow-minimize")
@@ -89,7 +91,7 @@ fn launch() -> Result<(), Problem> {
         let _ = stopped.await;
     }));
 
-    let window = WebviewWindowBuilder::new(&app, "main", WebviewUrl::External(url.clone()))
+    let window = WebviewWindowBuilder::new(&app, WINDOW_LABEL, WebviewUrl::External(url.clone()))
         .title("Runvil Assistant")
         // Let HTML receive the user's File objects instead of native paths.
         .disable_drag_drop_handler()
