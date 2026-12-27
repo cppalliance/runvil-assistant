@@ -74,3 +74,64 @@ test("rank passages only in the approved attachment and show the returned text",
   await page.getByText("No matching passages.", { exact: true }).waitFor();
   await desktop.close(true);
 });
+
+test("passage failures explain changes to temporary copies before a separately approved Read", {
+  skip: process.platform !== "win32", timeout: 45000,
+}, async t => {
+  const { fixture, launch } = await session(t);
+  const desktop = await launch();
+  const { page } = desktop;
+  await chooseModel(page);
+  const cases = [
+    ["/notes.txt", "heron", "The temporary attachment copy is missing. Check whether Shell moved or removed it."],
+    ["/large.txt", "crane", "Passage search is limited to 1 MiB. For text files, try Grep or Read with a line range."],
+    ["/binary.txt", "tern", "Passage search requires UTF-8 text without NUL bytes. Choose a text file."],
+  ];
+  await page.locator("#source").setInputFiles(cases.map(([path, query]) => ({
+    name: path.slice(1), mimeType: "text/plain",
+    buffer: Buffer.from("private-" + query + "\n" + "hidden tail ".repeat(6000)),
+  })));
+  await page.locator("#selected").getByText("On request").nth(2).waitFor();
+
+  // Each copy starts around 72 KiB. Growing the last one pads it with NUL bytes.
+  const command = "mv /notes.txt /renamed.txt && truncate -s 1048577 /large.txt && truncate -s 100000 /binary.txt && exit 9";
+  fixture.requestCommands(command, ...cases.map(([path, query]) => ({ path, query })));
+  const prompt = page.getByRole("textbox", { name: "Message" });
+  await prompt.fill("Search the copies after the command.");
+  await prompt.press("Enter");
+  const log = page.getByRole("log");
+  const shell = log.getByRole("region", { name: "Command approval" });
+  await shell.getByText(command, { exact: true }).waitFor();
+  fixture.requestCommands({ path: "/renamed.txt", offset: 1, limit: 1 });
+  await shell.getByRole("button", { name: "Allow once" }).click();
+  const search = log.getByRole("region", { name: "Passage search approval" });
+  for (const [path, query] of cases) {
+    await search.getByText(query, { exact: true }).waitFor();
+    await search.getByText("In-memory file only · " + path).waitFor();
+    await search.getByRole("button", { name: "Allow once" }).click();
+  }
+  const read = log.getByRole("region", { name: "File read approval" });
+  await read.getByText("/renamed.txt", { exact: true }).waitFor();
+  await read.getByText(/Offset 1 · Limit 1/).waitFor();
+  assert.equal(fixture.exchanges.length, 2);
+  const retry = fixture.exchanges[1].messages;
+  assert.doesNotMatch(JSON.stringify(retry), /private-|hidden tail/);
+  const [shellReply, ...errors] = retry.filter(m => m.role === "tool");
+  assert.match(shellReply.content, /^Exit code: 9/);
+  assert.deepEqual(errors.map(m => JSON.parse(m.content)), cases.map(([, , error]) => ({ error })));
+
+  await read.getByRole("button", { name: "Allow once" }).click();
+  await log.locator(".answer").getByText("Hello", { exact: true }).waitFor();
+  assert.equal(fixture.exchanges.length, 3);
+  const messages = fixture.exchanges[2].messages;
+  assert.equal(messages.at(-1).content, "private-heron\n... 1 line not shown ...");
+  assert.doesNotMatch(JSON.stringify(messages), /private-crane|private-tern|hidden tail/);
+  fixture.finish(" recovered");
+  await log.getByText("Hello recovered", { exact: true }).waitFor();
+  await log.getByText(/^Worked for /).click();
+  for (const [, query, error] of cases) {
+    await log.getByText("SearchAttachment failed · " + query, { exact: true }).click();
+    await log.getByText(error, { exact: true }).waitFor();
+  }
+  await desktop.close(true);
+});

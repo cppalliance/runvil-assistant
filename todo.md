@@ -3,11 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — explain why passage search failed and how to recover
+## Next story — fold one or all files in a unified diff
 
-After Shell moves, grows or changes an attachment, surface the exact
-reason in activity and to the model. Check that a subsequent Read needs
-permission and cannot return stale text from a different file.
+Click a file header to collapse only its changes. Alt-click applies
+the same action to all files. Preserve keyboard focus, Find in visible
+changes and copying the entire source. No reading referenced paths.
 
 ## Architecture checkpoint
 
@@ -21,20 +21,24 @@ loader directly until Runvil exposes its engine-independent PluginSet.
 
 Main orchestrates on master. Check all three roles every 30 minutes, at
 each handoff and after compaction per AGENTS.md. Preserve active diffs.
-threads (-1) owns removal.ts and server tests for chat-scoped controls.
-agent_loop (-2) owns passages.rs, live passage scenario and MCP review.
-desktop (-3) prepares control tests and diff keyboard coverage. Main
-owns contracts, desktop and live tests, integration and delivery.
+threads (-1) owns removal.ts, turn-key server changes and isolation
+tests. agent_loop (-2) owns MCP review and Grep diagnostics. desktop
+(-3) prepares turn-key fixtures and Files interactions. Main owns
+contracts, desktop and live tests, integration and delivery.
 
 ## Queue after architectural prerequisites
 
-Stop recovery is first loop improvement after Tab UI. Next passage errors
-(-2 passages.rs and target/passage-recovery-ui.patch), diff folding
-(-3 target/diff-toggle.patch), chat-scoped controls, MCP review errors,
-approval jump. Isolate turns before concurrent chats. History deferred.
+Stop recovery and passage guidance complete the loop pair since Tab.
+Next diff folding UI (-3 target/diff-toggle.patch). Then chat-scoped
+controls (-1 target/turn-key, -3 target/turn-key-nested.patch), MCP
+review errors, approval jump. Isolate turns before concurrent chats.
+Earlier history deferred.
 
 ## Verified state
 
+- Missing temporary copies, oversized text and non-text each have
+  distinct passage search guidance. Test passages, project-passages,
+  tool-errors, temporary-read.
 - A dropped Stop retries once after replay of the same unfinished turn.
   A completed turn wins. Test stop-reconnect, escape-stop, queue, reconnect.
 - Tab completes an active @file in place. Focus traversal still works
@@ -43,9 +47,6 @@ approval jump. Isolate turns before concurrent chats. History deferred.
 - Allow later Reads of one project path for this turn from Approval
   options. Other files, new turns, Shell, temporary files remain separate.
   Test read-grant, command-grant, temporary-read and reconnect.
-- Temporary Read rejects aliases and limits VFS access to the exact
-  reviewed file, including files created by Shell. Test temporary-read,
-  project-attachment, files, large-read, tool-errors and assistant-plugins.
 - README.md indexes features and suites. Compare the Codex screenshot in
   Temp, `codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png`.
   At 1121 × 758 CSS pixels, sidebar 250 px, header 34 px, conversation
@@ -57,14 +58,15 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-dropped the first Stop during a Read. The same turn stopped without
-a tool call. Resubmitting and allowing one line succeeded. Use --select.
+moved a temporary copy, got the exact missing-copy error, allowed
+one line from the new path. A fresh Read was denied with no stale or
+private text returned. Use --select in disposable profiles.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `6bedb68`. Check 5fd678d, Stop recovery commit.
+Push CI passed through `5fd678d`. Check 42cd11a, passage errors commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `ab85eb8` (150), all seven outlines.

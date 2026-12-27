@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use runvil_plugin::{Pack, ToolCallOrigin, ToolContext};
 use runvil_types::{ToolCall, ToolCaller, ToolId, ToolOffer};
+use runvil_vfs::VfsError;
 use serde_json::{Value, json};
 use tokio::sync::Mutex;
 
@@ -111,8 +112,31 @@ pub(super) async fn search(
         PROJECT_NAME => UNAVAILABLE,
         _ => return Err("Unsupported tool request."),
     };
-    let (path, query) = arguments(call).ok_or(unavailable)?;
-    rank(index, files, path, query)
+    let (path, query) = arguments(call).ok_or("Unsupported tool request.")?;
+    // Either file may have changed since review. Bound the current
+    // contents read through the single-file policy.
+    let bytes = files
+        .access
+        .read_range(path, 0, 1_048_577)
+        .map_err(|error| match error {
+            VfsError::NotFound { .. } if call.name == NAME => {
+                "The temporary attachment copy is missing. Check whether Shell moved or removed it."
+            }
+            _ => "The file is unavailable. Check its path and file type.",
+        })?;
+    if bytes.len() > 1_048_576 {
+        return Err(
+            "Passage search is limited to 1 MiB. For text files, try Grep or Read with a line range.",
+        );
+    }
+    let text = std::str::from_utf8(&bytes)
+        .ok()
+        .filter(|s| !s.contains('\0'))
+        .ok_or("Passage search requires UTF-8 text without NUL bytes. Choose a text file.")?;
+    if text.trim().is_empty() {
+        return Ok(EMPTY.into());
+    }
+    rank(index, files, text, query)
         .await
         .map_err(|_| unavailable)
 }
@@ -120,22 +144,9 @@ pub(super) async fn search(
 async fn rank(
     index: &Index,
     files: &Files,
-    path: &str,
+    text: &str,
     query: &str,
 ) -> Result<String, &'static str> {
-    // Either file may have changed since review. Bound the current
-    // contents read through the single-file policy.
-    let bytes = files
-        .access
-        .read_range(path, 0, 1_048_577)
-        .map_err(|_| UNAVAILABLE)?;
-    if bytes.len() > 1_048_576 || bytes.contains(&0) {
-        return Err(UNAVAILABLE);
-    }
-    let text = std::str::from_utf8(&bytes).map_err(|_| UNAVAILABLE)?;
-    if text.trim().is_empty() {
-        return Ok(EMPTY.into());
-    }
     let mut state = index.state.lock().await;
     let pack = index.pack.as_ref();
     let clear = || invoke(pack, files, "rag/clear", json!({"index":"file"}));
@@ -244,18 +255,78 @@ mod tests {
         let index = Index::new(pack.clone());
         let vfs = VfsRef::new(MemoryBackend::new());
         let files = Files::new(vfs.acquire(Origin::new("test")).unwrap());
-        files.access.write("/a", b"first").unwrap();
-        files.access.write("/b", b"second").unwrap();
         tokio::select! {
             biased;
-            result = rank(&index, &files, "/a", "first") => panic!("expected pending query: {result:?}"),
+            result = rank(&index, &files, "first", "first") => panic!("expected pending query: {result:?}"),
             () = std::future::ready(()) => {}
         }
-        assert_eq!(rank(&index, &files, "/b", "first").await.unwrap(), EMPTY);
+        assert_eq!(
+            rank(&index, &files, "second", "first").await.unwrap(),
+            EMPTY
+        );
         assert_eq!(
             *pack.0.lock().unwrap(),
             ["create", "add", "query", "clear", "add", "query", "clear"]
         );
+    }
+
+    #[tokio::test]
+    async fn a_failed_command_can_move_the_attachment_before_the_next_search() {
+        let snapshot = Snapshot::new(vec![("note.txt".into(), "otter".into())]).unwrap();
+        let tools = ThreadPlugins::default()
+            .turn(&snapshot, None)
+            .await
+            .unwrap();
+        let search = |path: &str| {
+            ToolCall::from_parts("s", NAME, json!({"path":path, "query":"otter"})).unwrap()
+        };
+        let original = search("/note.txt");
+        let found = tools.run(&original).await.unwrap().output;
+        let rename = ToolCall::from_parts(
+            "m",
+            "Shell",
+            json!({"command":"mv /note.txt /renamed.txt; exit 9"}),
+        )
+        .unwrap();
+        assert_eq!(tools.run(&rename).await.unwrap().exit_code, Some(9));
+        assert_eq!(
+            tools.run(&original).await.err(),
+            Some(
+                "The temporary attachment copy is missing. Check whether Shell moved or removed it."
+            )
+        );
+        assert!(tools.describe(&search("/renamed.txt")).is_none());
+        let restore =
+            ToolCall::from_parts("r", "Shell", json!({"command":"mv /renamed.txt /note.txt"}))
+                .unwrap();
+        assert_eq!(tools.run(&restore).await.unwrap().exit_code, Some(0));
+        assert_eq!(tools.run(&original).await.unwrap().output, found);
+    }
+
+    #[tokio::test]
+    async fn search_checks_the_current_attachment_size_and_text_before_ranking() {
+        let snapshot = Snapshot::new(vec![("note.txt".into(), "otter".into())]).unwrap();
+        let tools = ThreadPlugins::default()
+            .turn(&snapshot, None)
+            .await
+            .unwrap();
+        let search =
+            ToolCall::from_parts("s", NAME, json!({"path":"/note.txt", "query":"otter"})).unwrap();
+        for (size, reason) in [
+            (
+                1_048_577,
+                "Passage search is limited to 1 MiB. For text files, try Grep or Read with a line range.",
+            ),
+            (
+                512,
+                "Passage search requires UTF-8 text without NUL bytes. Choose a text file.",
+            ),
+        ] {
+            let command = format!("truncate -s {size} /note.txt");
+            let resize = ToolCall::from_parts("t", "Shell", json!({"command":command})).unwrap();
+            assert_eq!(tools.run(&resize).await.unwrap().exit_code, Some(0));
+            assert_eq!(tools.run(&search).await.err(), Some(reason));
+        }
     }
 
     #[tokio::test]

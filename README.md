@@ -698,6 +698,9 @@ may fit in a single passage. **Deny** shares no passages. Under
 **Searched files**, expand **SearchAttachment** to inspect what was sent
 with its character positions. Each search uses the current temporary copy,
 including any earlier approved Shell edits. For exact matches use **Grep**.
+If the temporary copy is missing, check whether a command moved it.
+Passage search needs UTF-8 text without NUL bytes. For text over 1 MiB,
+try **Grep** or ask for **Read** with a line range instead.
 
 To find a definition, ask “Find render in the Rust files under src”.
 Each **Grep** entry in activity and **Copy as Markdown** shows the
