@@ -252,6 +252,10 @@ Completed MCP calls appear under **Used … integration** with the server
 name you selected, alongside counts of completed local actions. Expand
 the row to see calls in order. Failed and declined calls stay separate.
 
+The model receives the original tool name with its description, even
+when the provider requires an alias. You can request a specific tool by
+name and check that same name before you approve it.
+
 Each proposed call shows the server, original tool name and JSON arguments.
 Invisible formatting controls such as zero-width spaces appear as JSON
 escapes in keys and values. Names containing these controls are rejected.

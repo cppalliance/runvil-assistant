@@ -47,6 +47,57 @@ async function mcpServer(t, profile, { onCall, names = ["greet"], serverName = "
   return requests;
 }
 
+test("similar MCP tools retain their original names from discovery through approval", {
+  skip: process.platform !== "win32", timeout: 45000,
+}, async t => {
+  const { profile, fixture, launch } = await session(t);
+  const names = ["contacts.read", "contacts.write", "contacts_read"];
+  const requests = await mcpServer(t, profile, { names });
+  const desktop = await launch();
+  const { page } = desktop;
+  await chooseModel(page);
+  const send = async text => {
+    await page.getByRole("button", { name: "MCP servers", exact: true }).click();
+    await page.getByRole("menuitemradio", { name: "demo", exact: true }).click();
+    const prompt = page.getByRole("textbox", { name: "Message" });
+    await prompt.fill(text);
+    await prompt.press("Enter");
+  };
+  await send("What contact tools are available?");
+  const answer = page.locator(".answer").last();
+  await answer.getByText("Hello", { exact: true }).waitFor();
+  const tools = fixture.exchanges[0].tools.map(entry => entry.function);
+  assert.doesNotMatch(JSON.stringify(tools), /Private server instructions|127\.0\.0\.1/);
+  // Take the wire names directly from the provider request. Aliases can be opaque.
+  const aliases = names.map(name => {
+    const matches = tools.filter(tool => tool.description === 'MCP tool "' + name + '". Greet a name');
+    assert.equal(matches.length, 1);
+    assert.deepEqual(matches[0].parameters.required, ["who"]);
+    return matches[0].name;
+  });
+  assert.equal(new Set(aliases).size, names.length);
+  fixture.finish(" discovered");
+  await answer.getByText("Hello discovered", { exact: true }).waitFor();
+
+  const args = { who: "Ada" };
+  fixture.requestCommands({ mcpTool: aliases[1], args }, { mcpTool: aliases[0], args });
+  await send("Use contacts.read only");
+  const card = page.getByRole("region", { name: "MCP tool approval" });
+  await card.getByText(/MCP server "demo" · Tool "contacts\.write"\./).waitFor();
+  await card.getByRole("button", { name: "Deny" }).click();
+  await card.getByText(/MCP server "demo" · Tool "contacts\.read"\./).waitFor();
+  assert.deepEqual(JSON.parse(await card.locator("pre").textContent()), args);
+  assert.deepEqual(requests.map(r => r.method), ["server/discover", "tools/list"]);
+  await card.getByRole("button", { name: "Allow once" }).click();
+  await answer.getByText("Hello", { exact: true }).waitFor();
+  assert.deepEqual(requests.filter(r => r.method === "tools/call").map(r => [r.params.name, r.params.arguments]),
+    [["contacts.read", args]]);
+  assert.match(JSON.stringify(fixture.exchanges.at(-1).messages), /declined.*untrusted_mcp_output.*Welcome Ada/is);
+  fixture.finish(" found");
+  await answer.getByText("Hello found", { exact: true }).waitFor();
+  await desktop.close(true);
+});
+
 test("an oversized MCP catalog restores the draft for a manual retry without MCP", {
   skip: process.platform !== "win32", timeout: 45000,
 }, async t => {

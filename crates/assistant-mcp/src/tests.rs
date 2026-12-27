@@ -408,6 +408,55 @@ fn only_resolution_errors_block_an_enabled_server() {
 }
 
 #[tokio::test]
+async fn model_can_distinguish_the_original_names_before_requesting_a_tool() {
+    let mut fallback = tool("contacts.fallback");
+    fallback.as_object_mut().unwrap().remove("description");
+    let fixture = Fixture::start(vec![
+        tool("contacts.read"),
+        tool("contacts.write"),
+        tool("contacts_read"),
+        fallback,
+    ])
+    .await;
+    let client = fixture.connect("demo").await.unwrap();
+    let offers = client.offers();
+    let published = serde_json::to_string(offers).unwrap();
+    for private in [
+        "private-profile",
+        "private-instructions",
+        "127.0.0.1",
+        "test-only",
+    ] {
+        assert!(!published.contains(private));
+    }
+    assert_eq!(offers.len(), 4);
+    for (original, description) in [
+        ("contacts.read", r#"MCP tool "contacts.read". Greet a name"#),
+        (
+            "contacts.write",
+            r#"MCP tool "contacts.write". Greet a name"#,
+        ),
+        ("contacts_read", r#"MCP tool "contacts_read". Greet a name"#),
+        ("contacts.fallback", "contacts.fallback"),
+    ] {
+        let offer = offers
+            .iter()
+            .find(|o| o.description == description)
+            .unwrap();
+        let call = ToolCall::from_parts("id", &offer.name, json!({"who":"Ada"})).unwrap();
+        let review = client.describe(&call).unwrap();
+        assert_eq!(review.tool, original);
+        assert_eq!(review.server, "demo");
+        if original == "contacts.read" {
+            assert_eq!(client.call(&call).await.unwrap().text(), "Hello Ada");
+        }
+    }
+    let requests = fixture.requests.lock().unwrap();
+    assert_eq!(requests.len(), 3);
+    assert_eq!(requests[2]["params"]["name"], "contacts.read");
+}
+
+#[tokio::test]
 async fn review_resolves_a_hashed_alias_and_preserves_the_exact_arguments() {
     let fixture = Fixture::start(vec![tool("notes.greet")]).await;
     let client = fixture.connect("demo").await.unwrap();

@@ -3,12 +3,12 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — identify MCP tools by original names during discovery
+## Next story — open a file from an unsent @ mention
 
-A user can ask for contacts.read and distinguish it from contacts.write
-even with opaque provider names and identical descriptions. Deny write,
-allow read, verify one intended dispatch. Use -2 target/mcp-original and
-target/listing-filters/mcp/mcp-original-ui.patch.
+Click the underlined filename in the composer to preview the file
+without transmitting its contents. Test keyboard, caret and drag at
+390 px. -3 target/draft-mentions.patch and live-draft-mentions.mjs.
+The installed WebView passed the native value-range probe.
 
 ## Architecture checkpoint
 
@@ -29,13 +29,15 @@ runs desktop/live tests, updates contracts, commits and tracks CI.
 
 ## Queue after architectural prerequisites
 
-ListDir filter review followed project quotes. Next MCP discovery,
-then open @ references in drafts (-3 draft-mentions.patch, WebView
-probe passed). Check model switch context and late workspace saves
-after Delete. Follow up with Glob scope. Earlier history deferred.
+MCP discovery and ListDir filters complete the loop pair. Next draft
+mentions. Protect private replay on model switches, stale saves after
+Delete, then Glob scope. Earlier transcript history deferred.
 
 ## Verified state
 
+- MCP descriptions include the verified original name even for hashed
+  aliases. The fixture denies contacts.write then dispatches only
+  contacts.read. Test assistant-mcp, mcp, model-tools.
 - ListDir uses literal JSON exclusions in approvals and history.
   Empty patterns need correction before approval. Test projects,
   search-filters, model-tools.
@@ -53,15 +55,15 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-approved separate ListDir patterns, then denied a combined pattern.
-Only the allowed name was returned. Use --select. MCP uses fixtures
-because model settings share its vault.
+denied an attachment Read, then approved ListDir discovery and an
+exact Read. Use --select. MCP calls use isolated fixtures because
+model settings share its vault.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `24801dc`. Check ListDir approvals commit.
+Push CI passed through `24801dc`. Check d77183d, MCP names commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `ab85eb8` (150), all seven outlines.

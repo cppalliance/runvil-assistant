@@ -234,7 +234,13 @@ async fn discover(
         if namespace != &server || !valid_name(original) || tool.pack() != Some("mcp") {
             return Err(CATALOG);
         }
-        let offer = ToolOffer::from(&tool);
+        let mut offer = ToolOffer::from(&tool);
+        // The wire alias can be opaque. Use the same verified name as the
+        // approval card, unless Runvil already used it as the description.
+        if offer.description != *original {
+            let name = serde_json::to_string(original).map_err(|_| CATALOG)?;
+            offer.description = format!("MCP tool {name}. {}", offer.description);
+        }
         validate_tool_schema(&offer.name, &offer.input_schema).map_err(|_| CATALOG)?;
         let route = Route {
             id: ToolId::from_tool_info(&tool).map_err(|_| CATALOG)?,
