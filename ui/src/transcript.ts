@@ -2,7 +2,7 @@ import { activity } from "./activity";
 import { openFileButton } from "./file-viewer";
 import type { Instructions } from "./protocol";
 import { fileChip } from "./attachment";
-import type { Picked } from "./attachment";
+import type { Outgoing } from "./follow-ups";
 import { copyButton } from "./clipboard";
 import { turnSource } from "./conversation-copy";
 import { quoteChip } from "./quotes";
@@ -11,7 +11,8 @@ import { sentPrompt } from "./project-reference";
 // A chat owns its transcript nodes. Switching away detaches them, so
 // ongoing replies cannot overwrite the selected chat or move its scroll.
 export function turn(
-  prompt: string, model: string, files: Picked[], quotes: string[], instructions: Instructions | null,
+  input: Outgoing,
+  { model, inProject, instructions }: { model: string; inProject: boolean; instructions: Instructions | null },
 ): {
   row: HTMLElement;
   answer: HTMLElement;
@@ -20,7 +21,8 @@ export function turn(
   activity: ReturnType<typeof activity>;
 } {
   const row = document.createElement("article");
-  const message = userMessage(prompt, files, quotes, instructions);
+  const { prompt, files, quotes } = input;
+  const message = userMessage(input, inProject, instructions);
   const filenames = files.filter(file => file.payload.kind !== "image").map(file => file.name);
   const source = turnSource(row, prompt, files, quotes, instructions?.path);
   const progress = activity(model, filenames, source);
@@ -31,12 +33,12 @@ export function turn(
     row, answer, activity: progress, finish: source.finish,
     steer(text) {
       source.instruction(text);
-      progress.instruction(userMessage(text, [], []));
+      progress.instruction(userMessage({ prompt: text, files: [], quotes: [] }, inProject));
     },
   };
 }
 
-function userMessage(prompt: string, files: Picked[], quotes: string[], instructions?: Instructions | null) {
+function userMessage({ prompt, files, quotes }: Outgoing, inProject: boolean, instructions?: Instructions | null) {
   const question = document.createElement("p");
   question.className = "question";
   if (instructions) {
@@ -50,7 +52,7 @@ function userMessage(prompt: string, files: Picked[], quotes: string[], instruct
   for (const file of files) {
     question.append(fileChip(file));
   }
-  question.append(sentPrompt(prompt));
+  question.append(sentPrompt(prompt, inProject));
   const message = document.createElement("div");
   message.className = "user-message";
   const controls = document.createElement("div");

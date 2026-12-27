@@ -3,11 +3,12 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — open a sent @ file in Files
+## Next story — retain model capabilities on reconnect
 
-Click or press Enter on a sent filename in a project. Preview the current
-local file. Leave drafts and approvals untouched. Escape returns focus to
-the filename. Never give the model file access. See 509236 and file-mentions.
+Choose a loaded model and High. After a socket loss retain its reasoning
+levels, context capacity and /model alternatives without another provider
+request. Test catalog-reconnect and effort-refresh. See Codex app-server
+model_list.rs and ModelsManager.
 
 ## Architecture checkpoint
 
@@ -26,15 +27,15 @@ a time. A full reload or process restart differs from socket recovery.
 
 Main owns master, shared contracts, desktop tests and pushes. Agent 1 owns
 threads in runvil-assistant-1, Agent 2 the loop in -2, Agent 3 UI in -3.
-Sync detached worktrees after each integration. For sent references,
-1 owns file-mentions.test.mjs, 2 file-viewer.ts, 3 project-reference.ts
-and CSS. Main owns app and transcript integration.
+Sync detached worktrees after each integration. For catalog recovery,
+1 owns server, 2 assistant-chat/catalog.rs, 3 catalog-reconnect.test.mjs.
+Main owns picker integration.
 Never stage stale snapshots, commit in a worktree or create branches.
 
 ## Queue after architectural prerequisites
 
-Cycle 2 loop (instructions, live context), 0 UI. Sent references next.
-Deliver blocking UI first. Continue to seek a public dynamic tool API.
+Instructions, live context, sent previews completed a cycle. Reset.
+Next prioritize context and inference recovery. Deliver blocking UI first. Continue to seek a public dynamic tool API.
 See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
 
 ## Verified state
@@ -63,9 +64,9 @@ See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
   Files never become model input through browsing. See 889117 and 842199.
 - `fc18646` landed composer `@` filename search. See `file-mentions`
   (ziuA, JRie, D1Hc, UiGW, I5dx). Listing-only Glob, 100 ms debounce.
-  Sent references show path on hover/focus. Preserve raw Markdown for
-  history and copy. See 509236 b4Sa and file-mentions.
-  A reference never authorizes reading or sending file contents.
+  Sent references show path on hover/focus. Click/Enter previews the local
+  file, Escape restores focus. Test file-mentions. No model access. Keep
+  raw Markdown for history and copy. See 509236 b4Sa.
 - Drafts, registered projects and appearance persist locally. Chats,
   attachments and quotes are in memory. Shell uses private runvil-vfs
   copies. Never mount host folders. Keep exact approval scope for Read,
@@ -83,7 +84,7 @@ provider calls. Full desktop suite for shared test infrastructure or
 unclear scope, PRs, nightly, manual runs and portable ZIP. All 55 scenarios
 passed on ZIP `c649b1d` in 405s. See `tools/build-portable.ps1`.
 
-Push CI passed through `1d9dbcc`. Check `7906494` and live context. No open PR
+Push CI passed through `7906494`. Check `b8612de` and sent previews. No open PR
 at last check. Monitor each push and PR feedback. Never wait for CI.
 
 VibeLight ran at `fd16e28` (offset 100 from `7c15d22`). Next due at 150. Recount with `git rev-list --count 7c15d22..HEAD`.

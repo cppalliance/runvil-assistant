@@ -4,7 +4,7 @@ import { mkdir, symlink, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
 import { chooseModel, session } from "./desktop.mjs";
 
-test("mention a project file locally, cancel old matches and approve a separate read", {
+test("mention and preview project files locally, cancel old matches and approve a separate read", {
   skip: process.platform !== "win32", timeout: 48000,
 }, async t => {
   const { fixture, launch, profile } = await session(t);
@@ -26,6 +26,7 @@ test("mention a project file locally, cancel old matches and approve a separate 
   const desktop = await launch();
   const { page } = desktop;
   const requests = [];
+  const previews = [];
   let late, capture;
   const received = new Promise(resolve => { capture = resolve; });
   await page.routeWebSocket("**/socket", client => {
@@ -34,6 +35,7 @@ test("mention a project file locally, cancel old matches and approve a separate 
     client.onMessage(frame => {
       const command = JSON.parse(frame);
       if (command.kind === "findFiles" || command.kind === "cancelFindFiles") requests.push(command);
+      if (command.kind === "previewFile") previews.push(command.path);
       if (command.query === "src/guide") blocked = command.id;
       server.send(frame);
     });
@@ -113,14 +115,31 @@ test("mention a project file locally, cancel old matches and approve a separate 
   assert.doesNotMatch(initial, /contents|guide \[A\]|private notes|repository data|not in project/);
   const sent = page.locator(".user-message").first();
   const mention = sent.getByTitle("/project/src/main.rs");
+  const checkPreview = async (reference, text) => {
+    const source = page.locator("#file-source");
+    await source.waitFor();
+    assert.equal(await source.textContent(), text);
+    await page.keyboard.press("Escape");
+    await page.locator("#file-viewer").waitFor({ state: "hidden" });
+    assert.ok(await reference.evaluate(node => document.activeElement === node));
+  };
   assert.equal(await sent.locator(".prompt-text").textContent(), "Inspect main.rs please");
   assert.equal(await mention.textContent(), "main.rs");
+  await prompt.fill("Follow up @guide");
+  await selected.waitFor();
+  await selected.click();
+  const followUp = "Follow up [guide \\[A\\] (v2).txt](/project/src/guide [A] (v2\\).txt) ";
+  assert.equal(await prompt.inputValue(), followUp);
   const lookups = requests.length;
   await mention.hover();
-  await mention.click();
-  await mention.press("Enter");
+  await mention.press("ArrowRight");
   assert.equal(await mention.evaluate(node => getComputedStyle(node, "::after").content), '"/project/src/main.rs"');
   assert.equal(await sent.locator("a").count(), 0);
+  assert.deepEqual(previews, []);
+  await mention.click();
+  await checkPreview(mention, "approved contents");
+  assert.deepEqual(previews, ["/project/src/main.rs"]);
+  assert.equal(await prompt.inputValue(), followUp);
   assert.ok(await approval.isVisible());
   assert.equal(requests.length, lookups);
   await page.evaluate(() => {
@@ -131,11 +150,6 @@ test("mention a project file locally, cancel old matches and approve a separate 
   await sent.getByRole("button", { name: "Copy message" }).click();
   await sent.getByRole("button", { name: "Copied" }).waitFor();
   assert.equal(await page.evaluate(() => window.copied), draft);
-  await prompt.fill("Follow up @guide");
-  await selected.waitFor();
-  await selected.click();
-  const followUp = "Follow up [guide \\[A\\] (v2).txt](/project/src/guide [A] (v2\\).txt) ";
-  assert.equal(await prompt.inputValue(), followUp);
   assert.equal(fixture.exchanges.length, 1);
   await approval.getByRole("button", { name: "Allow once" }).click();
   await page.locator(".answer").getByText("Hello", { exact: true }).waitFor();
@@ -152,8 +166,15 @@ test("mention a project file locally, cancel old matches and approve a separate 
   await page.locator(".answer").last().getByText("Hello", { exact: true }).waitFor();
   const sentAgain = page.locator(".prompt-text").last();
   assert.equal(await sentAgain.textContent(), "Follow up guide [A] (v2).txt main.rs\n" + literal);
-  assert.equal(await sentAgain.getByTitle("/project/src/guide [A] (v2).txt").textContent(), "guide [A] (v2).txt");
+  const guide = sentAgain.getByTitle("/project/src/guide [A] (v2).txt");
+  assert.equal(await guide.textContent(), "guide [A] (v2).txt");
   assert.equal(await sentAgain.getByTitle("/project/main.rs", { exact: true }).textContent(), "main.rs");
+  assert.deepEqual(previews, ["/project/src/main.rs"]);
+  await guide.press("Enter");
+  await checkPreview(guide, "private notes");
+  assert.deepEqual(previews, ["/project/src/main.rs", "/project/src/guide [A] (v2).txt"]);
+  assert.ok(await approval.isHidden());
+  assert.equal(fixture.exchanges.length, 3);
   assert.doesNotMatch(JSON.stringify(fixture.exchanges.at(-1).messages), /private notes|unselected contents/);
   fixture.finish(" again");
   await page.getByText("Hello again").waitFor();
@@ -165,5 +186,25 @@ test("mention a project file locally, cancel old matches and approve a separate 
   assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 391 && bounds.y > 0);
   await page.getByRole("button", { name: "Show sidebar" }).click();
   await files.waitFor({ state: "hidden" });
+  await page.setViewportSize({ width: 1121, height: 758 });
+  // A reference opens today's file, even when the sent message is older.
+  await writeFile(join(root, "src", "main.rs"), "binary\0data");
+  await mention.click();
+  const panel = page.locator("#file-viewer");
+  await panel.getByText("Only UTF-8 text files can be previewed.").waitFor();
+  assert.equal(await page.locator("#file-source").textContent(), "");
+  await panel.getByRole("button", { name: "Back to Files" }).click();
+  await panel.getByRole("treeitem", { name: "src", exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await panel.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Collapse folder Runvil" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Remove project" }).press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Remove Runvil?" });
+  await dialog.getByRole("button", { name: "Remove", exact: true }).click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.ok(await mention.isDisabled());
+  assert.ok(await guide.isDisabled());
+  assert.equal(await prompt.inputValue(), "Check @main");
+  assert.equal(fixture.exchanges.length, 3);
   await desktop.close(true);
 });

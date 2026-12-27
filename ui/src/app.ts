@@ -5,6 +5,7 @@ import { projectFiles } from "./project-files";
 import { projectInstructions } from "./project-instructions";
 import { mcpPicker } from "./mcp";
 import { fileMentions } from "./file-mentions";
+import { disableReferences } from "./project-reference";
 import { FollowUps, queueView } from "./follow-ups";
 import type { Outgoing } from "./follow-ups";
 import { PromptHistory } from "./prompt-history";
@@ -504,6 +505,7 @@ function detachProject(id: string) {
     if (chat.project === id) {
       chat.project = null;
       delete chat.instructions;
+      disableReferences(chat.body);
     }
   }
   projects.remove(id, chats);
@@ -910,7 +912,7 @@ function startTurn(
   if (chat === active) markUnread(chat.button, false);
   chat.history.record(text);
   chat.model = model;
-  const view = turn(text, model, files, quotes, context.instructions);
+  const view = turn(message, { model, inProject: chat.project !== null, instructions: context.instructions });
   pending = {
     ...message, id, chat, model, usage: chat.usage, effort: chat.effort, started: performance.now(), view, stopping: false, seen: 0,
   };

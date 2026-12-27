@@ -1575,6 +1575,19 @@
     font-weight: 500;
   }
 
+  button.file-reference {
+    display: inline-block;
+    max-width: 100%;
+    min-block-size: 0;
+    padding: 0;
+    background: transparent;
+    white-space: inherit;
+    text-align: start;
+    user-select: text;
+  }
+
+  .file-reference:disabled { color: var(--secondary); }
+
   .file-reference :where(svg) {
     width: 16px;
     height: 16px;
@@ -1584,14 +1597,14 @@
     stroke: none;
   }
 
-  .file-reference:is(:hover, :focus-visible) {
+  .file-reference:focus-visible { anchor-name: --reference; }
+
+  .file-reference:not(:disabled):is(:hover, :focus-visible) {
     text-decoration: underline dashed 0.5px;
     text-underline-offset: 2px;
   }
 
   /* Native title tooltips only appear under the pointer. */
-  .file-reference:focus-visible { anchor-name: --reference; }
-
   .file-reference:focus-visible::after {
     content: attr(title);
     position: fixed;

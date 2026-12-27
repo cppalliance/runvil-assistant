@@ -4,6 +4,7 @@ import { renderDiff } from "./diff-preview";
 import { renderMarkdown } from "./markdown";
 import { menuNavigation } from "./menus";
 import type { projectFiles } from "./project-files";
+import { referencePath } from "./project-reference";
 import type { Instructions } from "./protocol";
 import { projectTree } from "./project-tree";
 
@@ -16,7 +17,7 @@ type ProjectPanel = {
   canShare: () => boolean;
   share: (instructions: Instructions) => void;
 };
-type ViewerChat = { richPreview?: boolean };
+type ViewerChat = { richPreview?: boolean; project: string | null; body: HTMLElement };
 type CurrentChat = () => ViewerChat | undefined;
 const snapshots = new WeakMap<HTMLButtonElement, Snapshot>();
 
@@ -147,7 +148,24 @@ export function fileViewer(
     focusFile();
   };
   document.addEventListener("click", event => {
-    if (event.target instanceof HTMLButtonElement) openTab(event.target);
+    if (!(event.target instanceof Element)) return;
+    const button = event.target.closest("button");
+    if (!button?.isConnected) return;
+    if (snapshots.has(button)) {
+      openTab(button);
+      return;
+    }
+    const path = referencePath(button);
+    if (path === undefined) return;
+    const id = project();
+    const current = chat();
+    if (!id || current?.project !== id || !current.body.contains(button)) return;
+    owner?.setAttribute("aria-expanded", "false");
+    if (browser.active() !== id) browser.release();
+    owner = button;
+    browser.start(id, path);
+    display(true);
+    focusFile();
   });
 
   // Dropping a file, sending a draft and changing chats all detach the
@@ -279,16 +297,21 @@ function projectBrowser(
     title.removeAttribute("title");
     showFile();
   };
-  const browse = () => {
+  const browse = (id: string) => {
     reset();
     title.textContent = "Files";
     tree.hidden = false;
+    // Opening a sent reference needs only the chosen file. List the root
+    // when the user asks to browse, retaining any expanded folders.
+    dispose ??= projectTree(tree, path => files.list(id, path), path => { void open(id, path); });
   };
   back.onclick = () => {
-    browse();
+    if (!project) return;
+    browse(project);
     control()?.focus({ preventScroll: true });
   };
   const open = async (id: string, path: string) => {
+    reset();
     const current = {};
     request = current;
     tree.hidden = true;
@@ -312,10 +335,10 @@ function projectBrowser(
   return {
     active: () => project,
     control,
-    start(id: string) {
+    start(id: string, path?: string) {
       project = id;
-      browse();
-      dispose = projectTree(tree, path => files.list(id, path), path => { void open(id, path); });
+      if (path === undefined) browse(id);
+      else void open(id, path);
     },
     release() {
       if (!project) return;
