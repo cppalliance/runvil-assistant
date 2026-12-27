@@ -2,6 +2,7 @@ import { fileList, fileTransfers, pastedText, read, restoredFile } from "./attac
 import { imagePreview } from "./image-preview";
 import { fileViewer } from "./file-viewer";
 import { projectFiles } from "./project-files";
+import { fileSearch } from "./file-search";
 import { projectInstructions } from "./project-instructions";
 import { mcpPicker } from "./mcp";
 import { fileMentions, insertProjectMention } from "./file-mentions";
@@ -188,6 +189,7 @@ function showQuotes() {
 }
 const clearImageCopy = imagePreview(element("image-preview", HTMLDialogElement));
 const filesPanel = projectFiles(command => transmit(command));
+const filenames = fileSearch(command => transmit(command));
 const showInstructions = projectInstructions(() => {
   if (active) delete active.instructions;
   refresh();
@@ -195,6 +197,7 @@ const showInstructions = projectInstructions(() => {
 });
 const viewer = fileViewer(panel, () => active, find, clearSelection, {
   files: filesPanel,
+  search: filenames.inProject,
   project: () => activeProject,
   addToChat(path) {
     viewer.revealChat();
@@ -722,7 +725,7 @@ const quickModels = recentModels(element("recent-models", HTMLElement), prompt, 
 
 const mentions = fileMentions(
   prompt, element("file-mentions", HTMLElement), element("file-match", HTMLTemplateElement),
-  () => activeProject, command => transmit(command),
+  () => activeProject ? filenames.inProject(activeProject) : undefined,
 );
 
 function useModel(selector: string, level?: string | null) {
@@ -1108,7 +1111,7 @@ function receive(event: Event) {
     return;
   }
   if (event.kind === "fileMatches") {
-    mentions.receive(event.id, event.paths);
+    filenames.receive(event.id, event.paths);
     return;
   }
   if (event.kind === "levels") {
@@ -1266,6 +1269,7 @@ function disconnected(state: Offline) {
     filesPanel.cancel();
     mcp.close();
     mentions.dismiss();
+    filenames.interrupt();
     effort.clear();
     picking = false;
     catalog.configure(null);

@@ -3,11 +3,12 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — filter the Files tree
+## Next story — show elapsed time during long turns
 
-Find release notes.md in a collapsed folder, without sending anything
-or opening it until selected. Enter previews the first match. Back
-returns to it. Clear restores expanded folders. Check 390 px and @.
+The 345.7 s project Read and 74.6 s denial both passed but looked
+stuck. Use Codex Working for… after one second, from pending.started.
+Preserve approval, Stop and disconnected states. Give the opt-in test
+runner a fixed phase and elapsed seconds every 20 s without model text.
 
 ## Architecture checkpoint
 
@@ -21,21 +22,26 @@ loader directly until Runvil exposes its engine-independent PluginSet.
 
 Main orchestrates on master. Check all three roles every 30 minutes, at
 each handoff and after compaction per AGENTS.md. Preserve active diffs.
-threads (-1) prepared steering in assistant-threads + protocol (main
-generated TS), checking failed MCP recheck. desktop (-3) prepared
-Files filter with target/filter-app.ts, then steering changes on top,
-now testing late edits. agent_loop (-2) prepared deadlines at
-target/timeout-lib.rs then large Read, checking MCP -32602 handling.
-Main integrates filter snapshot first. Preserve later edits on sync.
+desktop (-3) owns activity.ts, transcript.ts and elapsed tests.
+Main wires started in app.ts, keep -3 steering changes separate!
+agent_loop (-2) owns live.mjs and live-progress.mjs. threads (-1)
+checks approval expiry. All have later edits. Preserve when syncing.
+For deadlines integrate -2 target/timeout-lib.rs as assistant-plugins/src/lib.rs
+before -2 actual lib.rs + tests/read.rs + large-read.test.mjs.
 
 ## Queue after architectural prerequisites
 
-Two loop fixes (MCP setup + project admission) landed. Files filter UI
-next. Then plugin deadlines, large Read, lost steering UI, MCP recheck
-and typed invalid arguments. Preserve active worktree changes.
+Files filter UI landed after two loop fixes. User reports a stuck
+wait, so ship elapsed UI first. Then deadlines + large Read. Resume
+steering from -1 protocol + threads and -3 app.ts, connection, follow-ups,
+target/steer-reconnect.test.mjs. Keep -1 MCP fixes, -2 mcp.test.mjs and
+-1 removal.ts separate. Later @ spaces and per-file approval.
 
 ## Verified state
 
+- Filter files searches collapsed folders with spaces, preserving draft,
+  expanded tree and @ cancellation. Test file-filter, file-mentions,
+  project-files, file-viewer and file-options. See target/file-filter.png.
 - Resolve the current project and admit a turn under one lock. Removal
   winning the race leaves no turn or stale folder. Test server/session.rs,
   projects, project-rename, project-instructions and project-attachment.
@@ -44,20 +50,10 @@ and typed invalid arguments. Preserve active worktree changes.
   A worker may outlast its caller. Keep the selection timeout.
 - Empty MCP menu tells users to add or enable a server. A list of only
   broken entries still shows per-row guidance. Test mcp at 390 px.
-- Only offer reasoning levels that pass the same Runvil tool settings
-  validation as Send. Test effort-refresh, queue-effort, catalog-reconnect,
-  recent-models, model-tools and window.
-- Grep on a named file over 16 MiB preserves the skip notice. Check
-  the stat-only assumption when upgrading plugin-std c3826b4. Test
-  assistant-plugins/tests/grep.rs and search-recovery.
 - Reload a pending turn to restore the draft and up to eight text-only
   rows paused, in order. Steered replay removes only the consumed row.
   No files, quotes or relaunch recovery. Test queue-reload, reload and
   steer, including a missed Stop and a missed steering confirmation.
-- Grep filters require a directory. A named file never bypasses glob
-  or type. Test search-filters, project-attachment and search-recovery.
-- Grep accepts real LF and CRLF with multiline=true. Review and copy
-  the exact pattern as JSON. Test search-recovery and operation.rs.
 - MCP Stop after dispatch without output shows Outcome unknown and
   reviewed arguments, even on replay. No automatic retry. Test mcp.
 - MCP selection lasts one turn. Recheck settings before dispatch, even
@@ -73,14 +69,14 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-blocked a rename during pending Read, then read the original project line.
-A separate attachment denial disclosed nothing.
+passed local filter, original draft and separately approved Read in 345.7 s.
+Denied an attachment in 74.6 s. No data disclosed before approval.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `0630c59`. Check b432300 and project admission.
+Push CI passed through `ae1cfe9`. Check Files filter commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `ab85eb8` (150), all seven outlines.

@@ -1,4 +1,5 @@
 import { copyNotice } from "./clipboard";
+import type { FileSearch } from "./file-search";
 import type { findInView } from "./find";
 import { renderDiff } from "./diff-preview";
 import { renderMarkdown } from "./markdown";
@@ -13,6 +14,7 @@ import { projectTree } from "./project-tree";
 type Snapshot = { name: string; text: string };
 type ProjectPanel = {
   files: ReturnType<typeof projectFiles>;
+  search: (project: string) => FileSearch;
   project: () => string | null;
   addToChat: (path: string) => void;
   canShare: () => boolean;
@@ -289,7 +291,7 @@ function projectBrowser(
   let request: object | undefined;
 
   const control = () => {
-    if (!tree.hidden) return tree.querySelector<HTMLElement>('[tabindex="0"]') ?? tree;
+    if (!tree.hidden) return tree.querySelector<HTMLElement>('[tabindex="0"]:not([hidden] *)') ?? tree.querySelector("input");
     if (!status.hidden) return back;
     return undefined;
   };
@@ -307,7 +309,7 @@ function projectBrowser(
     // Opening a sent reference needs only the chosen file. List the root
     // when the user asks to browse, retaining any expanded folders.
     dispose ??= projectTree(
-      tree, path => files.list(id, path), path => { void open(id, path); },
+      tree, path => files.list(id, path), workspace.search(id), path => { void open(id, path); },
       path => {
         if (!panel.hidden && !tree.hidden && id === workspace.project()) workspace.addToChat(path);
       },

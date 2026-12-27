@@ -100,6 +100,12 @@ Browsing stays local. It adds nothing to the prompt and grants no model
 access. Each folder can contain up to 1,000 entries. The viewer accepts
 UTF-8 text up to 1 MiB and formats Markdown up to 64 KiB.
 
+To find a file inside a collapsed folder, type part of its path in
+**Filter files**, including spaces. The local search shows up to 12
+case-sensitive matches. Press **Enter** to preview the first result or
+**Down** to choose another. **Clear file filter** or **Escape** returns
+to the expanded folders. Starting an **@** search cancels a pending filter.
+
 Right-click a file in the tree or focus it and press **Shift+F10**.
 **Add to chat** inserts the same link as an **@** mention at the cursor.
 You can undo the insertion with **Ctrl+Z**. This leaves the file unopened

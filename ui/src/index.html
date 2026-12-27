@@ -333,7 +333,15 @@
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M5 15 15 5"/></svg>
         </button>
       </div>
-      <div id="project-files" tabindex="-1" hidden></div>
+      <div id="project-files" tabindex="-1" hidden>
+        <div class="file-filter">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.75"/><path d="m13 13 4.5 4.5"/></svg>
+          <input type="text" aria-label="Filter files" placeholder="Filter files…" autocomplete="off" spellcheck="false">
+          <button type="button" aria-label="Clear file filter" title="Clear file filter" hidden>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M5 15 15 5"/></svg>
+          </button>
+        </div>
+      </div>
       <p id="file-loading" role="status" hidden></p>
       <pre id="file-source" class="file-source" aria-labelledby="file-title" tabindex="0"></pre>
       <div id="file-preview" class="file-preview" aria-labelledby="file-title" tabindex="0" hidden></div>

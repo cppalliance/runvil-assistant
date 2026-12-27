@@ -1,14 +1,59 @@
 @layer chat {
+  #project-files:not([hidden]) {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .file-filter {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    margin: 8px 12px;
+    padding-inline: 12px 5px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    color: var(--secondary);
+  }
+
+  .file-filter svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .file-filter:has(input:focus-visible) { border-color: var(--focus); }
+
+  .file-filter input {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    color: var(--ink);
+    background: transparent;
+    border: none;
+    outline: none;
+    font: inherit;
+  }
+
+  .file-filter button {
+    min-block-size: 24px;
+    padding: 4px;
+    border-radius: 50%;
+  }
+
   .project-tree {
     --tree-depth: 0;
     --tree-indent: 9px;
 
-    height: 100%;
     min-height: 0;
+    font-size: 13px;
+  }
+
+  .project-tree > div {
+    height: 100%;
     padding-inline: 4px;
     overflow: auto;
     scrollbar-width: thin;
-    font-size: 13px;
   }
 
   .project-tree :where([role="group"]) { position: relative; }
