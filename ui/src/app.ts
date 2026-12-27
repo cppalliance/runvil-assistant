@@ -137,7 +137,7 @@ const queue = element("queue", HTMLButtonElement);
 const showQueue = queueView(
   element("follow-ups", HTMLElement), element("follow-up", HTMLTemplateElement), prompt,
   {
-    refresh, canEdit: canEditQueued, edit: editQueued,
+    refresh, canEdit: canEditQueued, edit: editQueued, steer: steerQueued,
     resume() {
       if (active && online && !pending) {
         nextFollowUp(active, true);
@@ -225,6 +225,7 @@ type Pending = Outgoing & {
   started: number;
   view: ReturnType<typeof turn>;
   retryDraft?: boolean;
+  steeringRequest?: string;
   stopping: boolean;
   seen: number;
 };
@@ -363,7 +364,7 @@ function refresh() {
   queue.hidden = !editing && (!running || stopping || !prompt.value.trim() || !!active?.queue.paused);
   queue.disabled = (!editing && !online) || !!blocked || !prompt.value.trim();
   send.hidden = editing && !running;
-  showQueue(active?.queue, online && !pending);
+  showQueue(active?.queue, online && !pending, online && running && !stopping);
   send.disabled = !online || (pending ? !running || stopping : !!blocked || !prompt.value.trim());
   choose.disabled = running;
   const selector = active?.model || defaultModel;
@@ -827,6 +828,23 @@ function queueDraft() {
   clearDraft(active);
 }
 
+// Keep the queued copy until the loop consumes this exact instruction.
+// A successful socket write alone cannot tell us whether the turn ended.
+function steerQueued(message: Outgoing) {
+  if (!pending || !active || pending.chat !== active || pending.stopping || !online) return;
+  const followUps = active.queue;
+  if (followUps.steering || !followUps.messages.includes(message) || message.files.length || message.quotes.length) return;
+  const key = { thread: active.id, id: pending.id };
+  const request = crypto.randomUUID();
+  if (!transmit({ kind: "steer", key, request, text: message.prompt })) {
+    followUps.pause(false);
+  } else {
+    pending.steeringRequest = request;
+    followUps.steering = message;
+  }
+  refresh();
+}
+
 function nextFollowUp(chat: Chat, resume = false) {
   if (!chat.queue.messages.length) return;
   chat.queue.advance(message => startTurn(chat, message), resume);
@@ -861,6 +879,11 @@ function startTurn(chat: Chat, message: Outgoing): boolean {
 
 function releaseTurn() {
   if (!pending) return;
+  const followUps = pending.chat.queue;
+  if (followUps.steering) {
+    followUps.steering = undefined;
+    if (!followUps.paused) followUps.pause(false);
+  }
   markApproval(pending.chat, null);
   pending.chat.button.classList.remove("running");
   pending = undefined;
@@ -1015,6 +1038,16 @@ function receive(event: Event) {
     return;
   }
   if (!pending || event.id !== pending.id) return;
+  if (event.kind === "steerRejected") {
+    // Rejections are socket responses, never part of the replay cursor.
+    if (event.request === pending.steeringRequest) {
+      delete pending.steeringRequest;
+      pending.chat.queue.steering = undefined;
+      pending.chat.queue.paused = "Queue paused. " + event.message;
+      refresh();
+    }
+    return;
+  }
   if (event.kind !== "preview") pending.seen++;
   const follow = pending.chat === active && atBottom() && !find.hasMatch();
   const { view, started } = pending;
@@ -1037,6 +1070,19 @@ function receive(event: Event) {
       if (pending.stopping) view.activity.stop();
       refresh();
       break;
+    case "steered": {
+      const { chat } = pending;
+      const message = chat.queue.steering;
+      if (message && pending.steeringRequest === event.request) {
+        delete pending.steeringRequest;
+        chat.queue.steering = undefined;
+        chat.queue.remove(message);
+      }
+      chat.history.record(event.text);
+      view.steer(event.text);
+      refresh();
+      break;
+    }
     case "output":
       view.activity.output(event);
       refresh();

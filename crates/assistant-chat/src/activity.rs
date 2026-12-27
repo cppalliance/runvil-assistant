@@ -10,9 +10,16 @@ use tokio::sync::{mpsc, oneshot};
 pub enum Activity {
     /// An incremental piece of the public answer.
     Preview(String),
-    /// Final public text for an intermediate response, before any tool calls.
+    /// Final public text for an intermediate response, before tool calls or steering.
     /// Supersedes this response's previews, even if some were dropped.
     Update(String),
+    /// A queued instruction entered the input for the next model request.
+    Steered {
+        /// The request identifier supplied by the caller.
+        request: String,
+        /// Exact user text added to the turn.
+        text: String,
+    },
     /// The caller must display these details before permitting one call.
     Review {
         /// One-based tool call index in this turn.

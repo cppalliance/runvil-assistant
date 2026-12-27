@@ -16,7 +16,10 @@ pub(super) fn finish(
     while let Ok(update) = rx.try_recv() {
         if matches!(
             update,
-            Activity::Output { .. } | Activity::Blocked { .. } | Activity::Update(_)
+            Activity::Output { .. }
+                | Activity::Blocked { .. }
+                | Activity::Update(_)
+                | Activity::Steered { .. }
         ) {
             events.push(progress(&id, update, &mut None));
         }
@@ -117,6 +120,7 @@ pub(super) fn progress(
     match update {
         Activity::Preview(text) => Event::Preview { id, text },
         Activity::Update(text) => Event::Update { id, text },
+        Activity::Steered { request, text } => Event::Steered { id, request, text },
         Activity::Blocked { step, reason } => Event::Blocked {
             id,
             step,
@@ -155,6 +159,32 @@ pub(super) fn progress(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn consumed_input_precedes_the_terminal_record_even_when_buffered() {
+        for result in [
+            None,
+            Some(Err("failed")),
+            Some(Ok(Answer {
+                text: "done".into(),
+                partial: false,
+                tokens: None,
+                window: None,
+            })),
+        ] {
+            let (tx, rx) = mpsc::channel(1);
+            tx.try_send(Activity::Steered {
+                request: "message".into(),
+                text: "Be brief.".into(),
+            })
+            .unwrap();
+            let events = finish("turn".into(), result, rx);
+            assert!(matches!(events.as_slice(), [
+                Event::Steered { id, request, text },
+                terminal,
+            ] if id == "turn" && request == "message" && text == "Be brief." && terminal.is_terminal()));
+        }
+    }
 
     #[test]
     fn stop_preserves_queued_results_and_discards_new_reviews() {

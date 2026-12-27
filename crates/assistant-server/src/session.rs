@@ -223,6 +223,27 @@ async fn next_command(
             }
             Incoming::Command(command) => command,
         };
+        if let Command::Steer { key, request, text } = next {
+            if key.id.len() > 64 || key.thread.len() > 64 || request.len() > 64 {
+                return None;
+            }
+            let result = match active.as_ref() {
+                Some(turn) => turn.steer(&key, request.clone(), text).await,
+                None => Err("This turn has ended."),
+            };
+            if let Err(message) = result {
+                send(
+                    socket,
+                    &Event::SteerRejected {
+                        id: key.id,
+                        request,
+                        message: message.into(),
+                    },
+                )
+                .await?;
+            }
+            continue;
+        }
         if let Command::Stop { id } = next {
             if let Some(turn) = active.as_ref() {
                 turn.stop(&id).await;

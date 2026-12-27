@@ -222,6 +222,7 @@ export function activity(model: string, filenames: string[], source: TurnSource)
   suspend: () => void;
   resume: (approval: number | null) => void;
   update: (text: string) => void;
+  instruction: (message: HTMLElement) => void;
   blocked: (reason: string) => void;
   review: (event: Review, decide: (allow: boolean) => boolean) => void;
   output: (event: Output) => void;
@@ -229,16 +230,32 @@ export function activity(model: string, filenames: string[], source: TurnSource)
 } {
   const element = document.createElement("div");
   const { status, show, finish, stop: showStopping, resume: reset } = indicator(model);
-  const history = details("");
-  history.group.className = "history";
-  history.group.open = true;
-  history.summary.hidden = true;
+  const segment = () => {
+    const section = details("");
+    section.group.className = "history";
+    section.group.open = true;
+    section.summary.hidden = true;
+    return section;
+  };
+  let history = segment();
   let batch: ReturnType<typeof toolGroup> | undefined;
   element.append(status);
 
   function append(item: HTMLElement) {
     if (!history.group.parentElement) status.before(history.group);
     history.group.append(item);
+  }
+
+  // Keep each instruction visible even if earlier tools are folded.
+  function instruction(message: HTMLElement) {
+    batch = undefined;
+    if (history.group.parentElement) {
+      history.summary.textContent = "Previous messages";
+      history.summary.className = "activity";
+      history.summary.hidden = false;
+      history = segment();
+    }
+    status.before(message);
   }
 
   function update(text: string) {
@@ -404,5 +421,5 @@ export function activity(model: string, filenames: string[], source: TurnSource)
     }
   }
 
-  return { element, get approval() { return approval; }, stop, suspend, resume, update, blocked, review, output, end };
+  return { element, get approval() { return approval; }, stop, suspend, resume, update, instruction, blocked, review, output, end };
 }

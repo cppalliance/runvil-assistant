@@ -51,12 +51,20 @@ async fn only_the_latest_turn_replays_but_each_chat_remembers_all_submitted_ids(
 }
 
 // Drive the same turn task with a suspended model and explicit activity.
-fn running() -> (Threads, mpsc::Sender<Activity>) {
+fn running() -> (Threads, mpsc::Sender<Activity>, mpsc::Receiver<Steering>) {
     let (tx, rx) = mpsc::channel(2);
     let (control, commands) = mpsc::channel(8);
+    let (steering, input) = mpsc::channel(Steering::LIMIT);
     let (publish, feed) = watch::channel(Timeline::default());
     let key = key("chat", "turn");
-    let task = tokio::spawn(run_turn(key.id.clone(), pending(), rx, commands, publish));
+    let task = tokio::spawn(run_turn(
+        key.id.clone(),
+        pending(),
+        rx,
+        commands,
+        steering,
+        publish,
+    ));
     let mut threads = Threads::default();
     threads.latest = Some(Run {
         key,
@@ -64,7 +72,7 @@ fn running() -> (Threads, mpsc::Sender<Activity>) {
         control,
         task,
     });
-    (threads, tx)
+    (threads, tx, input)
 }
 
 fn review(tx: &mpsc::Sender<Activity>, step: u32) -> oneshot::Receiver<bool> {
@@ -85,7 +93,7 @@ fn review(tx: &mpsc::Sender<Activity>, step: u32) -> oneshot::Receiver<bool> {
 #[tokio::test]
 async fn reconnect_only_answers_the_review_this_subscription_has_seen() {
     timeout(Duration::from_secs(2), async {
-        let (mut threads, tx) = running();
+        let (mut threads, tx, _) = running();
         let turn = key("chat", "turn");
         assert!(threads.busy());
         assert!(!threads.forget("chat"));
@@ -140,7 +148,7 @@ async fn reconnect_only_answers_the_review_this_subscription_has_seen() {
 
 #[tokio::test]
 async fn shutdown_releases_the_pending_review_and_waits_for_task_cleanup() {
-    let (mut threads, tx) = running();
+    let (mut threads, tx, _) = running();
     let turn = key("chat", "turn");
     let mut window = threads.resume(&turn, 0).unwrap();
     let mut decision = review(&tx, 1);
@@ -164,7 +172,7 @@ async fn shutdown_releases_the_pending_review_and_waits_for_task_cleanup() {
 
 #[tokio::test]
 async fn losing_the_task_cannot_strand_a_window_on_an_unanswerable_review() {
-    let (threads, tx) = running();
+    let (threads, tx, _) = running();
     let turn = key("chat", "turn");
     let mut window = threads.resume(&turn, 0).unwrap();
     let decision = review(&tx, 1);
@@ -175,4 +183,111 @@ async fn losing_the_task_cannot_strand_a_window_on_an_unanswerable_review() {
     assert!(window.next().await.is_none());
     assert!(!threads.busy());
     assert!(threads.resume(&turn, 1).is_none());
+}
+
+#[tokio::test]
+async fn steering_preserves_the_review_and_only_consumed_input_replays() {
+    let (mut threads, tx, mut input) = running();
+    let turn = key("chat", "turn");
+    let mut original = threads.resume(&turn, 0).unwrap();
+    let mut decision = review(&tx, 1);
+    original.next().await.unwrap();
+    original
+        .steer(&turn, "msg".into(), "  Be brief.\n".into())
+        .await
+        .unwrap();
+    assert_eq!(
+        decision.try_recv(),
+        Err(oneshot::error::TryRecvError::Empty)
+    );
+    assert!(threads.resume(&turn, 2).is_none());
+    drop(original);
+
+    let resumed = threads.resume(&turn, 1).unwrap();
+    assert_eq!(resumed.status().approval, Some(1));
+    assert!(
+        resumed
+            .steer(&turn, "msg".into(), "different".into())
+            .await
+            .is_err()
+    );
+    resumed.decide("turn", 1, false).await;
+    assert!(!decision.await.unwrap());
+    drop(resumed);
+
+    let Steering { request, text } = input.try_recv().unwrap();
+    assert!(input.try_recv().is_err());
+    tx.try_send(Activity::Steered { request, text }).unwrap();
+    let mut replay = threads.resume(&turn, 1).unwrap();
+    assert!(matches!(
+        &*replay.next().await.unwrap(),
+        TurnEvent::Steered { id, request, text }
+            if id == "turn" && request == "msg" && text == "  Be brief.\n"
+    ));
+    let mut caught_up = threads.resume(&turn, 2).unwrap();
+    threads.shutdown().await;
+    assert!(matches!(
+        &*caught_up.next().await.unwrap(),
+        TurnEvent::Stopped { .. }
+    ));
+}
+
+#[tokio::test]
+async fn steering_budget_counts_unique_accepted_messages_across_subscriptions() {
+    let (mut threads, _tx, mut input) = running();
+    let turn = key("chat", "turn");
+    let window = threads.resume(&turn, 0).unwrap();
+    for (target, request, text) in [
+        (key("other", "turn"), "a".into(), "test".into()),
+        (key("chat", "old"), "a".into(), "test".into()),
+        (turn.clone(), String::new(), "test".into()),
+        (turn.clone(), "a".repeat(65), "test".into()),
+        (turn.clone(), "a".into(), " \n ".into()),
+        (turn.clone(), "a".into(), "β".repeat(32 * 1024 + 1)),
+    ] {
+        assert!(window.steer(&target, request, text).await.is_err());
+    }
+    assert!(input.try_recv().is_err());
+    for index in 0..Steering::LIMIT {
+        let window = threads.resume(&turn, 0).unwrap();
+        let request = format!("{index:064}");
+        window
+            .steer(&turn, request.clone(), "β".repeat(32 * 1024))
+            .await
+            .unwrap();
+        assert_eq!(input.try_recv().unwrap().request, request);
+    }
+    assert!(
+        window
+            .steer(&turn, "extra".into(), "test".into())
+            .await
+            .is_err()
+    );
+    assert!(input.try_recv().is_err());
+    threads.shutdown().await;
+}
+
+#[tokio::test]
+async fn stop_rejects_racing_messages_and_never_confirms_unconsumed_input() {
+    let (threads, _tx, _input) = running();
+    let turn = key("chat", "turn");
+    let mut window = threads.resume(&turn, 0).unwrap();
+    window
+        .steer(&turn, "first".into(), "queued".into())
+        .await
+        .unwrap();
+    window.stop("turn").await;
+    assert_eq!(
+        window.steer(&turn, "next".into(), "late".into()).await,
+        Err(TURN_ENDED)
+    );
+    assert!(matches!(
+        &*window.next().await.unwrap(),
+        TurnEvent::Stopped { .. }
+    ));
+    let replay = threads.resume(&turn, 0).unwrap();
+    assert_eq!(
+        replay.steer(&turn, "next".into(), "late".into()).await,
+        Err(TURN_ENDED)
+    );
 }

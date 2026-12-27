@@ -12,3 +12,4 @@ pub use assistant_plugins::{Operation, Project};
 pub use catalog::{Catalog, ModelSettings, ProviderModels, list_models, providers, saved_models};
 pub use conversation::{Answer, Conversation};
 pub use question::Question;
+pub use turn::Steering;

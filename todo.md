@@ -3,13 +3,13 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — steer an active turn
+## Next story — choose a Runvil MCP server
 
-Choose Steer on a queued text message while a tool is awaiting approval.
-Apply the instruction after the exchange without granting a tool or
-automatically submitting a second turn. Keep the queue safe across lost
-acks, Stop, stale turn ids and reconnect. See 147744 queuedMessage.sendNow
-and ../codex/codex-rs/app-server/tests/suite/v2/turn_steer.rs.
+From the composer, choose one enabled Runvil server for the next turn.
+Explain connection and discovery before connecting. Display server names
+only. Never connect on startup or when opening the picker. Show the
+chosen server, actual tool and exact arguments before dispatch. Denial
+makes zero calls. Use an isolated loopback fixture and temporary key store.
 
 ## Architecture checkpoint
 
@@ -28,16 +28,16 @@ a time. A full reload or process restart differs from socket recovery.
 
 Main owns master, shared contracts, desktop tests and pushes. Agent 1 owns
 threads in runvil-assistant-1, Agent 2 the loop in -2, Agent 3 UI in -3.
-Sync detached worktrees after each integration. For Steer, 1 owns
-assistant-threads, 2 assistant-chat, 3 follow-ups and queue controls.
+Sync detached worktrees after each integration. For MCP, 1 owns
+plugin routing, 2 the MCP adapter, 3 the composer controls.
 Never stage stale snapshots, commit in a worktree or create branches.
 
 ## Queue after architectural prerequisites
 
 The architecture pass, mentions and local project browser landed.
-Begin the 2 loop to 1 UI cycle. Deliver blocking UI first. Count outcomes.
+2 loop to 1 UI cycle. Steer landed (1 loop, 0 UI). Deliver blocking UI first.
 
-1. Steer, then prioritize the Runvil MCP client and progressive discovery.
+1. Prioritize the Runvil MCP client and progressive discovery.
    Offline MCP probe succeeded at 870871e2 without banned dependencies.
    Use explicit server selection before discovery, approve every invocation.
    Reference ../lean/crates-engine/runvil-engine/ read-only for discovery.
@@ -45,6 +45,10 @@ Begin the 2 loop to 1 UI cycle. Deliver blocking UI first. Count outcomes.
    provider context enrichment and supported history compaction.
 
 ## Verified state
+
+- Steer on a plain queued row applies before the next inference, preserving
+  approvals and the tool budget. Test steer for lost replies, rejection
+  and Stop. See 147744 and app-server/tests/suite/v2/turn_steer.rs.
 
 - Files (Ctrl+Alt+B) opens a project tree. Test project-files. Folder
   scope is one level, max 1,000 entries, preview up to 1 MiB UTF-8.
@@ -71,7 +75,7 @@ provider calls. Full desktop suite for shared test infrastructure or
 unclear scope, PRs, nightly, manual runs and portable ZIP. All 47 desktop
 scenarios passed on ZIP `24d8748` in 385s. See `tools/build-portable.ps1`.
 
-Push CI passed through `1b9e219`. Check the Files commit. No open PR
+Push CI passed through `a3e3bdc`. Check the Steer commit. No open PR
 at last check. Monitor each push and PR feedback. Never wait for CI.
 
 VibeLight ran at `fd16e28` (offset 100 from `7c15d22`). Next due at 150. Recount with `git rev-list --count 7c15d22..HEAD`.

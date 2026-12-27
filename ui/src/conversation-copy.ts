@@ -4,8 +4,7 @@ import type { Outcome } from "./protocol";
 // Bind the original public text to each transcript row. A detached chat
 // remains copyable, and deleting a chat releases its records with its DOM.
 type TurnText = {
-  question: string;
-  updates: string[];
+  segments: { question: string; updates: string[] }[];
   result: string;
 };
 const records = new WeakMap<Element, TurnText>();
@@ -29,6 +28,7 @@ function insideDetails(text: string): string {
 }
 
 export type TurnSource = {
+  instruction: (text: string) => void;
   progress: (text: string) => void;
   tool: (name: string, target: string, outcome: Outcome, exit: number | null) => void;
   finish: (text: string) => void;
@@ -41,15 +41,20 @@ export function turnSource(row: HTMLElement, prompt: string, files: Picked[], qu
     const names = files.map(file => "- " + code(file.name));
     parts.push("User context", "Attachments:\n" + names.join("\n"));
   }
-  const record: TurnText = { question: parts.join("\n\n"), updates: [], result: "" };
+  let updates: string[] = [];
+  const record: TurnText = { segments: [{ question: parts.join("\n\n"), updates }], result: "" };
   records.set(row, record);
   return {
-    progress(text) { record.updates.push(insideDetails(clean(text))); },
+    instruction(text) {
+      updates = [];
+      record.segments.push({ question: clean(text), updates });
+    },
+    progress(text) { updates.push(insideDetails(clean(text))); },
     tool(name, target, outcome, exit) {
       const action = name === "Shell" ? "Ran" : name;
       const label = outcome === "completed" ? action : (outcome === "declined" ? "Declined " : "Failed ") + name;
       const status = exit !== null && exit !== 0 ? " (exit code " + exit.toString() + ")" : "";
-      record.updates.push("- " + label + " " + insideDetails(code(target)) + status);
+      updates.push("- " + label + " " + insideDetails(code(target)) + status);
     },
     finish(text) { record.result = clean(text); },
   };
@@ -61,11 +66,13 @@ export function conversationMarkdown(title: string, body: HTMLElement): string {
   for (const row of body.children) {
     const entry = records.get(row);
     if (!entry) continue;
-    parts.push(entry.question);
-    const count = entry.updates.length;
-    if (count) {
-      const summary = count.toString() + (count === 1 ? " previous message" : " previous messages");
-      parts.push("<details><summary>" + summary + "</summary>\n\n" + entry.updates.join("\n\n") + "\n</details>");
+    for (const { question, updates } of entry.segments) {
+      parts.push(question);
+      const count = updates.length;
+      if (count) {
+        const summary = count.toString() + (count === 1 ? " previous message" : " previous messages");
+        parts.push("<details><summary>" + summary + "</summary>\n\n" + updates.join("\n\n") + "\n</details>");
+      }
     }
     if (entry.result) parts.push(entry.result);
   }

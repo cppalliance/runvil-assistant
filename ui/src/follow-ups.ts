@@ -18,6 +18,7 @@ export class FollowUps {
   messages: readonly Outgoing[] = [];
   paused = "";
   editing: Edit | undefined;
+  steering: Outgoing | undefined;
 
   add(message: Outgoing): boolean {
     if (this.messages.length >= 8 || this.paused || this.editing) return false;
@@ -26,13 +27,14 @@ export class FollowUps {
   }
 
   remove(message: Outgoing): void {
+    if (message === this.steering) return;
     this.messages = this.messages.filter(item => item !== message);
     if (!this.messages.length && !this.editing) this.paused = "";
   }
 
   beginEdit(original: Outgoing, draft: Draft): boolean {
     const index = this.messages.indexOf(original);
-    if (index < 0 || this.editing) return false;
+    if (index < 0 || this.editing || original === this.steering) return false;
     this.editing = { original, previous: this.messages[index - 1], next: this.messages[index + 1], draft };
     this.remove(original);
     return true;
@@ -70,7 +72,7 @@ export class FollowUps {
   // advance this chat. A failed socket write must leave the message here.
   advance(start: (message: Outgoing) => boolean, resume = false): void {
     const message = this.messages[0];
-    if (!message || (this.paused && !resume)) return;
+    if (!message || this.steering || (this.paused && !resume)) return;
     if (!start(message)) {
       this.pause(false);
       return;
@@ -146,40 +148,54 @@ function messageActions(
   trigger.popoverTargetElement = menu;
   up.hidden = index === 0;
   down.hidden = index === count - 1;
-  menu.onbeforetoggle = () => {
+  const syncEdit = () => {
     change.disabled = !canEdit();
     change.autofocus = !change.disabled;
     (up.hidden ? down : up).autofocus = change.disabled;
   };
+  menu.onbeforetoggle = syncEdit;
   menuNavigation(menu, [change, up, down]);
   change.onclick = edit;
   up.onclick = () => { move(index - 1); };
   down.onclick = () => { move(index + 1); };
+  return syncEdit;
 }
 
 export function queueView(
   host: HTMLElement, template: HTMLTemplateElement, editor: HTMLTextAreaElement,
-  actions: { resume: () => void; refresh: () => void; canEdit: () => boolean; edit: (message: Outgoing) => void },
-): (queue: FollowUps | undefined, idle: boolean) => void {
-  const { resume, refresh, canEdit, edit } = actions;
+  actions: {
+    resume: () => void;
+    refresh: () => void;
+    canEdit: () => boolean;
+    edit: (message: Outgoing) => void;
+    steer: (message: Outgoing) => void;
+  },
+): (queue: FollowUps | undefined, idle: boolean, canSteer: boolean) => void {
+  const { resume, refresh, canEdit, edit, steer } = actions;
   const list = host.querySelector("ol");
   const status = host.querySelector("p");
   const button = host.querySelector("button");
   if (!list || !status || !button) throw new Error("Missing queue controls");
   button.onclick = resume;
   let displayed: readonly Outgoing[] | undefined;
+  let controls: ((canSteer: boolean) => void)[] = [];
   let stopReordering: (() => void) | undefined;
-  return (queue, idle) => {
+  return (queue, idle, canSteer) => {
     host.hidden = !queue?.messages.length;
     status.hidden = !queue?.paused;
     button.hidden = status.hidden;
-    button.disabled = !idle;
+    button.disabled = !idle || !!queue?.steering;
     const label = queue?.paused ?? "";
     if (status.textContent !== label) status.textContent = label;
-    if (displayed === queue?.messages) return;
+    // Turn and connection changes affect buttons without replacing rows.
+    if (displayed === queue?.messages) {
+      for (const sync of controls) sync(canSteer);
+      return;
+    }
     stopReordering?.();
     stopReordering = undefined;
     displayed = queue?.messages;
+    controls = [];
     list.replaceChildren();
     if (!queue) return;
     const move = (message: Outgoing, to: number, focus: string) => {
@@ -191,18 +207,37 @@ export function queueView(
       const row = template.content.firstElementChild?.cloneNode(true);
       if (!(row instanceof HTMLLIElement)) throw new Error("Missing queued message");
       const text = row.querySelector("span");
+      const send = row.querySelector<HTMLButtonElement>(".steer");
+      const sending = row.querySelector<HTMLElement>('[role="status"]');
       const remove = row.querySelector<HTMLButtonElement>(".remove");
       const grip = row.querySelector<HTMLButtonElement>(".grip");
-      if (!text || !remove || !grip) throw new Error("Missing queue row controls");
+      if (!text || !send || !sending || !remove || !grip) throw new Error("Missing queue row controls");
       const context = message.files.map(file => file.name);
       if (message.quotes.length) context.push(message.quotes.length.toString() + " selected");
       text.textContent = [...context, message.prompt].join(" · ");
       previewMessage(text, message.prompt, index + 1);
       grip.hidden = queue.messages.length < 2;
       grip.setAttribute("aria-label", "Reorder queued message " + (index + 1).toString() + ": " + summary(message.prompt));
-      messageActions(row, index, queue.messages.length, canEdit, () => { edit(message); }, to => {
+      const editable = () => queue.steering !== message && canEdit();
+      const syncEdit = messageActions(row, index, queue.messages.length, editable, () => { edit(message); }, to => {
         if (row.isConnected) move(message, to, "[aria-haspopup]");
       });
+      const sync = (enabled: boolean) => {
+        const pending = queue.steering === message;
+        row.ariaBusy = pending ? "true" : null;
+        sending.hidden = !pending;
+        send.hidden = !enabled || context.length > 0 || pending;
+        send.disabled = !!queue.steering;
+        remove.disabled = pending;
+        syncEdit();
+      };
+      controls.push(sync);
+      sync(canSteer);
+      send.onclick = () => {
+        if (!row.isConnected || send.hidden || queue.steering) return;
+        steer(message);
+        editor.focus({ preventScroll: true });
+      };
       remove.setAttribute("aria-label", "Delete queued message " + (index + 1).toString());
       remove.onclick = () => {
         queue.remove(message);

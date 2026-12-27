@@ -244,6 +244,15 @@ pub enum Command {
         /// Permission for this call only.
         allow: bool,
     },
+    /// Redirect the current turn with one queued plain-text message.
+    Steer {
+        /// Expected conversation and turn.
+        key: TurnKey,
+        /// Unique identifier of this instruction within the turn.
+        request: String,
+        /// New user instruction to apply before the next model request.
+        text: String,
+    },
     /// Cancel one turn explicitly.
     Stop {
         /// Identifier of the corresponding request or resource.
@@ -346,6 +355,15 @@ pub enum ServerEvent {
     Storage {
         /// Whether the latest save failed.
         unsaved: bool,
+    },
+    /// The queued instruction could not be delivered. The turn continues.
+    SteerRejected {
+        /// Target turn.
+        id: String,
+        /// Identifier of the instruction that should remain queued.
+        request: String,
+        /// Explanation to show in the queue.
+        message: String,
     },
     /// Result of forgetting a thread.
     Deletion {
@@ -472,6 +490,15 @@ pub enum TurnEvent {
         /// Exit code when available.
         exit: Option<i32>,
         /// Visible text.
+        text: String,
+    },
+    /// The loop consumed an additional user instruction in this turn.
+    Steered {
+        /// Originating turn.
+        id: String,
+        /// Client identifier for removing the queued copy exactly once.
+        request: String,
+        /// User-visible instruction.
         text: String,
     },
     /// Final intermediate text that replaces the preceding previews.

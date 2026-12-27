@@ -358,6 +358,13 @@ or **Esc** to cancel. Until you drop, the original order still applies.
 Files and passages move with the message. Each starts after the previous
 reply finishes, even if you switch chats. You can keep drafting in either chat.
 
+Use **Steer** on a queued text message to redirect the current turn. It
+takes effect after the current model response and any tool replies. You
+still decide each approval separately. The instruction appears in the
+conversation once the turn uses it. If the turn ends first, the message
+stays in the paused queue. You can steer up to eight times per turn.
+Messages containing attachments or selected passages need a new turn.
+
 Choose **… → Edit message** to take a waiting message out of the queue
 and put it in the composer. Other queued messages can still run. Use
 **Queue** or **Enter** to put the revision back beside its neighbors.
@@ -539,6 +546,7 @@ npm test --prefix ui -- paste
 
 Choose the desktop suites that cover the change. For example, `paste`
 checks long clipboard text, `files` checks on-request sharing,
+`steer` checks in-turn instructions, approval order, Stop and replay,
 `effort-refresh` checks reasoning choices during provider updates,
 `image-copy` checks the clipboard at different zoom levels,
 `escape-stop` checks cancellation and controls that handle Escape first,

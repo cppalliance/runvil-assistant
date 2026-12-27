@@ -249,7 +249,19 @@ step: number,
 /**
  * Permission for this call only.
  */
-allow: boolean, } | { "kind": "stop",
+allow: boolean, } | { "kind": "steer",
+/**
+ * Expected conversation and turn.
+ */
+key: TurnKey,
+/**
+ * Unique identifier of this instruction within the turn.
+ */
+request: string,
+/**
+ * New user instruction to apply before the next model request.
+ */
+text: string, } | { "kind": "stop",
 /**
  * Identifier of the corresponding request or resource.
  */
@@ -359,7 +371,19 @@ models: { [key in string]?: number | null } | null, } | { "kind": "storage",
 /**
  * Whether the latest save failed.
  */
-unsaved: boolean, } | { "kind": "deletion",
+unsaved: boolean, } | { "kind": "steerRejected",
+/**
+ * Target turn.
+ */
+id: string,
+/**
+ * Identifier of the instruction that should remain queued.
+ */
+request: string,
+/**
+ * Explanation to show in the queue.
+ */
+message: string, } | { "kind": "deletion",
 /**
  * Conversation identifier.
  */
@@ -523,6 +547,18 @@ outcome: Outcome,
 exit: number | null,
 /**
  * Visible text.
+ */
+text: string, } | { "kind": "steered",
+/**
+ * Originating turn.
+ */
+id: string,
+/**
+ * Client identifier for removing the queued copy exactly once.
+ */
+request: string,
+/**
+ * User-visible instruction.
  */
 text: string, } | { "kind": "update",
 /**

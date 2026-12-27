@@ -789,6 +789,29 @@
 
   .moving .grip { cursor: grabbing; }
 
+  .queued-message .steer {
+    min-block-size: 24px;
+    gap: 3px;
+    padding-inline: 5px;
+  }
+
+  .queued-message[aria-busy="true"] { opacity: 0.6; }
+
+  .queued-message[aria-busy="true"]::before {
+    content: "";
+    flex: none;
+    width: 12px;
+    height: 12px;
+    margin-inline-end: 4px;
+    border: 1.5px solid currentcolor;
+    border-inline-end-color: transparent;
+    border-radius: 50%;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .queued-message[aria-busy="true"]::before { animation: spin 1s linear infinite; }
+  }
+
   .queued-message span {
     flex: 1;
     white-space: nowrap;

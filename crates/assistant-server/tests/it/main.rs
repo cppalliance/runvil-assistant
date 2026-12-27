@@ -331,6 +331,17 @@ async fn reconnect_only_returns_the_matching_turn_and_forget_removes_it() {
             .unwrap();
         let original = frame(&mut socket).await;
         assert_eq!(original["kind"], "failed");
+        let late = round_trip(
+            &mut socket,
+            json!({
+                "kind":"steer", "key":{"thread":"chat","id":"a"}, "request":"late", "text":"Wait",
+            }),
+        )
+        .await;
+        assert_eq!(late["kind"], "steerRejected");
+        assert_eq!(late["id"], "a");
+        assert_eq!(late["request"], "late");
+        // A rejection is not a replay item or a replacement for the original failure.
         socket.close(None).await.unwrap();
 
         for (thread, id, seen, expected) in [

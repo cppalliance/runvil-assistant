@@ -4,7 +4,7 @@ use assistant_plugins::Tools;
 use runvil_types::Message;
 use tokio::sync::mpsc;
 
-use crate::{Activity, ModelSettings, Question, inference::Inference, turn};
+use crate::{Activity, ModelSettings, Question, Steering, inference::Inference, turn};
 
 /// History for one chat in the current desktop session.
 #[derive(Default)]
@@ -42,14 +42,34 @@ impl Conversation {
     pub async fn ask(
         &mut self,
         settings: ModelSettings,
+        question: Question,
+        progress: mpsc::Sender<Activity>,
+    ) -> Result<Answer, &'static str> {
+        self.ask_with_steering(settings, question, progress, mpsc::channel(1).1)
+            .await
+    }
+
+    /// Ask as in [`Self::ask`], accepting additional text for the same turn.
+    /// After each response and its tool replies, queued instructions enter the
+    /// next model request in order. The turn never waits for another instruction.
+    /// Only [`Activity::Steered`] confirms consumption. Inputs that arrive too
+    /// late or exceed [`Steering::LIMIT`] receive no such confirmation.
+    ///
+    /// # Errors
+    /// The same errors as [`Self::ask`] leave history unchanged, including
+    /// instructions already consumed by this turn.
+    pub async fn ask_with_steering(
+        &mut self,
+        settings: ModelSettings,
         mut question: Question,
         progress: mpsc::Sender<Activity>,
+        steering: mpsc::Receiver<Steering>,
     ) -> Result<Answer, &'static str> {
         let project = question.project.take();
         let (message, snapshot) = question.prepare()?;
         let model = settings.open().await?;
         let tools = Tools::open(&snapshot, project).await?;
-        self.run(message, model, tools, progress).await
+        self.run(message, model, tools, progress, steering).await
     }
 
     async fn run(
@@ -58,11 +78,12 @@ impl Conversation {
         model: impl Inference,
         tools: Tools,
         progress: mpsc::Sender<Activity>,
+        steering: mpsc::Receiver<Steering>,
     ) -> Result<Answer, &'static str> {
         // Only a returned answer commits the prompt and all its tool exchanges.
         let mut messages = self.history.clone();
         messages.push(message);
-        let answer = turn::run(&mut messages, model, tools, progress).await?;
+        let answer = turn::run(&mut messages, model, tools, progress, steering).await?;
         self.history = messages;
         Ok(answer)
     }
@@ -72,15 +93,16 @@ impl Conversation {
 mod tests {
     use assistant_plugins::Snapshot;
     use runvil_types::{
-        InferenceResponse, InferenceStopReason, MessageRole, ToolCall, ToolExecutor, ToolOffer,
+        InferenceMetrics, InferenceResponse, InferenceStopReason, MessageRole, TokenUsage,
+        ToolCall, ToolExecutor, ToolOffer,
     };
     use tokio::sync::oneshot;
 
     use super::*;
 
-    struct SingleResponse(Option<InferenceResponse>);
+    struct Script(std::collections::VecDeque<InferenceResponse>);
 
-    impl Inference for SingleResponse {
+    impl Inference for Script {
         fn window(&self) -> Option<u32> {
             Some(8192)
         }
@@ -91,33 +113,36 @@ mod tests {
             _offers: &[ToolOffer],
             _progress: &mpsc::Sender<Activity>,
         ) -> impl Future<Output = Result<InferenceResponse, &'static str>> {
-            if self.0.is_none() {
+            if self.0.is_empty() {
                 assert_eq!(messages.last().unwrap().role(), MessageRole::Tool);
             }
-            std::future::ready(self.0.take().ok_or("Inference failed."))
+            std::future::ready(self.0.pop_front().ok_or("Inference failed."))
         }
     }
 
-    fn shell_request() -> SingleResponse {
+    fn shell_request(id: &str) -> InferenceResponse {
         let call = ToolCall {
-            id: "first".into(),
+            id: id.into(),
             name: "Shell".into(),
             arguments: [("command".to_owned(), "pwd".into())].into_iter().collect(),
             executor: ToolExecutor::Client,
         };
-        SingleResponse(Some(
-            InferenceResponse::tool_calls("test", vec![call]).unwrap(),
-        ))
+        InferenceResponse::tool_calls("test", vec![call]).unwrap()
     }
 
-    async fn review(rx: &mut mpsc::Receiver<Activity>) -> oneshot::Sender<bool> {
+    fn instruction(request: &str, text: &str) -> Steering {
+        Steering {
+            request: request.into(),
+            text: text.into(),
+        }
+    }
+
+    async fn review(rx: &mut mpsc::Receiver<Activity>, expected: u32) -> oneshot::Sender<bool> {
         assert!(matches!(rx.recv().await, Some(Activity::Update(_))));
-        let Some(Activity::Review {
-            step: 1, decision, ..
-        }) = rx.recv().await
-        else {
+        let Some(Activity::Review { step, decision, .. }) = rx.recv().await else {
             panic!("expected review");
         };
+        assert_eq!(step, expected);
         decision
     }
 
@@ -129,11 +154,16 @@ mod tests {
         };
         let tools = Tools::open(&Snapshot::default(), None).await.unwrap();
         let (tx, mut rx) = mpsc::channel(2);
+        let (steer, pending) = mpsc::channel(1);
+        steer
+            .try_send(instruction("queued", "Still waiting"))
+            .unwrap();
+        let model = Script([shell_request("first")].into());
         let decision = tokio::select! {
-            result = chat.run(Message::user("Second"), shell_request(), tools, tx) => {
+            result = chat.run(Message::user("Second"), model, tools, tx, pending) => {
                 panic!("finished before approval: {result:?}");
             }
-            decision = review(&mut rx) => decision,
+            decision = review(&mut rx, 1) => decision,
         };
         assert!(decision.send(true).is_err());
         assert!(rx.try_recv().is_err());
@@ -153,9 +183,10 @@ mod tests {
         let answer = chat
             .run(
                 Message::user("First"),
-                SingleResponse(Some(partial)),
+                Script([partial].into()),
                 tools,
                 mpsc::channel(1).0,
+                mpsc::channel(1).1,
             )
             .await
             .unwrap();
@@ -164,9 +195,15 @@ mod tests {
 
         let tools = Tools::open(&Snapshot::default(), None).await.unwrap();
         let (tx, mut rx) = mpsc::channel(1);
-        let turn = chat.run(Message::user("Second"), shell_request(), tools, tx);
+        let turn = chat.run(
+            Message::user("Second"),
+            Script([shell_request("first")].into()),
+            tools,
+            tx,
+            mpsc::channel(1).1,
+        );
         let decline = async {
-            review(&mut rx).await.send(false).unwrap();
+            review(&mut rx, 1).await.send(false).unwrap();
             assert!(matches!(
                 rx.recv().await,
                 Some(Activity::Output {
@@ -182,6 +219,125 @@ mod tests {
             chat.history,
             [Message::user("First"), Message::assistant("Part")]
         );
+    }
+
+    #[tokio::test]
+    async fn steering_turns_a_final_reply_into_an_update_and_uses_the_last_usage() {
+        let mut chat = Conversation::default();
+        let tools = Tools::open(&Snapshot::default(), None).await.unwrap();
+        let (tx, mut rx) = mpsc::channel(4);
+        let (steer, pending) = mpsc::channel(2);
+        steer.try_send(instruction("one", "Shorter")).unwrap();
+        steer.try_send(instruction("two", "In French")).unwrap();
+        let response = |text, total| {
+            InferenceResponse::text("test", text).unwrap().with_metrics(
+                InferenceMetrics::new().with_usage(Some(TokenUsage::new(total - 1, 1, total))),
+            )
+        };
+        let model = Script([response("Hello", 10), response("Salut", 17)].into());
+        let answer = chat
+            .run(Message::user("Greet"), model, tools, tx, pending)
+            .await
+            .unwrap();
+        assert_eq!(answer.text, "Salut");
+        assert_eq!(answer.tokens, Some(17));
+        assert!(matches!(rx.recv().await, Some(Activity::Update(text)) if text == "Hello"));
+        for (id, input) in [("one", "Shorter"), ("two", "In French")] {
+            assert!(
+                matches!(rx.recv().await, Some(Activity::Steered { request, text }) if request == id && text == input)
+            );
+        }
+        assert!(rx.recv().await.is_none());
+        assert_eq!(
+            chat.history,
+            [
+                Message::user("Greet"),
+                Message::assistant("Hello"),
+                Message::user("Shorter"),
+                Message::user("In French"),
+                Message::assistant("Salut"),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn steering_waits_for_the_tool_reply_and_preserves_the_next_review() {
+        let mut chat = Conversation::default();
+        let tools = Tools::open(&Snapshot::default(), None).await.unwrap();
+        let (tx, mut rx) = mpsc::channel(1);
+        let (steer, pending) = mpsc::channel(1);
+        let model = Script(
+            [
+                shell_request("first"),
+                shell_request("second"),
+                InferenceResponse::text("test", "Done").unwrap(),
+            ]
+            .into(),
+        );
+        let turn = chat.run(Message::user("Check"), model, tools, tx, pending);
+        let user = async {
+            let first = review(&mut rx, 1).await;
+            steer.try_send(instruction("one", "Check again")).unwrap();
+            assert!(rx.try_recv().is_err());
+            first.send(false).unwrap();
+            assert!(matches!(
+                rx.recv().await,
+                Some(Activity::Output {
+                    step: 1,
+                    approved: false,
+                    ..
+                })
+            ));
+            assert!(
+                matches!(rx.recv().await, Some(Activity::Steered { request, text }) if request == "one" && text == "Check again")
+            );
+            review(&mut rx, 2).await.send(false).unwrap();
+            assert!(matches!(
+                rx.recv().await,
+                Some(Activity::Output {
+                    step: 2,
+                    approved: false,
+                    ..
+                })
+            ));
+        };
+        let (answer, ()) = tokio::join!(turn, user);
+        assert_eq!(answer.unwrap().text, "Done");
+        assert_eq!(chat.history[2].role(), MessageRole::Tool);
+        assert_eq!(chat.history[3], Message::user("Check again"));
+        assert_eq!(chat.history[4].role(), MessageRole::Assistant);
+        assert_eq!(chat.history[5].role(), MessageRole::Tool);
+    }
+
+    #[tokio::test]
+    async fn excess_steering_is_neither_acknowledged_nor_carried_into_another_round() {
+        let mut chat = Conversation::default();
+        let tools = Tools::open(&Snapshot::default(), None).await.unwrap();
+        let (tx, mut rx) = mpsc::channel(Steering::LIMIT + 3);
+        let (steer, pending) = mpsc::channel(Steering::LIMIT + 1);
+        for i in 0..=Steering::LIMIT {
+            steer.try_send(instruction(&i.to_string(), "More")).unwrap();
+        }
+        let model = Script(
+            [
+                InferenceResponse::text("test", "First").unwrap(),
+                InferenceResponse::text("test", "Last").unwrap(),
+            ]
+            .into(),
+        );
+        let answer = chat
+            .run(Message::user("Start"), model, tools, tx, pending)
+            .await
+            .unwrap();
+        assert_eq!(answer.text, "Last");
+        assert!(matches!(rx.recv().await, Some(Activity::Update(_))));
+        for i in 0..Steering::LIMIT {
+            assert!(
+                matches!(rx.recv().await, Some(Activity::Steered { request, .. }) if request == i.to_string())
+            );
+        }
+        assert!(rx.recv().await.is_none());
+        assert_eq!(chat.history.len(), Steering::LIMIT + 3);
     }
 
     #[tokio::test]

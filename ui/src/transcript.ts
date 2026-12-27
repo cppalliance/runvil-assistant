@@ -12,15 +12,31 @@ export function turn(prompt: string, model: string, files: Picked[], quotes: str
   row: HTMLElement;
   answer: HTMLElement;
   finish: (text: string) => void;
+  steer: (text: string) => void;
   activity: ReturnType<typeof activity>;
 } {
   const row = document.createElement("article");
+  const message = userMessage(prompt, files, quotes);
+  const filenames = files.filter(file => file.payload.kind !== "image").map(file => file.name);
+  const source = turnSource(row, prompt, files, quotes);
+  const progress = activity(model, filenames, source);
+  const answer = document.createElement("div");
+  answer.className = "answer";
+  row.append(message, progress.element, answer);
+  return {
+    row, answer, activity: progress, finish: source.finish,
+    steer(text) {
+      source.instruction(text);
+      progress.instruction(userMessage(text, [], []));
+    },
+  };
+}
+
+function userMessage(prompt: string, files: Picked[], quotes: string[]) {
   const question = document.createElement("p");
   question.className = "question";
-  const filenames: string[] = [];
   if (quotes.length) question.append(quoteChip(quotes));
   for (const file of files) {
-    if (file.payload.kind !== "image") filenames.push(file.name);
     question.append(fileChip(file));
   }
   question.append(sentPrompt(prompt));
@@ -30,12 +46,7 @@ export function turn(prompt: string, model: string, files: Picked[], quotes: str
   controls.className = "question-actions";
   controls.append(copyButton(prompt, "Copy message"));
   message.append(question, controls);
-  const source = turnSource(row, prompt, files, quotes);
-  const progress = activity(model, filenames, source);
-  const answer = document.createElement("div");
-  answer.className = "answer";
-  row.append(message, progress.element, answer);
-  return { row, answer, activity: progress, finish: source.finish };
+  return message;
 }
 
 export function duration(started: number): string {

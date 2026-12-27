@@ -10,12 +10,14 @@ mod tests;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use assistant_chat::{Activity, Answer, Conversation, ModelSettings, Question};
+use assistant_chat::{Activity, Answer, Conversation, ModelSettings, Question, Steering};
 use assistant_protocol::{Resume, TurnEvent, TurnKey};
 use tokio::sync::{Mutex, mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 
 use timeline::{Cursor, Timeline};
+
+const TURN_ENDED: &str = "This turn is no longer running.";
 
 /// Model history for each chat plus the current window's latest turn.
 /// A completed turn stays available until deletion or the next request.
@@ -40,12 +42,19 @@ struct Run {
 
 enum Control {
     Stop,
-    Decide { step: u32, allow: bool },
+    Decide {
+        step: u32,
+        allow: bool,
+    },
+    Steer {
+        input: Steering,
+        admitted: oneshot::Sender<Result<(), &'static str>>,
+    },
 }
 
 /// A window's view of one specific turn. Safe to drop and resume.
 pub struct Subscription {
-    id: String,
+    key: TurnKey,
     cursor: Cursor,
     control: mpsc::Sender<Control>,
 }
@@ -85,7 +94,9 @@ impl Threads {
         let task = tokio::spawn(async move {
             let mut chat = conversation.lock().await;
             let (tx, rx) = mpsc::channel(128);
-            run_turn(id, chat.ask(settings, question, tx), rx, commands, publish).await;
+            let (steering, input) = mpsc::channel(Steering::LIMIT);
+            let answer = chat.ask_with_steering(settings, question, tx, input);
+            run_turn(id, answer, rx, commands, steering, publish).await;
         });
         let run = Run {
             key,
@@ -145,7 +156,7 @@ impl Run {
             return None;
         }
         Some(Subscription {
-            id: self.key.id.clone(),
+            key: self.key.clone(),
             cursor: Cursor::open(&self.feed, seen)?,
             control: self.control.clone(),
         })
@@ -157,19 +168,19 @@ impl Subscription {
     #[must_use]
     pub fn status(&self) -> Resume {
         Resume {
-            id: self.id.clone(),
+            id: self.key.id.clone(),
             approval: self.cursor.approval(),
         }
     }
 
     /// Get the next public item or preview. Safe to cancel while waiting.
     pub async fn next(&mut self) -> Option<Arc<TurnEvent>> {
-        self.cursor.next(&self.id).await
+        self.cursor.next(&self.key.id).await
     }
 
     /// Only an explicit stop for this turn can interrupt its work.
     pub async fn stop(&self, id: &str) {
-        if id == self.id {
+        if id == self.key.id {
             let _ = self.control.send(Control::Stop).await;
         }
     }
@@ -177,10 +188,62 @@ impl Subscription {
     /// Answer a specific outstanding request. Duplicate and stale decisions
     /// are ignored and a decision is never buffered for a later tool.
     pub async fn decide(&self, id: &str, step: u32, allow: bool) {
-        if id == self.id && self.cursor.can_decide(step) {
+        if id == self.key.id && self.cursor.can_decide(step) {
             let _ = self.control.send(Control::Decide { step, allow }).await;
         }
     }
+
+    /// Queue text for the next inference in this turn. Only a replayable
+    /// [`TurnEvent::Steered`] confirms consumption. If the turn stops before
+    /// that event, the message stays with the user.
+    ///
+    /// # Errors
+    /// Rejects stale turns, blank or oversized input, repeated request IDs
+    /// and messages beyond the turn's steering limit.
+    pub async fn steer(
+        &self,
+        key: &TurnKey,
+        request: String,
+        text: String,
+    ) -> Result<(), &'static str> {
+        if key != &self.key {
+            return Err(TURN_ENDED);
+        }
+        if request.len() > 64 || request.trim().is_empty() {
+            return Err("Invalid message ID.");
+        }
+        if text.len() > 64 * 1024 {
+            return Err("Shorten your message to 64 KB or less.");
+        }
+        if text.trim().is_empty() {
+            return Err("Enter a message first.");
+        }
+        let (admitted, result) = oneshot::channel();
+        self.control
+            .send(Control::Steer {
+                input: Steering { request, text },
+                admitted,
+            })
+            .await
+            .map_err(|_| TURN_ENDED)?;
+        result.await.map_err(|_| TURN_ENDED)?
+    }
+}
+
+// Serialize admission with Stop and completion for every window. Never wait
+// for capacity here. This same task must poll the consumer.
+fn enqueue(
+    steering: &mpsc::Sender<Steering>,
+    submitted: &mut HashSet<String>,
+    input: Steering,
+) -> Result<(), &'static str> {
+    if submitted.len() >= Steering::LIMIT {
+        return Err("This turn has reached its steering limit.");
+    }
+    if !submitted.insert(input.request.clone()) {
+        return Err("This message has already been submitted.");
+    }
+    steering.try_send(input).map_err(|_| TURN_ENDED)
 }
 
 async fn run_turn(
@@ -188,9 +251,11 @@ async fn run_turn(
     answer: impl Future<Output = Result<Answer, &'static str>>,
     mut rx: mpsc::Receiver<Activity>,
     mut commands: mpsc::Receiver<Control>,
+    steering: mpsc::Sender<Steering>,
     publish: watch::Sender<Timeline>,
 ) {
     let mut review: Option<(u32, oneshot::Sender<bool>)> = None;
+    let mut submitted = HashSet::new();
     let result = {
         tokio::pin!(answer);
         loop {
@@ -199,6 +264,9 @@ async fn run_turn(
                 biased;
                 control = commands.recv() => match control {
                     None | Some(Control::Stop) => break None,
+                    Some(Control::Steer { input, admitted }) => {
+                        let _ = admitted.send(enqueue(&steering, &mut submitted, input));
+                    }
                     Some(Control::Decide { step, allow }) => {
                         if let Some((_, respond)) = review.take_if(|(pending, _)| *pending == step) {
                             publish.send_modify(|state| state.approval = None);
