@@ -94,9 +94,12 @@ export function composerMenu(
   });
   prompt.addEventListener("keydown", event => {
     if (caret === undefined || event.isComposing || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
-    if (event.key === "Enter") {
+    const active = matches[index];
+    // Tab completes text, but leaves action menus and empty lists normally.
+    const complete = event.key === "Tab" && active?.replacement !== undefined && !active.button.disabled;
+    if (event.key === "Enter" || complete) {
       event.preventDefault();
-      if (!event.repeat) matches[index]?.button.click();
+      if (!event.repeat) active?.button.click();
     } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
       event.preventDefault();
       const delta = event.key === "ArrowUp" ? -1 : 1;

@@ -123,7 +123,8 @@ can quote it. Selecting instructions again requires opening Files.
 In a project chat, type **@** and part of a filename, such as `@main`,
 `@src/main` or `@release notes`. A space inside a name keeps the picker
 open. A space immediately after **@** leaves the text alone. Use the
-arrows and Enter or click a file. Escape keeps the typed text and
+arrows to highlight a file, then press Tab or Enter to insert it and
+keep typing. You can also click a file. Escape keeps the typed text and
 dismisses the picker until you type another **@**.
 The draft shows a Markdown link using a virtual path,
 such as `[main.rs](/project/src/main.rs)`. After sending, hover over the

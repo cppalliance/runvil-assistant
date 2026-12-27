@@ -69,6 +69,36 @@ test("type spaces in a file mention while leaving dismissed @ text alone", {
   await files.waitFor({ state: "hidden" });
   assert.equal(await prompt.inputValue(), prose + " [release notes.md](/project/docs/release notes.md) ");
 
+  await prompt.fill("See later");
+  await prompt.evaluate(node => node.setSelectionRange(4, 4));
+  await page.keyboard.type("@release");
+  await notes.waitFor();
+  await prompt.press("ArrowDown");
+  assert.equal(await notes.getAttribute("aria-selected"), "true");
+  await prompt.press("Tab");
+  await files.waitFor({ state: "hidden" });
+  assert.ok(await prompt.evaluate(node => document.activeElement === node));
+  assert.equal(await prompt.getAttribute("aria-activedescendant"), null);
+  await page.keyboard.type("this ");
+  assert.equal(await prompt.inputValue(), "See [release notes.md](/project/docs/release notes.md) this later");
+
+  async function tabAway(menu, key = "Tab") {
+    const draft = await prompt.inputValue();
+    await prompt.press(key);
+    await menu.waitFor({ state: "hidden" });
+    assert.equal(await prompt.inputValue(), draft);
+    assert.ok(await prompt.evaluate(node => document.activeElement !== node));
+  }
+  await prompt.fill("@release notes");
+  await notes.waitFor();
+  await tabAway(files, "Shift+Tab");
+  await prompt.fill("@missing");
+  await files.getByText("No results", { exact: true }).waitFor();
+  await tabAway(files);
+  await prompt.fill("@release notes");
+  await notes.evaluate(button => { button.disabled = true; });
+  await tabAway(files);
+
   await prompt.fill("See (");
   await page.keyboard.type("@release notes");
   await notes.waitFor();
@@ -78,9 +108,10 @@ test("type spaces in a file mention while leaving dismissed @ text alone", {
   await prompt.fill("Discuss ");
 
   await page.keyboard.type("@release /model");
-  await page.getByRole("listbox", { name: "Recent models" }).waitFor();
+  const models = page.getByRole("listbox", { name: "Recent models" });
+  await models.getByRole("option").first().waitFor();
   assert.ok(await files.isHidden());
-  await prompt.press("Escape");
+  await tabAway(models);
   assert.deepEqual(effects, []);
   assert.equal(fixture.exchanges.length, 0);
   await desktop.close(true);
