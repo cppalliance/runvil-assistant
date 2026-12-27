@@ -188,12 +188,16 @@
               <button type="button" title="Delete queued message" class="icon remove">
                 <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.75 3.75 8.5 8.5m0-8.5-8.5 8.5"/></svg>
               </button>
-              <button type="button" class="icon" aria-label="Queued message actions" aria-haspopup="menu" hidden>
+              <button type="button" class="icon" aria-label="Queued message actions" aria-haspopup="menu">
                 <svg viewBox="0 0 21 21" aria-hidden="true"><g fill="currentColor" stroke="none">
                   <circle cx="4.7" cy="10.55" r="1.5"/><circle cx="10.2" cy="10.55" r="1.5"/><circle cx="15.7" cy="10.55" r="1.5"/>
                 </g></svg>
               </button>
               <div class="chat-menu" role="menu" aria-label="Queued message actions" popover>
+                <button type="button" role="menuitem" value="edit">
+                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.34 13.66l.6-3.3 7.54-7.54a1.91 1.91 0 0 1 2.7 2.7l-7.54 7.54-3.3.6ZM9.54 3.76l2.7 2.7"/></svg>
+                  Edit message
+                </button>
                 <button type="button" role="menuitem" value="up">
                   <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13.34V2.8M3.34 7.46 8 2.8l4.66 4.66"/></svg>
                   Move up

@@ -114,13 +114,18 @@ function openFind() {
 const latest = element("latest", HTMLButtonElement);
 const send = element("send", HTMLButtonElement);
 const queue = element("queue", HTMLButtonElement);
-const showQueue = queueView(element("follow-ups", HTMLElement), element("follow-up", HTMLTemplateElement),
-  prompt, () => {
-    if (active && online && !pending) {
-      nextFollowUp(active, true);
-      prompt.focus();
-    }
-  }, refresh);
+const showQueue = queueView(
+  element("follow-ups", HTMLElement), element("follow-up", HTMLTemplateElement), prompt,
+  {
+    refresh, canEdit: canEditQueued, edit: editQueued,
+    resume() {
+      if (active && online && !pending) {
+        nextFollowUp(active, true);
+        prompt.focus();
+      }
+    },
+  },
+);
 const retry = element("retry", HTMLButtonElement);
 const status = element("connection", HTMLElement);
 const attach = element("attach", HTMLButtonElement);
@@ -311,8 +316,10 @@ function refresh() {
   viewer.sync();
   attach.disabled = selection?.kind === "reading";
   const blocked = selection && selection.kind !== "ready";
-  queue.hidden = !running || stopping || !prompt.value.trim() || !!active?.queue.paused;
-  queue.disabled = !online || !!blocked;
+  const editing = !!active?.queue.editing;
+  queue.hidden = !editing && (!running || stopping || !prompt.value.trim() || !!active?.queue.paused);
+  queue.disabled = (!editing && !online) || !!blocked || !prompt.value.trim();
+  send.hidden = editing && !running;
   showQueue(active?.queue, online && !pending);
   send.disabled = !online || (pending ? !running || stopping : !!blocked || !prompt.value.trim());
   choose.disabled = running;
@@ -699,10 +706,52 @@ function clearDraft(chat: Chat) {
   prompt.focus();
 }
 
+function canEditQueued() {
+  return !!active && !active.queue.editing && (!active.selection || active.selection.kind === "ready");
+}
+
+function loadComposer(chat: Chat, message: Outgoing) {
+  prompt.value = chat.text = message.prompt;
+  chat.quotes = message.quotes;
+  if (message.files.length) chat.selection = { kind: "ready", files: message.files };
+  else delete chat.selection;
+  prompt.setCustomValidity("");
+  showQuotes();
+  refresh();
+  prompt.focus();
+}
+
+function editQueued(message: Outgoing) {
+  if (!active || !canEditQueued()) return;
+  if (!active.queue.beginEdit(message, {
+    prompt: active.text, files: active.selection?.files ?? [], quotes: active.quotes,
+    start: prompt.selectionStart, end: prompt.selectionEnd, direction: prompt.selectionDirection,
+  })) return;
+  loadComposer(active, message);
+  prompt.setSelectionRange(message.prompt.length, message.prompt.length);
+}
+
+function finishQueuedEdit(chat: Chat, message?: Outgoing) {
+  const saved = chat.queue.finishEdit(pending?.chat === chat, message);
+  loadComposer(chat, saved);
+  prompt.setSelectionRange(saved.start, saved.end, saved.direction);
+}
+
+function undoQueuedEdit() {
+  const edit = active?.queue.editing;
+  if (!active || !edit || edit.original.prompt !== prompt.value) return false;
+  finishQueuedEdit(active);
+  return true;
+}
+
 function queueDraft() {
   if (!active || queue.hidden || queue.disabled) return;
   const message = draft(active);
   if (!message) return;
+  if (active.queue.editing) {
+    finishQueuedEdit(active, message);
+    return;
+  }
   if (!active.queue.add(message)) {
     prompt.setCustomValidity("You can queue up to 8 messages.");
     prompt.reportValidity();
@@ -756,7 +805,7 @@ function interrupt(label: string) {
   chat.queue.pause(pending.stopping || label === "Stopped");
   view.activity.end(label);
   view.finish(label);
-  const restored = !chat.text && !chat.selection && !chat.quotes.length;
+  const restored = !chat.queue.editing && !chat.text && !chat.selection && !chat.quotes.length;
   if (restored) {
     chat.text = pending.prompt;
     chat.quotes = pending.quotes;
@@ -945,10 +994,16 @@ retry.onclick = () => {
 send.onclick = submit;
 queue.onclick = queueDraft;
 prompt.onkeydown = event => {
+  if (!event.defaultPrevented && !event.isComposing && event.ctrlKey && !event.altKey && !event.shiftKey
+    && event.code === "KeyZ" && undoQueuedEdit()) {
+    event.preventDefault();
+    return;
+  }
   if (!event.defaultPrevented && !event.isComposing && !event.shiftKey && event.key === "Enter") {
     event.preventDefault();
     if (event.repeat) return;
-    if (!pending) submit();
+    if (active?.queue.editing) queueDraft();
+    else if (!pending) submit();
     else if (event.ctrlKey && !event.altKey && !event.metaKey) queueDraft();
   }
 };
@@ -975,7 +1030,7 @@ desktopMenus(
       toggleTheme: appearance.toggleTheme,
       find: openFind,
       chatId: () => active?.id,
-      attachPaste,
+      attachPaste, undoQueuedEdit,
     },
 );
 element("close-search", HTMLButtonElement).onclick = () => { switcher.close(); };

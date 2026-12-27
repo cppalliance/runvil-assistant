@@ -14,9 +14,10 @@ and UI checks. No live provider calls. Use `ui/test/<suite>.test.mjs`.
 
 ## Current story
 
-Edit a queued message (227463, 774610, 509236). Remove it for editing
-in the composer. Restore the user's other draft, selection and files.
-Check cancellation, switching chats and a reply finishing while editing.
+Recall from an empty composer with ArrowUp (774610 h3, wkMT).
+Edit the last queued message first. Otherwise recall sent text in this
+chat. Verify caret, modifiers, arrow down, switching chats and no send.
+**Run VibeLight after the next commit at offset 100.**
 
 ## Verified state
 
@@ -32,30 +33,19 @@ See queued-text and target/queued-text.png for 700 ms hover, click and
 Enter previews (227463) with plain text, preserved selection and Escape.
 See queue-menu for Move up/down (227463), focus, order at the provider,
 paused queues and exact anchoring at both widths. See target/queue-menu.png.
-See queue-grip for pointer and keyboard moves, cancellation during
-completion and scrolling (227463, APJO). See target/queue-grip.png.
+See queue-grip for drag/keyboard moves during completion (227463, APJO).
+See queue-edit (774610, 509236) for editing, Ctrl+Z, draft restoration,
+attachments and Stop. If editing outlasts the running turn, restoring
+the message pauses the queue until Resume. This is a local safety choice.
 
-Image preview has Zoom to fit, presets, arrow and drag panning (uHQz,
-56613 and 182679). See zoom and target/zoom.png for focus, resize and
-switching. Ctrl+wheel and Ctrl with plus, minus or 0 follow uHQz and zi5V. WebView2 can
-scale injected wheel distances. Test focal point and app zoom instead.
-See file-viewer, paste, file-options and rich-preview for attachment
-snapshots, original text and inert Markdown up to 64 KiB. Ctrl+F (154702)
-has independent chat and file queries. See file-find and target/file-find.png.
-Activate the editor after file selection before sending shortcuts in desktop tests.
-File-only Match case and Whole word (154702 and 279239) preserve literal
-punctuation. See find-options and target/find-options.png.
-Select a file passage, Add to chat, then attach an optional comment
-(996625, 868743). The file-note suite checks selection, cancellation,
-oversize retry and what reaches the provider. See target/file-note.png.
-Ctrl+Alt+B toggles the right panel when a file is open (465127 N3YE,
-Wprm and 182679). See side-panel for preserved scroll, disposal,
-keyboard focus and narrow overlay. Ctrl+W and Ctrl+F4 (182679) close
-the focused tab even during Find. See target/side-panel.png.
-Ctrl+Shift+T reopens available snapshots in reverse order per chat
-(yA04, 151612). See reopen for removal, same name and focus.
-Model shortcuts Ctrl+Shift+M, Alt+M and /model are covered by
-model-keys, recent-models and model-command. See README.
+See zoom for pointer, keyboard and fit (uHQz and zi5V). See file-viewer,
+paste, file-options, rich-preview, file-find and find-options for text
+snapshot previews, Ctrl+F, original text and inert Markdown up to 64 KiB.
+Select a passage and Add to chat with an optional comment (996625,
+868743). See file-note. Ctrl+Alt+B toggles the side panel, Ctrl+W or
+Ctrl+F4 closes the focused tab, Ctrl+Shift+T reopens (182679, yA04).
+See side-panel and reopen. Model shortcuts Ctrl+Shift+M, Alt+M and
+/model are covered by model-keys, recent-models and model-command.
 Shell approval always shows the whole script. See shell-command and
 shell-output for folded history, scroll fade and copy. See shell-time for
 Bashkit e4c3ed6 block_until_ms, 30s cap and validation. target/timeout.png.
@@ -77,7 +67,7 @@ See recovery and reconnect suites for interruptions and offline edits.
 Drafts, registered projects and appearance persist locally. Completed
 chats, attachments and quotes stay in memory.
 
-GitHub Actions green through 4c94e97. Check 4f8f751, HEAD (grip)
+GitHub Actions green through 6ccbd9f. Check HEAD (edit queued message)
 and open PRs between changes. No PR at last check. Never wait for CI.
 
 ## VibeLight
@@ -107,6 +97,5 @@ codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png. At 1121 × 758
 CSS pixels, sidebar 250 px, header 34 px, conversation 708 px wide,
 composer 14 px from bottom. Compare both 1121 and 390 wide. Either
 installed Codex bundle works. Check exact icons and fonts. Runvil branding.
-Re-rank after each delivery. Check keyboard recall with an empty composer
-(774610, cK.Y), image copy and practical project context.
-Leave GitHub login until late.
+Re-rank after each delivery. Check image copy, stopping from the keyboard
+and practical project context. Leave GitHub login until late.

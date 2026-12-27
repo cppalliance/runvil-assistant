@@ -6,19 +6,51 @@ import { reorderMessages } from "./queue-reorder";
 // The next draft can change independently, including its attachments.
 export type Outgoing = { prompt: string; files: Picked[]; quotes: string[] };
 
+type Draft = Outgoing & { start: number; end: number; direction: "forward" | "backward" | "none" };
+type Edit = {
+  original: Outgoing;
+  previous: Outgoing | undefined;
+  next: Outgoing | undefined;
+  draft: Draft;
+};
+
 export class FollowUps {
   messages: readonly Outgoing[] = [];
   paused = "";
+  editing: Edit | undefined;
 
   add(message: Outgoing): boolean {
-    if (this.messages.length >= 8 || this.paused) return false;
+    if (this.messages.length >= 8 || this.paused || this.editing) return false;
     this.messages = [...this.messages, message];
     return true;
   }
 
   remove(message: Outgoing): void {
     this.messages = this.messages.filter(item => item !== message);
-    if (!this.messages.length) this.paused = "";
+    if (!this.messages.length && !this.editing) this.paused = "";
+  }
+
+  beginEdit(original: Outgoing, draft: Draft): boolean {
+    const index = this.messages.indexOf(original);
+    if (index < 0 || this.editing) return false;
+    this.editing = { original, previous: this.messages[index - 1], next: this.messages[index + 1], draft };
+    this.remove(original);
+    return true;
+  }
+
+  // Earlier messages may already have been sent. Restore relative to
+  // the surviving neighbors, never to a stale array index.
+  finishEdit(running: boolean, replacement?: Outgoing): Draft {
+    if (!this.editing) throw new Error("Missing queued message edit");
+    const { previous, next, original, draft } = this.editing;
+    const messages = [...this.messages];
+    const after = previous ? messages.indexOf(previous) : -1;
+    const before = next ? messages.indexOf(next) : -1;
+    messages.splice(after >= 0 ? after + 1 : Math.max(0, before), 0, replacement ?? original);
+    this.messages = messages;
+    this.editing = undefined;
+    if (!running && !this.paused) this.pause(false);
+    return draft;
   }
 
   move(message: Outgoing, destination: number): void {
@@ -31,7 +63,7 @@ export class FollowUps {
   }
 
   pause(interrupted: boolean): void {
-    if (this.messages.length) this.paused = interrupted ? "Queue paused because you interrupted" : "Queue paused";
+    if (this.messages.length || this.editing) this.paused = interrupted ? "Queue paused because you interrupted" : "Queue paused";
   }
 
   // Only a complete, uninterrupted answer or a deliberate Resume can
@@ -102,26 +134,34 @@ function previewMessage(label: HTMLElement, message: string, position: number) {
   };
 }
 
-function messageActions(row: HTMLLIElement, index: number, count: number, move: (to: number) => void) {
-  if (count === 1) return;
+function messageActions(
+  row: HTMLLIElement, index: number, count: number, canEdit: () => boolean, edit: () => void, move: (to: number) => void,
+) {
   const trigger = row.querySelector<HTMLButtonElement>("[aria-haspopup]");
   const menu = row.querySelector<HTMLElement>('[role="menu"]');
+  const change = menu?.querySelector<HTMLButtonElement>('[value="edit"]');
   const up = menu?.querySelector<HTMLButtonElement>('[value="up"]');
   const down = menu?.querySelector<HTMLButtonElement>('[value="down"]');
-  if (!trigger || !menu || !up || !down) throw new Error("Missing queued message actions");
-  trigger.hidden = false;
+  if (!trigger || !menu || !change || !up || !down) throw new Error("Missing queued message actions");
   trigger.popoverTargetElement = menu;
   up.hidden = index === 0;
   down.hidden = index === count - 1;
-  (up.hidden ? down : up).autofocus = true;
-  menuNavigation(menu, [up, down]);
+  menu.onbeforetoggle = () => {
+    change.disabled = !canEdit();
+    change.autofocus = !change.disabled;
+    (up.hidden ? down : up).autofocus = change.disabled;
+  };
+  menuNavigation(menu, [change, up, down]);
+  change.onclick = edit;
   up.onclick = () => { move(index - 1); };
   down.onclick = () => { move(index + 1); };
 }
 
 export function queueView(
-  host: HTMLElement, template: HTMLTemplateElement, editor: HTMLTextAreaElement, resume: () => void, refresh: () => void,
+  host: HTMLElement, template: HTMLTemplateElement, editor: HTMLTextAreaElement,
+  actions: { resume: () => void; refresh: () => void; canEdit: () => boolean; edit: (message: Outgoing) => void },
 ): (queue: FollowUps | undefined, idle: boolean) => void {
+  const { resume, refresh, canEdit, edit } = actions;
   const list = host.querySelector("ol");
   const status = host.querySelector("p");
   const button = host.querySelector("button");
@@ -160,7 +200,7 @@ export function queueView(
       previewMessage(text, message.prompt, index + 1);
       grip.hidden = queue.messages.length < 2;
       grip.setAttribute("aria-label", "Reorder queued message " + (index + 1).toString() + ": " + summary(message.prompt));
-      messageActions(row, index, queue.messages.length, to => {
+      messageActions(row, index, queue.messages.length, canEdit, () => { edit(message); }, to => {
         if (row.isConnected) move(message, to, "[aria-haspopup]");
       });
       remove.setAttribute("aria-label", "Delete queued message " + (index + 1).toString());

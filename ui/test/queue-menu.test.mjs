@@ -37,7 +37,10 @@ test("move queued requests with their files while running or paused", {
   await editor.press("Enter");
   await next("Plan");
   await add("Summarize");
-  assert.equal(await actions.count(), 0);
+  await actions.first().click();
+  await menu.getByRole("menuitem", { name: "Edit message" }).waitFor();
+  assert.ok(await up.isHidden() && await down.isHidden());
+  await page.keyboard.press("Escape");
   await page.locator("#source").setInputFiles({
     name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("only in this turn"),
   });
@@ -54,7 +57,7 @@ test("move queued requests with their files while running or paused", {
   assert.deepEqual(await order(), ["notes.txt · Read the file", "Summarize", "Start here"]);
   await actions.nth(1).press("Enter");
   await up.waitFor();
-  assert.ok(await focused(up));
+  assert.ok(await focused(menu.getByRole("menuitem", { name: "Edit message" })));
   await page.keyboard.press("ArrowUp");
   assert.ok(await focused(down));
   await anchored(actions.nth(1));
@@ -70,6 +73,7 @@ test("move queued requests with their files while running or paused", {
   await up.click();
   await actions.nth(1).press("Enter");
   await up.waitFor();
+  await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   assert.deepEqual(await order(), ["Start here", "notes.txt · Read the file", "Summarize"]);
   assert.deepEqual(await editor.evaluate(node => [node.value, node.selectionStart, node.selectionEnd]),

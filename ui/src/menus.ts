@@ -17,6 +17,7 @@ export function menuNavigation(menu: HTMLElement, actions: HTMLButtonElement[]):
 type PasteTarget = {
   chatId: () => string | undefined;
   attachPaste: (text: string) => boolean;
+  undoQueuedEdit: () => boolean;
 };
 
 function editing(editor: HTMLTextAreaElement, notice: HTMLElement, target: PasteTarget): Item[] {
@@ -51,7 +52,7 @@ function editing(editor: HTMLTextAreaElement, notice: HTMLElement, target: Paste
     if (current() && text && !target.attachPaste(text)) apply("insertText", text);
   };
   return [
-    { label: "Undo", keys: "Ctrl+Z", run: () => { apply("undo"); } },
+    { label: "Undo", keys: "Ctrl+Z", run: () => { if (!target.undoQueuedEdit()) apply("undo"); } },
     { label: "Redo", keys: "Ctrl+Y", run: () => { apply("redo"); } },
     { label: "Cut", keys: "Ctrl+X", run: () => { apply("cut"); } },
     { label: "Copy", keys: "Ctrl+C", run: () => {

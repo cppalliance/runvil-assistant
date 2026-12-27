@@ -288,6 +288,14 @@ or **Esc** to cancel. Until you drop, the original order still applies.
 Files and passages move with the message. Each starts after the previous
 reply finishes, even if you switch chats. You can keep drafting in either chat.
 
+Choose **… → Edit message** to take a waiting message out of the queue
+and put it in the composer. Other queued messages can still run. Use
+**Queue** or **Enter** to put the revision back beside its neighbors.
+To undo the edit, use **Ctrl+Z** until the original text is back, then
+press **Ctrl+Z** once more. Both actions restore your previous draft,
+including its files, selection and passages. If the chat is now idle,
+choose **Resume** when you're ready.
+
 Stop, a provider error, an incomplete answer or a disconnect pauses the
 remaining messages. Choose **Resume** to continue with the model selected in
 that chat. Check the last answer first. A lost connection can leave the last
