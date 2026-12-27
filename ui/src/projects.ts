@@ -27,8 +27,8 @@ function folderPages(list: HTMLUListElement, more: HTMLButtonElement, toggle: HT
   function show(open: boolean) {
     list.hidden = !open;
     toggle.setAttribute("aria-expanded", String(open));
-    toggle.title = open ? "Collapse folder" : "Expand folder";
-    toggle.setAttribute("aria-label", toggle.title + " " + toggle.textContent.trim());
+    const action = open ? "Collapse folder" : "Expand folder";
+    toggle.setAttribute("aria-label", action + " " + toggle.textContent.trim());
     refresh();
   }
 
@@ -57,6 +57,7 @@ export function projectGroups(
   template: HTMLTemplateElement,
   start: (id: string) => void,
   requestRemoval: (id: string, name: string) => void,
+  preview: (button: HTMLButtonElement, id: string) => void,
 ): {
   add: (project: Project) => void;
   ids: () => IterableIterator<string>;
@@ -88,6 +89,7 @@ export function projectGroups(
       menu.showPopover();
     };
     label.textContent = name;
+    preview(toggle, id);
     list.id = "chats-" + id;
     toggle.setAttribute("aria-controls", list.id);
     create.title = "Start new chat in " + name;

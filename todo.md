@@ -14,10 +14,11 @@ and UI checks. No live provider calls. Use `ui/test/<suite>.test.mjs`.
 
 ## Current story
 
-Hover over or keyboard-focus a project folder. Show the name and
-live counts for chats, waiting, unread and active even when collapsed.
-Don't change the selected chat. Dismiss with Escape, scroll, click or
-leaving. See 116919 and G14k for counts, 240 ms delay, layout and offset.
+Rename a project in its preview. Click the name, select all, save on
+Enter or blur, cancel on Escape. See 116919, D3ym, i8cw. Change the
+local label only. Preserve the actual folder, project ID, pins, drafts
+and permissions. Reject duplicate or unreadable labels in Rust. Verify
+the next approval, failure recovery, reconnect and relaunch.
 
 ## Verified state
 
@@ -25,20 +26,18 @@ README.md lists features, shortcuts and suites. Windows desktop tests
 redirect RUNVIL_ASSISTANT_DATA_DIR and use a local provider through
 runvil-client. Run tools/build-portable.ps1 for an extracted ZIP test.
 All 38 desktop scenarios passed on the extracted ZIP 1e73054 in 281s.
-Profile tests prove relative overrides never open default drafts, keep
-changes in memory and preserve the absolute profile across relaunch.
+See profile for invalid overrides. Never fall back to a default directory.
+See project-preview (116919, G14k) for 240 ms hover, keyboard focus,
+live counts including pinned chats, and wide and narrow alignment.
 The picker and tool approvals share Project::supports_label. New labels
 must be safe to display. Existing folders remain removable on retry.
 See project-attachment for /project collisions. Keep all paths for the
 permission check. Read reaches the temporary file, content searches
 require a narrower path. No SearchAttachment without a searchable file.
-Queue (HnJW, 227463, nABZ) uses Ctrl+Enter while running. Eight
-follow-ups per chat in memory. See queue, queued-text, queue-menu and
-queue-grip for separate drafts, hover previews, drag and keyboard moves.
-See queue-edit (774610, 509236) for editing, Ctrl+Z, draft restoration
-and Stop. An edit outlasting the turn pauses on restore until Resume.
-See prompt-history for ArrowUp, queue priority and 20 prompts per chat
-(wkMT, hauU).
+Ctrl+Enter queues 8 messages per chat. See queue, queued-text,
+queue-menu, queue-grip and queue-edit for ordering and Ctrl+Z. An edit
+outlasting a turn pauses on restore. See prompt-history for ArrowUp and
+20 prompts per chat (HnJW, 227463, nABZ, 774610, wkMT, hauU).
 
 See escape-stop (HnJW, 774610, LywJ) for stopping the active reply,
 500 ms after dismissing controls. Use Stop for a pending approval.
@@ -66,7 +65,7 @@ See recovery and reconnect suites for interruptions and offline edits.
 Drafts, registered projects and appearance persist locally. Completed
 chats, attachments and quotes stay in memory.
 
-GitHub Actions green through d410e8a. Check HEAD (Escape).
+GitHub Actions green through 1905f9d. Check HEAD (project preview).
 No PR at last check.
 Never wait for CI. Check pushed SHAs and PRs between local changes.
 
@@ -101,5 +100,5 @@ codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png. At 1121 × 758
 CSS pixels, sidebar 250 px, header 34 px, conversation 708 px wide,
 composer 14 px from bottom. Compare both 1121 and 390 wide. Either
 installed Codex bundle works. Check exact icons and fonts. Runvil branding.
-Re-rank after each delivery. Check project summaries, rename and
+Re-rank after each delivery. Check project rename and
 practical project context. Leave GitHub login until late.

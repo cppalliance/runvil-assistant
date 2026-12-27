@@ -5,6 +5,7 @@ import { FollowUps, queueView } from "./follow-ups";
 import type { Outgoing } from "./follow-ups";
 import { PromptHistory } from "./prompt-history";
 import { projectGroups } from "./projects";
+import { projectPreview } from "./project-preview";
 import { desktopMenus } from "./menus";
 import { titlebar } from "./titlebar";
 import type { Selection } from "./attachment";
@@ -44,11 +45,13 @@ const showSectionActivity = sectionActivity();
 const addProject = element("add-project", HTMLButtonElement);
 const projectName = element("project-name", HTMLElement);
 const projectWarning = element("project-warning", HTMLElement);
+const preview = projectPreview(element("project-preview", HTMLElement), () => allChats);
 const projects = projectGroups(
   element("projects", HTMLElement),
   element("folder", HTMLTemplateElement),
   id => { select(undefined, id); },
   (id, name) => { removeProject.open(id, name); },
+  preview.track,
 );
 const chats = element("chats", HTMLUListElement);
 const optionsMenu = element("sidebar-menu", HTMLElement);
@@ -343,6 +346,7 @@ function refresh() {
     pending.chat.button.classList.add("running");
   }
   showSectionActivity(pending?.chat.button, approval);
+  preview.refresh();
   const elsewhere = approval ? approval + " · Ctrl+Alt+A" : "Working in another chat";
   status.textContent = online
     ? (pending && !running ? elsewhere : "")
@@ -514,6 +518,7 @@ function chatActions(get: () => Chat | undefined): ChatActions {
     toggleUnread() {
       const button = readable()?.button;
       if (button) markUnread(button, !button.classList.contains("unread"));
+      preview.refresh();
     },
   };
 }

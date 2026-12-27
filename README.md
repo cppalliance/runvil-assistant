@@ -53,6 +53,10 @@ to the compose icon on its right to start another chat under it.
 A project starts with five chats visible. **Show more** reveals the next ten.
 **Show less** folds the list again. Searching for an older chat and choosing
 it reveals its row in the project.
+Hover over a folder or tab to its name to preview the number of chats.
+The count includes pinned chats and those hidden under **Show more**.
+The preview also shows how many are waiting for approval, unread or
+active. Press Escape to dismiss it without opening the folder.
 **New chat** starts outside the project. The app keeps folder paths in
 its local draft file. Adding a project sends nothing to a provider.
 Choose a folder with a name that can appear in tool approvals. Names
@@ -500,7 +504,8 @@ checks long clipboard text, `files` checks on-request sharing,
 `bookmarks` checks message navigation, `failures` checks provider errors,
 `sidebar` covers collapsed sections, `unread`
 checks background replies,
-`projects` covers folders and project tools, `project-attachment` checks
+`projects` covers folders and project tools, `project-preview` checks
+folder counts during a reply, `project-attachment` checks
 when a temporary path has the same name as the project root,
 and `window` covers chat, attachments, approvals and recovery. Pass multiple
 names to cover a change across features. Every selection includes `smoke`,
