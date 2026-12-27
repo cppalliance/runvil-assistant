@@ -50,10 +50,10 @@ export function messageNavigation(transcript: HTMLElement, rail: HTMLElement): {
     }
   }, { root: transcript, rootMargin: "-16px 0px 0px" });
 
-  function jump(question: Element, highlight: boolean) {
+  function jump(question: Element, via: "click" | "drag" | "keyboard") {
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    question.scrollIntoView({ block: "start", behavior: reduce ? "instant" : "smooth" });
-    if (!highlight || reduce) return;
+    question.scrollIntoView({ block: "start", behavior: reduce || via === "drag" ? "instant" : "smooth" });
+    if (via === "keyboard" || reduce) return;
     const flash = "color-mix(in srgb, var(--ink) 14%, transparent)";
     question.animate([
       { backgroundColor: flash },
@@ -78,9 +78,32 @@ export function messageNavigation(transcript: HTMLElement, rail: HTMLElement): {
     }
     if (!target) return false;
     dismiss();
-    jump(target, false);
+    jump(target, "keyboard");
     return true;
   }
+
+  // Capture keeps the gesture alive if the pointer drifts outside the
+  // narrow column. A click after dragging must not jump back to the start.
+  let drag: { pointer: number; current: HTMLButtonElement } | undefined;
+  let moved = false;
+  list.onpointermove = event => {
+    if (drag?.pointer !== event.pointerId || !(event.buttons & 1)) return;
+    const rect = list.getBoundingClientRect();
+    const y = Math.max(rect.top, Math.min(rect.bottom - 1, event.clientY));
+    const target = document.elementFromPoint(rect.left + rect.width / 2, y);
+    if (!(target instanceof HTMLButtonElement) || !list.contains(target) || target === drag.current) return;
+    for (const [question, marker] of markers) {
+      if (marker !== target) continue;
+      moved = true;
+      drag.current = marker;
+      marker.focus({ preventScroll: true });
+      jump(question, "drag");
+      break;
+    }
+  };
+  list.onlostpointercapture = event => {
+    if (drag?.pointer === event.pointerId) drag = undefined;
+  };
 
   function mark(row: HTMLElement) {
     const question = row.querySelector<HTMLElement>(".question");
@@ -102,13 +125,22 @@ export function messageNavigation(transcript: HTMLElement, rail: HTMLElement): {
     button.onpointerenter = reveal;
     button.onfocus = reveal;
     button.onblur = () => { if (selected === button) dismiss(); };
-    button.onclick = () => { jump(question, true); };
+    button.onpointerdown = event => {
+      if (event.button !== 0 || !event.isPrimary) return;
+      moved = false;
+      drag = { pointer: event.pointerId, current: button };
+      button.setPointerCapture(event.pointerId);
+      reveal();
+    };
+    button.onclick = event => {
+      if (!moved || event.detail === 0) jump(question, "click");
+    };
     list.append(button);
     markers.set(question, button);
     visible.observe(question);
   }
 
-  rail.onpointerleave = dismiss;
+  rail.onpointerleave = () => { if (!drag) dismiss(); };
   rail.onkeydown = event => {
     if (event.key === "Escape") dismiss();
   };
@@ -116,6 +148,7 @@ export function messageNavigation(transcript: HTMLElement, rail: HTMLElement): {
   return {
     move,
     show(body) {
+      drag = undefined;
       dismiss();
       visible.disconnect();
       markers.clear();

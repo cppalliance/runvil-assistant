@@ -137,7 +137,8 @@ the reply. Switching chats preserves your reading position.
 In a wide chat with at least four sent messages, a column of small marks
 appears to the left of the conversation. Hover over a mark or focus it
 with Tab to preview the question and reply. Click it or press Enter to
-return to that question. Escape dismisses the preview. Narrow windows
+return to that question. Drag along the marks to move through several
+questions and release to stay there. Escape dismisses the preview. Narrow windows
 hide the marks to leave room for the conversation. At any width, press
 **Alt+↑** or **Alt+↓** to move between your messages while drafting.
 Partway through a long answer, **Alt+↑** first returns to its question.

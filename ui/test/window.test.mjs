@@ -1711,6 +1711,20 @@ async function checkMessageNavigation(page) {
   await first.press("Enter");
   assert.equal(await log.evaluate(node => node.scrollTop), 0);
   assert.equal(await log.locator(".question").first().evaluate(node => node.getAnimations().length), 0);
+  const third = rail.getByRole("button", { name: "Jump to user message 3" });
+  const thirdBox = await third.boundingBox();
+  await first.hover();
+  await page.mouse.down();
+  await page.mouse.move(thirdBox.x - 20, thirdBox.y + thirdBox.height / 2);
+  await preview.getByText("What source files are here?").waitFor();
+  const destination = await log.evaluate(node => node.scrollTop);
+  assert.ok(destination > 0);
+  await page.mouse.up();
+  assert.equal(await log.evaluate(node => node.scrollTop), destination);
+  assert.ok(await log.evaluate(node => Math.abs(node.querySelectorAll(".question")[2].getBoundingClientRect().top
+    - node.getBoundingClientRect().top - 28) <= 1));
+  await first.click();
+  assert.equal(await log.evaluate(node => node.scrollTop), 0);
   await page.setViewportSize({ width: 390, height: 720 });
   await rail.waitFor({ state: "hidden" });
   await prompt.focus();

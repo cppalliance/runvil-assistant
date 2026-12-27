@@ -902,12 +902,12 @@
     opacity: 0.6;
   }
 
-  .markers :is(button:has(+ button:hover), button:hover + button) { --stretch: 0.77; }
-  .markers :is(button:has(+ button + button:hover), button:hover + button + button) { --stretch: 0.54; }
-  .markers :is(button:has(+ button + button + button:hover), button:hover + button + button + button) { --stretch: 0.385; }
+  .markers :is(button:has(+ [aria-describedby]), [aria-describedby] + button) { --stretch: 0.77; }
+  .markers :is(button:has(+ button + [aria-describedby]), [aria-describedby] + button + button) { --stretch: 0.54; }
+  .markers :is(button:has(+ button + button + [aria-describedby]), [aria-describedby] + button + button + button) { --stretch: 0.385; }
   .markers [aria-describedby] { anchor-name: --message; }
 
-  #message-nav :is(button:hover, button:focus-visible)::before {
+  #message-nav :is([aria-describedby], button:focus-visible)::before {
     transform: scaleX(1);
     background: var(--ink);
     opacity: 1;
