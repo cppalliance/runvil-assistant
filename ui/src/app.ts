@@ -211,10 +211,11 @@ const viewer = fileViewer(panel, () => active, find, clearSelection, {
   search: filenames.inProject,
   project: () => activeProject,
   addToChat(path) {
+    if (prompt.readOnly) return;
     viewer.revealChat();
     insertProjectMention(prompt, path);
   },
-  canShare: () => !!activeProject && !pending && !active?.queue.editing,
+  canShare: () => !!activeProject && !prompt.readOnly && !pending && !active?.queue.editing,
   share(instructions) {
     active ??= addChat();
     active.instructions = instructions;
@@ -247,7 +248,7 @@ type Chat = {
   quotes: string[];
   pinned: boolean;
   project: string | null;
-  id: string;
+  readonly id: string;
   title: string | null;
   text: string;
   model: string;
@@ -338,7 +339,7 @@ function remember() {
   const selected = active ? open.indexOf(active) : -1;
   const snapshot: Drafts = {
     appearance: appearance.read(projects.pinnedIds()),
-    items: open.map(({ text, model, title, effort, project, pinned }) => ({ text, model, title, effort, project, pinned })),
+    items: open.map(({ id, text, model, title, effort, project, pinned }) => ({ id, text, model, title, effort, project, pinned })),
     selected: selected === -1 ? null : selected,
   };
   oversized = new TextEncoder().encode(JSON.stringify(snapshot)).length > 760 * 1024;
@@ -354,7 +355,8 @@ function restore(savedDrafts: Drafts | null, reloaded?: Chat) {
     projects.restorePins(savedDrafts.appearance.pinnedProjects);
     // Preserve text already entered while waiting for the first handshake.
     const current = active;
-    const recovered = savedDrafts.items.map(item => addChat(item));
+    // A first Send can reach Rust just before its draft update is lost.
+    const recovered = savedDrafts.items.map(item => item.id === reloaded?.id ? reloaded : addChat(item));
     for (const id of projects.ids()) projects.find(id)?.refresh();
     const selection = savedDrafts.selected;
     const chat = current ?? reloaded ?? (selection === null ? undefined : recovered[selection]);
@@ -412,24 +414,27 @@ function refresh() {
   if (shortcut) send.setAttribute("aria-keyshortcuts", "Escape");
   else send.removeAttribute("aria-keyshortcuts");
   send.classList.toggle("stop", running);
+  const deleting = !!active && deletion.pending(active.id);
+  prompt.readOnly = deleting;
   const selection = active?.selection;
   showFiles(selection);
   viewer.sync();
-  attach.disabled = selection?.kind === "reading";
+  attach.disabled = deleting || selection?.kind === "reading";
   const blocked = selection && selection.kind !== "ready";
   const editing = !!active?.queue.editing;
   queue.hidden = !editing && (!running || stopping || !prompt.value.trim() || !!active?.queue.paused);
   queue.disabled = (!editing && !online) || !!blocked || !prompt.value.trim();
   send.hidden = editing && !running;
-  choose.disabled = running;
-  mcp.sync(editing ? null : active?.mcp ?? null, online && !pending && !editing);
+  choose.disabled = deleting || running;
+  mcp.sync(editing ? null : active?.mcp ?? null, online && !pending && !editing && !deleting);
   showInstructions(editing ? null : active?.instructions?.path ?? null);
   const selector = active?.model || defaultModel;
   modelName.textContent = selector || "Choose model";
   effort.show(online ? selector : "", active?.effort ?? null, running);
   // A new turn needs a confirmed choice. An in-flight turn keeps the
   // settings it started with, including while steering or stopping it.
-  const problem = online && !running ? effort.problem(selector, active?.effort ?? null) : "";
+  const problem = deleting ? "Deletion is unconfirmed. Reconnect or try deleting this chat again."
+    : online && !running ? effort.problem(selector, active?.effort ?? null) : "";
   if (effortNotice.textContent !== problem) {
     effortNotice.textContent = problem;
     effortNotice.hidden = !problem;
@@ -475,6 +480,8 @@ latest.onclick = () => {
 };
 
 function select(chat?: Chat, project = chat?.project ?? null) {
+  // An open search can still contain a row deleted during reconnect.
+  if (chat && !allChats.includes(chat)) return;
   mcp.close();
   if (chat !== active || activeProject !== project) viewer.leaveProject();
   mentions.dismiss();
@@ -565,11 +572,13 @@ const removeProject = removalDialog(element("remove-project", HTMLDialogElement)
   prompt.focus();
 });
 
-const deletion = removalDialog(element("delete-chat", HTMLDialogElement), thread => {
+const deleteDialog = element("delete-chat", HTMLDialogElement);
+deleteDialog.onclose = refresh;
+const deletion = removalDialog(deleteDialog, thread => {
   if (pending) return "Finish or stop the running request before deleting a chat.";
   if (!online || !transmit({ kind: "delete", thread })) return "Reconnect and try again.";
   return null;
-}, thread => {
+}, (thread, foreground) => {
   const index = allChats.findIndex(chat => chat.id === thread);
   if (index < 0) return;
   const [removed] = allChats.splice(index, 1);
@@ -580,6 +589,7 @@ const deletion = removalDialog(element("delete-chat", HTMLDialogElement), thread
   else {
     refresh();
     remember();
+    if (!foreground) return;
     if (!sidebar.hidden && active) active.button.focus({ preventScroll: true });
     else prompt.focus();
   }
@@ -652,9 +662,10 @@ function addChat(draft?: Draft): Chat {
     queue: new FollowUps(),
     history: new PromptHistory(),
     quotes: [],
-    id: crypto.randomUUID(), button, project: activeProject, title: null, pinned: false,
+    button, project: activeProject, title: null, pinned: false,
     text: prompt.value, model: defaultModel, effort: null,
     ...draft,
+    id: draft?.id ?? crypto.randomUUID(),
     body: document.createElement("div"), scroll: null,
   };
   allChats.push(chat);
@@ -701,6 +712,7 @@ fileInput.onchange = () => {
 fileTransfers(prompt, element("drop-target", HTMLElement), addFiles, attachPaste);
 
 function attachPaste(text: string) {
+  if (prompt.readOnly) return false;
   if (active?.selection && active.selection.kind !== "ready") return false;
   const files = active?.selection?.files ?? [];
   const paste = pastedText(files, text);
@@ -891,7 +903,7 @@ function clearDraft(chat: Chat) {
 }
 
 function canEditQueued() {
-  return !!active && !active.queue.editing && (!active.selection || active.selection.kind === "ready");
+  return !!active && !prompt.readOnly && !active.queue.editing && (!active.selection || active.selection.kind === "ready");
 }
 
 function loadComposer(chat: Chat, message: Outgoing) {
@@ -972,7 +984,7 @@ function startTurn(
   context: { mcp: string | null; instructions: Instructions | null } = { mcp: null, instructions: null },
 ): boolean {
   const model = chat.model || defaultModel;
-  if (pending || !online || !model || effort.problem(model, chat.effort)) return false;
+  if (pending || !online || !model || deletion.pending(chat.id) || effort.problem(model, chat.effort)) return false;
   const id = crypto.randomUUID();
   const { prompt: text, files, quotes } = message;
   const input: TurnInput = {
@@ -1008,8 +1020,7 @@ function displayTurn(chat: Chat, message: Outgoing, input: TurnInput, recovery?:
 function rebuildTurn(recovery: RestoredTurn): Chat {
   const { input, followUp, queue, steering } = recovery;
   const { thread, prompt, quotes, model, effort, project } = input;
-  const chat = addChat({ text: prompt, model, effort, project, pinned: false, title: null });
-  chat.id = thread;
+  const chat = addChat({ id: thread, text: prompt, model, effort, project, pinned: false, title: null });
   chat.text = followUp;
   chat.queue.restore(queue, steering);
   displayTurn(chat, { prompt, quotes, files: input.files.map(restoredFile) }, input, recovery);
@@ -1211,6 +1222,7 @@ function receive(event: Event) {
     const reloaded = event.restore ? rebuildTurn(event.restore) : undefined;
     if (!event.resume) rememberTurn(null);
     resumeTurn(event.resume);
+    deletion.reconnect();
     restore(event.drafts, reloaded);
     refresh();
     return;
@@ -1361,6 +1373,7 @@ function recall(event: KeyboardEvent) {
 send.onclick = submit;
 queue.onclick = queueDraft;
 prompt.onkeydown = event => {
+  if (prompt.readOnly) return;
   recall(event);
   if (!event.defaultPrevented && !event.isComposing && event.ctrlKey && !event.altKey && !event.shiftKey
     && event.code === "KeyZ" && undoQueuedEdit()) {

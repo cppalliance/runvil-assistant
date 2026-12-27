@@ -172,12 +172,16 @@ saves only unsent first messages across launches.
 
 To delete a chat, open **•••** or right-click its title and choose **Delete**.
 **Ctrl+Shift+Delete** opens the confirmation for the current chat.
-Cancel or press Escape to keep it. Finish or stop the running request first.
-Deletion removes this app's in-memory history and updates saved drafts.
-After the app receives the revised draft list, a delayed save from an
-older connection cannot bring back a deleted draft. If you close the
-window before the updated list reaches the app, the old list may reopen.
+Before confirming, cancel or press Escape to keep it. Finish or stop the
+running request first. Once confirmed, deletion removes the chat and its
+saved draft together. Other drafts with identical titles or text stay put.
 It cannot recall anything already sent to a provider.
+
+If the confirmation reply is lost, the chat stays visible and read-only.
+Closing the warning doesn't cancel the deletion. Reconnect or retry
+**Delete** for that chat. You can keep editing other chats in the meantime.
+Confirmation means the app removed the chat in memory. A crash before
+the next disk write can still leave a draft on disk.
 
 Reloading the window keeps the selected project even before you type a
 first message. The window remembers only its project ID. A restored turn
@@ -185,8 +189,11 @@ or selected draft takes priority. **New chat** outside a project clears
 the selection. Tool access still requires approval.
 
 Unsent new chats reopen with the app. The local draft file holds the text,
-model names and which draft was selected. Clear the text to remove a saved
-draft. File attachments, completed chats and follow-up drafts stay in memory.
+model names, a stable ID for each draft and which draft was selected.
+Clear the text to remove a saved draft. File attachments, completed chats
+and follow-up drafts stay in memory. Opening older drafts adds IDs on
+the next save. Older builds cannot load those upgraded files. They keep
+edits in memory and leave the file intact.
 If the app cannot locate or open its data folder, or it cannot read
 the saved drafts, the composer warns that edits will stay in this window.
 You can still chat. Copy any drafts you need before closing. Adding projects
@@ -920,10 +927,13 @@ checks long clipboard text, `files` checks on-request sharing,
 `mcp` checks server selection, catalog reuse across Stop and fresh approvals,
 `project-instructions` checks the reviewed copy, tool isolation and follow-ups,
 `project-passages` checks approved retrieval from one file and denial on another,
+`go-to-line` checks source navigation, cancellation and narrow windows,
 `diff-preview` checks numbered changes, literal fallback, Find and source copy,
 `model-tools` checks compatible defaults during a tool call and its follow-up,
 `catalog-reconnect` checks deployment limits and effort after a dropped socket,
 `effort-refresh` checks drafts and reasoning choices during provider updates,
+`delete-ack` and `draft-identity` cover lost confirmations, identical drafts
+and reload after the first Send,
 `queue-effort` checks Stop and Resume when a level disappears,
 `image-copy` checks the clipboard at different zoom levels,
 `escape-stop` checks cancellation and controls that handle Escape first,

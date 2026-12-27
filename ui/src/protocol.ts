@@ -98,6 +98,10 @@ hideProjects: boolean,
 pinnedProjects: Array<string>, };
 export type Draft = {
 /**
+ * Chat identity. Old saved drafts are assigned one at load.
+ */
+id: string,
+/**
  * Unsent prompt.
  */
 text: string,
@@ -305,7 +309,7 @@ id: string, } | { "kind": "remember",
  */
 drafts: Drafts, } | { "kind": "delete",
 /**
- * Conversation identifier.
+ * Stable ID shared by the draft and its conversation.
  */
 thread: string, } | { "kind": "ask" } & TurnInput | { "kind": "rememberFollowUp",
 /**
@@ -432,7 +436,8 @@ project: Project | null, } | { "kind": "projectRemoved",
  */
 id: string,
 /**
- * Whether the resource is now absent.
+ * True confirms in-memory removal. Persistence failures are reported
+ * separately. False does not resolve a previous unacknowledged attempt.
  */
 removed: boolean, } | { "kind": "ready",
 /**

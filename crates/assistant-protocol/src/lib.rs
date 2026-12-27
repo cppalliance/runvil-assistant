@@ -54,6 +54,9 @@ pub struct Reply {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
 pub struct Draft {
+    /// Chat identity. Old saved drafts are assigned one at load.
+    #[serde(default)]
+    pub id: String,
     /// Unsent prompt.
     pub text: String,
     /// Selected Runvil model.
@@ -295,14 +298,14 @@ pub enum Command {
         /// Identifier of the corresponding request or resource.
         id: String,
     },
-    /// Replace the saved draft snapshot.
+    /// Replace the current editor's draft snapshot. Each draft needs a unique UUID.
     Remember {
         /// Saved editor state.
         drafts: Drafts,
     },
-    /// Forget a conversation and its replay data.
+    /// Forget an unsent draft or conversation, including its replay data.
     Delete {
-        /// Conversation identifier.
+        /// Stable ID shared by the draft and its conversation.
         thread: String,
     },
     /// Submit a fresh turn.
@@ -429,7 +432,8 @@ pub enum ServerEvent {
     ProjectRemoved {
         /// Identifier of the corresponding request or resource.
         id: String,
-        /// Whether the resource is now absent.
+        /// True confirms in-memory removal. Persistence failures are reported
+        /// separately. False does not resolve a previous unacknowledged attempt.
         removed: bool,
     },
     /// Authentication succeeded. Missed activity follows this frame.

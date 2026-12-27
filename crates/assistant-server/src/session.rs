@@ -202,7 +202,10 @@ async fn session(
             }
             // A draft can have no conversation yet. A repeated request
             // after a lost acknowledgement must also be safe.
-            let removed = chats.lock().await.forget(&thread);
+            let removed = {
+                let mut threads = chats.lock().await;
+                inbox.updates.delete(&thread, || threads.forget(&thread))
+            };
             send(socket, &Event::Deletion { thread, removed }).await?;
             continue;
         }
@@ -336,6 +339,68 @@ mod tests {
                 assert!(parse(invalid).is_err(), "Accepted {fields},{invalid}");
             }
         }
+    }
+
+    #[tokio::test]
+    async fn busy_delete_retry_after_a_lost_reply_keeps_the_other_edit_and_selection() {
+        let dir = tempfile::tempdir().unwrap();
+        let (first, writer) = drafts::start(Storage::Directory(dir.path().into())).await;
+        let removed = uuid::Uuid::new_v4().to_string();
+        let kept = uuid::Uuid::new_v4().to_string();
+        let mut stale: assistant_protocol::Drafts = serde_json::from_value(serde_json::json!({
+            "items":[{"id":removed,"model":"local","text":"Remove"},
+                     {"id":kept,"model":"local","text":"Keep"}],
+            "selected":1
+        }))
+        .unwrap();
+        first.remember(stale.clone());
+        let chats = Histories::default();
+        let delete = |window: &Updates| {
+            let mut threads = chats.try_lock().unwrap();
+            window.delete(&removed, || threads.forget(&removed))
+        };
+        assert!(delete(&first));
+        // The same document reconnects without seeing the deletion reply.
+        let mut current = first.clone();
+        current.claim_drafts();
+        let inbox = Inbox::new(current, Catalog::default());
+        let input = TurnInput {
+            thread: "other".into(),
+            id: "unrelated".into(),
+            ..TurnInput::default()
+        };
+        let (mut active, _) = admit(&chats, &inbox, input).await.unwrap();
+        // No yield on this single-thread runtime until after the retry. The
+        // new turn is busy, then its empty question fails without a provider.
+        assert!(chats.try_lock().unwrap().busy());
+        assert!(!delete(&inbox.updates));
+        let expected = {
+            // A full draft save can progress even while admission is locked.
+            let _guard = chats.try_lock().unwrap();
+            stale.items[1].text = "Edited".into();
+            inbox.updates.remember(stale.clone());
+            stale.items[1].text = "Stale".into();
+            first.remember(stale);
+            let saved = inbox.updates.initial().0.unwrap();
+            assert_eq!(saved.selected, Some(0));
+            assert_eq!(saved.items.len(), 1);
+            assert_eq!(saved.items[0].id, kept);
+            assert_eq!(saved.items[0].text, "Edited");
+            serde_json::to_value(saved).unwrap()
+        };
+        assert!(matches!(
+            &*active.next().await.unwrap(),
+            TurnEvent::Failed { .. }
+        ));
+        assert!(delete(&inbox.updates));
+        drop(first);
+        drop(inbox);
+        writer.await.unwrap().unwrap();
+        let bytes = std::fs::read(dir.path().join("drafts.json")).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),
+            expected
+        );
     }
 
     #[tokio::test]

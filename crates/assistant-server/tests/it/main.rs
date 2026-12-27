@@ -578,22 +578,123 @@ async fn deleted_first_draft_must_not_reappear_after_a_late_remember() {
         let task = tokio::spawn(server.serve(async move { stopped.await.unwrap() }));
         let hello = json!({"token":token});
         let (mut old, _) = rejoin(address, &origin, hello.clone()).await;
-        let draft = |text| {
+        let draft = |id, text| {
             json!({
-                "model":" ","title":null,"text":text,"project":null,"effort":null,"pinned":false
+                "id":id,"model":" ","title":null,"text":text,"project":null,"effort":null,"pinned":false
             })
         };
-        let keep = draft("keep me");
-        let previous = json!([keep, draft("delete me")]);
+        let id = uuid::Uuid::new_v4().to_string();
+        let keep = draft(uuid::Uuid::new_v4().to_string(), "keep me");
+        let previous = json!([keep, draft(id.clone(), "delete me")]);
         remember(&mut old, previous.clone()).await;
         let (mut current, ready) = rejoin(address, &origin, hello.clone()).await;
         assert_eq!(ready["drafts"]["items"], previous);
-        let command = json!({"kind":"delete","thread":"draft-id"});
+        let command = json!({"kind":"delete","thread":id});
         assert_eq!(round_trip(&mut current, command).await["removed"], true);
         remember(&mut current, json!([keep])).await;
         remember(&mut old, previous).await;
         let (_, ready) = rejoin(address, &origin, hello).await;
         assert_eq!(ready["drafts"]["items"], json!([keep]));
+        stop.send(()).unwrap();
+        task.await.unwrap().unwrap();
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn delete_survives_lost_ack_legacy_restart_and_other_draft_edits() {
+    async fn remember(socket: &mut Socket, rows: &Value) {
+        let command = json!({"kind":"remember","drafts":rows});
+        socket
+            .send(Message::text(command.to_string()))
+            .await
+            .unwrap();
+        let fence = json!({"kind":"listFolder","id":"fence","project":"missing","path":"/project"});
+        assert_eq!(round_trip(socket, fence).await["kind"], "folder");
+    }
+    time::timeout(Duration::from_secs(12), async {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("drafts.json");
+        let legacy = json!({"model":"test","text":"Same text"});
+        let original = json!({"items":[legacy,legacy,legacy],"selected":2});
+        std::fs::write(&path, original.to_string()).unwrap();
+        let server = Server::bind()
+            .await
+            .unwrap()
+            .with_drafts_in(dir.path().into());
+        let origin = server.origin();
+        let address = origin.strip_prefix("http://").unwrap();
+        let hello = json!({"token":server.window_token()});
+        let (stop, stopped) = oneshot::channel();
+        let task = tokio::spawn(server.serve(async move { stopped.await.unwrap() }));
+        let (mut old, ready) = rejoin(address, &origin, hello.clone()).await;
+        let mut stale = ready["drafts"].clone();
+        let rows = stale["items"].as_array().unwrap();
+        assert_eq!(rows.len(), 3);
+        let ids = rows
+            .iter()
+            .map(|row| row["id"].as_str().unwrap().to_string())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            ids.iter().collect::<std::collections::HashSet<_>>().len(),
+            3
+        );
+        assert!(ids.iter().all(|id| uuid::Uuid::parse_str(id).is_ok()));
+        let delete = json!({"kind":"delete","thread":ids[1]});
+        // Browser disappears after Rust processed Delete. No updated snapshot.
+        assert_eq!(round_trip(&mut old, delete.clone()).await["removed"], true);
+        let (mut current, ready) = rejoin(address, &origin, hello.clone()).await;
+        assert_eq!(ready["drafts"]["items"].as_array().unwrap().len(), 2);
+        assert_eq!(ready["drafts"]["selected"], 1);
+        assert_eq!(ready["drafts"]["items"][0]["id"], ids[0]);
+        assert_eq!(ready["drafts"]["items"][1]["id"], ids[2]);
+        // Same document retries deletion and reasserts a stale list before the reply.
+        assert_eq!(round_trip(&mut current, delete).await["removed"], true);
+        stale["items"][2]["text"] = json!("New text");
+        remember(&mut current, &stale).await;
+        assert_eq!(
+            round_trip(&mut old, json!({"kind":"delete","thread":ids[0]})).await["removed"],
+            false
+        );
+        stale["items"][2]["text"] = json!("Old text");
+        remember(&mut old, &stale).await;
+        let (_, final_view) = rejoin(address, &origin, hello).await;
+        let saved = &final_view["drafts"];
+        assert_eq!(saved["items"].as_array().unwrap().len(), 2);
+        assert_eq!(saved["selected"], 1);
+        assert_eq!(saved["items"][1]["text"], "New text");
+        stop.send(()).unwrap();
+        task.await.unwrap().unwrap();
+        let file: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        assert_eq!(file, *saved);
+        let server = Server::bind()
+            .await
+            .unwrap()
+            .with_drafts_in(dir.path().into());
+        let origin = server.origin();
+        let address = origin.strip_prefix("http://").unwrap();
+        let hello = json!({"token":server.window_token()});
+        let (stop, stopped) = oneshot::channel();
+        let task = tokio::spawn(server.serve(async move { stopped.await.unwrap() }));
+        let (mut socket, ready) = rejoin(address, &origin, hello.clone()).await;
+        assert_eq!(ready["drafts"], *saved);
+        let delete = json!({"kind":"delete","thread":ids[2]});
+        assert_eq!(round_trip(&mut socket, delete).await["removed"], true);
+        let (mut window, ready) = rejoin(address, &origin, hello.clone()).await;
+        assert_eq!(ready["drafts"]["selected"], Value::Null);
+        assert_eq!(ready["drafts"]["items"], json!([saved["items"][0]]));
+        // Losing the post-submit Remember must leave a single shared identity
+        // for the pending turn and its stale first draft. No provider is used.
+        let id = uuid::Uuid::new_v4().to_string();
+        let ask = json!({"kind":"ask","thread":ids[0],"id":id,"model":" ","prompt":"Same text"});
+        assert_eq!(round_trip(&mut window, ask).await["kind"], "failed");
+        let recover = json!({"thread":ids[0],"id":id});
+        let resume = json!({"token":hello["token"],"recover":recover,"seen":0,"restore":true});
+        let (_, ready) = rejoin(address, &origin, resume).await;
+        assert_eq!(ready["restore"]["input"]["thread"], ids[0]);
+        assert_eq!(ready["drafts"]["items"][0]["id"], ids[0]);
+        assert_eq!(ready["resume"]["id"], id);
         stop.send(()).unwrap();
         task.await.unwrap().unwrap();
     })

@@ -3,12 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — delete just one identical draft even if its confirmation is lost
+## Next story — keep queued messages when a pasted line is blank
 
-Delete one of two drafts, disconnect before the reply, and recover
-without undoing edits to the other. First Send and a stale draft must
-restore one chat. Use -1 target/registry/terminal/writer/INTEGRATION.md.
-Regenerate protocol and document the downgrade caveat.
+A pasted U+0085 must not wipe the queue on reload. Match Rust whitespace
+before queueing. Apply -1/target/steer-recovery/blank-queue.patch and
+test the saved rows via queue-reload and blank-live.mjs.
 
 ## Architecture checkpoint
 
@@ -22,28 +21,29 @@ loader directly until Runvil exposes its engine-independent PluginSet.
 
 Main orchestrates on master. Check all three roles every 30 minutes, at
 each handoff and after compaction per AGENTS.md. Preserve active diffs.
-threads (-1) owns draft recovery, removal.ts and steering. desktop (-3)
-owns Go to line and project rename feedback. agent_loop (-2) owns MCP
-discovery and tool collisions. Only main integrates, runs desktop/live
-tests, updates contracts, commits and tracks CI.
+threads (-1) owns queue handoff and active turn recovery. desktop (-3)
+owns project hints and Copy path. agent_loop (-2) owns search grants
+and MCP names. Only main integrates, runs desktop/live tests, updates
+contracts, commits and tracks CI.
 
 ## Queue after architectural prerequisites
 
-UI after two loop features. Next two loop outcomes are draft recovery
-and preventing U+0085 queue loss (-1/target/steer-recovery). Next UI shows
-direct legacy project guidance and neutral rename failures (-3/target).
-Then MCP name visibility. Earlier history deferred.
+One loop outcome after Go to line. After blank queue, show direct project
+rename guidance (-3/target/legacy-hint plus rename-busy.patch, Rust
+Project.needsRename). Then MCP name clarity (-2 target/mcp-discovery-review),
+per-file passage grants, Copy path. Fix lost queued Ask handoff once
+the scope is verified. Earlier history deferred.
 
 ## Verified state
 
+- Draft UUIDs survive first Send, delete retries and stale saves.
+  Test draft-identity, delete-ack, window, projects, reload. Upgrade
+  persists on save. Older builds can't load migrated files (README).
 - Ctrl+L in source previews a line, Enter stays and Escape restores.
   Checked 390 and 1121 px, including scrollbar clearance. Test go-to-line,
   file-find, file-options, project-quote and file-note.
 - Tree, search, previews and tools reject all-whitespace components and
   preserve internal spaces. Test project-prefix, project-files, project_entries.
-- Legacy labels needing repair withhold project tools but keep chat,
-  explicit instruction snippets and attachment copies. Rename restores
-  tools next turn. Test legacy-project, project-rename, assistant-plugins.
 - README.md indexes features and suites. Compare the Codex screenshot in
   Temp, `codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png`.
   At 1121 × 758 CSS pixels, sidebar 250 px, header 34 px, conversation
@@ -55,14 +55,15 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-verified local preview of line 241, approval for exactly that line and
-denial at 242. Use --select. Release at 2a27c2d. MCP dispatch uses fixtures.
+lost a Delete reply, retried and delivered two stale snapshots.
+Surviving project Alpha read one line. Beta denied the same virtual path.
+Use --select. Release at 2a27c2d. MCP dispatch uses fixtures.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `60bc6f6`. Check Go to line commit.
+Push CI passed through `eecc081`. Check stable draft IDs commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `e6e39f0` (200), all seven outlines.

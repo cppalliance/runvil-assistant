@@ -14,6 +14,17 @@ use assistant_protocol::{Appearance, Draft, Drafts, Project};
 
 const LIMIT: u64 = 1024 * 1024;
 
+// A draft becomes a thread. The window's recovery key requires a hyphenated
+// UUID. Preserve its exact spelling, but compare parsed values for duplicates.
+fn draft_id(value: &str) -> Option<uuid::Uuid> {
+    if value.len() != 36 {
+        return None;
+    }
+    let id = uuid::Uuid::try_parse(value).ok()?;
+    (id.get_variant() == uuid::Variant::RFC4122 && (1..=8).contains(&id.get_version_num()))
+        .then_some(id)
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Folder {
@@ -38,12 +49,33 @@ impl Folder {
 struct State {
     #[serde(skip)]
     editor: Arc<()>,
+    // The desktop allows only one unconfirmed deletion. An ordered full
+    // snapshot that omits this ID confirms the window has caught up.
+    #[serde(skip)]
+    removed: Option<String>,
     items: Vec<Draft>,
     selected: Option<u32>,
     #[serde(default)]
     appearance: Appearance,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     projects: Vec<Folder>,
+}
+
+impl State {
+    fn remove_item(&mut self, id: &str) -> bool {
+        let Some(index) = self.items.iter().position(|draft| draft.id == id) else {
+            return false;
+        };
+        self.items.remove(index);
+        self.selected = self
+            .selected
+            .and_then(|selected| match (selected as usize).cmp(&index) {
+                std::cmp::Ordering::Equal => None,
+                std::cmp::Ordering::Greater => Some(selected - 1),
+                std::cmp::Ordering::Less => Some(selected),
+            });
+        true
+    }
 }
 
 pub(super) fn directory(path: &Path) -> io::Result<PathBuf> {
@@ -68,7 +100,7 @@ impl Store {
             .write(true)
             .open(root.join("drafts.lock"))?;
         lease.try_lock()?;
-        let drafts = match File::open(root.join("drafts.json")) {
+        let mut drafts = match File::open(root.join("drafts.json")) {
             Ok(file) => {
                 let mut bytes = Vec::new();
                 file.take(LIMIT + 1).read_to_end(&mut bytes)?;
@@ -80,6 +112,15 @@ impl Store {
             Err(error) if error.kind() == io::ErrorKind::NotFound => State::default(),
             Err(error) => return Err(error),
         };
+        // Do not infer identity from the title, position, or text of a draft.
+        let mut ids = std::collections::HashSet::new();
+        for draft in &mut drafts.items {
+            if !draft_id(&draft.id).is_some_and(|id| ids.insert(id)) {
+                let id = uuid::Uuid::new_v4();
+                draft.id = id.to_string();
+                ids.insert(id);
+            }
+        }
         Ok((
             Self {
                 root,
@@ -132,6 +173,24 @@ pub(super) struct Updates {
 }
 
 impl Updates {
+    /// Forget an unsent draft and its optional conversation in the same admission.
+    pub(super) fn delete(&self, id: &str, forget: impl FnOnce() -> bool) -> bool {
+        let mut removed = false;
+        self.snapshots.send_if_modified(|current| {
+            let Some(state) = current else {
+                removed = forget();
+                return false;
+            };
+            if !Arc::ptr_eq(&state.editor, &self.editor) || !forget() {
+                return false;
+            }
+            removed = true;
+            state.removed = Some(id.to_owned());
+            state.remove_item(id)
+        });
+        removed
+    }
+
     /// Only the current window can replace the complete first-message snapshot.
     /// Changing writers alone must not trigger a disk write.
     pub(super) fn claim_drafts(&mut self) {
@@ -199,6 +258,14 @@ impl Updates {
     }
 
     pub(super) fn remember(&self, drafts: Drafts) {
+        let mut ids = std::collections::HashSet::new();
+        if drafts
+            .items
+            .iter()
+            .any(|draft| !draft_id(&draft.id).is_some_and(|id| ids.insert(id)))
+        {
+            return;
+        }
         self.snapshots.send_if_modified(|current| {
             let Some(state) = current else { return false };
             if !Arc::ptr_eq(&state.editor, &self.editor) {
@@ -206,14 +273,24 @@ impl Updates {
             }
             state.items = drafts.items;
             state.selected = drafts.selected;
+            if let Some(id) = state.removed.take()
+                && state.remove_item(&id)
+            {
+                state.removed = Some(id);
+            }
             state.appearance = drafts.appearance;
-            if !state.appearance.pinned_projects.is_empty() {
+            if !state.appearance.pinned_projects.is_empty()
+                || state.items.iter().any(|draft| draft.project.is_some())
+            {
                 // A queued draft update can still reference a removed project.
                 let mut ids: std::collections::HashSet<_> = state
                     .projects
                     .iter()
                     .map(|project| project.id.as_str())
                     .collect();
+                for draft in &mut state.items {
+                    draft.project.take_if(|id| !ids.contains(id.as_str()));
+                }
                 state
                     .appearance
                     .pinned_projects
@@ -382,6 +459,55 @@ mod tests {
     use super::*;
 
     #[tokio::test]
+    async fn repair_legacy_ids_once_and_reject_ambiguous_updates_as_a_unit() {
+        use serde_json::json;
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("drafts.json");
+        let item = |id: &str| json!({"id":id,"text":"Keep","model":"test"});
+        let known = "ab22c840-7a52-413d-8dd1-93e088b51e5e";
+        let older = "6BA7B810-9DAD-11D1-80B4-00C04FD430C8";
+        let legacy = json!({"items":[item(known), item(older), item(&known.to_uppercase()),
+            item("bad"), item("bad"), {"text":"Keep","model":"test"}],"selected":3});
+        fs::write(&path, legacy.to_string()).unwrap();
+        let (updates, task) = start(Storage::Directory(dir.path().into())).await;
+        let expected = updates.initial().0.unwrap();
+        let rows = &expected.items;
+        assert_eq!(rows[0].id, known);
+        assert_eq!(rows[1].id, older);
+        assert_eq!(rows.len(), 6);
+        let ids: std::collections::HashSet<_> =
+            rows.iter().filter_map(|row| draft_id(&row.id)).collect();
+        assert_eq!(ids.len(), rows.len());
+        let current = || serde_json::to_value(updates.initial().0.unwrap()).unwrap();
+        let saved = serde_json::to_value(&expected).unwrap();
+        assert_eq!(saved["selected"], 3);
+        assert!(!updates.delete(known, || false));
+        assert_eq!(current(), saved);
+        for invalid in [
+            item(known),
+            item(&known.to_uppercase()),
+            item("unstable"),
+            item(&older.replace('-', "")),
+            item("6ba7b810-9dad-11d1-00b4-00c04fd430c8"),
+            item("6ba7b810-9dad-f1d1-80b4-00c04fd430c8"),
+            item(""),
+            item(" x"),
+            item(&"x".repeat(65)),
+            json!({"text":"Keep","model":"test"}),
+        ] {
+            let snapshot = json!({"items":[item(known),invalid],"selected":1});
+            updates.remember(serde_json::from_value(snapshot).unwrap());
+            assert_eq!(current(), saved);
+        }
+        updates.remember(expected);
+        drop(updates);
+        task.await.unwrap().unwrap();
+        let (_, reopened) = Store::open(dir.path().into()).unwrap();
+        assert_eq!(serde_json::to_value(reopened).unwrap(), saved);
+    }
+
+    #[tokio::test]
     async fn close_flushes_latest_draft_and_respects_the_writer_lease() {
         let dir = tempfile::tempdir().unwrap();
         let (updates, task) = start(Storage::Directory(dir.path().into())).await;
@@ -391,6 +517,7 @@ mod tests {
                 selected: Some(0),
                 appearance: Appearance::default(),
                 items: vec![Draft {
+                    id: uuid::Uuid::new_v4().to_string(),
                     text: text.into(),
                     model: "one".into(),
                     title: None,
@@ -435,6 +562,7 @@ mod tests {
             selected: Some(0),
             appearance: Appearance::default(),
             items: vec![Draft {
+                id: uuid::Uuid::new_v4().to_string(),
                 text: "Keep me".into(),
                 model: "one".into(),
                 project: Some(project.id.clone()),
@@ -456,6 +584,60 @@ mod tests {
         assert!(state.items[0].pinned);
         assert!(state.items[0].project.is_none());
         assert!(state.projects.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_delayed_save_keeps_the_edit_without_restoring_a_removed_project() {
+        let dir = tempfile::tempdir().unwrap();
+        let (updates, task) = start(Storage::Directory(dir.path().into())).await;
+        let path = dir.path().join("A");
+        let old = updates.register(path.clone()).unwrap().id;
+        let live = updates.register(dir.path().join("B")).unwrap().id;
+        let row = |project: &str| Draft {
+            id: uuid::Uuid::new_v4().to_string(),
+            project: Some(project.to_owned()),
+            text: "Original".into(),
+            model: "local".into(),
+            title: None,
+            effort: None,
+            pinned: false,
+        };
+        let mut queued = Drafts {
+            items: vec![row(&live), row(&old)],
+            selected: Some(1),
+            appearance: Appearance::default(),
+        };
+        updates.remember(queued.clone());
+        queued.items[1].text = "Edited before removal".into();
+        assert!(updates.remove_project(&old));
+        let check = |items: &[Draft], selected: Option<u32>| {
+            assert_eq!(items.len(), 2);
+            assert_eq!(selected, Some(1));
+            assert_eq!(items[0].project.as_ref(), Some(&live));
+            assert_eq!(items[1].id, queued.items[1].id);
+            assert_eq!(items[1].text, "Edited before removal");
+            assert!(items[1].project.is_none());
+        };
+        updates.remember(queued.clone());
+        let unpinned = updates.initial().0.unwrap();
+        check(&unpinned.items, unpinned.selected);
+
+        // Adding the same directory again grants a new, unrelated handle.
+        let new = updates.register(path).unwrap().id;
+        assert_ne!(old, new);
+        queued.appearance.pinned_projects = vec![new.clone(), old, live.clone(), new.clone()];
+        updates.remember(queued.clone());
+        let pinned = updates.initial().0.unwrap();
+        check(&pinned.items, pinned.selected);
+        assert_eq!(
+            pinned.appearance.pinned_projects,
+            [new.clone(), live.clone()]
+        );
+        drop(updates);
+        task.await.unwrap().unwrap();
+        let (_, reopened) = Store::open(dir.path().into()).unwrap();
+        check(&reopened.items, reopened.selected);
+        assert_eq!(reopened.appearance.pinned_projects, [new, live]);
     }
 
     #[tokio::test]
@@ -565,6 +747,7 @@ mod tests {
             selected: Some(0),
             appearance: Appearance::default(),
             items: vec![Draft {
+                id: uuid::Uuid::new_v4().to_string(),
                 text: "latest".into(),
                 model: "local".into(),
                 title: None,

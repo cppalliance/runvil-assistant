@@ -31,7 +31,8 @@ const message = z.discriminatedUnion("kind", [
         light: z.boolean(), hidePinned: z.boolean(), hideProjects: z.boolean(), pinnedProjects: z.array(z.string()),
       }),
       items: z.array(z.object({
-        project: z.string().nullable(), pinned: z.boolean(), text: z.string(), model: z.string(), title: z.string().nullable(), effort: z.string().nullable(),
+        id: z.uuid(), project: z.string().nullable(), pinned: z.boolean(), text: z.string(),
+        model: z.string(), title: z.string().nullable(), effort: z.string().nullable(),
       })),
       selected: z.int().nonnegative().nullable(),
     }).nullable(),
