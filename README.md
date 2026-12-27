@@ -642,6 +642,9 @@ To find a definition, ask “Find render in the Rust files under src”.
 path, search pattern and options. A directory search includes subfolders
 and files ignored by Git. Results can include file names, matching lines,
 and context lines. Approving this search gives Shell no project access.
+Use `glob` and `type` filters on a project folder. Files must match
+every supplied filter. For a single file or an attachment, omit both
+filters. A filtered request for a named file cannot read its contents.
 For a pattern spanning lines, use `multiline=true`. Approval, history and
 Markdown copies show the pattern as a quoted JSON string so you can tell
 a line break (`\n` or `\r\n`) from a literal backslash followed by n (`\\n`).

@@ -175,6 +175,17 @@ fn passages(
     })
 }
 
+// Runvil treats null and empty strings as absent. Only directory walks
+// apply these filters, so a named file must never run a filtered search.
+pub(super) fn grep_filtered(call: &ToolCall) -> bool {
+    ["glob", "type"].into_iter().any(|key| {
+        call.arguments
+            .get(key)
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|text| !text.is_empty())
+    })
+}
+
 fn grep(
     call: &ToolCall,
     project: Option<&crate::Project>,
@@ -186,7 +197,7 @@ fn grep(
     // A file literally named "project" can collide with the project
     // root. Never interpret a request for that copy as a disk search.
     let project = if attachments.iter().any(|file| file == path) {
-        if !unambiguous(path, project.is_some()) {
+        if !unambiguous(path, project.is_some()) || grep_filtered(call) {
             return None;
         }
         None
@@ -417,6 +428,67 @@ mod tests {
         ] {
             assert!(review(key, value).is_none(), "{key}");
         }
+    }
+
+    #[tokio::test]
+    async fn grep_filters_require_a_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        std::fs::write(root.join("notes.txt"), b"needle in project").unwrap();
+        std::fs::write(root.join("main.rs"), b"needle in Rust").unwrap();
+        let project = crate::Project::new("Example".into(), root);
+        let files =
+            crate::Snapshot::new(vec![("copy.txt".into(), "needle in copy".into())]).unwrap();
+        let tools = crate::ThreadPlugins::default()
+            .turn(&files, Some(project))
+            .await
+            .unwrap();
+        let grep = |path: &str, mut args: serde_json::Value| {
+            args["path"] = json!(path);
+            args["pattern"] = json!("needle");
+            ToolCall::from_parts("id", "Grep", args).unwrap()
+        };
+        for filter in [
+            json!({"glob":"*.rs"}),
+            json!({"type":"rust"}),
+            json!({"glob":" "}),
+        ] {
+            let copy = grep("/copy.txt", filter.clone());
+            assert!(tools.describe(&copy).is_none());
+            assert!(tools.run(&copy).await.is_err());
+            // The path's kind is known only after approval.
+            let file = grep("/project/notes.txt", filter);
+            assert!(tools.describe(&file).is_some());
+            assert!(
+                matches!(tools.run(&file).await, Err(reason) if reason.contains("project directory"))
+            );
+        }
+        for args in [
+            json!({"type":"", "glob":null}),
+            json!({"type":null, "glob":""}),
+        ] {
+            let copy = grep("/copy.txt", args);
+            assert!(
+                tools
+                    .run(&copy)
+                    .await
+                    .unwrap()
+                    .output
+                    .contains("needle in copy")
+            );
+        }
+        let matching = grep("/project", json!({"glob":"*.rs","type":"rust"}));
+        let output = tools.run(&matching).await.unwrap().output;
+        assert!(output.contains("needle in Rust") && !output.contains("needle in project"));
+        let conflicting = grep("/project", json!({"glob":"*.txt","type":"rust"}));
+        assert!(
+            tools
+                .run(&conflicting)
+                .await
+                .unwrap()
+                .output
+                .contains("Searched 0 files")
+        );
     }
 
     #[tokio::test]

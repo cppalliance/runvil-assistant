@@ -83,7 +83,7 @@ fn correction(tools: &Tools, call: &ToolCall) -> &'static str {
             "SearchAttachment needs one exact attachment path and a short text query. No project files or other options are allowed."
         }
         "Grep" => {
-            "Grep needs an exact attachment or project path and a nonblank pattern of at most 1024 bytes. Set multiline=true for LF or CRLF line breaks. Remove other control characters. Use boolean flags, nonnegative counts and a supported output_mode (content, files_with_matches or count). Omit unknown options."
+            "Grep needs an exact attachment or project path and a nonblank pattern of at most 1024 bytes. Set multiline=true for LF or CRLF line breaks. Remove other control characters. Use glob and type only on project directories. Omit both for a single file. Use boolean flags, nonnegative counts and a supported output_mode (content, files_with_matches or count). Omit unknown options."
         }
         "Read" => {
             "Read needs an absolute file path. Project reads exclude .git metadata. Only path, offset and limit are accepted. Use an integer offset and a positive integer limit if supplied. Paths must be free of control and text direction characters."

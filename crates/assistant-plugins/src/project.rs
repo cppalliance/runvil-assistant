@@ -9,6 +9,8 @@ use tokio::sync::Semaphore;
 
 const UNAVAILABLE: &str =
     "The requested project path is unavailable. Check the path and try again.";
+const FILTERS_NEED_DIRECTORY: &str =
+    "Grep filters require a project directory. Omit glob and type to search a single file.";
 
 // A timed-out synchronous filesystem call can still be running. Keep the
 // permit on the worker until it exits, even if the UI closes the panel.
@@ -73,6 +75,7 @@ pub(super) enum Scope {
     File(String),
     Listing(String),
     Search(String),
+    FilteredSearch(String),
 }
 
 pub(super) fn directory(path: &str) -> bool {
@@ -109,7 +112,11 @@ impl Grant {
         let missing = "The project folder is unavailable. Reopen it and try again.";
         let path = match &self.scope {
             Scope::File(path) if document(path) => path,
-            Scope::Listing(path) | Scope::Search(path) if directory(path) => path,
+            Scope::Listing(path) | Scope::Search(path) | Scope::FilteredSearch(path)
+                if directory(path) =>
+            {
+                path
+            }
             _ => return Err(UNAVAILABLE),
         };
         if !self.root.is_dir() || !self.root.canonicalize().is_ok_and(|path| path == self.root) {
@@ -124,9 +131,16 @@ impl Grant {
                 .map_err(|_| UNAVAILABLE)?
                 .file_type();
             match &self.scope {
+                // Runvil applies glob and type only when walking a directory.
+                // Refuse a named file before granting access to its contents.
+                Scope::FilteredSearch(_) if kind.is_file() => return Err(FILTERS_NEED_DIRECTORY),
                 Scope::File(_) | Scope::Search(_) if kind.is_file() => ("/project", self.root),
                 // Confine directory searches to their approved physical root.
-                Scope::Listing(_) | Scope::Search(_) if kind.is_dir() => (path.as_str(), target),
+                Scope::Listing(_) | Scope::Search(_) | Scope::FilteredSearch(_)
+                    if kind.is_dir() =>
+                {
+                    (path.as_str(), target)
+                }
                 _ => return Err(UNAVAILABLE),
             }
         };
@@ -151,9 +165,10 @@ impl Policy for Scope {
         let path = path.as_str();
         let allowed = match self {
             Self::File(file) => matches!(op, Op::Stat | Op::Read) && path == file,
-            Self::Listing(root) | Self::Search(root) => {
-                (matches!(op, Op::Stat | Op::List)
-                    || matches!((self, op), (Self::Search(_), Op::Read)))
+            Self::Listing(root) | Self::Search(root) | Self::FilteredSearch(root) => {
+                let read = matches!(self, Self::Search(_))
+                    || (matches!(self, Self::FilteredSearch(_)) && path != root);
+                (matches!(op, Op::Stat | Op::List) || (read && matches!(op, Op::Read)))
                     && directory(path)
                     && (path == root
                         || path
@@ -191,6 +206,29 @@ mod tests {
         for path in ["/project", "/project/src-other", "/project/src/.git"] {
             assert!(access.list(path).is_err());
         }
+    }
+
+    #[test]
+    fn filtered_search_can_read_descendants_but_never_a_named_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        std::fs::create_dir(root.join("src")).unwrap();
+        std::fs::write(root.join("src/note.txt"), b"inside").unwrap();
+        std::fs::write(root.join("other.txt"), b"outside").unwrap();
+        let project = Project::new("Sample".into(), root);
+        let file = "/project/src/note.txt";
+        let filtered = |path: &str| project.grant(Scope::FilteredSearch(path.into())).open();
+        assert_eq!(filtered(file).err(), Some(FILTERS_NEED_DIRECTORY));
+        assert_eq!(filtered("/project/missing").err(), Some(UNAVAILABLE));
+        let direct = project.grant(Scope::Search(file.into())).open().unwrap();
+        let access = direct.acquire(Origin::new("Grep")).unwrap();
+        assert_eq!(access.read(file).unwrap(), b"inside");
+        let files = filtered("/project/src").unwrap();
+        let access = files.acquire(Origin::new("Grep")).unwrap();
+        assert_eq!(access.list("/project/src").unwrap().len(), 1);
+        assert_eq!(access.read(file).unwrap(), b"inside");
+        assert!(access.read("/project/other.txt").is_err());
+        assert!(access.write(file, b"changed").is_err());
     }
 
     #[test]

@@ -3,12 +3,12 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — respect Grep filters on project directories
+## Next story — pause queued texts on webview reload
 
-Pinned Grep ignores glob/type on named files. Refuse filtered attachments
-before approval and reject a filtered project file during approved scope
-validation before any read. Keep directory searches working. Test a
-contradictory filter and a directory match, then test two live turns.
+While an approval is pending, reload with an ordered queue and a
+distinct unsent draft. Keep plain text only. Resume explicitly after
+Stop. Do not resend a steering request. Reconcile Steered by row ID.
+See Codex thread_queue.rs and -1 target/queue-reload.test.mjs.
 
 ## Architecture checkpoint
 
@@ -20,23 +20,25 @@ loader directly until Runvil exposes its engine-independent PluginSet.
 
 ## Team
 
-Main orchestrates. See AGENTS.md for the three worktrees. Check roster,
-diffs and assignments on the 30-minute heartbeat and after compaction.
--1 threads has oversized Grep tests in tests/grep.rs for later. -2
-agent_loop owns filtered scope in project.rs and filter validation.
--3 desktop owns search-filters.test.mjs. Preserve these through sync.
+Main orchestrates on master. Check all three roles every 30 minutes, at
+each handoff and after compaction per AGENTS.md. Preserve active diffs.
+threads (-1) owns Rust thread state, desktop (-3) owns queue/display.
+Main owns protocol (in -1 with generated TS), -3 turn-recovery.ts,
+server integration and desktop tests. agent_loop (-2) prepares the
+effort picker in catalog.rs and effort-refresh.test.mjs. Save -1
+crates/assistant-plugins/tests/grep.rs for the oversized search story.
 
 ## Queue after architectural prerequisites
 
-Multiline Grep was the first loop fix after draft recovery. Finish
-filtered Grep, then UI for ordered, paused text queues across reload.
-See Codex thread_queue.rs and -3 target/check-queue-reload.mjs.
-Then handle oversized Grep on named files. Probe under -1 target.
-Revisit public dynamic tool discovery when available.
-See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
+Two loop features (multiline and filtered Grep) landed. Queue reload
+UI next. Then fix oversized Grep losing its skip notice and reject
+unsupported reasoning effort before Send, followed by UI. Prioritize
+tool reliability. Revisit public discovery when Runvil supports it.
 
 ## Verified state
 
+- Grep filters require a directory. A named file never bypasses glob
+  or type. Test search-filters, project-attachment and search-recovery.
 - Grep accepts real LF and CRLF with multiline=true. Review and copy
   the exact pattern as JSON. Test search-recovery and operation.rs.
 
@@ -71,16 +73,22 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-passed attachment Grep and recovery from a missing project file.
+passed a three-file directory Grep with both filters and a missing-file
+recovery. One earlier unexpected Read stopped before approval.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `6f97d8b`. Check the multiline Grep commit.
+Push CI passed through `ab85eb8`. Check the filtered Grep commit.
 No open PR at last check. Monitor Actions without waiting.
 
-VibeLight at `fd16e28` (100). Run immediately after multiline Grep (150), then at 200. Recount with `git rev-list --count 7c15d22..HEAD`.
+VibeLight and companion completed at `ab85eb8` (150), all seven outlines.
+Next due at 200. Recount with `git rev-list --count 7c15d22..HEAD`.
+After the Grep and queue stories, fix the picker offering unsupported
+High (reproduced in effort-refresh when sending before refresh). Check
+MCP cancellation during load, local tool deadlines and atomic project
+lookup at admission. See the VibeLight plan in chat.
 
 ## Runvil gaps for the owner
 

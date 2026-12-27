@@ -403,8 +403,12 @@ export function activity(model: string, filenames: string[], source: TurnSource)
     } else if (event.kind === "grep" && event.project === null) {
       note.textContent = "Grep · " + detail + ". Only this temporary file will be searched. Results sent to the model can include matching lines and surrounding text.";
     } else if (event.kind === "grep") {
-      note.textContent = "Grep · " + detail
-        + ". Searches this path, including subfolders and ignored files. Results sent to the model can include file paths, matching lines and surrounding text.";
+      const filtered = event.options.some(option => /^(?:glob|type)=".+"$/u.test(option));
+      const scope = filtered
+        ? "File filters require a folder. Runvil searches only files that match every filter, including those in subfolders or ignored by Git."
+        : "Searches this path, including subfolders and ignored files.";
+      note.textContent = "Grep · " + detail + ". " + scope
+        + " Results sent to the model can include file paths, matching lines and surrounding text.";
     } else if (event.kind === "glob") {
       note.textContent = "Glob · " + detail + ". Matching file paths will be sent to the model.";
     } else if (event.kind === "listDir") {

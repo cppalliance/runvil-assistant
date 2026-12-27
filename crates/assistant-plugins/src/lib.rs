@@ -321,7 +321,14 @@ impl Tools {
                 path,
                 project: Some(_),
                 ..
-            } => Workspace::Project(grant(project::Scope::Search(path))?),
+            } => {
+                let scope = if operation::grep_filtered(call) {
+                    project::Scope::FilteredSearch(path)
+                } else {
+                    project::Scope::Search(path)
+                };
+                Workspace::Project(grant(scope)?)
+            }
             Operation::Grep {
                 path,
                 project: None,
@@ -371,8 +378,14 @@ fn describe_tools(offers: &mut Vec<ToolOffer>, project: bool, attachments: &[Str
         // Require an explicit scope for the approval card even when the
         // standard plugin accepts a default filesystem root.
         let scope = match offer.name.as_str() {
-            "Grep" if !project => Some(("path", "Exact temporary path of one attached file.")),
-            "Grep" => Some(("path", "Absolute path of the file or directory to search.")),
+            "Grep" if !project => Some((
+                "path",
+                "Exact temporary path of one attached file. Omit glob and type.",
+            )),
+            "Grep" => Some((
+                "path",
+                "Absolute path of a file or directory. Nonempty glob or type filters require a project directory.",
+            )),
             "Glob" | "ListDir" => Some((
                 "target_directory",
                 "Use /project or the absolute path of a project subdirectory.",
@@ -420,13 +433,16 @@ fn describe_tools(offers: &mut Vec<ToolOffer>, project: bool, attachments: &[Str
                 offer.input_schema["properties"]["pattern"]["description"] =
                     "Nonblank regex or literal text, up to 1024 UTF-8 bytes. LF or CRLF line breaks require multiline=true. Other control characters are blocked.".into();
                 offer.description.push_str(" Specify an exact path. Searches require approval.");
+                if project {
+                    offer.description.push_str(" Use glob and type only on project directories. A file must match every supplied filter.");
+                }
                 if collision {
                     offer.description.push_str(" For project files use a narrower path such as /project/src.");
                 } else if project {
                     offer.description.push_str(" Use /project or a narrower path for project files.");
                 }
                 if searchable > 0 {
-                    offer.description.push_str(" For an attachment, use its exact temporary path. Only one attached file per search.");
+                    offer.description.push_str(" For an attachment, use its exact temporary path and omit glob and type. Only one attached file per search.");
                 }
             }
             _ if !project => {},
@@ -789,6 +805,12 @@ mod tests {
             assert!(!description.contains("filesystem root"));
         }
         let grep = &schema("Grep")["properties"];
+        assert!(
+            grep["path"]["description"]
+                .as_str()
+                .unwrap()
+                .contains("require a project directory")
+        );
         for key in ["-A", "-B", "-C", "offset", "head_limit"] {
             assert_eq!(grep[key]["type"], "number");
             assert_eq!(grep[key]["minimum"], 0);
@@ -976,14 +998,10 @@ mod tests {
         for absent in ["unrelated", "context", "private", "note.txt", "other.rs"] {
             assert!(!text.contains(absent), "{text}");
         }
-        assert!(
-            tools
-                .run(&grep("/project/src/hit.rs", "one"))
-                .await
-                .unwrap()
-                .output
-                .contains("MATCH one")
-        );
+        let mut file = grep("/project/src/hit.rs", "one");
+        assert!(tools.run(&file).await.is_err());
+        file.arguments.remove("glob");
+        assert!(tools.run(&file).await.unwrap().output.contains("MATCH one"));
         assert!(tools.run(&grep("/project/src", "[")).await.is_err());
         let shell = tools.run(&call("cat /project/src/hit.rs")).await.unwrap();
         assert!(!shell.output.contains("MATCH one"));
@@ -1064,6 +1082,7 @@ mod tests {
         assert_eq!(shell.offers().len(), 4);
         assert_eq!(shell.offers()[3].name, "SearchAttachment");
         assert_eq!(shell.offers()[2].name, "Grep");
+        assert!(shell.offers()[2].description.contains("omit glob and type"));
         let grep = &shell.offers()[2].input_schema;
         assert_eq!(grep["additionalProperties"], false);
         assert!(

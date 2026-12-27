@@ -1,0 +1,88 @@
+import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join, toNamespacedPath } from "node:path";
+import { test } from "node:test";
+import { session } from "./desktop.mjs";
+
+test("Grep rejects filters on single files and applies both filters to a project directory", {
+  skip: process.platform !== "win32", timeout: 45000,
+}, async t => {
+  const { profile, fixture, launch } = await session(t);
+  const project = { id: "demo", name: "Runvil", path: toNamespacedPath(join(profile, "Runvil")) };
+  await mkdir(project.path);
+  // All three files match the pattern. Only guide.rs matches both filters.
+  await writeFile(join(project.path, "guide.rs"), "heron in the reeds\n");
+  await writeFile(join(project.path, "guide.txt"), "heron private notes\n");
+  await writeFile(join(project.path, "other.rs"), "heron private source\n");
+  const draft = { text: "Find the heron", project: project.id, model: "openrouter/vendor/fixture" };
+  await mkdir(join(profile, "state"));
+  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify({
+    projects: [project], items: [draft], selected: 0,
+  }));
+
+  const desktop = await launch();
+  const { page } = desktop;
+  const log = page.getByRole("log");
+  await page.locator("#source").setInputFiles({
+    name: "sample.txt", mimeType: "text/plain",
+    buffer: Buffer.from("heron private attachment\n" + "filler\n".repeat(10000)),
+  });
+  await page.locator("#selected").getByText("On request", { exact: true }).waitFor();
+  const grep = { pattern: "heron", output_mode: "content" };
+  const glob = "*guide*";
+  const type = "rust";
+  fixture.requestCommands(
+    { ...grep, path: "/sample.txt", glob },
+    { ...grep, path: "/sample.txt", type },
+    { ...grep, path: "/project/guide.txt", type },
+    { ...grep, path: "/project/other.rs", glob },
+    { ...grep, path: "/project", glob, type },
+  );
+  const prompt = page.getByRole("textbox", { name: "Message" });
+  await prompt.click();
+  await prompt.press("Enter");
+
+  // Attachments are known files. Project paths can be checked only after approval.
+  const card = page.getByRole("region", { name: "Content search approval" });
+  const allow = card.getByRole("button", { name: "Allow once" });
+  await card.getByText(/Project Runvil · \/project\/guide\.txt/).waitFor();
+  assert.equal(await log.getByText("Tool request blocked", { exact: true }).count(), 2);
+  const initial = JSON.stringify(fixture.exchanges[0].messages);
+  assert.match(initial, /Available this turn at \/sample\.txt/);
+  assert.doesNotMatch(initial, /heron private|heron in the reeds/);
+  await card.getByText(/type="rust"/).waitFor();
+  await card.getByText(/File filters require a folder/).waitFor();
+  await allow.click();
+  await card.getByText(/Project Runvil · \/project\/other\.rs/).waitFor();
+  await card.getByText(/glob="\*guide\*"/).waitFor();
+  await card.getByText(/File filters require a folder/).waitFor();
+  await allow.click();
+  await card.getByText(/Project Runvil · \/project ·/).waitFor();
+  await card.getByText(/glob="\*guide\*"/).waitFor();
+  await card.getByText(/type="rust"/).waitFor();
+  await card.getByText(/match every filter.*subfolders.*ignored by Git/).waitFor();
+  assert.equal(fixture.exchanges.length, 1);
+  assert.doesNotMatch(await log.textContent(), /heron private|heron in the reeds/);
+  await allow.click();
+
+  await page.locator(".answer").getByText("Hello", { exact: true }).waitFor();
+  const messages = fixture.exchanges[1].messages;
+  const replies = messages.filter(m => m.role === "tool");
+  assert.deepEqual(replies.map(m => m.tool_call_id), ["call0", "call1", "call2", "call3", "call4"]);
+  for (const reply of replies.slice(0, 2)) assert.match(JSON.parse(reply.content).error, /glob and type.*single file/);
+  const failures = replies.slice(2, 4).map(reply => JSON.parse(reply.content).error);
+  for (const reason of failures) assert.match(reason, /project directory/);
+  assert.match(replies[4].content, /heron in the reeds/);
+  assert.doesNotMatch(JSON.stringify(messages), /heron private/);
+  assert.doesNotMatch(await log.textContent(), /heron private/);
+  fixture.finish(" found");
+  await page.getByText("Hello found", { exact: true }).waitFor();
+  await log.getByText(/^Worked for /).click();
+  await log.getByText("Searched files", { exact: true }).waitFor();
+  const failed = log.getByText("Grep failed · heron", { exact: true });
+  assert.equal(await failed.count(), 2);
+  await failed.nth(0).click();
+  await failed.nth(1).click();
+  assert.deepEqual(await log.locator(".output code:visible").allTextContents(), failures);
+  await desktop.close(true);
+});
