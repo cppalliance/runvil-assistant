@@ -54,8 +54,12 @@ impl Project {
         !name.trim().is_empty() && crate::operation::visible(name)
     }
 
+    pub(super) fn can_review(&self) -> bool {
+        Self::supports_label(&self.name)
+    }
+
     pub(super) fn review_label(&self) -> Option<String> {
-        Self::supports_label(&self.name).then(|| self.name.clone())
+        self.can_review().then(|| self.name.clone())
     }
 
     pub(super) fn grant(&self, scope: Scope) -> Grant {

@@ -81,8 +81,10 @@ changes the local label. The folder and its files stay where they are.
 its local draft file. Adding a project sends nothing to a provider.
 Choose a folder with a name that can appear in tool approvals. Names
 in right-to-left languages work. The app rejects new names containing
-control characters or explicit text direction marks. Previously saved
-projects can still be removed.
+control characters or explicit text direction marks. If a previously saved label cannot appear
+in an approval, you can still chat, use attachments and share a reviewed
+instruction file. Rename the project to restore project file tools on
+the next turn. You can also remove the project.
 
 When you send a message, the model gets a brief description of its
 workspace for that turn. It knows whether a read-only project is available

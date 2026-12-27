@@ -261,13 +261,7 @@ impl ThreadPlugins {
         }
         let run = self.run().await?;
         let mut offers: Vec<_> = run.handlers.iter().map(|h| h.offer.clone()).collect();
-        if project.is_none() {
-            offers.retain(|offer| {
-                matches!(offer.name.as_str(), "Shell" | "Read")
-                    || (offer.name == "Grep" && !attachments.is_empty())
-            });
-        }
-        describe_tools(&mut offers, project.is_some(), &attachments);
+        describe_tools(&mut offers, project.as_ref(), &attachments);
         Ok(Tools {
             offers,
             run,
@@ -341,10 +335,12 @@ impl Tools {
     #[must_use]
     pub fn workspace_context(&self) -> String {
         let mut context = String::from("Workspace for this turn. ");
-        if self.project.is_some() {
-            context.push_str(
-                "Project files under /project/ are read-only. Mentioning a filename never grants access. ",
-            );
+        if let Some(project) = &self.project {
+            context.push_str(if project.can_review() {
+                "Project files under /project/ are read-only. Mentioning a filename never grants access. "
+            } else {
+                "Project file tools are unavailable because the project name cannot be shown safely for approval. Rename the project to use them next turn. "
+            });
             if self.attachments.iter().any(|path| path == "/project") {
                 context.push_str("Read at /project uses the attachment. ");
             }
@@ -478,23 +474,46 @@ impl Tools {
     }
 }
 
-fn describe_tools(offers: &mut Vec<ToolOffer>, project: bool, attachments: &[String]) {
-    // Keep every name in Tools. Removing the ambiguous attachment there
-    // would turn a blocked Grep into a search of the whole project.
+// Require an explicit scope for the approval card even when the
+// standard plugin accepts a default filesystem root.
+fn require_scope(offer: &mut ToolOffer, key: &str, description: &str) {
+    let schema = &mut offer.input_schema;
+    schema["additionalProperties"] = false.into();
+    schema["properties"][key]["description"] = description.into();
+    if let Some(keys) = schema["required"].as_array_mut() {
+        if !keys.iter().any(|item| item == key) {
+            keys.push(key.into());
+        }
+    } else {
+        schema["required"] = serde_json::json!([key]);
+    }
+}
+
+fn describe_tools(
+    offers: &mut Vec<ToolOffer>,
+    connected: Option<&Project>,
+    attachments: &[String],
+) {
+    // An older project name can block approvals. The project is still
+    // connected, so an attachment named "project" remains ambiguous.
     let searchable = attachments
         .iter()
-        .filter(|path| operation::unambiguous(path, project))
+        .filter(|path| operation::unambiguous(path, connected.is_some()))
         .count();
     let collision = searchable < attachments.len();
+    let project = connected.is_some_and(Project::can_review);
     if project {
         offers.push(passages::project_offer());
+    } else {
+        offers.retain(|offer| {
+            matches!(offer.name.as_str(), "Shell" | "Read")
+                || (offer.name == "Grep" && searchable > 0)
+        });
     }
     if searchable > 0 {
         offers.push(passages::offer());
     }
     for offer in offers {
-        // Require an explicit scope for the approval card even when the
-        // standard plugin accepts a default filesystem root.
         let scope = match offer.name.as_str() {
             "Grep" if !project => Some((
                 "path",
@@ -511,16 +530,7 @@ fn describe_tools(offers: &mut Vec<ToolOffer>, project: bool, attachments: &[Str
             _ => None,
         };
         if let Some((key, description)) = scope {
-            let schema = &mut offer.input_schema;
-            schema["additionalProperties"] = false.into();
-            schema["properties"][key]["description"] = description.into();
-            if let Some(keys) = schema["required"].as_array_mut() {
-                if !keys.iter().any(|item| item == key) {
-                    keys.push(key.into());
-                }
-            } else {
-                schema["required"] = serde_json::json!([key]);
-            }
+            require_scope(offer, key, description);
         }
         match offer.name.as_str() {
             "Read" => {
@@ -556,11 +566,11 @@ fn describe_tools(offers: &mut Vec<ToolOffer>, project: bool, attachments: &[Str
                 offer.description.push_str(" Specify an exact path. Searches require approval.");
                 if project {
                     offer.description.push_str(" Use glob and type only on project directories. A file must match every supplied filter.");
-                }
-                if collision {
-                    offer.description.push_str(" For project files use a narrower path such as /project/src.");
-                } else if project {
-                    offer.description.push_str(" Use /project or a narrower path for project files.");
+                    offer.description.push_str(if collision {
+                        " For project files use a narrower path such as /project/src."
+                    } else {
+                        " Use /project or a narrower path for project files."
+                    });
                 }
                 if searchable > 0 {
                     offer.description.push_str(" For an attachment, use its exact temporary path and omit glob and type. Only one attached file per search.");
@@ -1043,6 +1053,67 @@ mod tests {
             json!(["content", "files_with_matches", "count"])
         );
         assert!(grep.get("-n").is_none());
+    }
+
+    #[tokio::test]
+    async fn legacy_project_label_withholds_only_disk_tools_until_renamed() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("note"), "disk data").unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let project = |label: &str| Some(Project::new(label.into(), root.clone()));
+        let plugins = ThreadPlugins::default();
+        let named = ("project".to_owned(), "temporary data".to_owned());
+        let single = Snapshot::new(vec![named.clone()]).unwrap();
+        let only = plugins.turn(&single, project(" ")).await.unwrap();
+        assert_eq!(only.offers().len(), 2);
+        for name in ["Read", "Shell"] {
+            assert!(only.offers().iter().any(|offer| offer.name == name));
+        }
+
+        let files = Snapshot::new(vec![named, ("other".into(), "other data".into())]).unwrap();
+        let tools = plugins
+            .turn(&files, project("private\u{202e}label"))
+            .await
+            .unwrap();
+        let context = tools.workspace_context();
+        assert!(context.contains("Rename the project"));
+        assert!(context.contains("Read at /project uses the attachment."));
+        assert!(!context.contains("private") && !context.contains("No project is connected."));
+        assert_eq!(tools.offers().len(), 4);
+        for name in ["Read", "Shell", "Grep", passages::NAME] {
+            let offer = tools
+                .offers()
+                .iter()
+                .find(|offer| offer.name == name)
+                .unwrap();
+            assert!(!offer.description.contains("for project files"));
+            assert!(!offer.description.contains("/project/src"));
+        }
+        let grep = |path: &str| {
+            ToolCall::from_parts("g", "Grep", json!({"path":path,"pattern":"data"})).unwrap()
+        };
+        let read = |path: &str| ToolCall::from_parts("r", "Read", json!({"path":path})).unwrap();
+        assert!(tools.describe(&grep("/project")).is_none());
+        assert!(tools.describe(&grep("/other")).is_some());
+        assert!(tools.describe(&read("/project/note")).is_none());
+        let copy = tools.run(&read("/project")).await.unwrap();
+        assert!(copy.output.contains("temporary data"));
+
+        let next = plugins.turn(&files, project("Renamed")).await.unwrap();
+        assert!(
+            next.workspace_context()
+                .contains("Project files under /project/ are read-only.")
+        );
+        for name in ["Glob", "ListDir", passages::PROJECT_NAME] {
+            assert!(next.offers().iter().any(|offer| offer.name == name));
+        }
+        assert!(next.describe(&grep("/project")).is_none());
+        assert!(matches!(
+            next.describe(&read("/project/note")),
+            Some(Operation::Read { project: Some(label), .. }) if label == "Renamed"
+        ));
+        let disk = next.run(&read("/project/note")).await.unwrap();
+        assert!(disk.output.contains("disk data"));
     }
 
     #[tokio::test]
