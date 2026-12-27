@@ -239,6 +239,13 @@
           <p id="draft-warning" class="draft-warning" role="alert" hidden></p>
           <p id="project-warning" class="draft-warning" role="alert" hidden></p>
           <p id="edit-notice" role="status"></p>
+          <div id="mcp-selected" role="group" aria-label="MCP server for the next message" hidden>
+            <small>MCP</small>
+            <bdi id="mcp-name"></bdi>
+            <button type="button" id="remove-mcp" class="icon" title="Remove MCP server" aria-label="Remove MCP server" aria-describedby="mcp-name">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M6 14l8-8"/></svg>
+            </button>
+          </div>
             <div id="quotes" hidden></div>
           <div id="selected" aria-live="polite" hidden></div>
           <template id="remove-file">
@@ -251,6 +258,7 @@
             <button type="button" class="icon" id="attach" aria-label="Attach files" title="Attach files and images">
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v14M3 10h14"/></svg>
             </button>
+            <button type="button" id="mcp" aria-label="MCP servers" title="MCP servers" aria-haspopup="menu" popovertarget="mcp-menu" disabled>MCP</button>
             <button type="button" id="choose" aria-haspopup="dialog" aria-keyshortcuts="Control+Shift+M" title="Select model">
               <span id="model-name">Choose model</span>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4"/></svg>
@@ -340,6 +348,12 @@
         <small></small>
       </button>
     </template>
+    <div id="mcp-menu" class="chat-menu" role="menu" aria-label="MCP servers" aria-describedby="mcp-explanation" popover tabindex="-1" autofocus>
+      <h2>MCP server for the next message</h2>
+      <p id="mcp-explanation">When you send your next message, Runvil will contact the selected server and may start its configured local process. Runvil will share tool descriptions with the model. Each tool call still needs your approval.</p>
+      <p role="status"></p>
+      <div role="none"></div>
+    </div>
     <div id="recent-models" class="chat-menu" role="menu" aria-labelledby="recent-title" popover>
       <p><span id="recent-title">Recent models</span><kbd>Alt+M</kbd></p>
       <div role="none"></div>

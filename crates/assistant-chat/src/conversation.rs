@@ -66,9 +66,15 @@ impl Conversation {
         steering: mpsc::Receiver<Steering>,
     ) -> Result<Answer, &'static str> {
         let project = question.project.take();
+        let mcp_server = question.mcp_server.take();
         let (message, snapshot) = question.prepare()?;
         let model = settings.open().await?;
-        let tools = Tools::open(&snapshot, project).await?;
+        let mut tools = Tools::open(&snapshot, project).await?;
+        if let Some(server) = mcp_server {
+            tools = tools
+                .with_mcp_server(server, model.model.model_info())
+                .await?;
+        }
         self.run(message, model, tools, progress, steering).await
     }
 

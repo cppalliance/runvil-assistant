@@ -150,6 +150,11 @@ pub enum Command {
         /// Runvil model selector.
         model: String,
     },
+    /// Read configured server names locally without contacting the servers.
+    ListMcpServers {
+        /// Identifier of the open picker.
+        id: String,
+    },
     /// Fetch models for a provider.
     Browse {
         /// Identifier of the corresponding request or resource.
@@ -226,6 +231,8 @@ pub enum Command {
         model: String,
         /// Requested reasoning level.
         effort: Option<String>,
+        /// Enabled Runvil MCP server chosen explicitly for this turn.
+        mcp: Option<String>,
         /// User message.
         prompt: String,
         #[serde(default)]
@@ -302,6 +309,13 @@ pub enum ServerEvent {
         id: String,
         /// Matching paths, or null on failure.
         paths: Option<Vec<String>>,
+    },
+    /// Local server names for this picker only.
+    McpServers {
+        /// Picker request identifier.
+        id: String,
+        /// Enabled server names, or null when settings are unavailable.
+        servers: Option<Vec<String>>,
     },
     /// Available reasoning options for the model.
     Levels {
@@ -389,6 +403,19 @@ pub struct Resume {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum TurnEvent {
+    /// Request one tool call on the selected MCP server.
+    Mcp {
+        /// Identifier of the active turn.
+        id: String,
+        /// One-based tool step within this turn.
+        step: u32,
+        /// Local name of the chosen server.
+        server: String,
+        /// Original tool name as seen by that server.
+        tool: String,
+        /// Exact JSON arguments for approval.
+        arguments: String,
+    },
     /// Request shell execution in the private workspace.
     Review {
         /// Identifier of the corresponding request or resource.

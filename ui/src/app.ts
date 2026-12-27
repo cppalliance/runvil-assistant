@@ -2,6 +2,7 @@ import { fileList, fileTransfers, pastedText, read } from "./attachment";
 import { imagePreview } from "./image-preview";
 import { fileViewer } from "./file-viewer";
 import { projectFiles } from "./project-files";
+import { mcpPicker } from "./mcp";
 import { fileMentions } from "./file-mentions";
 import { FollowUps, queueView } from "./follow-ups";
 import type { Outgoing } from "./follow-ups";
@@ -202,6 +203,7 @@ type Chat = {
   queue: FollowUps;
   history: PromptHistory;
   richPreview?: boolean;
+  mcp?: string;
   quotes: string[];
   pinned: boolean;
   project: string | null;
@@ -233,6 +235,17 @@ type Pending = Outgoing & {
 let active: Chat | undefined;
 let activeProject: string | null = null;
 let picking = false;
+
+// Only a fresh, explicit submission can use this selection. It is never
+// persisted, inherited by a queued turn or restored on a failed turn.
+const mcp = mcpPicker(name => {
+  if (!online || pending) return;
+  if (name) {
+    active ??= addChat();
+    active.mcp = name;
+  } else if (active) delete active.mcp;
+  refresh();
+}, id => transmit({ kind: "listMcpServers", id }));
 
 function renameProject(id: string, name: string): void {
   const busy = !!pending;
@@ -367,6 +380,7 @@ function refresh() {
   showQueue(active?.queue, online && !pending, online && running && !stopping);
   send.disabled = !online || (pending ? !running || stopping : !!blocked || !prompt.value.trim());
   choose.disabled = running;
+  mcp.sync(active?.mcp ?? null, online && !pending && !editing);
   const selector = active?.model || defaultModel;
   modelName.textContent = selector || "Choose model";
   effort.show(online ? selector : "", active?.effort ?? null, running);
@@ -406,6 +420,7 @@ latest.onclick = () => {
 };
 
 function select(chat?: Chat, project = chat?.project ?? null) {
+  mcp.close();
   if (chat !== active || activeProject !== project) viewer.leaveProject();
   mentions.dismiss();
   clipboard.clear();
@@ -743,7 +758,8 @@ function submit() {
     return;
   }
   const message = draft(active);
-  if (!message || !startTurn(active, message)) return;
+  if (!message || !startTurn(active, message, active.mcp)) return;
+  delete active.mcp;
   clearDraft(active);
   transcript.scrollTop = transcript.scrollHeight;
 }
@@ -853,14 +869,14 @@ function nextFollowUp(chat: Chat, resume = false) {
 
 // A queued turn can start in another chat. Appending it must not clear
 // the live composer, switch threads, or move the user's reading position.
-function startTurn(chat: Chat, message: Outgoing): boolean {
+function startTurn(chat: Chat, message: Outgoing, server?: string): boolean {
   const model = chat.model || defaultModel;
   if (pending || !online || !model) return false;
   const id = crypto.randomUUID();
   const { prompt: text, files, quotes } = message;
   if (!transmit({
     kind: "ask", thread: chat.id, project: chat.project, id, model, effort: chat.effort,
-    prompt: text, quotes, files: files.map(file => file.payload),
+    mcp: server ?? null, prompt: text, quotes, files: files.map(file => file.payload),
   })) return false;
   if (chat === active) markUnread(chat.button, false);
   chat.history.record(text);
@@ -974,6 +990,10 @@ function resumeTurn(resume: Resume | null) {
 }
 
 function receive(event: Event) {
+  if (event.kind === "mcpServers") {
+    mcp.receive(event.id, event.servers);
+    return;
+  }
   if (event.kind === "folder" || event.kind === "filePreview") {
     filesPanel.receive(event);
     return;
@@ -1052,6 +1072,7 @@ function receive(event: Event) {
   const follow = pending.chat === active && atBottom() && !find.hasMatch();
   const { view, started } = pending;
   switch (event.kind) {
+    case "mcp":
     case "passages":
     case "grep":
     case "glob":
@@ -1121,6 +1142,7 @@ function disconnected(state: Offline) {
   if (online) {
     online = false;
     filesPanel.cancel();
+    mcp.close();
     mentions.dismiss();
     effort.clear();
     picking = false;

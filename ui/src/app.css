@@ -1,6 +1,7 @@
 @layer reset, theme, shell, chat;
 
 @import url("./project-tree.css");
+@import url("./mcp.css");
 
 @layer reset {
   * { box-sizing: border-box; }

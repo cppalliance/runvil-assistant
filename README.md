@@ -177,6 +177,21 @@ select a model. Escape closes the picker and cancels a pending lookup.
 Opening the picker makes no provider request. If listing fails, you can
 still enter a model manually. Configure credentials in Runvil.
 
+Choose **MCP** in the composer to see enabled servers from your local
+Runvil settings. Opening the menu makes no server connection. Pick one
+server for the next message, or remove the chip to cancel. Sending may
+start a configured local process or contact a remote endpoint. The
+model receives the selected server's tool descriptions and schemas.
+Queued follow-ups and later turns do not inherit this selection.
+
+Each proposed call shows the server, original tool name and JSON arguments.
+Choose **Deny** to skip it or **Allow once** to send those arguments and
+return the result to the model. Runvil Assistant grants the server no
+access to the chat's virtual files. A local server still runs with its own
+permissions. Stop and timeouts cannot undo external actions. Check what
+happened before trying again. The current client accepts up to 64 tools
+and 64 KiB of tool definitions. A larger catalog fails before inference.
+
 The model list shows context limits when Runvil reports them. Loading a
 provider refreshes its model details for this connection. Runvil applies
 the selected deployment's limits and reasoning levels to the next turn.
@@ -547,6 +562,7 @@ npm test --prefix ui -- paste
 Choose the desktop suites that cover the change. For example, `paste`
 checks long clipboard text, `files` checks on-request sharing,
 `steer` checks in-turn instructions, approval order, Stop and replay,
+`mcp` checks server selection, discovery and approvals with a local fixture,
 `effort-refresh` checks reasoning choices during provider updates,
 `image-copy` checks the clipboard at different zoom levels,
 `escape-stop` checks cancellation and controls that handle Escape first,

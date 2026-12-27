@@ -17,6 +17,7 @@ pub(super) struct Inbox {
     pub(super) catalog: assistant_chat::Catalog,
     listing: JoinSet<(String, Option<assistant_chat::ProviderModels>)>,
     inspection: JoinSet<Event>,
+    servers: JoinSet<Event>,
     file_search: JoinSet<Event>,
     files: JoinSet<Event>,
     picking: JoinSet<std::io::Result<Option<std::path::PathBuf>>>,
@@ -47,6 +48,7 @@ impl Inbox {
             catalog: assistant_chat::Catalog::default(),
             listing: JoinSet::new(),
             inspection: JoinSet::new(),
+            servers: JoinSet::new(),
             file_search: JoinSet::new(),
             files: JoinSet::new(),
             picking: JoinSet::new(),
@@ -61,6 +63,34 @@ impl Inbox {
         self.updates
             .project(project)
             .ok_or("Project unavailable. Reopen it and try again.")
+    }
+
+    fn find_files(&mut self, id: String, project: &str, query: String) {
+        self.file_search = JoinSet::new();
+        let folder = self.updates.project(project);
+        self.file_search.spawn(async move {
+            let paths = match folder {
+                Some(folder) => folder.mention_files(&query).await.ok(),
+                None => None,
+            };
+            Event::FileMatches { id, paths }
+        });
+    }
+
+    fn browse(&mut self, id: String, provider: String) {
+        self.listing = JoinSet::new();
+        self.listing.spawn(async move {
+            let models = assistant_chat::list_models(provider).await.ok();
+            (id, models)
+        });
+    }
+
+    fn list_servers(&mut self, id: String) {
+        self.servers = JoinSet::new();
+        self.servers.spawn(async move {
+            let servers = assistant_chat::mcp_servers().await.ok();
+            Event::McpServers { id, servers }
+        });
     }
 
     fn inspect(&mut self, model: String) {
@@ -131,6 +161,7 @@ impl Inbox {
                     return Some(Incoming::Notify(Event::Catalog { id, models }));
                 }
                 Some(result) = self.inspection.join_next() => return Some(Incoming::Notify(result.ok()?)),
+                Some(result) = self.servers.join_next() => return Some(Incoming::Notify(result.ok()?)),
                 Some(result) = self.file_search.join_next() => return Some(Incoming::Notify(result.ok()?)),
                 Some(result) = self.files.join_next() => return Some(Incoming::Notify(result.ok()?)),
                 message = socket.recv() => message?.ok()?,
@@ -141,19 +172,17 @@ impl Inbox {
                 _ => return None,
             };
             match serde_json::from_str(&text).ok()? {
+                Command::ListMcpServers { id } => {
+                    if id.is_empty() || id.len() > 64 {
+                        return None;
+                    }
+                    self.list_servers(id);
+                }
                 Command::FindFiles { id, project, query } => {
                     if id.is_empty() || id.len() > 64 || project.len() > 128 || query.len() > 1024 {
                         return None;
                     }
-                    self.file_search = JoinSet::new();
-                    let folder = self.updates.project(&project);
-                    self.file_search.spawn(async move {
-                        let paths = match folder {
-                            Some(folder) => folder.mention_files(&query).await.ok(),
-                            None => None,
-                        };
-                        Event::FileMatches { id, paths }
-                    });
+                    self.find_files(id, &project, query);
                 }
                 Command::CancelFindFiles => self.file_search = JoinSet::new(),
                 Command::ListFolder { id, project, path } => {
@@ -196,11 +225,7 @@ impl Inbox {
                     if id.is_empty() || id.len() > 64 || provider.len() > 256 {
                         return None;
                     }
-                    self.listing = JoinSet::new();
-                    self.listing.spawn(async move {
-                        let models = assistant_chat::list_models(provider).await.ok();
-                        (id, models)
-                    });
+                    self.browse(id, provider);
                 }
                 Command::CancelBrowse => self.listing = JoinSet::new(),
                 command => return Some(Incoming::Command(command)),

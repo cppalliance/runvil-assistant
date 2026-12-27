@@ -7,6 +7,7 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+assistant-mcp.workspace = true
 harness-plugin-loader.workspace = true
 plugin-bashkit.workspace = true
 plugin-rag.workspace = true

@@ -97,6 +97,7 @@ pub(super) async fn review(
         return Ok(ToolReply::error(call, reason));
     };
     let declined = match operation {
+        Operation::Mcp { .. } => "The user declined this MCP tool call.",
         Operation::Shell { .. } => "The user declined this command.",
         Operation::ListDir { .. } => "The user declined this directory listing.",
         Operation::Glob { .. } => "The user declined this file search.",

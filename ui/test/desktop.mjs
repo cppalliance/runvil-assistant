@@ -96,7 +96,9 @@ async function provider(t) {
     if (commands.length) {
       const tool_calls = commands.map((command, index) => ({
         index, id: "call" + index, type: "function",
-        function: typeof command === "string"
+        function: command.mcpTool
+          ? { name: command.mcpTool, arguments: JSON.stringify(command.args) }
+          : typeof command === "string"
           ? { name: "Shell", arguments: JSON.stringify({ command }) }
           : { name: "command" in command ? "Shell" : "query" in command ? "SearchAttachment" : "pattern" in command ? "Grep" : "glob_pattern" in command ? "Glob" : "target_directory" in command ? "ListDir" : "Read",
               arguments: JSON.stringify(command) },

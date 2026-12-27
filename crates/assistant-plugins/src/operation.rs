@@ -2,6 +2,15 @@ use runvil_types::{ToolCall, ToolExecutor};
 
 /// User-visible arguments of one supported plugin operation.
 pub enum Operation {
+    /// Invoke a tool on the MCP server selected for this turn.
+    Mcp {
+        /// Configured server name, without connection details.
+        server: String,
+        /// Actual server tool name.
+        tool: String,
+        /// Complete JSON arguments for this invocation.
+        arguments: String,
+    },
     /// Run a command in the private workspace.
     Shell {
         /// Exact command text.

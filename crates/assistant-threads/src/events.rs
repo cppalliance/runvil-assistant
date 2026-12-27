@@ -54,6 +54,17 @@ fn approval_event(id: String, step: u32, operation: Operation) -> Event {
             directory,
             timeout_ms,
         },
+        Operation::Mcp {
+            server,
+            tool,
+            arguments,
+        } => Event::Mcp {
+            id,
+            step,
+            server,
+            tool,
+            arguments,
+        },
         Operation::SearchAttachment { path, query } => Event::Passages {
             id,
             step,

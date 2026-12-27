@@ -4,6 +4,8 @@ $root = (Resolve-Path -LiteralPath "$PSScriptRoot/..").Path
 Push-Location -LiteralPath $root
 $previous = $env:ASSISTANT_TEST_PORTABLE
 try {
+    cargo build --locked -p assistant-mcp --example mcp-fixture
+    if ($LASTEXITCODE -ne 0) { throw 'Desktop fixture build failed' }
     cargo build --locked --release -p runvil-assistant
     if ($LASTEXITCODE -ne 0) { throw 'Release build failed' }
     $binary = Join-Path $root 'target/release/runvil-assistant.exe'

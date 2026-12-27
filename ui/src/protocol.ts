@@ -141,7 +141,11 @@ export type Command = { "kind": "inspect",
 /**
  * Runvil model selector.
  */
-model: string, } | { "kind": "browse",
+model: string, } | { "kind": "listMcpServers",
+/**
+ * Identifier of the open picker.
+ */
+id: string, } | { "kind": "browse",
 /**
  * Identifier of the corresponding request or resource.
  */
@@ -227,6 +231,10 @@ model: string,
  */
 effort: string | null,
 /**
+ * Enabled Runvil MCP server chosen explicitly for this turn.
+ */
+mcp: string | null,
+/**
  * User message.
  */
 prompt: string,
@@ -307,7 +315,15 @@ id: string,
 /**
  * Matching paths, or null on failure.
  */
-paths: Array<string> | null, } | { "kind": "levels",
+paths: Array<string> | null, } | { "kind": "mcpServers",
+/**
+ * Picker request identifier.
+ */
+id: string,
+/**
+ * Enabled server names, or null when settings are unavailable.
+ */
+servers: Array<string> | null, } | { "kind": "levels",
 /**
  * Runvil model selector.
  */
@@ -392,7 +408,27 @@ thread: string,
  * Whether the resource is now absent.
  */
 removed: boolean, };
-export type TurnEvent = { "kind": "review",
+export type TurnEvent = { "kind": "mcp",
+/**
+ * Identifier of the active turn.
+ */
+id: string,
+/**
+ * One-based tool step within this turn.
+ */
+step: number,
+/**
+ * Local name of the chosen server.
+ */
+server: string,
+/**
+ * Original tool name as seen by that server.
+ */
+tool: string,
+/**
+ * Exact JSON arguments for approval.
+ */
+arguments: string, } | { "kind": "review",
 /**
  * Identifier of the corresponding request or resource.
  */

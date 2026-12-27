@@ -3,10 +3,15 @@ import { copyButton } from "./clipboard";
 import type { TurnSource } from "./conversation-copy";
 import type { Event } from "./protocol";
 
-type Review = Extract<Event, { kind: "review" | "read" | "listDir" | "glob" | "grep" | "passages" }>;
+type Review = Extract<Event, { kind: "mcp" | "review" | "read" | "listDir" | "glob" | "grep" | "passages" }>;
 type Output = Extract<Event, { kind: "output" }>;
 
 function describe(event: Review) {
+  if (event.kind === "mcp") {
+    const tool = event.server + " · " + event.tool;
+    const detail = "MCP server " + JSON.stringify(event.server) + " · Tool " + JSON.stringify(event.tool);
+    return { tool, target: event.arguments, detail };
+  }
   if (event.kind === "review") {
     const limit = event.timeoutMs % 1000 === 0
       ? (event.timeoutMs / 1000).toString() + " s" : event.timeoutMs.toString() + " ms";
@@ -155,6 +160,7 @@ function toolGroup(first: Review) {
         case "read": text = total === 1 ? "Read a file" : "Read " + count + " files"; break;
         case "listDir": text = total === 1 ? "Listed files" : "Listed files " + count + " times"; break;
         case "glob": text = total === 1 ? "Searched files" : "Searched files " + count + " times"; break;
+        case "mcp": text = total === 1 ? "Called an MCP tool" : "Made " + count + " MCP calls"; break;
         case "review": text = total === 1 ? "Ran a command" : "Ran " + count + " commands"; break;
       }
       return index ? text.toLowerCase() : text;
@@ -308,6 +314,7 @@ export function activity(model: string, filenames: string[], source: TurnSource)
     dismiss();
     const { tool, target, detail } = describe(event);
     const copy = {
+      mcp: ["MCP tool approval", "Allow this MCP tool call?", "Calling MCP tool…"],
       review: ["Command approval", "Allow Runvil to run this command?", "Running command…"],
       read: ["File read approval", "Allow Runvil to read this file?", "Reading file…"],
       listDir: ["Directory listing approval", "Allow Runvil to list this directory?", "Listing files…"],
@@ -323,7 +330,9 @@ export function activity(model: string, filenames: string[], source: TurnSource)
     const heading = document.createElement("h2");
     heading.textContent = question;
     const note = document.createElement("p");
-    if (event.kind === "passages") {
+    if (event.kind === "mcp") {
+      note.textContent = detail + ". These arguments go to the server. The result goes to the model. This call may change external data.";
+    } else if (event.kind === "passages") {
       note.textContent = tool + " · " + detail
         + ". Runvil will rank passages by keyword in this copy. Up to 3 passages of 900 characters each, including surrounding text, will be sent to the model.";
     } else if (event.kind === "grep" && event.project === null) {
@@ -375,7 +384,9 @@ export function activity(model: string, filenames: string[], source: TurnSource)
     pending = undefined;
     show();
     const outcome = { completed: tool, failed: tool + " failed", declined: "Declined" };
-    const item = details(outcome[event.outcome] + " · " + target);
+    const label = outcome[event.outcome];
+    const item = details(request.kind === "mcp" ? (event.outcome === "declined" ? "Declined · " + tool : label)
+      : label + " · " + target);
     const location = document.createElement("p");
     location.textContent = detail;
     item.group.append(location);
@@ -383,6 +394,7 @@ export function activity(model: string, filenames: string[], source: TurnSource)
       const result = document.createElement("div");
       result.className = "shell-result";
       if (request.kind === "passages") result.classList.add("passages");
+      if (request.kind === "mcp") result.append(block(target));
       result.append(shellLine(event.text, false));
       item.group.append(result);
     } else {

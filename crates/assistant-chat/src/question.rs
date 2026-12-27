@@ -38,6 +38,7 @@ pub struct Question {
     text: String,
     quotes: Vec<String>,
     pub(super) project: Option<crate::Project>,
+    pub(super) mcp_server: Option<String>,
     files: Vec<(String, String)>,
     on_request: HashSet<String>,
     images: Vec<String>,
@@ -51,6 +52,7 @@ impl Question {
             text,
             quotes: Vec::new(),
             project: None,
+            mcp_server: None,
             files: Vec::new(),
             on_request: HashSet::new(),
             images: Vec::new(),
@@ -61,6 +63,14 @@ impl Question {
     #[must_use]
     pub fn with_project(mut self, project: crate::Project) -> Self {
         self.project = Some(project);
+        self
+    }
+
+    /// Choose one configured MCP server for this turn only. Discovery
+    /// starts when the turn runs. Every tool call still needs approval.
+    #[must_use]
+    pub fn with_mcp_server(mut self, server: String) -> Self {
+        self.mcp_server = Some(server);
         self
     }
 
@@ -147,6 +157,17 @@ impl Question {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mcp_selection_is_turn_configuration_and_stays_out_of_prompt_and_files() {
+        let question = Question::new("Look up this item".into());
+        assert!(question.mcp_server.is_none());
+        let question = question.with_mcp_server("chosen".into());
+        assert_eq!(question.mcp_server.as_deref(), Some("chosen"));
+        let (message, files) = question.prepare().unwrap();
+        assert_eq!(message.visible_text(), "Look up this item");
+        assert_eq!(files.files().count(), 0);
+    }
 
     #[test]
     fn quote_only_the_selected_lines_without_creating_shell_files() {

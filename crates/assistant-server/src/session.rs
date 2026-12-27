@@ -144,6 +144,7 @@ async fn session(
             id,
             model,
             effort,
+            mcp,
             prompt,
             quotes,
             files,
@@ -155,6 +156,9 @@ async fn session(
             return None;
         }
         let mut question = Question::new(prompt);
+        if let Some(server) = mcp {
+            question = question.with_mcp_server(server);
+        }
         for text in quotes {
             question = question.with_quote(text);
         }

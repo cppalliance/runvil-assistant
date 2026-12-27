@@ -7,7 +7,7 @@
   },
   "scripts": {
     "check": "tsc --noEmit && eslint src && stylelint src/*.css",
-    "pretest": "cargo build --locked --quiet",
+    "pretest": "cargo build --locked --quiet --bins --examples",
     "test": "node test/run.mjs"
   },
   "devDependencies": {
