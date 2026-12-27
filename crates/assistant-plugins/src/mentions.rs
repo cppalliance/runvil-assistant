@@ -3,7 +3,6 @@
 
 use std::sync::Arc;
 use std::sync::LazyLock;
-use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use runvil_plugin::{ToolCallOrigin, ToolContext};
@@ -75,13 +74,11 @@ async fn search(
     query: &str,
 ) -> Result<Vec<String>, &'static str> {
     let listing = grant.open().map_err(|_| UNAVAILABLE)?;
-    let files = Files {
-        access: listing
+    let files = Files::new(
+        listing
             .acquire(Origin::new("mentions"))
             .map_err(|_| UNAVAILABLE)?,
-        read: AtomicBool::new(false),
-        listed: AtomicBool::new(false),
-    };
+    );
     // The UI issues this call. Use the plugin's structured error channel.
     let origin = ToolCallOrigin::new("mentions", ToolCaller::Script);
     let context = ToolContext::new(&glob.id, &origin, &files);

@@ -16,7 +16,7 @@ async function projectSearch(t, text, contents) {
     projects: [project], items: [draft], selected: 0,
   }));
 
-  return { fixture, desktop: await launch() };
+  return { fixture, project, desktop: await launch() };
 }
 
 test("block invalid project searches and review only the corrected request", {
@@ -79,6 +79,48 @@ test("block invalid project searches and review only the corrected request", {
   fixture.finish(" found");
   await page.getByText("Hello found", { exact: true }).waitFor();
   assert.doesNotMatch(await log.textContent(), privateArgs);
+  await desktop.close(true);
+});
+
+test("Grep explains a skipped oversized file before a separately approved retry on a smaller file", {
+  skip: process.platform !== "win32", timeout: 45000,
+}, async t => {
+  const { fixture, project, desktop } = await projectSearch(t, "Find the heron", "heron at dusk\n");
+  const large = Buffer.alloc(16 * 1024 * 1024 + 1, " ");
+  large.write("heron in the private log\n");
+  await writeFile(join(project.path, "large.log"), large);
+  const { page } = desktop;
+  const log = page.getByRole("log");
+  const card = log.getByRole("region", { name: "Content search approval" });
+  const allow = card.getByRole("button", { name: "Allow once" });
+  const prompt = page.getByRole("textbox", { name: "Message" });
+  fixture.requestCommands({ path: "/project/large.log", pattern: "heron" });
+  await prompt.click();
+  await prompt.press("Enter");
+  await card.getByText(/Project Runvil · \/project\/large\.log/).waitFor();
+
+  // The model receives the size notice before requesting a different file.
+  fixture.requestCommands({ path: "/project/notes.md", pattern: "heron" });
+  await allow.click();
+  await card.getByText(/Project Runvil · \/project\/notes\.md/).waitFor();
+  const retry = fixture.exchanges[1].messages;
+  const skipped = retry.at(-1);
+  assert.equal(skipped.role, "tool");
+  assert.match(skipped.content, /Searched 0 files\./);
+  assert.match(skipped.content, /Skipped 1 entry: 1 file over 16777216 bytes\. First: \/project\/large\.log/);
+  assert.doesNotMatch(JSON.stringify(retry), /heron in the private log|heron at dusk/);
+  await log.getByText("Searched files", { exact: true }).click();
+  await log.getByText("Grep · heron", { exact: true }).click();
+  assert.equal(await log.locator(".output code:visible").textContent(), skipped.content);
+
+  await allow.click();
+  await log.locator(".answer").getByText("Hello", { exact: true }).waitFor();
+  const replies = fixture.exchanges[2].messages.filter(m => m.role === "tool");
+  assert.equal(replies.length, 2);
+  assert.deepEqual(replies[0], skipped);
+  assert.match(replies[1].content, /1:heron at dusk/);
+  fixture.finish(" found");
+  await log.getByText("Hello found", { exact: true }).waitFor();
   await desktop.close(true);
 });
 

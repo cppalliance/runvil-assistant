@@ -3,11 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — explain a skipped large file
+## Next story — offer only usable reasoning levels
 
-Grep an approved named file over 16 MiB. Keep the plugin's size notice
-in the activity and in the tool result, permit a separately approved
-retry. Keep invalid patterns and denied reads as failures.
+A model catalog may list High without confirming thinking support.
+Choose that model and send with Default. Switch to a verified model
+and send with High. Picker and dispatch must agree after reloading.
 
 ## Architecture checkpoint
 
@@ -21,20 +21,23 @@ loader directly until Runvil exposes its engine-independent PluginSet.
 
 Main orchestrates on master. Check all three roles every 30 minutes, at
 each handoff and after compaction per AGENTS.md. Preserve active diffs.
-threads (-1) prepared the oversized Grep plugin fix and is testing
-atomic project admission in server/session.rs. desktop (-3) prepared
-search-recovery and owns the empty MCP state. agent_loop (-2) prepared
-catalog.rs + effort-refresh and MCP cancellation, now probing deadlines.
-Main integrates the Grep story first.
+threads (-1) prepared project admission in server/session.rs and
+audits queue restoration. desktop (-3) prepared empty MCP messaging,
+now owns Files filter. agent_loop (-2) prepared catalog + effort-refresh
+and MCP cancellation, implementing plugin deadlines on top of the Grep
+changes. Main integrates the effort story first.
 
 ## Queue after architectural prerequisites
 
-UI queue reload landed after two loop fixes. Next loop pair is oversized
-Grep and usable reasoning settings. Then MCP empty UI, canceled MCP
-loads and project admission. Revisit discovery after Runvil support.
+One loop fix since queue reload UI. Next reasoning settings then empty
+MCP picker UI. After that, MCP cancellation and atomic project admission,
+Files filter, local tool deadlines. Revisit discovery after Runvil support.
 
 ## Verified state
 
+- Grep on a named file over 16 MiB preserves the skip notice. Check
+  the stat-only assumption when upgrading plugin-std c3826b4. Test
+  assistant-plugins/tests/grep.rs and search-recovery.
 - Reload a pending turn to restore the draft and up to eight text-only
   rows paused, in order. Steered replay removes only the consumed row.
   No files, quotes or relaunch recovery. Test queue-reload, reload and
@@ -71,14 +74,14 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-reloaded both pending Reads with a queued text and a distinct draft.
-Approved a project line, denied an attachment. No duplicate requests.
+confirmed the skip on a large project log and the match on an attachment.
+One unexpected Grep request stopped before approval, retry passed.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `45f8fdf`. Check the queue reload commit.
+Push CI passed through `45f8fdf`. Check e35728b, oversized Grep commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `ab85eb8` (150), all seven outlines.

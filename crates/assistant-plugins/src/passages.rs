@@ -243,11 +243,7 @@ mod tests {
         let pack = Arc::new(Recording::default());
         let index = Index::new(pack.clone());
         let vfs = VfsRef::new(MemoryBackend::new());
-        let files = Files {
-            access: vfs.acquire(Origin::new("test")).unwrap(),
-            read: false.into(),
-            listed: false.into(),
-        };
+        let files = Files::new(vfs.acquire(Origin::new("test")).unwrap());
         files.access.write("/a", b"first").unwrap();
         files.access.write("/b", b"second").unwrap();
         tokio::select! {

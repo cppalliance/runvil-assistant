@@ -2,15 +2,15 @@
 //! Project file reads, content searches and passage ranking need approval.
 //! The desktop browses folders and previews files through separate local grants.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use runvil_plugin::{ToolCallOrigin, ToolContext, ToolFiles};
 use runvil_types::{
     BoxFuture, ModelDescriptor, ToolCall, ToolCaller, ToolExecutor, ToolOffer, validate_tool_offers,
 };
-use runvil_vfs::{Access, MemoryBackend, Origin, VfsError, VfsOp, VfsOutcome, VfsRef};
+use runvil_vfs::{Access, FileType, MemoryBackend, Origin, VfsError, VfsOp, VfsOutcome, VfsRef};
 use tokio::sync::oneshot;
 
 mod listing;
@@ -39,6 +39,30 @@ struct Files {
     access: Access,
     read: AtomicBool,
     listed: AtomicBool,
+    file_stat: OnceLock<String>,
+    other_access: AtomicBool,
+}
+
+impl Files {
+    fn new(access: Access) -> Self {
+        Self {
+            access,
+            read: false.into(),
+            listed: false.into(),
+            file_stat: OnceLock::new(),
+            other_access: false.into(),
+        }
+    }
+
+    fn searched(&self, path: &str) -> bool {
+        // std/grep c3826b4 validates the pattern before stat. Its only
+        // successful regular-file stat with no other operation is a size
+        // skip. Leave the limit and the notice to the plugin.
+        self.listed.load(Ordering::Relaxed)
+            || self.read.load(Ordering::Relaxed)
+            || (!self.other_access.load(Ordering::Relaxed)
+                && self.file_stat.get().is_some_and(|file| file == path))
+    }
 }
 
 impl ToolFiles for Files {
@@ -54,6 +78,13 @@ impl ToolFiles for Files {
             if result.is_ok() && matches!(op, VfsOp::List { .. }) {
                 self.listed.store(true, Ordering::Relaxed);
             }
+            if let (VfsOp::Stat { path }, Ok(VfsOutcome::Stat(stat))) = (op, &result)
+                && stat.file_type == FileType::File
+                && self.file_stat.set(path).is_ok()
+            {
+                return result;
+            }
+            self.other_access.store(true, Ordering::Relaxed);
             result
         })
     }
@@ -500,11 +531,7 @@ async fn execute(request: Request, run: &plugins::Run, vfs: &VfsRef) {
         let _ = result.send(Err("Workspace files unavailable."));
         return;
     };
-    let files = Files {
-        access,
-        read: AtomicBool::new(false),
-        listed: AtomicBool::new(false),
-    };
+    let files = Files::new(access);
     let timeout = if call.name == "Shell" {
         SHELL_TIMEOUT
     } else {
@@ -534,16 +561,22 @@ async fn dispatch(
         .ok_or("Tool unavailable.")?;
     let origin = ToolCallOrigin::new("chat", ToolCaller::Model);
     let context = ToolContext::new(&handler.id, &origin, files);
+    let grep_path = if call.name == "Grep" {
+        let path = call
+            .arguments
+            .get("path")
+            .and_then(serde_json::Value::as_str)
+            .ok_or("Unsupported tool request.")?;
+        Some(path.to_owned())
+    } else {
+        None
+    };
     let output = handler.pack.call(context, call.arguments.into()).await;
     match output {
         Ok(_) if call.name == "Read" && !files.read.load(Ordering::Relaxed) => {
             Err("Could not read this file. Check the path and file type.")
         }
-        Ok(_)
-            if call.name == "Grep"
-                && !files.listed.load(Ordering::Relaxed)
-                && !files.read.load(Ordering::Relaxed) =>
-        {
+        Ok(_) if grep_path.is_some_and(|path| !files.searched(&path)) => {
             Err("Could not search file contents. Check the path, pattern and options.")
         }
         Ok(_) if call.name == "Glob" && !files.listed.load(Ordering::Relaxed) => {
@@ -961,6 +994,29 @@ mod tests {
         assert!(access.read("/two").is_err());
         assert!(access.list("/").is_err());
         assert!(access.write("/one", b"change").is_err());
+    }
+
+    #[tokio::test]
+    async fn grep_does_not_treat_a_failed_read_after_stat_as_a_skip() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("note.txt"), "secret").unwrap();
+        let project = Project::new("Sample".into(), dir.path().canonicalize().unwrap());
+        // A listing grant permits stat but rejects the subsequent range read.
+        let vfs = project
+            .grant(project::Scope::Listing("/project".into()))
+            .open()
+            .unwrap();
+        let files = Files::new(vfs.acquire(Origin::new("Grep")).unwrap());
+        let path = "/project/note.txt";
+        let grep = ToolCall::from_parts("denied", "Grep", json!({"path":path,"pattern":"secret"}))
+            .unwrap();
+        let run = ThreadPlugins::default().run().await.unwrap();
+        assert_eq!(
+            dispatch(&run, grep, &files).await,
+            Err("Could not search file contents. Check the path, pattern and options.")
+        );
+        assert_eq!(files.file_stat.get().map(String::as_str), Some(path));
+        assert!(files.other_access.load(Ordering::Relaxed));
     }
 
     #[tokio::test]
