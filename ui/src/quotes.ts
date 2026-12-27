@@ -1,16 +1,96 @@
-// Offer a quote only for a selection wholly within one rendered reply.
-// Keep the DOM selection native so Ctrl+C still works as usual.
+type Attach = (text: string, input?: HTMLTextAreaElement) => boolean;
+
+function place(control: HTMLElement, rect: DOMRect, bounds: DOMRect) {
+  const left = (rect.left + rect.right - control.offsetWidth) / 2;
+  const above = rect.top - control.offsetHeight - 6;
+  const top = above >= bounds.top ? above : Math.min(rect.bottom + 6, bounds.bottom - control.offsetHeight);
+  control.style.top = Math.max(6, top).toString() + "px";
+  const min = Math.max(6, Math.min(bounds.left + 6, innerWidth - control.offsetWidth - 6));
+  control.style.left = Math.max(min, Math.min(left, innerWidth - control.offsetWidth - 6)).toString() + "px";
+}
+
+// Only source text has an exact line mapping. A rendered Markdown passage
+// may span several nodes, so give it the filename without guessing a line.
+function passageLocation(file: HTMLElement, range: Range): string {
+  const name = file.closest("aside")?.querySelector("h2")?.textContent ?? "";
+  if (!file.matches(".file-source") || !(range.startContainer instanceof Text)) return name;
+  const original = range.startContainer.data;
+  let start = 1;
+  let end = 1;
+  const breaks = /\r\n?|\n/g;
+  while (breaks.test(original) && breaks.lastIndex < range.endOffset) {
+    end++;
+    if (breaks.lastIndex <= range.startOffset) start = end;
+  }
+  return name + (start === end ? " · Line " + start.toString() : " · Lines " + start.toString() + "–" + end.toString());
+}
+
+function fileNote(panel: HTMLElement, attach: Attach) {
+  const note = panel.querySelector<HTMLFormElement>("#file-note");
+  const input = note?.querySelector("textarea");
+  if (!note || !input) throw new Error("Missing file note editor");
+  let passage = "";
+  let anchor: { file: HTMLElement; range: Range } | undefined;
+  const position = () => {
+    if (!anchor) return;
+    const bounds = anchor.file.getBoundingClientRect();
+    note.style.maxWidth = Math.max(0, bounds.width - 20).toString() + "px";
+    place(note, anchor.range.getBoundingClientRect(), bounds);
+  };
+  const resize = new ResizeObserver(position);
+  note.onbeforetoggle = event => {
+    if (event.newState === "closed") {
+      resize.disconnect();
+      CSS.highlights.delete("file-quote");
+      anchor = undefined;
+      passage = "";
+      input.value = "";
+      input.setCustomValidity("");
+    }
+  };
+  input.oninput = () => { input.setCustomValidity(""); };
+  input.onkeydown = event => {
+    if (event.isComposing || event.key !== "Enter" || event.shiftKey) return;
+    event.preventDefault();
+    if (!event.repeat) note.requestSubmit();
+  };
+  note.onsubmit = event => {
+    event.preventDefault();
+    if (!passage) return;
+    const comment = input.value.trim();
+    const quote = passage + (comment ? "\n\n" + comment : "");
+    if (attach(quote, input) && note.matches(":popover-open")) note.hidePopover();
+  };
+  return {
+    editing: () => note.matches(":popover-open"),
+    cancel() { if (note.matches(":popover-open")) note.hidePopover(); },
+    open(file: HTMLElement, range: Range, text: string) {
+      passage = passageLocation(file, range) + "\n" + text;
+      anchor = { file, range };
+      CSS.highlights.set("file-quote", new Highlight(range));
+      note.showPopover();
+      position();
+      resize.observe(file);
+      resize.observe(note);
+      input.focus();
+    },
+  };
+}
+
+// Offer a quote only within one reply or one visible file. Keep the DOM
+// selection native so Ctrl+C still works as usual.
 export function quoteSelection(
-  transcript: HTMLElement, add: HTMLButtonElement, attach: (text: string) => void,
+  transcript: HTMLElement, panel: HTMLElement, add: HTMLButtonElement, attach: Attach,
 ): () => void {
-  let selected = "";
+  const note = fileNote(panel, attach);
+  let selected: { text: string; range: Range; file: HTMLElement | null } | undefined;
   const hide = () => {
-    selected = "";
+    selected = undefined;
     if (add.matches(":popover-open")) add.hidePopover();
   };
   const show = () => {
     const selection = window.getSelection();
-    if (!selection?.rangeCount || selection.isCollapsed || document.querySelector("dialog[open]")) {
+    if (!selection?.rangeCount || selection.isCollapsed || note.editing() || document.querySelector("dialog[open]")) {
       hide();
       return;
     }
@@ -18,46 +98,50 @@ export function quoteSelection(
     const node = range.commonAncestorContainer;
     const container = node instanceof Element ? node : node.parentElement;
     const reply = container?.closest(".answer.formatted, .progress-message.formatted");
-    if (!reply || !transcript.contains(reply) || !reply.checkVisibility()) {
+    const file = container?.closest<HTMLElement>(".file-source, .file-preview") ?? null;
+    const content = file ?? reply;
+    if (!content?.checkVisibility() || !(file ? panel : transcript).contains(content)) {
       hide();
       return;
     }
-    const text = selection.toString().trim();
-    if (!text || container?.closest("button, .snippet-bar")) {
+    const text = file?.matches(".file-source") ? range.toString() : selection.toString().trim();
+    if (!text.trim() || container?.closest("button, .snippet-bar")) {
       hide();
       return;
     }
-    const bounds = transcript.getBoundingClientRect();
+    const bounds = (file ?? transcript).getBoundingClientRect();
     const rect = range.getBoundingClientRect();
     if (rect.bottom <= bounds.top || rect.top >= bounds.bottom) {
       hide();
       return;
     }
-    selected = text;
+    selected = { text, range, file };
     if (!add.matches(":popover-open")) add.showPopover();
-    const left = (rect.left + rect.right - add.offsetWidth) / 2;
-    const above = rect.top - add.offsetHeight - 6;
-    const top = above >= bounds.top ? above : Math.min(rect.bottom + 6, bounds.bottom - add.offsetHeight);
-    add.style.top = top.toString() + "px";
-    add.style.left = Math.max(6, Math.min(left, innerWidth - add.offsetWidth - 6)).toString() + "px";
+    place(add, rect, bounds);
   };
   document.addEventListener("selectionchange", show);
-  transcript.addEventListener("scroll", () => { if (selected) show(); }, true);
+  for (const view of [transcript, panel]) {
+    view.addEventListener("scroll", () => { if (selected) show(); }, true);
+  }
   window.addEventListener("resize", hide);
   document.addEventListener("keydown", event => {
     if (selected && event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
       hide();
       window.getSelection()?.removeAllRanges();
     }
   }, true);
   add.onmousedown = event => { event.preventDefault(); };
   add.onclick = () => {
-    const text = selected;
+    const quote = selected;
     hide();
     window.getSelection()?.removeAllRanges();
-    if (text) attach(text);
+    if (!quote) return;
+    if (quote.file) note.open(quote.file, quote.range, quote.text);
+    else attach(quote.text);
   };
-  return hide;
+  return () => { hide(); note.cancel(); };
 }
 
 export function quoteChip(quotes: string[], remove?: () => void): HTMLElement {

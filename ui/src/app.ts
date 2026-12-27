@@ -117,18 +117,21 @@ const attach = element("attach", HTMLButtonElement);
 const fileInput = element("source", HTMLInputElement);
 const selected = element("selected", HTMLElement);
 const quotes = element("quotes", HTMLElement);
-const clearSelection = quoteSelection(transcript, element("add-quote", HTMLButtonElement), text => {
-  if (!active) return;
+const panel = element("file-viewer", HTMLElement);
+const clearSelection = quoteSelection(transcript, panel, element("add-quote", HTMLButtonElement), (text, input = prompt) => {
+  if (!active) return false;
   const passages = [...active.quotes, text];
   if (passages.length > 8 || new TextEncoder().encode(passages.join("")).length > 65536) {
-    prompt.setCustomValidity("Choose up to 8 passages totaling 64 KB or less.");
-    prompt.reportValidity();
-    return;
+    input.setCustomValidity("Choose up to 8 passages totaling 64 KB or less.");
+    input.reportValidity();
+    return false;
   }
   prompt.setCustomValidity("");
   active.quotes = passages;
   showQuotes();
+  viewer.revealChat();
   prompt.focus();
+  return true;
 });
 function showQuotes() {
   quotes.replaceChildren();
@@ -143,7 +146,7 @@ function showQuotes() {
   }));
 }
 imagePreview(element("image-preview", HTMLDialogElement));
-const viewer = fileViewer(element("file-viewer", HTMLElement), () => active, find);
+const viewer = fileViewer(panel, () => active, find, clearSelection);
 const showFiles = fileList(selected, element("remove-file", HTMLTemplateElement), prompt, files => {
   if (!active) return;
   if (files.length) active.selection = { kind: "ready", files };

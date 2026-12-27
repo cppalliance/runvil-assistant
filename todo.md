@@ -14,10 +14,10 @@ and UI checks. No live provider calls. Use `ui/test/<suite>.test.mjs`.
 
 ## Current story
 
-Select text from a file preview and choose Add to chat. Check how
-996625 onAddSelectedTextToChat carries selection, range and annotation.
-Keep the draft and only quote the selected passage. Preserve On request
-when a file is attached. Verify narrow overlay, cancellation and limits.
+Hide the active file panel without closing its tab. Reopen it at the
+same reading position. Check Toggle side panel (465127 N3YE, Wprm)
+and Ctrl+Alt+B (182679). Keep it unavailable without a tab. Verify
+Escape, close, draft selection, detached documents and narrow overlay.
 
 ## Verified state
 
@@ -37,6 +37,9 @@ Ctrl+F searches either the chat or the focused file (154702). The
 file-find suite covers separate queries, F3, Enter, arrows, switching
 files and narrow overlays. See target/file-find.png. Activate the
 editor after file selection before sending shortcuts in desktop tests.
+Select a file passage, Add to chat, then attach an optional comment
+(996625, 868743). The file-note suite checks selection, cancellation,
+oversize retry and what reaches the provider. See target/file-note.png.
 Model shortcuts Ctrl+Shift+M, Alt+M and /model are covered by
 model-keys, recent-models and model-command. See README.
 Shell approval always shows the whole script. See shell-command and
@@ -59,7 +62,7 @@ See recovery and reconnect suites for interruptions and offline edits.
 Drafts, registered projects and appearance persist locally. Completed
 chats, attachments and quotes stay in memory.
 
-GitHub Actions green through cecdfe0. Check HEAD (file find) and open
+GitHub Actions green through 843b3f0. Check HEAD (file note) and open
 PRs between changes. No PR at last check. Never wait for CI.
 
 ## VibeLight
@@ -89,5 +92,5 @@ codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png. At 1121 × 758
 CSS pixels, sidebar 250 px, header 34 px, conversation 708 px wide,
 composer 14 px from bottom. Compare both 1121 and 390 wide. Either
 installed Codex bundle works. Check exact icons and fonts. Runvil branding.
-Re-rank after each delivery. Next check text selection in the file viewer,
-side panel toggle and practical project context. Leave GitHub login until late.
+Re-rank after each delivery. Next check side panel keyboard shortcuts,
+file search options and practical project context. Leave GitHub login until late.

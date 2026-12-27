@@ -197,6 +197,13 @@ Use **Enter**, **F3** or **↓** for the next match. **Shift+Enter**,
 The chat keeps its own search. Switching files or changing the preview
 mode clears the file search.
 
+Select a passage in a file and choose **Add to chat**. Write an optional
+comment. Press **Enter** to attach it, **Shift+Enter** for a line break,
+or **Escape** to cancel. The selection includes the filename and, in
+source view, the line numbers. Review it in the composer before sending.
+The original attachment keeps its sharing setting. To send only your
+selection, remove the file from the draft after adding the passage.
+
 If a batch fails, the earlier selections stay in place. Use **×** to remove one.
 
 Use **Ctrl+V** or **Edit → Paste** with 5,000 characters or more to attach the text as

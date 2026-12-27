@@ -23,7 +23,8 @@ export function openFileButton(file: Snapshot): HTMLButtonElement {
 
 export function fileViewer(
   panel: HTMLElement, chat: CurrentChat, find: Pick<ReturnType<typeof findInView>, "inFile" | "releaseFile">,
-): { sync: () => void; searchTarget: () => HTMLElement | undefined } {
+  clearSelection: () => void,
+): { sync: () => void; searchTarget: () => HTMLElement | undefined; revealChat: () => void } {
   const title = panel.querySelector("h2");
   const close = panel.querySelector<HTMLButtonElement>(".close");
   const source = panel.querySelector<HTMLPreElement>(".file-source");
@@ -31,7 +32,10 @@ export function fileViewer(
   const main = document.querySelector("main");
   const sidebar = document.getElementById("sidebar");
   if (!title || !close || !source || !preview || !main || !sidebar) throw new Error("Missing file viewer");
-  const showFile = fileOptions(panel, source, preview, chat, find.releaseFile);
+  const showFile = fileOptions(panel, source, preview, chat, () => {
+    find.releaseFile();
+    clearSelection();
+  });
   const content = () => source.hidden ? preview : source;
   const focusFile = () => { content().focus({ preventScroll: true }); };
   // Opening the Edit menu temporarily moves focus out of either pane.
@@ -85,12 +89,13 @@ export function fileViewer(
   // original control. Release the viewer's copy at the same time.
   return {
     sync() { if (owner && !owner.isConnected) hide(false); },
+    revealChat() { if (main.inert) hide(false); },
     searchTarget: () => !panel.hidden && (focused || main.inert) ? content() : undefined,
   };
 }
 
 function fileOptions(
-  panel: HTMLElement, source: HTMLElement, preview: HTMLElement, chat: CurrentChat, releaseFind: () => void,
+  panel: HTMLElement, source: HTMLElement, preview: HTMLElement, chat: CurrentChat, clearView: () => void,
 ) {
   const trigger = panel.querySelector<HTMLButtonElement>("#file-options");
   const notice = panel.querySelector<HTMLElement>('[role="status"]');
@@ -105,7 +110,7 @@ function fileOptions(
     trigger.focus();
   };
   const setRich = (enabled: boolean) => {
-    releaseFind();
+    clearView();
     const rendered = enabled && renderMarkdown(preview, source.textContent);
     if (!rendered) preview.replaceChildren();
     preview.hidden = !rendered;

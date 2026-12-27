@@ -684,7 +684,7 @@
     padding-block-end: 10px;
   }
 
-  #add-quote, .quote-preview {
+  #add-quote, #file-note, .quote-preview {
     position: fixed;
     inset: auto;
     margin: 0;
@@ -699,6 +699,19 @@
 
   #add-quote:hover { background: var(--selected); }
   #add-quote:not(:popover-open) { display: none; }
+
+  #file-note:popover-open {
+    display: flex;
+    align-items: flex-end;
+    width: min(432px, 100vw - 20px);
+    padding: 10px 8px 8px 14px;
+    gap: 8px;
+    font-size: 14px;
+  }
+
+  #file-note:has(textarea:focus-visible) { border-color: var(--secondary); }
+
+  ::highlight(file-quote) { background-color: light-dark(#c9e1ff, #254874); }
 
   .quote-preview {
     width: max-content;

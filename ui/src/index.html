@@ -156,10 +156,6 @@
         <nav id="message-nav" aria-label="User messages" hidden></nav>
         <div id="transcript" class="transcript" aria-label="Conversation" role="log" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" hidden></div>
         <h1>What should we work on?</h1>
-        <button type="button" id="add-quote" popover="manual">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h5v5q0 4-4 5m-1-5h5M3 5v5m9-5h5v5q0 4-4 5m-1-5h5m-5-5v5"/></svg>
-          Add to chat
-        </button>
         <div class="composer">
           <button type="button" class="icon latest" id="latest" aria-controls="transcript" aria-label="Scroll to bottom" aria-hidden="true" tabindex="-1">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.5v13M4.5 11l5.5 5.5 5.5-5.5"/></svg>
@@ -237,7 +233,17 @@
       </div>
       <pre id="file-source" class="file-source" aria-labelledby="file-title" tabindex="0"></pre>
       <div id="file-preview" class="file-preview" aria-labelledby="file-title" tabindex="0" hidden></div>
+      <form id="file-note" popover>
+        <textarea rows="2" aria-label="Note" placeholder="Add an optional comment…" autofocus></textarea>
+        <button type="submit" class="send icon" aria-label="Add to chat" title="Add to chat">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4M4.5 9.5 10 4l5.5 5.5"/></svg>
+        </button>
+      </form>
     </aside>
+    <button type="button" id="add-quote" popover="manual">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h5v5q0 4-4 5m-1-5h5M3 5v5m9-5h5v5q0 4-4 5m-1-5h5m-5-5v5"/></svg>
+      Add to chat
+    </button>
     <div id="recent-models" class="chat-menu" role="menu" aria-labelledby="recent-title" popover>
       <p><span id="recent-title">Recent models</span><kbd>Alt+M</kbd></p>
       <div role="none"></div>
