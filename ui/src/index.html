@@ -349,7 +349,16 @@
         </div>
       </div>
       <p id="file-loading" role="status" hidden></p>
-      <pre id="file-source" class="file-source" aria-labelledby="file-title" tabindex="0"></pre>
+      <pre id="file-source" class="file-source" aria-labelledby="file-title" aria-keyshortcuts="Control+L" tabindex="0"></pre>
+      <div id="go-to-line" hidden>
+        <input type="text" inputmode="numeric" autocomplete="off" placeholder="Line" aria-label="Go to line"
+          aria-controls="file-source" aria-describedby="line-count" aria-errormessage="line-error">
+        <span id="line-count"></span>
+        <span id="line-error" class="sr-only">Enter a valid whole line number</span>
+        <button class="line-dismiss" type="button" aria-label="Close go to line" title="Close go to line">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8m0-8-8 8"/></svg>
+        </button>
+      </div>
       <div id="file-preview" class="file-preview" aria-labelledby="file-title" tabindex="0" hidden></div>
       <form id="file-note" popover="manual">
         <textarea rows="2" aria-label="Note" placeholder="Add an optional comment…" autofocus></textarea>
@@ -392,6 +401,7 @@
           <dt>Open Folder…</dt><dd><kbd>Ctrl+O</kbd></dd>
           <dt>Search chats</dt><dd><kbd>Ctrl+K</kbd></dd>
           <dt>Find in chat</dt><dd><kbd>Ctrl+F</kbd></dd>
+          <dt>Go to line</dt><dd><kbd>Ctrl+L</kbd></dd>
           <dt>Select model</dt><dd><kbd>Ctrl+Shift+M</kbd></dd>
           <dt>Recent models</dt><dd><kbd>Alt+M</kbd></dd>
           <dt>Add selection to chat</dt><dd><kbd>Ctrl+1</kbd></dd>

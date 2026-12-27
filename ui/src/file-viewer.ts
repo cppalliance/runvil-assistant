@@ -2,6 +2,7 @@ import { draftMentions } from "./draft-mentions";
 import { copyNotice } from "./clipboard";
 import type { FileSearch } from "./file-search";
 import type { findInView } from "./find";
+import { goToLine } from "./go-to-line";
 import { renderDiff } from "./diff-preview";
 import { renderMarkdown } from "./markdown";
 import { menuNavigation } from "./menus";
@@ -39,7 +40,7 @@ export function openFileButton(file: Snapshot): HTMLButtonElement {
 }
 
 export function fileViewer(
-  panel: HTMLElement, chat: CurrentChat, find: Pick<ReturnType<typeof findInView>, "inFile" | "releaseFile">,
+  panel: HTMLElement, chat: CurrentChat, find: Pick<ReturnType<typeof findInView>, "inFile" | "releaseFile" | "close">,
   clearSelection: () => void, workspace: ProjectPanel,
 ): {
   sync: () => void;
@@ -59,8 +60,10 @@ export function fileViewer(
   const prompt = document.querySelector<HTMLTextAreaElement>("#prompt");
   const mentions = prompt && draftMentions(prompt);
   if (!title || !close || !source || !preview || !main || !sidebar || !trigger) throw new Error("Missing file viewer");
+  const clearLine = goToLine(panel, source, find);
   const clearView = () => {
     panel.querySelector<HTMLElement>("#project-files :popover-open")?.hidePopover();
+    clearLine();
     find.releaseFile();
     clearSelection();
   };

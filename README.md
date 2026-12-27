@@ -140,7 +140,8 @@ The draft shows a Markdown link using a virtual path,
 such as `[main.rs](/project/src/main.rs)`. In a recent WebView2, click
 the underlined filename or press **Shift+Tab** from the composer and
 **Enter** to preview it before sending. The Markdown stays editable.
-Adding or removing other references before the open file leaves its\npreview in place. Older WebViews keep plain Markdown. After sending, hover over the
+Adding or removing other references before the open file leaves its
+preview in place. Older WebViews keep plain Markdown. After sending, hover over the
 filename or focus it with Tab to see the full virtual path. Click or press
 Enter to preview the current file in **Files**. Escape returns to the
 filename. Opening a preview leaves any model read approval unanswered.
@@ -457,6 +458,11 @@ This choice applies to other supported files in the same chat for this
 session. HTML appears as text and the preview loads no external images.
 **Copy file contents** always copies the source. Larger documents open as
 plain text.
+
+Click the source text and press **Ctrl+L** to go to a line. Type a number
+to preview it, then press **Enter** to stay there or **Escape** to return.
+Use `-1` for the last line. Wrapped lines count once. For Markdown or a
+diff, turn off **Rich preview** first. Navigation stays local.
 
 With the file viewer focused, press **Ctrl+F** or choose **Edit → Find**.
 Search the displayed text, including phrases spanning bold or italic words.

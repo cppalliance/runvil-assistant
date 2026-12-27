@@ -3,11 +3,12 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — jump to a line in an open text file
+## Next story — delete just one identical draft even if its confirmation is lost
 
-In source view press Ctrl+L to preview a numbered line. Enter keeps it,
-Escape restores the previous position. Test narrow and normal widths.
-Apply -3 target/go-to-line.patch and check against go-to-line/README.md.
+Delete one of two drafts, disconnect before the reply, and recover
+without undoing edits to the other. First Send and a stale draft must
+restore one chat. Use -1 target/registry/terminal/writer/INTEGRATION.md.
+Regenerate protocol and document the downgrade caveat.
 
 ## Architecture checkpoint
 
@@ -28,21 +29,21 @@ tests, updates contracts, commits and tracks CI.
 
 ## Queue after architectural prerequisites
 
-Two loop features since file notes. UI next. Then address draft deletion
-with stable IDs (-1 target/registry/terminal/writer/INTEGRATION.md).
-Check steering recovery and MCP validation. Next UI shows direct legacy
-project guidance and neutral rename failures. Earlier history deferred.
+UI after two loop features. Next two loop outcomes are draft recovery
+and preventing U+0085 queue loss (-1/target/steer-recovery). Next UI shows
+direct legacy project guidance and neutral rename failures (-3/target).
+Then MCP name visibility. Earlier history deferred.
 
 ## Verified state
 
+- Ctrl+L in source previews a line, Enter stays and Escape restores.
+  Checked 390 and 1121 px, including scrollbar clearance. Test go-to-line,
+  file-find, file-options, project-quote and file-note.
 - Tree, search, previews and tools reject all-whitespace components and
   preserve internal spaces. Test project-prefix, project-files, project_entries.
 - Legacy labels needing repair withhold project tools but keep chat,
   explicit instruction snippets and attachment copies. Rename restores
   tools next turn. Test legacy-project, project-rename, assistant-plugins.
-- Ctrl+1 adds a selected passage to chat. Keep typed notes on refocusing
-  the file. Clear on cancel, file change or chat change. Test file-note
-  and project-quote. Background blur simulated, no physical Alt+Tab.
 - README.md indexes features and suites. Compare the Codex screenshot in
   Temp, `codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png`.
   At 1121 × 758 CSS pixels, sidebar 250 px, header 34 px, conversation
@@ -54,15 +55,14 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-confirmed the approved spaced path returned violet-slate-57 and denied
-its sibling without dispatch. Blank U+2003 folder hidden. Use --select.
-Release at 2a27c2d. Model switches and MCP dispatch use fixtures.
+verified local preview of line 241, approval for exactly that line and
+denial at 242. Use --select. Release at 2a27c2d. MCP dispatch uses fixtures.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `8fc31ee`. Check blank path components commit.
+Push CI passed through `60bc6f6`. Check Go to line commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `e6e39f0` (200), all seven outlines.
