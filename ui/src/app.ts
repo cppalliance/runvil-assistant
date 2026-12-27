@@ -4,7 +4,7 @@ import { projectGroups } from "./projects";
 import { desktopMenus } from "./menus";
 import { titlebar } from "./titlebar";
 import type { Picked, Selection } from "./attachment";
-import type { Drafts } from "./protocol";
+import type { Draft, Drafts } from "./protocol";
 import { connect } from "./connection";
 import { removalDialog } from "./removal";
 import { modelCatalog } from "./model-catalog";
@@ -178,16 +178,8 @@ function restore(savedDrafts: Drafts | null) {
   if (!restored && savedDrafts) {
     // Preserve text already entered while waiting for the first handshake.
     const current = active;
-    const recovered = savedDrafts.items.map(item => {
-      const chat = addChat(projects.find(item.project) ? item.project : null);
-      chat.text = item.text;
-      chat.model = item.model;
-      chat.effort = item.effort;
-      chat.title = item.title;
-      labelDraft(chat);
-      chat.button.removeAttribute("aria-current");
-      return chat;
-    });
+    const recovered = savedDrafts.items.map(item => addChat(item));
+    for (const id of projects.ids()) projects.find(id)?.refresh();
     const selection = savedDrafts.selected;
     select(current ?? (selection === null ? undefined : recovered[selection]));
   }
@@ -280,7 +272,7 @@ function select(chat?: Chat, project = chat?.project ?? null) {
   }
   active = chat;
   activeProject = project;
-  projects.find(project)?.expand();
+  projects.find(project)?.reveal(chat?.button);
   if (chat && !project && chats.hidden) recents.click();
   active?.button.setAttribute("aria-current", "page");
   prompt.setCustomValidity("");
@@ -289,6 +281,7 @@ function select(chat?: Chat, project = chat?.project ?? null) {
   if (chat) layout.observe(chat.body);
   transcript.hidden = !chat?.body.childElementCount;
   if (narrow.matches) setSidebar(false);
+  if (!sidebar.hidden) chat?.button.scrollIntoView({ block: "nearest" });
   refresh();
   transcript.scrollTop = chat?.scroll ?? transcript.scrollHeight;
   syncLatest();
@@ -344,6 +337,7 @@ const deletion = removalDialog(element("delete-chat", HTMLDialogElement), thread
   const [removed] = allChats.splice(index, 1);
   if (!removed) return;
   removed.button.closest("li")?.remove();
+  projects.find(removed.project)?.refresh();
   if (active === removed) select();
   else {
     refresh();
@@ -359,23 +353,31 @@ current.after(chatMenu(current, () => {
   if (active) deletion.open(active.id, active.button.textContent);
 }));
 
-function addChat(project = activeProject): Chat {
+function addChat(draft?: Draft): Chat {
   const button = document.createElement("button");
   button.type = "button";
   button.textContent = "New chat";
   const chat: Chat = {
-    id: crypto.randomUUID(), project, button, title: null, text: prompt.value, model: defaultModel, effort: null,
+    id: crypto.randomUUID(), button, project: activeProject, title: null,
+    text: prompt.value, model: defaultModel, effort: null,
+    ...draft,
     body: document.createElement("div"), scroll: null,
   };
   allChats.push(chat);
   button.onclick = () => { select(chat); };
-  const group = projects.find(project);
-  group?.expand();
-  if (!group && chats.hidden) recents.click();
+  const group = projects.find(chat.project);
+  if (!group) chat.project = null;
   const list = group?.list ?? chats;
   list.prepend(sidebarRow(button, () => { renameChat(chat); }, () => {
     deletion.open(chat.id, button.textContent);
   }));
+  // Restore a folder in one pass. Only mount and observe the selected chat.
+  if (draft) {
+    labelDraft(chat);
+    return chat;
+  }
+  group?.reveal();
+  if (!group && chats.hidden) recents.click();
   button.setAttribute("aria-current", "page");
   transcript.replaceChildren(chat.body);
   layout.observe(chat.body);
@@ -690,7 +692,6 @@ function moveInSidebar(previous: boolean) {
   const neighbor = allChats[index + (previous ? 1 : -1)];
   if (!neighbor) return;
   select(neighbor);
-  neighbor.button.scrollIntoView({ block: "nearest" });
 }
 
 document.addEventListener("keydown", event => {

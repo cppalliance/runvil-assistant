@@ -20,6 +20,9 @@ To group chats under a folder, choose **+** beside **Projects**, use
 **File → Open Folder…** or press **Ctrl+O**. Select a folder to start
 a draft there. Click the folder to collapse or expand it. Hover or tab
 to the compose icon on its right to start another chat under it.
+A project starts with five chats visible. **Show more** reveals the next ten.
+**Show less** folds the list again. Searching for an older chat and choosing
+it reveals its row in the project.
 **New chat** starts outside the project. The app keeps folder paths in
 its local draft file. Adding a project sends nothing to a provider.
 An approved **Read** can share text from a project file with the model.

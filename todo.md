@@ -6,16 +6,18 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Keep a large project tidy with Show more after five chats and Show less
-when expanded. Keep search, keyboard switching and current draft selection
-working with hidden rows. Match the reference sidebar. Check
-sidebarElectron.showMore and sidebarElectron.showLess.
+Pin a chat from the sidebar or header. Show Pinned above Projects.
+Keep the chat's project identity. Unpin returns the row to its group.
+Retain pinned drafts on restart. Check sidebarElectron.pinThreadShort and
+unpinThreadShort. Then add Show sections (Pinned and Projects) using
+the sidebar filter menu beside Search.
 
 ## Where to resume
 
 Add new project via the sidebar or Ctrl+O. The native picker chooses a
 folder. The webview receives its ID and label. Chats and saved drafts group
-beneath it, and search reveals a collapsed group. Remove project from its menu,
+beneath it. Show five chats and ten more per click. Search reveals a
+collapsed group and any older selected row. Remove project from its menu,
 keeping chats in Recents and files on disk. Only the registered ID can select
 a project. Read requests under /project/ require approval and use the
 Runvil rooted read-only backend with an exact path policy. The desktop
@@ -55,9 +57,11 @@ a command, then Shell shows copyable script, output and the reported exit
 code. Each decision is scoped to both turn and step. See README.md for commands.
 Ctrl+Alt+A jumps to an approval in another chat. Scroll to bottom resumes
 following. Use tools/build-portable.ps1 to build and exercise the Windows ZIP from
-an isolated directory. Last verified with the shutdown fix.
+an isolated directory. Last verified with project pagination.
 Check Actions and PR feedback after each commit. Green through dbdc93b.
-Check reasoning option reuse and ListDir.
+0edb135 timed out waiting for Windows exit on CI, no server deadline in
+the log. Now test the listener deadline separately. Check ListDir and
+sidebar pagination on CI before retrying that run (concurrency cancels).
 The real WebView2 test uses a temporary standard
 user on disposable GitHub runners, with its own profile. Verify each push.
 

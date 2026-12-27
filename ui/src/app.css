@@ -254,6 +254,13 @@
 
   #recents { margin-top: 16px; }
 
+  .show-more {
+    width: 100%;
+    min-height: 30px;
+    padding-inline-start: 30px;
+    color: var(--secondary);
+  }
+
   nav li { position: relative; }
 
   nav .chat {

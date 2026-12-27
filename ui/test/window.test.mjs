@@ -801,10 +801,17 @@ async function start(cleanup, profile, fixture, binary) {
         `if (-not (Get-Process -Id ${app.pid}).CloseMainWindow()) { exit 1 }`],
         { windowsHide: true });
     }
-    const [code] = await Promise.race([exited, delay(4000, ["timeout"], { ref: false })]);
-    assert.equal(code, 0);
+    // Check the same four-second shutdown deadline independently of the
+    // time Windows takes to release WebView2 and report the process exit.
+    const waitForExit = () => Promise.race([exited, delay(4000, ["timeout"], { ref: false })]);
+    const [first] = await waitForExit();
+    const state = page.isClosed() ? "webview closed" : "webview attached";
+    await assert.rejects(fetch(origin, { signal: AbortSignal.timeout(3500) }),
+      error => error.cause?.code === "ECONNREFUSED",
+      "Assistant listener should be closed (" + state + ")");
+    const [code] = first === "timeout" ? await waitForExit() : [first];
+    assert.equal(code, 0, "Assistant process exit after listener stopped (" + state + ")");
     await browser.close();
-    await assert.rejects(fetch(origin));
   } };
 }
 
@@ -1111,7 +1118,10 @@ test("group project drafts and reopen the selected chat", { skip: process.platfo
   await mkdir(project.path);
   await mkdir(join(profile, "state"));
   const state = join(profile, "state", "drafts.json");
-  await writeFile(state, JSON.stringify({ items: [], selected: null, projects: [project] }));
+  const items = Array.from({ length: 14 }, (_, index) => ({
+    text: "Older chat " + (index + 1), model: "", project: project.id,
+  }));
+  await writeFile(state, JSON.stringify({ items, selected: null, projects: [project] }));
   const first = await start(cleanup, profile, fixture, binary);
   const { page } = first;
   await page.setViewportSize({ width: 1121, height: 758 });
@@ -1128,6 +1138,7 @@ test("group project drafts and reopen the selected chat", { skip: process.platfo
   await editor.fill("Teachpad");
   await create.click();
   await editor.fill("runvil-assistant");
+  await checkFolderPages(page, folder, editor);
   await folder.getByRole("button", { name: "Collapse folder Runvil" }).click();
   assert.ok(await folder.getByText("Teachpad").isHidden());
   assert.equal(await editor.inputValue(), "runvil-assistant");
@@ -1164,6 +1175,7 @@ test("group project drafts and reopen the selected chat", { skip: process.platfo
   await dialog.waitFor({ state: "hidden" });
   assert.equal(await group.count(), 0);
   const recents = second.page.locator("#chats");
+  assert.equal(await recents.locator("li:visible").count(), 17);
   assert.equal(await recents.locator("[aria-current]").textContent(), "runvil-assistant");
   await second.page.getByText("Hello from the approved line.", { exact: true }).waitFor();
   assert.equal(await readFile(join(project.path, "skip.txt"), "utf8"), "not shared");
@@ -1189,6 +1201,34 @@ test("group project drafts and reopen the selected chat", { skip: process.platfo
   assert.equal(await third.page.locator("#prompt").inputValue(), "Teachpad");
   await third.close(true);
 });
+
+async function checkFolderPages(page, folder, editor) {
+  const visible = folder.locator("li:visible");
+  const more = folder.getByRole("button", { name: "Show more" });
+  const less = folder.getByRole("button", { name: "Show less" });
+  assert.equal(await visible.count(), 5);
+  await more.press("Enter");
+  assert.equal(await visible.count(), 15);
+  await more.click();
+  assert.equal(await visible.count(), 16);
+  await less.press("Space");
+  assert.equal(await visible.count(), 5);
+  assert.equal(await editor.inputValue(), "runvil-assistant");
+  await page.keyboard.press("Control+k");
+  await page.locator("#query").fill("Older chat 1");
+  await page.getByRole("option", { name: "Older chat 1", exact: true }).click();
+  await folder.locator("[aria-current]").waitFor();
+  assert.ok(await folder.locator("[aria-current]").evaluate(node => {
+    const viewport = node.closest(".chat-lists").getBoundingClientRect();
+    const bounds = node.getBoundingClientRect();
+    return bounds.top >= viewport.top && bounds.bottom <= viewport.bottom;
+  }));
+  assert.equal(await editor.inputValue(), "Older chat 1");
+  assert.equal(await visible.count(), 16);
+  await folder.getByText("runvil-assistant", { exact: true }).click();
+  await less.click();
+  assert.equal(await visible.count(), 5);
+}
 
 async function checkTimeline(page, fixture) {
   await page.setViewportSize({ width: 1121, height: 758 });
