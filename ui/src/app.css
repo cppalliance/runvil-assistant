@@ -197,4 +197,129 @@
   }
 
   .send svg { stroke-width: 2; }
+
+  .send:enabled {
+    background: var(--ink);
+    color: var(--paper);
+  }
+
+  .send:enabled:hover { opacity: 0.84; }
+  .send.stop svg { display: none; }
+
+  .send.stop::before {
+    content: "";
+    background: var(--paper);
+    width: 12px;
+    height: 12px;
+    border-radius: 2px;
+  }
+
+  #choose {
+    min-inline-size: 0;
+    gap: 2px;
+  }
+
+  #choose svg { flex: none; }
+
+  #model-name {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  main:has(.transcript:not([hidden])) {
+    padding-block: 52px 20px;
+    block-size: 100dvh;
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .start:has(.transcript:not([hidden])) {
+    height: 100%;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .transcript:not([hidden]) + h1 { display: none; }
+
+  .transcript {
+    height: 100%;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    scrollbar-width: thin;
+    padding: 2px 6px;
+  }
+
+  article {
+    font-size: 16px;
+    line-height: 1.6;
+    padding-block: 16px;
+  }
+
+  .question {
+    background: var(--panel);
+    border-radius: 20px;
+    padding: 10px 16px;
+    margin-inline-start: auto;
+    width: fit-content;
+    max-width: 80%;
+    white-space: pre-wrap;
+  }
+
+  .activity {
+    margin-block: 22px 12px;
+    color: var(--secondary);
+    font-size: 14px;
+  }
+
+  .answer { white-space: pre-wrap; }
+
+  dialog {
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: var(--paper);
+    color: var(--ink);
+    padding: 22px;
+    width: min(90vw, 380px);
+    box-shadow: 0 10px 30px #0002;
+  }
+
+  dialog::backdrop { background: #0004; }
+
+  h2 {
+    font-size: 18px;
+    font-weight: 600;
+    margin: 0 0 18px;
+  }
+
+  dialog input {
+    font: inherit;
+    display: block;
+    width: 100%;
+    color: inherit;
+    background: transparent;
+    margin-block: 6px;
+    padding: 9px;
+    border-radius: 9px;
+    border: 1px solid var(--line);
+  }
+
+  dialog p {
+    font-size: 13px;
+    color: var(--secondary);
+  }
+
+  .dialog-actions {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+    margin-block-start: 20px;
+  }
+
+  button[type="submit"] {
+    background: var(--ink);
+    color: var(--paper);
+  }
 }

@@ -50,6 +50,11 @@ fn launch() -> Result<(), Problem> {
         .map_err(|e| Problem::Startup(e.into()))?;
     let server = async_runtime::block_on(Server::bind()).map_err(|e| Problem::Startup(e.into()))?;
     let url = tauri::Url::parse(&server.origin()).map_err(|e| Problem::Startup(e.into()))?;
+    let bootstrap = format!(
+        "if (location.origin === '{}') Object.defineProperty(window, 'assistantToken', {{ value: '{}' }});",
+        server.origin(),
+        server.window_token()
+    );
     let (stop, stopped) = oneshot::channel();
     let serving = async_runtime::spawn(server.serve(async move {
         let _ = stopped.await;
@@ -57,6 +62,7 @@ fn launch() -> Result<(), Problem> {
 
     let window = WebviewWindowBuilder::new(&app, "main", WebviewUrl::External(url.clone()))
         .title("Runvil Assistant")
+        .initialization_script(bootstrap)
         .inner_size(1160.0, 800.0)
         .min_inner_size(380.0, 360.0)
         .on_navigation(move |target| target.origin() == url.origin())

@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use assistant_server::Server;
-use futures_util::StreamExt as _;
+use futures_util::{SinkExt as _, StreamExt as _};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpStream;
 use tokio::sync::oneshot;
@@ -29,6 +29,7 @@ async fn launch_serve_and_close() {
 async fn exercise_session() {
     let server = Server::bind().await.unwrap();
     let origin = server.origin();
+    let token = server.window_token();
     let address = origin.strip_prefix("http://").unwrap();
     assert!(address.starts_with("127.0.0.1:"));
     let (stop, stopped) = oneshot::channel();
@@ -44,6 +45,7 @@ async fn exercise_session() {
         assert!(response.starts_with("HTTP/1.1 200"));
         assert!(response.contains(mime));
         assert!(response.contains(content));
+        assert!(!response.contains(&token));
     }
 
     for (path, host, header, status) in [
@@ -73,11 +75,27 @@ async fn exercise_session() {
     request
         .headers_mut()
         .insert("origin", origin.parse().unwrap());
+    let (mut other, _) = tokio_tungstenite::connect_async(request.clone())
+        .await
+        .unwrap();
+    other.send(Message::text("wrong token")).await.unwrap();
+    assert!(matches!(other.next().await, Some(Ok(Message::Close(_)))));
     let (mut socket, _) = tokio_tungstenite::connect_async(request).await.unwrap();
-    assert_eq!(
-        socket.next().await.unwrap().unwrap(),
-        Message::Text("ready".into())
-    );
+    socket.send(Message::text(token)).await.unwrap();
+    let ready = socket.next().await.unwrap().unwrap().into_text().unwrap();
+    let event: serde_json::Value = serde_json::from_str(&ready).unwrap();
+    assert_eq!(event["kind"], "ready");
+
+    for command in [
+        r#"{"kind":"stop","id":"late"}"#,
+        r#"{"kind":"ask","thread":"thread","id":"test","prompt":"hello","model":" "}"#,
+    ] {
+        socket.send(Message::text(command)).await.unwrap();
+    }
+    let failure = socket.next().await.unwrap().unwrap().into_text().unwrap();
+    let event: serde_json::Value = serde_json::from_str(&failure).unwrap();
+    assert_eq!(event["kind"], "failed");
+    assert_eq!(event["id"], "test");
     stop.send(()).unwrap();
     task.await.unwrap().unwrap();
     assert!(matches!(socket.next().await, Some(Ok(Message::Close(_)))));

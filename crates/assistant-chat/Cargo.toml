@@ -1,0 +1,16 @@
+[package]
+name = "assistant-chat"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+runvil-client.workspace = true
+runvil-keys.workspace = true
+runvil-types.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

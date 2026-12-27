@@ -2,7 +2,23 @@
 
 Open the desktop app, type a draft, and start another with **New chat** or
 **Ctrl+N**. Select a draft in the sidebar to return to it. Drafts currently
-last until the window closes. Sending requests is pending.
+last until the window closes.
+
+## Chat
+
+Runvil Assistant reads your Runvil default model and provider settings. To
+override the model for a chat, click the model name below the message and
+enter its Runvil selector, such as `openrouter/vendor/model`. Configure
+credentials in Runvil. The picker accepts a model name only.
+
+Press **Enter** to send or **Shift+Enter** for a new line. The button becomes
+**Stop** while a reply streams. Only completed exchanges enter the next
+request. Stopping cannot undo provider usage. On a failure or cancellation
+the app restores your prompt if you haven't started another one. A lost
+connection can leave the outcome uncertain. Reconnect does not resend.
+
+Only one turn runs at a time. You can move between chats and keep drafting
+while it runs. Chats and drafts are held in memory for this session.
 
 ## Run on Windows
 
@@ -30,4 +46,11 @@ npm test --prefix ui
 
 The desktop test uses the debug executable and a disposable WebView2 profile.
 The Rust integration test starts a real server and checks the embedded assets,
-the WebSocket handshake, origin restrictions and shutdown.
+the WebSocket handshake, the per-launch window credential, origin restrictions
+and shutdown. The desktop test sends messages through the Runvil client to a
+loopback fixture with a temporary credentials directory.
+
+The Rust protocol test compares the generated TypeScript declarations to
+`ui/src/protocol.ts`. After editing the Rust message types, set
+`UPDATE_ASSISTANT_TYPES=1` for `cargo test --locked -p assistant-server
+frontend_contract_is_current` and update the runtime validator.

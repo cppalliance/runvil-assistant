@@ -2,24 +2,25 @@
 
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
-use std::time::Duration;
+use std::sync::Arc;
 
-use axum::extract::{Request, WebSocketUpgrade, ws::Message};
+use axum::extract::{Request, WebSocketUpgrade};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::routing;
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 
-use crate::assets;
+use crate::{assets, session};
 
 const SOCKET_PATH: &str = "/socket";
-const WRITE_LIMIT: Duration = Duration::from_millis(750);
+const MAX_COMMAND: usize = 512 * 1024;
 
 /// A reserved loopback address for one desktop session.
 pub struct Server {
     listener: TcpListener,
     address: SocketAddr,
+    token: uuid::Uuid,
 }
 
 impl Server {
@@ -30,13 +31,24 @@ impl Server {
     pub async fn bind() -> io::Result<Self> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
         let address = listener.local_addr()?;
-        Ok(Self { listener, address })
+        Ok(Self {
+            listener,
+            address,
+            token: uuid::Uuid::new_v4(),
+        })
     }
 
     /// The exact origin to load in the webview, including its assigned port.
     #[must_use]
     pub fn origin(&self) -> String {
         format!("http://{}", self.address)
+    }
+
+    /// Launch credential for the embedded window. Deliver directly to the
+    /// authorized document, never in a URL, served asset, log or error.
+    #[must_use]
+    pub fn window_token(&self) -> String {
+        self.token.to_string()
     }
 
     /// Serve until shutdown, then wait for local socket handlers to finish.
@@ -51,10 +63,12 @@ impl Server {
         let host = self.address.to_string();
         let origin = self.origin();
         let (stop, stopped) = watch::channel(false);
+        let chats = Arc::default();
+        let token = self.window_token();
         let app = assets::routes()
             .route(SOCKET_PATH, routing::get(move |ws: WebSocketUpgrade| async move {
-                ws.max_message_size(4096).max_frame_size(4096)
-                    .on_upgrade(move |socket| connected(socket, stopped))
+                ws.max_message_size(MAX_COMMAND).max_frame_size(MAX_COMMAND)
+                    .on_upgrade(move |socket| session::connected(socket, stopped, chats, token))
             }))
             .layer(middleware::from_fn(move |req: Request, next: Next| {
                 let allowed = permitted(&req, &host, &origin);
@@ -95,27 +109,6 @@ fn permitted(req: &Request, host: &str, origin: &str) -> bool {
             .is_none_or(|h| h != "cross-site")
         && (req.uri().path() != SOCKET_PATH
             || headers.get(header::ORIGIN).is_some_and(|h| h == origin))
-}
-
-async fn connected(mut socket: axum::extract::ws::WebSocket, mut stopped: watch::Receiver<bool>) {
-    if !matches!(
-        tokio::time::timeout(WRITE_LIMIT, socket.send(Message::Text("ready".into()))).await,
-        Ok(Ok(()))
-    ) {
-        return;
-    }
-    loop {
-        tokio::select! {
-            _ = stopped.changed() => {
-                let _ = tokio::time::timeout(WRITE_LIMIT, socket.send(Message::Close(None))).await;
-                break;
-            }
-            incoming = socket.recv() => match incoming {
-                Some(Ok(Message::Ping(_) | Message::Pong(_))) => (),
-                _ => break,
-            }
-        }
-    }
 }
 
 #[cfg(test)]

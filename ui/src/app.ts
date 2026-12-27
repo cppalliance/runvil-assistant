@@ -1,4 +1,6 @@
 import { connect } from "./connection";
+import type { Event } from "./protocol";
+import { duration, turn } from "./transcript";
 
 function element<T extends HTMLElement>(id: string, type: new () => T): T {
   const node = document.getElementById(id);
@@ -24,39 +26,212 @@ setSidebar(!narrow.matches);
 toggle.onclick = () => { setSidebar(sidebar.hidden === true); };
 narrow.onchange = () => { setSidebar(!narrow.matches); };
 
-type Draft = { text: string; button: HTMLButtonElement };
-let active: Draft | undefined;
+const transcript = element("transcript", HTMLElement);
+const send = element("send", HTMLButtonElement);
+const retry = element("retry", HTMLButtonElement);
+const status = element("connection", HTMLElement);
+const picker = element("picker", HTMLDialogElement);
+const model = element("model", HTMLInputElement);
+const choose = element("choose", HTMLButtonElement);
+const modelName = element("model-name", HTMLElement);
 
-function select(draft?: Draft) {
-  active?.button.removeAttribute("aria-current");
-  active = draft;
+type Chat = {
+  id: string;
+  text: string;
+  model: string;
+  button: HTMLButtonElement;
+  body: HTMLElement;
+  scroll: number | null;
+};
+
+type Pending = {
+  id: string;
+  chat: Chat;
+  prompt: string;
+  started: number;
+  view: ReturnType<typeof turn>;
+  stopping: boolean;
+};
+
+let active: Chat | undefined;
+let pending: Pending | undefined;
+let online = false;
+let defaultModel = "";
+
+function refresh() {
+  const stopping = pending?.stopping === true;
+  const running = pending !== undefined && pending.chat === active;
+  send.title = running ? "Stop" : "Send";
+  send.setAttribute("aria-label", send.title);
+  send.classList.toggle("stop", running);
+  send.disabled = !online || (pending ? !running || stopping : !prompt.value.trim());
+  choose.disabled = running;
+  modelName.textContent = active?.model || defaultModel || "Choose model";
+  status.textContent = online
+    ? (pending && !running ? "Working in another chat" : "")
+    : (retry.hidden ? "Connecting…" : "Disconnected");
+}
+
+function atBottom() {
+  return transcript.scrollHeight - transcript.clientHeight - transcript.scrollTop <= 32;
+}
+
+function select(chat?: Chat) {
+  if (active) {
+    active.button.removeAttribute("aria-current");
+    active.scroll = atBottom() ? null : transcript.scrollTop;
+  }
+  active = chat;
   active?.button.setAttribute("aria-current", "page");
-  prompt.value = draft?.text ?? "";
+  prompt.value = chat?.text ?? "";
+  transcript.replaceChildren(...(chat ? [chat.body] : []));
+  transcript.hidden = !chat?.body.childElementCount;
   if (narrow.matches) setSidebar(false);
+  refresh();
+  transcript.scrollTop = chat?.scroll ?? transcript.scrollHeight;
   prompt.focus();
 }
 
-function addDraft(): Draft {
+function addChat(): Chat {
   const button = document.createElement("button");
   button.type = "button";
-  const draft = { text: "", button };
-  button.onclick = () => { select(draft); };
+  button.textContent = "New chat";
+  const chat: Chat = {
+    id: crypto.randomUUID(), button, text: prompt.value, model: defaultModel,
+    body: document.createElement("div"), scroll: null,
+  };
+  button.onclick = () => { select(chat); };
   const row = document.createElement("li");
   row.append(button);
   chats.prepend(row);
   button.setAttribute("aria-current", "page");
-  return draft;
+  transcript.replaceChildren(chat.body);
+  return chat;
 }
 
 prompt.oninput = () => {
-  if (!active && !prompt.value.trim()) return;
-  active ??= addDraft();
-  active.text = prompt.value;
-  active.button.textContent = active.text.trim().split("\n")[0] || "New chat";
+  if (!active && prompt.value.trim()) active = addChat();
+  if (active) {
+    active.text = prompt.value;
+    if (!active.body.childElementCount) {
+      active.button.textContent = active.text.trim().split("\n")[0] || "New chat";
+    }
+  }
+  refresh();
+};
+
+function openPicker() {
+  model.value = active?.model || defaultModel;
+  picker.showModal();
+  model.select();
+}
+
+choose.onclick = openPicker;
+element("cancel", HTMLButtonElement).onclick = () => { picker.close(); };
+element("model-form", HTMLFormElement).onsubmit = event => {
+  event.preventDefault();
+  if (!model.value.trim()) return;
+  active ??= addChat();
+  active.model = model.value.trim();
+  picker.close();
+  refresh();
+  prompt.focus();
+};
+
+function submit() {
+  if (send.disabled || !active) return;
+  if (pending) {
+    if (pending.chat === active && transmit({ kind: "stop", id: pending.id })) {
+      pending.stopping = true;
+      pending.view.status.textContent = "Stopping…";
+      refresh();
+    }
+    return;
+  }
+  const selector = active.model || defaultModel;
+  if (!selector) {
+    openPicker();
+    return;
+  }
+  const id = crypto.randomUUID();
+  const text = active.text;
+  if (!transmit({ kind: "ask", thread: active.id, id, model: selector, prompt: text })) return;
+  active.model = selector;
+  const view = turn(text, selector);
+  pending = { id, chat: active, prompt: text, started: performance.now(), view, stopping: false };
+  active.body.append(view.row);
+  transcript.hidden = false;
+  prompt.value = active.text = "";
+  refresh();
+  transcript.scrollTop = transcript.scrollHeight;
+  prompt.focus();
+}
+
+function finish(label: string, restore: boolean) {
+  if (!pending) return;
+  const { view, chat } = pending;
+  view.status.textContent = label;
+  if (restore && !chat.text) {
+    chat.text = pending.prompt;
+    if (chat === active) prompt.value = chat.text;
+  }
+  pending = undefined;
+  refresh();
+}
+
+function receive(event: Event) {
+  if (event.kind === "ready") {
+    online = true;
+    defaultModel = event.model ?? "";
+    refresh();
+    return;
+  }
+  if (!pending || event.id !== pending.id) return;
+  const follow = pending.chat === active && atBottom();
+  const { view, started } = pending;
+  switch (event.kind) {
+    case "preview":
+      view.answer.append(event.text);
+      break;
+    case "answer":
+      view.answer.textContent = event.text;
+      finish("Worked for " + duration(started) + (event.partial ? " · Incomplete" : ""), false);
+      break;
+    case "stopped":
+      finish("Stopped", true);
+      break;
+    case "failed":
+      finish(event.message, true);
+      break;
+  }
+  if (follow) transcript.scrollTop = transcript.scrollHeight;
+}
+
+function disconnected() {
+  online = false;
+  retry.hidden = false;
+  finish("Connection lost. The request may have completed.", true);
+  refresh();
+}
+
+let transmit = connect(receive, disconnected);
+retry.onclick = () => {
+  retry.hidden = true;
+  transmit = connect(receive, disconnected);
+  refresh();
+  prompt.focus();
+};
+send.onclick = submit;
+prompt.onkeydown = event => {
+  if (!event.isComposing && !event.shiftKey && event.key === "Enter") {
+    event.preventDefault();
+    if (!pending && !event.repeat) submit();
+  }
 };
 
 create.onclick = () => { select(); };
-document.addEventListener("keydown", (event) => {
+document.addEventListener("keydown", event => {
+  if (picker.open) return;
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "n") {
     event.preventDefault();
     select();
@@ -68,4 +243,4 @@ document.addEventListener("keydown", (event) => {
 });
 
 prompt.focus();
-connect(element("connection", HTMLElement), element("retry", HTMLButtonElement));
+refresh();

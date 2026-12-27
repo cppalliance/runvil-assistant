@@ -1,21 +1,55 @@
-// The composer remains usable for drafts throughout a connection failure.
-export function connect(status: HTMLElement, retry: HTMLButtonElement): void {
+import { z } from "zod";
+import type { Command, Event } from "./protocol";
+
+declare global {
+  interface Window {
+    readonly assistantToken?: string;
+  }
+}
+
+const message = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("ready"), model: z.string().nullable() }),
+  z.object({ kind: z.literal("preview"), id: z.string(), text: z.string() }),
+  z.object({ kind: z.literal("answer"), id: z.string(), text: z.string(), partial: z.boolean() }),
+  z.object({ kind: z.literal("failed"), id: z.string(), message: z.string() }),
+  z.object({ kind: z.literal("stopped"), id: z.string() }),
+]) satisfies z.ZodType<Event>;
+
+export function connect(
+  onEvent: (event: Event) => void,
+  onDisconnect: () => void,
+): (command: Command) => boolean {
   const socket = new WebSocket(new URL("/socket", location.href));
-  const timeout = window.setTimeout(() => { socket.close(); }, 5000);
-  status.textContent = "Connecting…";
-  retry.hidden = true;
-  socket.onmessage = (event: MessageEvent<unknown>) => {
-    if (event.data !== "ready") {
+  let ready = false;
+  const timeout = window.setTimeout(() => { socket.close(); }, 6000);
+  socket.onopen = () => {
+    if (window.assistantToken) socket.send(window.assistantToken);
+    else socket.close();
+  };
+  socket.onmessage = (frame: MessageEvent<unknown>) => {
+    let raw: unknown;
+    try {
+      raw = typeof frame.data === "string" ? JSON.parse(frame.data) : null;
+    } catch {
+      socket.close();
+      return;
+    }
+    const result = message.safeParse(raw);
+    if (!result.success || ready === (result.data.kind === "ready")) {
       socket.close();
       return;
     }
     clearTimeout(timeout);
-    status.textContent = "";
+    ready = true;
+    onEvent(result.data);
   };
   socket.onclose = () => {
     clearTimeout(timeout);
-    status.textContent = "Disconnected. Drafts are still here.";
-    retry.hidden = false;
+    onDisconnect();
   };
-  retry.onclick = () => { connect(status, retry); };
+  return command => {
+    if (!ready || socket.readyState !== WebSocket.OPEN) return false;
+    socket.send(JSON.stringify(command));
+    return true;
+  };
 }

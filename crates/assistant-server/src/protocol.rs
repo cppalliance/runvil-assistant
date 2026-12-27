@@ -1,0 +1,71 @@
+//! The wire contract for the embedded chat client.
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(super) enum Command {
+    Ask {
+        thread: String,
+        id: String,
+        model: String,
+        prompt: String,
+    },
+    Stop {
+        id: String,
+    },
+}
+
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(super) enum Event {
+    Ready {
+        model: Option<String>,
+    },
+    Preview {
+        id: String,
+        text: String,
+    },
+    Answer {
+        id: String,
+        text: String,
+        partial: bool,
+    },
+    Failed {
+        id: String,
+        message: String,
+    },
+    Stopped {
+        id: String,
+    },
+}
+
+#[cfg(test)]
+mod tests {
+    use ts_rs::TS as _;
+
+    use super::*;
+
+    #[test]
+    fn frontend_contract_is_current() {
+        let source = format!(
+            "// Generated from assistant-server/src/protocol.rs.\nexport {}\nexport {}\n",
+            Command::decl(),
+            Event::decl()
+        );
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ui/src/protocol.ts");
+        if std::env::var_os("UPDATE_ASSISTANT_TYPES").is_some() {
+            std::fs::write(path, &source).unwrap();
+        }
+        assert_eq!(
+            std::fs::read_to_string(path)
+                .unwrap_or_default()
+                .replace("\r\n", "\n"),
+            source,
+            "set UPDATE_ASSISTANT_TYPES=1 and rerun this test to regenerate"
+        );
+    }
+}

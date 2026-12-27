@@ -3,7 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { createServer } from "node:http";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -12,31 +13,72 @@ import { chromium } from "playwright-core";
 
 const binary = fileURLToPath(new URL("../../target/debug/runvil-assistant.exe", import.meta.url));
 
-async function attach(profile, app) {
-  for (let i = 0; i < 150; i++) {
+async function listen(server) {
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  return server.address().port;
+}
+
+async function attach(profile, app, port) {
+  const origin = "http://127.0.0.1:" + port;
+  for (let i = 0; i < 250; i++) {
     if (app.exitCode !== null) throw Error(`Desktop exited with ${app.exitCode}`);
-    let active;
-    try {
-      active = await readFile(join(profile, "EBWebView", "DevToolsActivePort"), "utf8");
-    } catch (error) {
-      if (error.code !== "ENOENT") throw error;
-    }
-    if (active) {
-      const [port, path] = active.trim().split(/\r?\n/);
-      return chromium.connectOverCDP(`ws://127.0.0.1:${port}${path}`, { timeout: 5000 });
+    const version = await fetch(origin + "/json/version", {
+      signal: AbortSignal.timeout(500),
+    }).catch(() => undefined);
+    if (version?.ok) {
+      const { webSocketDebuggerUrl } = await version.json();
+      assert.ok(webSocketDebuggerUrl.startsWith("ws://127.0.0.1:" + port + "/"));
+      return chromium.connectOverCDP(webSocketDebuggerUrl, { timeout: 5000 });
     }
     await delay(100);
   }
-  throw Error("WebView2 did not start in the test profile");
+  const children = execFileSync("powershell.exe", ["-NoProfile", "-Command",
+    `Get-CimInstance Win32_Process -Filter 'ParentProcessId=${app.pid}' | Select-Object Name,SessionId`],
+    { windowsHide: true, encoding: "utf8" });
+  throw Error(`WebView2 debugger did not open. Profile entries: ${await readdir(profile)}. Children: ${children}`);
+}
+
+// Keep each response open until the test observes the partial answer or cancels.
+async function provider(t) {
+  const exchanges = [];
+  const server = createServer(async (req, res) => {
+    const body = [];
+    for await (const chunk of req) body.push(chunk);
+    exchanges.push({ path: req.url, ...JSON.parse(Buffer.concat(body)), res });
+    if (exchanges.length === 4) {
+      res.writeHead(400).end("sensitive test error: should never appear");
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    res.write('data: {"choices":[{"index":0,"delta":{"content":"Hello"},"finish_reason":null}]}\n\n');
+  });
+  const port = await listen(server);
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  return {
+    url: "http://127.0.0.1:" + port + "/v1",
+    exchanges,
+    finish() {
+      exchanges.at(-1).res.end('data: {"choices":[{"index":0,"delta":{"content":" <world>"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
+    },
+  };
 }
 
 test("launch the desktop, switch drafts and close the listener", { skip: process.platform !== "win32", timeout: 55000 }, async t => {
   const profile = await mkdtemp(join(tmpdir(), "runvil-assistant-"));
+  const fixture = await provider(t);
+  const reservation = createServer();
+  const port = await listen(reservation);
+  await new Promise(resolve => reservation.close(resolve));
   const app = spawn(binary, [], {
     env: {
       ...process.env,
+      RUNVIL_CREDENTIALS_DIR: join(profile, "vault"),
+      OPENROUTER_BASE_URL: fixture.url,
+      OPENROUTER_API_KEY: "sk-or-test-only",
+      NO_PROXY: "127.0.0.1,localhost",
       WEBVIEW2_USER_DATA_FOLDER: profile,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=0",
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=" + port,
     },
     stdio: "inherit",
   });
@@ -46,7 +88,7 @@ test("launch the desktop, switch drafts and close the listener", { skip: process
     await exited;
     await rm(profile, { force: true, recursive: true, maxRetries: 8, retryDelay: 150 });
   });
-  const browser = await attach(profile, app);
+  const browser = await attach(profile, app, port);
   const context = browser.contexts()[0];
   const page = context.pages()[0] ?? await context.waitForEvent("page");
   page.setDefaultTimeout(8000);
@@ -67,6 +109,50 @@ test("launch the desktop, switch drafts and close the listener", { skip: process
   await page.getByRole("button", { name: "Show sidebar" }).click();
   await page.getByRole("button", { name: "<b>another draft</b>" }).click();
   assert.equal(await prompt.inputValue(), "<b>another draft</b>");
+  await prompt.fill("Hello there");
+  await prompt.press("Enter");
+  const input = page.getByRole("textbox", { name: "Runvil model" });
+  await input.fill("openrouter/vendor/fixture");
+  await input.press("Enter");
+  assert.equal(await prompt.inputValue(), "Hello there");
+  await prompt.press("Enter");
+  const answer = page.locator(".answer").last();
+  const activity = page.locator(".activity").last();
+  await answer.getByText("Hello", { exact: true }).waitFor();
+  assert.equal(fixture.exchanges[0].path, "/v1/chat/completions");
+  assert.equal(fixture.exchanges[0].model, "vendor/fixture");
+  await page.getByRole("button", { name: "First draft" }).click();
+  fixture.finish();
+  assert.equal(await prompt.inputValue(), "First draft\nline two");
+  await page.getByRole("button", { name: "Hello there" }).click();
+  await activity.getByText(/Worked for/).waitFor();
+  assert.equal(await answer.textContent(), "Hello <world>");
+  assert.equal(await answer.locator("world").count(), 0);
+  await prompt.fill("cancel this");
+  await page.getByRole("button", { name: "Send" }).click();
+  await answer.getByText("Hello", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await activity.getByText("Stopped").waitFor();
+  assert.equal(await prompt.inputValue(), "cancel this");
+  await prompt.fill("next question");
+  await prompt.press("Shift+Enter");
+  await prompt.press("2");
+  await prompt.press("Enter");
+  await answer.getByText("Hello", { exact: true }).waitFor();
+  assert.deepEqual(fixture.exchanges[2].messages.map(m => m.role), ["user", "assistant", "user"]);
+  assert.match(JSON.stringify(fixture.exchanges[2].messages), /Hello <world>/);
+  assert.doesNotMatch(JSON.stringify(fixture.exchanges[2].messages), /cancel this/);
+  await prompt.fill("Already writing");
+  fixture.finish();
+  await activity.getByText(/Worked for/).waitFor();
+  assert.equal(await prompt.inputValue(), "Already writing");
+  if (process.env.ASSISTANT_SCREENSHOT) {
+    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../chat.png") });
+  }
+  await prompt.press("Enter");
+  await activity.getByText(/model request failed/i).waitFor();
+  assert.equal(await prompt.inputValue(), "Already writing");
+  assert.doesNotMatch(await page.locator("body").textContent(), /sensitive test error/);
   let failNext = true;
   await page.routeWebSocket("**/socket", socket => {
     if (failNext) {

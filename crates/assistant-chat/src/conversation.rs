@@ -1,0 +1,109 @@
+//! Keep only completed exchanges. Dropping a request discards its pending prompt.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use runvil_client::Model;
+use runvil_keys::KeyStore;
+use runvil_types::{InferenceStopReason, Message, ModelRole, StreamDelta};
+
+/// The local user may have already picked a default model in Runvil.
+/// Missing settings leave the picker editable.
+pub async fn default_model() -> Option<String> {
+    tokio::task::spawn_blocking(|| KeyStore::open_default().role(ModelRole::Default))
+        .await
+        .ok()?
+        .ok()?
+}
+
+/// History for one chat in the current desktop session.
+#[derive(Default)]
+pub struct Conversation {
+    history: Vec<Message>,
+}
+
+/// The final visible response, which supersedes any streaming preview.
+#[derive(Debug)]
+pub struct Answer {
+    /// Displayable text only.
+    pub text: String,
+    /// Whether the provider stopped before reaching a normal end.
+    pub partial: bool,
+}
+
+impl Conversation {
+    /// Ask a configured Runvil model, with the preceding successful exchanges.
+    /// The callback receives visible fragments in order. Dropping this future
+    /// cancels the local request but cannot undo provider usage.
+    ///
+    /// # Errors
+    /// Returns a user-facing diagnosis on invalid input, missing configuration,
+    /// timeout or provider failure. The conversation is unchanged on error.
+    pub async fn ask(
+        &mut self,
+        selector: String,
+        prompt: String,
+        preview: impl Fn(String) + Send + Sync + 'static,
+    ) -> Result<Answer, &'static str> {
+        if prompt.trim().is_empty() {
+            return Err("Enter a message first.");
+        }
+        if selector.trim().is_empty() {
+            return Err("Choose a model first.");
+        }
+        let model = tokio::task::spawn_blocking(move || {
+            let store = KeyStore::open_default();
+            let endpoints = store
+                .resolve()
+                .map_err(|_| "Could not read Runvil settings.")?;
+            Model::resolve(&endpoints.endpoints, selector.trim())
+                .map_err(|_| "Check the model name and provider credentials in Runvil.")
+        })
+        .await
+        .map_err(|_| "Could not load Runvil settings.")??;
+
+        let mut messages = self.history.clone();
+        messages.push(Message::user(prompt));
+        let request = model.infer(&messages).on_event(Arc::new(move |event| {
+            if let Some(StreamDelta::Text(text)) = event.into_delta()
+                && !text.is_empty()
+            {
+                preview(text);
+            }
+        }));
+        let response = tokio::time::timeout(Duration::from_secs(300), request)
+            .await
+            .map_err(|_| "The model timed out. The provider may have processed the request.")?
+            .map_err(|_| "The model request failed. Check your connection and model settings.")?;
+        let text = response.visible_text();
+        if text.trim().is_empty() {
+            return Err("The model returned no visible answer.");
+        }
+        let partial = !matches!(response.stop_reason(), InferenceStopReason::Stop);
+        messages.extend(
+            response
+                .exchange(Vec::new())
+                .map_err(|_| "The model requested an unavailable tool.")?,
+        );
+        self.history = messages;
+        Ok(Answer { text, partial })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn invalid_turns_do_not_enter_history() {
+        let mut chat = Conversation::default();
+        for (model, text) in [(" ", "Hello"), ("openai/model", " ")] {
+            assert!(
+                chat.ask(model.to_owned(), text.to_owned(), |_| {})
+                    .await
+                    .is_err()
+            );
+        }
+        assert_eq!(chat.history.len(), 0);
+    }
+}
