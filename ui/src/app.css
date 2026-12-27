@@ -909,6 +909,7 @@
     position-anchor: --composer;
     left: anchor(left);
     bottom: min(calc(anchor(top) + 8px), 100dvh - var(--titlebar) - 152px);
+    max-height: max(148px, calc(100dvh - anchor(top) - var(--titlebar) - 20px));
     width: anchor-size(width);
     border-radius: 16px;
   }
@@ -921,7 +922,7 @@
     font-size: 13px;
   }
 
-  :where(#recent-models) button:focus { background: var(--hover); }
+  :where(#recent-models) button:is(:focus, [aria-selected="true"]) { background: var(--hover); }
 
   #recent-models button kbd {
     border: 1px solid var(--line);

@@ -563,7 +563,15 @@ function addFiles(files: File[]) {
   });
 }
 
-const quickModels = recentModels(element("recent-models", HTMLElement), effort.supports, useModel);
+const quickModels = recentModels(element("recent-models", HTMLElement), prompt, effort.supports, useModel, () => {
+  if (choose.disabled) return;
+  const roles = Object.values(saved).filter((s): s is string => !!s);
+  return {
+    model: active?.model || defaultModel,
+    level: active?.effort ?? null,
+    alternatives: [...recent].reverse().concat(roles, catalog.selectors()),
+  };
+});
 
 function useModel(selector: string, level?: string | null) {
   active ??= addChat();
@@ -876,7 +884,7 @@ retry.onclick = () => {
 };
 send.onclick = submit;
 prompt.onkeydown = event => {
-  if (!event.isComposing && !event.shiftKey && event.key === "Enter") {
+  if (!event.defaultPrevented && !event.isComposing && !event.shiftKey && event.key === "Enter") {
     event.preventDefault();
     if (!pending && !event.repeat) submit();
   }
@@ -922,10 +930,7 @@ document.addEventListener("keydown", event => {
   const primary = event.ctrlKey || event.metaKey;
   if (event.altKey && !primary && !event.shiftKey && event.code === "KeyM") {
     event.preventDefault();
-    if (!event.repeat && !choose.disabled) {
-      quickModels.open(active?.model || defaultModel, active?.effort ?? null,
-        [...recent].reverse().concat(Object.values(saved).filter((s): s is string => !!s)));
-    }
+    if (!event.repeat) quickModels.open();
     return;
   }
   if (event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey && event.code === "KeyM") {

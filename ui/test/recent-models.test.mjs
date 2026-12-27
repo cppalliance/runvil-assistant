@@ -100,9 +100,19 @@ test("Alt+M restores recent model and effort pairs without replacing the draft",
   await page.getByRole("combobox", { name: "Search models" }).waitFor();
   await page.keyboard.press("Escape");
   await open();
-  assert.deepEqual(await items.allTextContents(), ["1openrouter/vendor/swift", "2" + model]);
+  assert.deepEqual(await items.allTextContents(), [
+    "1openrouter/vendor/swift", "2" + model, "3openrouter/other/model",
+  ]);
   await page.keyboard.press("2");
   await levels.waitFor();
   assert.equal(await levels.inputValue(), "");
+  // The fourth model is only in the provider listing. Search it without another fetch.
+  await prompt.fill("/model fixture");
+  const match = page.getByRole("listbox", { name: "Matching models" }).getByRole("option");
+  assert.equal(await match.textContent(), "openrouter/vendor/fixture");
+  await prompt.press("Enter");
+  assert.equal(await page.locator("#model-name").textContent(), "openrouter/vendor/fixture");
+  assert.equal(await prompt.inputValue(), "");
+  assert.equal(fixture.listings.length, 3);
   await desktop.close(true);
 });

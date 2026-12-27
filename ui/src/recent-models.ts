@@ -1,41 +1,79 @@
 import { effortLabel } from "./effort";
+import { modelCommand } from "./model-command";
 
 type Choice = { model: string; level: string | null };
+type Settings = Choice & { alternatives: string[] };
+
+function label({ level }: Choice) {
+  return level ? effortLabel(level) : "";
+}
+
+function row(choice: Choice, key?: number) {
+  const button = document.createElement("button");
+  button.type = "button";
+  if (key) {
+    const hint = document.createElement("kbd");
+    hint.textContent = String(key);
+    button.setAttribute("aria-keyshortcuts", hint.textContent);
+    button.append(hint);
+  }
+  const name = document.createElement("span");
+  name.className = "recent-selector";
+  name.textContent = choice.model;
+  button.append(name);
+  if (choice.level) {
+    const detail = document.createElement("small");
+    detail.textContent = label(choice);
+    button.append(detail);
+  }
+  return button;
+}
 
 export function recentModels(
   menu: HTMLElement,
+  prompt: HTMLTextAreaElement,
   supports: (model: string, level: string) => boolean,
   select: (model: string, level: string | null) => void,
+  settings: () => Settings | undefined,
 ): {
   used: (model: string, level: string | null) => void;
-  open: (model: string, level: string | null, alternatives: string[]) => void;
+  open: () => void;
 } {
   const list = menu.querySelector("div");
-  if (!list) throw new Error("Missing recent model list");
+  const title = menu.querySelector("span");
+  if (!list || !title) throw new Error("Missing recent model list");
   let history: Choice[] = [];
   const available = ({ model, level }: Choice) => !level || supports(model, level);
-  function row(choice: Choice, index: number) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.setAttribute("role", "menuitem");
-    const key = document.createElement("kbd");
-    key.textContent = String(index + 1);
-    button.setAttribute("aria-keyshortcuts", key.textContent);
-    const name = document.createElement("span");
-    name.className = "recent-selector";
-    name.textContent = choice.model;
-    button.append(key, name);
-    if (choice.level) {
-      const detail = document.createElement("small");
-      detail.textContent = effortLabel(choice.level);
-      button.append(detail);
+
+  function choices({ model, level, alternatives }: Settings, query = "") {
+    const recent = history.filter(available);
+    if (model && available({ model, level }) &&
+      !recent.some(item => item.model === model && item.level === level)) {
+      recent.push({ model, level });
     }
-    button.onclick = () => {
-      menu.hidePopover();
-      if (available(choice)) select(choice.model, choice.level);
-    };
-    return button;
+    const seen = new Set(recent.map(item => item.model));
+    for (const selector of alternatives) {
+      if (!query && recent.length >= 3) break;
+      if (!selector || seen.has(selector)) continue;
+      seen.add(selector);
+      recent.push({ model: selector, level: null });
+    }
+    if (!query) return recent.slice(0, 3);
+    const needle = query.toLocaleLowerCase();
+    return recent.filter(item =>
+      (item.model + " " + label(item)).toLocaleLowerCase().includes(needle)).slice(0, 30);
   }
+
+  modelCommand(prompt, menu, query => {
+    const current = settings();
+    if (!current) return;
+    const matches = choices(current, query);
+    title.textContent = query ? "Matching models" : "Recent models";
+    return matches.map(choice => ({
+      button: row(choice),
+      choose: () => { if (available(choice)) select(choice.model, choice.level); },
+    }));
+  });
   menu.onkeydown = event => {
     if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === "Tab") {
@@ -59,19 +97,22 @@ export function recentModels(
       history.unshift({ model, level });
       history.length = Math.min(30, history.length);
     },
-    open(model, level, alternatives) {
-      const choices = history.filter(available).slice(0, 3);
-      if (model && choices.length < 3 && available({ model, level }) &&
-        !choices.some(item => item.model === model && item.level === level)) {
-        choices.push({ model, level });
-      }
-      for (const selector of alternatives) {
-        if (choices.length === 3) break;
-        if (!selector || choices.some(item => item.model === selector)) continue;
-        choices.push({ model: selector, level: null });
-      }
-      if (!choices.length) return;
-      list.replaceChildren(...choices.map(row));
+    open() {
+      const current = settings();
+      if (!current) return;
+      const items = choices(current);
+      if (!items.length) return;
+      menu.setAttribute("role", "menu");
+      title.textContent = "Recent models";
+      list.replaceChildren(...items.map((choice, index) => {
+        const button = row(choice, index + 1);
+        button.setAttribute("role", "menuitem");
+        button.onclick = () => {
+          menu.hidePopover();
+          if (available(choice)) select(choice.model, choice.level);
+        };
+        return button;
+      }));
       menu.showPopover();
       list.querySelector("button")?.focus({ preventScroll: true });
     },

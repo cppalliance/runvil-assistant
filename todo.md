@@ -18,24 +18,26 @@ and portable ZIP. On this machine ~3s smoke, ~7s smoke plus paste,
 
 ## Current story
 
-Type /model in the composer to open the same choices as Alt+M.
-Codex 774610 registers model with requiresEmptyComposer false, title
-Recent models, up to three items without a query and Matching models
-with a query. Verify selection and Escape never submit a command,
-and the rest of the draft and attachments survive.
+See the last lines of a long Shell result immediately when expanding a
+command. Codex 509236 codex.shell.copyOutput uses a reverse flex column
+with 9rem max height. Check keyboard scrolling up, horizontal overflow,
+reopening, copy order, short output, and ordinary file reads from the top.
 
 ## Verified state
 
 README.md lists features, shortcuts and suites. Windows desktop tests
 redirect RUNVIL_ASSISTANT_DATA_DIR and use a local provider through
 runvil-client. Run tools/build-portable.ps1 for an extracted ZIP test.
-All 11 passed at 8490d29. Rebuild after the next story.
+All 11 passed at 8490d29. Rebuild at the /model commit and check all desktop suites.
 
 Ctrl+Shift+M opens Select model. Alt+M recalls confirmed model/effort
 pairs in this window with three numbered choices. See target/recent-models.png.
 The recent-models and model-keys tests cover draft selection, dismissal,
 keyboard, mouse, repeat uses, stale levels and blocking during live turns.
 Codex j3CJ retains 30 configurations. Skip unsupported service tiers.
+The model-command suite checks /model and the filtered submenu in Codex
+774610, including commands inside a draft. Escape retains literal text.
+Search includes previously loaded provider models. See target/model-command.png.
 
 See tool-errors for blocked requests, correction after denial and the
 12-call cap. See files for approved Grep and Read on attachments.
@@ -50,7 +52,7 @@ See recovery and reconnect suites for interruptions and offline edits.
 Drafts, registered projects and appearance persist locally. Completed
 chats, attachments and quotes stay in memory.
 
-GitHub Actions green through 79598c0. Check HEAD (Alt+M) and open
+GitHub Actions green through 2ac48fb. Check HEAD (/model) and open
 PRs between changes. No PR at last check. Never wait for CI.
 
 ## VibeLight

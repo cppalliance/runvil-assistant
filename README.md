@@ -109,6 +109,14 @@ any remaining space with the current model and other known choices. Press
 Escape leaves the draft and model unchanged. A catalog refresh clears
 unconfirmed reasoning levels from this menu.
 
+You can also type `/model` in the message. Type a space and part of
+a name or reasoning level to filter the choices. The menu shows up to 30
+matches from recent choices, saved models and provider lists you’ve
+already loaded. Narrow the search by typing more.
+Click a result or use the arrows and Enter. Only the command up to the
+caret disappears. Your other text and attachments stay in place.
+Escape leaves the command as ordinary text.
+
 Choose a saved or recent model, or enter a Runvil selector such as
 `openrouter/vendor/model`. For a configured provider, **Load models**
 requests its catalog. Filter by name and use the arrow keys and Enter to

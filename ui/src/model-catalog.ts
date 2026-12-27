@@ -7,6 +7,7 @@ export function modelCatalog(
   select: (selector: string) => void,
 ): {
   configure: (providers: string[]) => void;
+  selectors: () => string[];
   prefer: (selector: string) => void;
   receive: (id: string, models: Extract<Event, { kind: "catalog" }>["models"]) => void;
 } {
@@ -22,6 +23,7 @@ export function modelCatalog(
     throw new Error("Missing provider controls");
   }
   const populate = searchResults(search, results, empty);
+  const loaded = new Map<string, string[]>();
   let request: string | undefined;
   const reset = () => {
     if (request) send({ kind: "cancelBrowse" });
@@ -49,7 +51,9 @@ export function modelCatalog(
   provider.onchange = reset;
   picker.addEventListener("close", () => { if (!picker.open) reset(); });
   return {
+    selectors: () => Array.from(loaded.values()).flat(),
     configure(providers) {
+      loaded.clear();
       reset();
       panel.hidden = providers.length === 0;
       provider.replaceChildren(...providers.map(id => new Option(id, id)));
@@ -69,6 +73,7 @@ export function modelCatalog(
       }
       message("");
       browser.hidden = false;
+      loaded.set(provider.value, Object.keys(models));
       populate(Object.entries(models).map(([title, limit]) => ({
         title,
         caption: limit ? limit.toLocaleString() + " token context" : "",
