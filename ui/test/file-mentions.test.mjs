@@ -63,6 +63,12 @@ test("mention and preview project files locally, cancel old matches and approve 
   await prompt.fill("Inspect @");
   await files.getByText("Type to search for files").waitFor();
   assert.equal(requests.length, 0);
+  await prompt.fill("Inspect @/project/src/main.rs");
+  await selected.waitFor();
+  assert.equal(await selected.getAttribute("title"), "src/main.rs");
+  assert.equal(await options.count(), 1);
+  assert.deepEqual(previews, []);
+  assert.equal(fixture.exchanges.length, 0);
   await prompt.fill("Inspect @nothing");
   await files.getByText("No results").waitFor();
   await prompt.press("Enter");

@@ -145,9 +145,14 @@ or **Copy path**. Copying gives you the virtual path, such as
 Removing the project disables its file buttons. Copy message and prompt
 history keep the original Markdown.
 
-This local lookup uses Runvil’s **Glob** plugin. It can list names
-but cannot read contents. Searches are case-sensitive. The picker
-shows up to 12 results from the plugin's first 15,000 bytes of matches.
+For a known virtual path, paste it into **Filter files** or enter
+`@/project/docs/release notes.md`. This looks up the filename or prefix
+inside that folder only, even if other folders have many matches. The
+1,000-entry limit still applies to the selected folder.
+
+Other text uses Runvil’s **Glob** plugin and returns up to 12 results
+from the first 15,000 bytes of matches. Both lookups are case-sensitive
+and only list names.
 Only the link in your draft goes to the model when you send the
 message. To share file contents, review the model's **Read** request.
 

@@ -3,12 +3,12 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — find an explicit project path without searching unrelated folders
+## Next story — find a file inside a large project folder
 
-Paste /project/docs/release notes.md into Files or type it after @.
-Show the exact match even if earlier names filled the usual Glob
-results. A listing grants no permission to read. Use -2 target/
-project-approval/project-prefix.patch.
+Filter a known /project/ prefix before limiting the results. In a folder
+with 1,000 files and .GiT, the tree cap currently blocks even a precise
+query. Keep the tree capped and exclude links and metadata. See -2
+target/project-approval. Run VibeLight immediately after commit 200.
 
 ## Architecture checkpoint
 
@@ -22,29 +22,29 @@ loader directly until Runvil exposes its engine-independent PluginSet.
 
 Main orchestrates on master. Check all three roles every 30 minutes, at
 each handoff and after compaction per AGENTS.md. Preserve active diffs.
-threads (-1) owns deletion, stale workspace saves and model switches.
-agent_loop (-2) owns tool review labels and MCP discovery. desktop (-3)
-owns in-draft file previews and selection. Only main integrates,
-runs desktop/live tests, updates contracts, commits and tracks CI.
+threads (-1) owns draft deletion and removal.ts. desktop (-3) owns
+its UI integration and file notes. agent_loop (-2) owns project lookup
+and approval labels. Only main integrates, runs desktop/live tests,
+updates contracts, commits and tracks CI.
 
 ## Queue after architectural prerequisites
 
-Preserving previews followed model replay and draft recovery.
-Next direct path lookup, then deletion recovery and path labels
-(-2 tool-paths-after-glob.patch with -3 glob-scope.patch).
-Earlier history deferred. Check VibeLight count after each commit.
+One loop outcome since preview. After large folder lookup, land approval
+labels (-2 tool-paths-after-glob.patch with -3 glob-scope.patch).
+Then reconcile draft removal (-1 target/delete-recheck and target/registry/
+terminal/writer/atomic.patch with -3 UUID handling). Earlier history deferred.
 
 ## Verified state
 
+- /project/ queries in Files and @ search a single parent folder.
+  Test project-prefix, file-mentions, file-filter, draft-mentions,
+  mention-spaces and project-files. Only preview or Read accesses contents.
 - Editing another draft link before the open file preserves its
   preview and does not reread contents. Test draft-mentions,
   file-mentions, file-reveal and mention-spaces.
 - A superseded socket can no longer replace the received draft list.
   Delete and its list update remain separate. A reload before the list
   arrives can lose a deletion. Test server, window, recovery, reconnect.
-- Chats with private provider replay data require their original
-  Runvil server/model ID. A different ID leaves the draft intact.
-  Test context-guard, live-context, model-tools and recent-models.
 - README.md indexes features and suites. Compare the Codex screenshot in
   Temp, `codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png`.
   At 1121 × 758 CSS pixels, sidebar 250 px, header 34 px, conversation
@@ -56,15 +56,16 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-tested inserting and undoing another @ link with a preview open in
-the release binary, approved one fresh line and denied another. Use
---select. Model switches and MCP use isolated fixtures.
+found a path beyond 12 decoys, approved only line one and denied
+another path without dispatch. First attempt blocked on an unexpected
+approval. Strict rerun passed. Use --select. Release built at b5e1ebb.
+Model switches and MCP use isolated fixtures.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `eee53ad`. Check e74b42e, 34ec315, preview commit.
+Push CI passed through `b5e1ebb`. Check project path lookup commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `ab85eb8` (150), all seven outlines.

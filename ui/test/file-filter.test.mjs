@@ -56,6 +56,11 @@ test("filter unopened project folders, preview a result and return to the expand
   assert.ok(!requests.some(r => r.kind === "findFiles"));
   await filter.fill("missing");
   await panel.getByText("No matching files").waitFor();
+  await filter.fill("/project/docs/release notes.md");
+  await item("docs/release notes.md").waitFor();
+  assert.ok(await item("docs/release notes draft.md").isHidden());
+  assert.ok(!requests.some(r => r.kind === "previewFile"));
+  assert.equal(fixture.exchanges.length, 0);
   await filter.fill("src/main");
   const late = await held.get("src/main").promise;
   await clear.click();
