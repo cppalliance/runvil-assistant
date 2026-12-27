@@ -37,6 +37,57 @@ export class FollowUps {
   }
 }
 
+function previewMessage(label: HTMLElement, message: string, position: number) {
+  const preview = document.createElement("div");
+  preview.popover = "auto";
+  preview.role = "dialog";
+  preview.tabIndex = 0;
+  preview.className = "queue-preview";
+  preview.setAttribute("aria-label", "Queued message preview");
+  preview.ontoggle = () => {
+    if (!preview.matches(":popover-open")) preview.replaceChildren();
+  };
+  label.after(preview);
+  label.role = "group";
+  label.tabIndex = 0;
+  const summary = message.length > 80 ? message.slice(0, 79) + "…" : message;
+  label.setAttribute("aria-label", "Preview queued message " + position.toString() + ": " + summary);
+  let timer: number | undefined;
+  let hovering = false;
+  const show = (hover: boolean) => {
+    clearTimeout(timer);
+    if (!label.isConnected || (!message.includes("\n") && label.scrollWidth <= label.clientWidth)) return;
+    hovering = hover;
+    if (!preview.matches(":popover-open")) {
+      preview.textContent = message;
+      preview.showPopover();
+      preview.scrollTop = 0;
+    }
+    if (!hover) preview.focus({ preventScroll: true });
+  };
+  const leave = () => {
+    clearTimeout(timer);
+    if (hovering) timer = window.setTimeout(() => {
+      if (preview.matches(":popover-open") && !preview.matches(":focus-within")) preview.hidePopover();
+    }, 150);
+  };
+  label.onpointerenter = event => {
+    clearTimeout(timer);
+    if (event.pointerType !== "touch" && !preview.matches(":popover-open")) {
+      timer = window.setTimeout(() => { show(true); }, 700);
+    }
+  };
+  label.onpointerleave = leave;
+  preview.onpointerenter = () => { clearTimeout(timer); };
+  preview.onpointerleave = leave;
+  label.onclick = () => { show(false); };
+  label.onkeydown = event => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    show(false);
+  };
+}
+
 export function queueView(
   host: HTMLElement, template: HTMLTemplateElement, editor: HTMLTextAreaElement, resume: () => void, refresh: () => void,
 ): (queue: FollowUps | undefined, idle: boolean) => void {
@@ -66,7 +117,7 @@ export function queueView(
       const context = message.files.map(file => file.name);
       if (message.quotes.length) context.push(message.quotes.length.toString() + " selected");
       text.textContent = [...context, message.prompt].join(" · ");
-      text.title = text.textContent;
+      previewMessage(text, message.prompt, index + 1);
       remove.setAttribute("aria-label", "Delete queued message " + (index + 1).toString());
       remove.onclick = () => {
         queue.remove(message);

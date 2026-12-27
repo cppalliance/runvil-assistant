@@ -688,6 +688,35 @@
     overflow: hidden;
     text-overflow: ellipsis;
     user-select: text;
+    line-height: 20px;
+    color: var(--secondary);
+  }
+
+  .queued-message span:where(:has(+ :popover-open)) { anchor-name: --queued; }
+
+  .queue-preview {
+    --preview-width: min(432px, 100vw - 20px);
+    --preview-height: min(24rem, 40dvh);
+
+    position: fixed;
+    position-anchor: --queued;
+    inset: auto;
+    margin: 0;
+    left: clamp(10px, anchor(left), 100vw - var(--preview-width) - 10px);
+    bottom: min(calc(anchor(top) + 6px), 100dvh - var(--preview-height) - 10px);
+    width: var(--preview-width);
+    max-height: var(--preview-height);
+    padding: 16px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    box-shadow: 0 4px 14px #0002;
+    color: var(--ink);
+    background: var(--paper);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    user-select: text;
   }
 
   :where(#follow-ups) button {

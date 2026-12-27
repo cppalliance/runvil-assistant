@@ -14,9 +14,9 @@ and UI checks. No live provider calls. Use `ui/test/<suite>.test.mjs`.
 
 ## Current story
 
-Read a long queued follow-up before it sends (227463). Hover for 700 ms,
-click or use the keyboard to see all the text. Keep the editor selection,
-close on removal, send or chat switch. Verify Escape, narrow and scroll.
+Move a queued message up or down using Queued message actions (227463).
+Keep the draft and attachments. Test the order reaching the provider,
+keyboard focus, dismissal, paused queues and first/last boundaries.
 
 ## Verified state
 
@@ -28,6 +28,8 @@ All 31 desktop scenarios passed with Shell time limits at 382066a.
 Queue (HnJW, 227463, nABZ) uses Ctrl+Enter while a reply runs. See
 queue and recovery for separate drafts, files, interruption and failure.
 Queue is in memory and capped at eight. See target/queue.png.
+See queued-text and target/queued-text.png for 700 ms hover, click and
+Enter previews (227463) with plain text, preserved selection and Escape.
 
 Image preview has Zoom to fit, presets, arrow and drag panning (uHQz,
 56613 and 182679). See zoom and target/zoom.png for focus, resize and
@@ -71,7 +73,7 @@ See recovery and reconnect suites for interruptions and offline edits.
 Drafts, registered projects and appearance persist locally. Completed
 chats, attachments and quotes stay in memory.
 
-GitHub Actions green through 382066a. Check HEAD (queue) and open
+GitHub Actions green through 6e65070. Check HEAD (preview) and open
 PRs between changes. No PR at last check. Never wait for CI.
 
 ## VibeLight
@@ -101,5 +103,5 @@ codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png. At 1121 × 758
 CSS pixels, sidebar 250 px, header 34 px, conversation 708 px wide,
 composer 14 px from bottom. Compare both 1121 and 390 wide. Either
 installed Codex bundle works. Check exact icons and fonts. Runvil branding.
-Re-rank after each delivery. Next check editing and reordering queued
-follow-ups, image copy and practical project context. Leave GitHub login until late.
+Re-rank after each delivery. Check editing queued follow-ups and drag
+reorder, image copy and project context. Leave GitHub login until late.

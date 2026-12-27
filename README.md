@@ -278,8 +278,10 @@ sharing it, since commands and answers may include sensitive information.
 
 Only one turn runs at a time. While a reply is running, type a follow-up in
 that chat and choose **Queue** or press **Ctrl+Enter**. You can queue up to
-eight messages with their own attachments and selected passages. Remove a
-waiting message with its **×**. Each starts after the previous reply finishes,
+eight messages with their own attachments and selected passages. To read
+clipped text, hover over the message, click it or focus it and press **Enter**.
+Press **Esc** to close the preview. Remove a waiting message with its **×**.
+Each starts after the previous reply finishes,
 even if you switch chats. You can keep drafting in either chat.
 
 Stop, a provider error, an incomplete answer or a disconnect pauses the
