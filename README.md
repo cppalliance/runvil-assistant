@@ -106,8 +106,11 @@ cached options. A selection applies to each request in the turn,
 including tool follow-ups. Switching models resets the override.
 
 Press **Enter** to send or **Shift+Enter** for a new line. The button becomes
-**Stop** while a reply streams. Only completed exchanges enter the next
-request. Stopping cannot undo provider usage. On a failure or cancellation
+**Stop** while a reply streams. If you see **Incomplete**, the model stopped
+early. The next message still includes the visible reply. You can ask
+the model to continue. A failed or canceled turn stays out of follow-ups.
+Retrying starts a new turn with fresh approvals and may use the provider
+again. Stopping cannot undo provider usage. On a failure or cancellation
 the app restores your prompt if you haven't started another one. A lost
 connection can leave the outcome uncertain. Reconnect does not resend.
 

@@ -169,7 +169,7 @@ export function activity(model: string, filenames: string[]): {
   update: (text: string) => void;
   review: (event: Review, decide: (allow: boolean) => boolean) => HTMLElement;
   output: (event: Output) => void;
-  end: (label: string) => void;
+  end: (label: string, explanation?: string) => void;
 } {
   const element = document.createElement("div");
   const { status, show, finish, stop } = indicator(model);
@@ -273,13 +273,14 @@ export function activity(model: string, filenames: string[]): {
     }
   }
 
-  function end(label: string) {
+  function end(label: string, explanation?: string) {
     finish(label);
     if (pending) {
       pending.card.remove();
       pending = undefined;
     }
-    if (element.contains(history.group)) {
+    const disclosure = element.contains(history.group);
+    if (disclosure) {
       history.summary.textContent = status.textContent;
       history.summary.title = status.title;
       history.summary.className = "activity";
@@ -287,6 +288,11 @@ export function activity(model: string, filenames: string[]): {
       // Never fold away a result the user opened while the turn was running.
       history.group.open = !!history.group.querySelector("details[open], :focus");
       status.remove();
+    }
+    if (explanation) {
+      const target = disclosure ? history.summary : status;
+      target.title = model + "\n" + explanation;
+      target.setAttribute("aria-description", explanation);
     }
   }
 

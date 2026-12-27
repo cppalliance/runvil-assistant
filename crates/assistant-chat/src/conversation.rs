@@ -1,4 +1,4 @@
-//! Keep only completed exchanges. Dropping a request discards its pending prompt.
+//! Keep returned answers, including partial text. Dropping an unfinished request discards its prompt.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -33,7 +33,8 @@ pub struct Conversation {
 pub struct Answer {
     /// Displayable text only.
     pub text: String,
-    /// Whether the provider stopped before reaching a normal end.
+    /// Whether the provider stopped before reaching a normal end. The
+    /// visible text is still included in the next request.
     pub partial: bool,
     /// Total tokens reported by the last inference, including the prompt.
     pub tokens: Option<u32>,
@@ -43,8 +44,13 @@ pub struct Answer {
 
 impl Conversation {
     /// Ask a configured Runvil model, with the preceding successful exchanges.
-    /// The receiver presents updates and authorizes each call. Dropping this future
-    /// cancels the local request but cannot undo provider usage.
+    /// Drain progress concurrently with this future. A full channel delays
+    /// public updates, reviews and tool results. Send false to decline a call
+    /// and continue. Dropping its decision sender aborts the turn.
+    ///
+    /// Every returned answer enters history, including a partial answer.
+    /// Dropping this future cancels local work but cannot undo provider
+    /// usage. Retrying starts a fresh turn with fresh tool approvals.
     ///
     /// # Errors
     /// Returns a user-facing diagnosis on invalid input, missing configuration,

@@ -132,8 +132,8 @@ async function provider(t) {
       const chunk = { choices: [{ index: 0, delta: { content }, finish_reason: null }] };
       exchanges.at(-1).res.write("data: " + JSON.stringify(chunk) + "\n\n");
     },
-    finish(content = " <world>", tokens) {
-      const end = { choices: [{ index: 0, delta: { content }, finish_reason: "stop" }] };
+    finish(content = " <world>", tokens, reason = "stop") {
+      const end = { choices: [{ index: 0, delta: { content }, finish_reason: reason }] };
       if (tokens) end.usage = { prompt_tokens: tokens - 50, completion_tokens: 50, total_tokens: tokens };
       exchanges.at(-1).res.end("data: " + JSON.stringify(end) + "\n\ndata: [DONE]\n\n");
     },
@@ -1386,8 +1386,22 @@ test("group project drafts and reopen the selected chat", { skip: process.platfo
   const answer = second.page.locator(".answer").last();
   await answer.getByText("Hello", { exact: true }).waitFor();
   assert.doesNotMatch(JSON.stringify(fixture.exchanges.at(-1).tools), /\/project\//);
-  fixture.finish(" again");
+  fixture.finish(" again", undefined, "length");
   await answer.getByText("Hello again", { exact: true }).waitFor();
+  const incomplete = second.page.locator("article").last().getByText(/Worked for .*Incomplete/);
+  await incomplete.waitFor();
+  assert.match(await incomplete.getAttribute("title"), /included in follow-ups/);
+  assert.match(await incomplete.getAttribute("aria-description"), /ask the model to continue/);
+  await second.page.locator("#prompt").fill("Continue please");
+  await second.page.locator("#prompt").press("Enter");
+  await answer.getByText("Hello", { exact: true }).waitFor();
+  const followup = fixture.exchanges.at(-1).messages;
+  assert.deepEqual(followup.slice(-3).map(m => m.role), ["user", "assistant", "user"]);
+  assert.equal(followup.filter(m => JSON.stringify(m.content).includes("Continue without a folder")).length, 1);
+  assert.equal(followup.filter(m => JSON.stringify(m.content).includes("Hello again")).length, 1);
+  assert.match(JSON.stringify(followup.at(-1)), /Continue please/);
+  fixture.finish(" continued");
+  await answer.getByText("Hello continued", { exact: true }).waitFor();
   await recents.getByText("Teachpad").click();
   assert.equal(await second.page.locator("#prompt").inputValue(), "Teachpad");
   assert.ok(await second.page.locator("#project-name").isHidden());

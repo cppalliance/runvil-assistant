@@ -630,10 +630,10 @@ function submit() {
   prompt.focus();
 }
 
-function finish(label: string, restore: boolean) {
+function finish(label: string, restore: boolean, explanation?: string) {
   if (!pending) return;
   const { view, chat } = pending;
-  view.activity.end(label);
+  view.activity.end(label, explanation);
   if (restore && !chat.text && !chat.selection && !chat.quotes.length) {
     chat.text = pending.prompt;
     chat.quotes = pending.quotes;
@@ -735,7 +735,11 @@ function receive(event: Event) {
       }
       renderAnswer(view.answer, event.text);
       view.row.append(answerActions(event.text));
-      finish("Worked for " + duration(started) + (event.partial ? " · Incomplete" : ""), false);
+      finish(
+        "Worked for " + duration(started) + (event.partial ? " · Incomplete" : ""),
+        false,
+        event.partial ? "This reply ended early. It’s included in follow-ups, so you can ask the model to continue." : undefined,
+      );
       break;
     case "stopped":
       finish("Stopped", true);

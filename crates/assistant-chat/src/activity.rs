@@ -87,3 +87,54 @@ pub(super) async fn review(
         .map_err(|_| "Tool result could not be displayed.")?;
     Ok(reply)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_single_slot_consumer_can_decline_and_continue() {
+        let tools = Tools::open(&assistant_plugins::Snapshot::default(), None)
+            .await
+            .unwrap();
+        let call = ToolCall {
+            id: "step".into(),
+            name: "Shell".into(),
+            arguments: [("command".to_owned(), "pwd".into())].into_iter().collect(),
+            executor: runvil_types::ToolExecutor::Client,
+        };
+        let (tx, mut rx) = mpsc::channel(1);
+        tx.try_send(Activity::Preview("Checking".into())).unwrap();
+        let producer = async {
+            tx.send(Activity::Update("Checking the directory.".into()))
+                .await
+                .unwrap();
+            review(&tx, &tools, &call, 1).await.unwrap()
+        };
+        let consumer = async {
+            assert!(matches!(rx.recv().await, Some(Activity::Preview(_))));
+            assert!(matches!(rx.recv().await, Some(Activity::Update(_))));
+            let Some(Activity::Review {
+                decision, step: 1, ..
+            }) = rx.recv().await
+            else {
+                panic!("expected the first review");
+            };
+            decision.send(false).unwrap();
+            assert!(matches!(
+                rx.recv().await,
+                Some(Activity::Output {
+                    approved: false,
+                    step: 1,
+                    ..
+                })
+            ));
+        };
+        let (reply, ()) = tokio::time::timeout(Duration::from_secs(2), async {
+            tokio::join!(producer, consumer)
+        })
+        .await
+        .unwrap();
+        assert!(reply.is_error);
+    }
+}
