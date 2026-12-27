@@ -75,6 +75,7 @@ test("rejoin an approval and a live response without replaying prompts or decisi
   let drop;
   let attempts = 0;
   let failures = 0;
+  let dropsAfterReady = 0;
   const sent = [];
   const reviews = [];
   const resumed = [];
@@ -91,6 +92,10 @@ test("rejoin an approval and a live response without replaying prompts or decisi
       if (event.kind === "review") reviews.push([event.id, event.step]);
       if (event.kind === "ready" && event.resume) resumed.push(event.resume);
       socket.send(message);
+      if (event.kind === "ready" && dropsAfterReady > 0) {
+        dropsAfterReady--;
+        return drop();
+      }
     });
     socket.onMessage(data => {
       if (typeof data === "string" && data.startsWith("{")) {
@@ -143,7 +148,8 @@ test("rejoin an approval and a live response without replaying prompts or decisi
   assert.deepEqual(sent, ["ask", "ask", "decide", "decide"]);
 
   await prompt.fill("Already typing another draft");
-  failures = 3;
+  // Every retry authenticates but closes before the turn makes progress.
+  dropsAfterReady = 3;
   await drop();
   await page.getByText("Reconnecting…", { exact: true }).waitFor();
   await page.getByText("Disconnected", { exact: true }).waitFor({ timeout: 12000 });
@@ -154,7 +160,9 @@ test("rejoin an approval and a live response without replaying prompts or decisi
   await online();
   assert.equal(attempts, 7);
   await reply.getByText("Hello while offline", { exact: true }).waitFor();
-  assert.deepEqual(resumed[1], { id: reviews[1][0], approval: null, steering: null, through: 7 });
+  assert.deepEqual(resumed.slice(1), Array(4).fill({
+    id: reviews[1][0], approval: null, steering: null, through: 7,
+  }));
   assert.deepEqual(sent, ["ask", "ask", "decide", "decide"]);
   assert.equal(await page.locator(".approval").count(), 0);
   fixture.finish(" finished");

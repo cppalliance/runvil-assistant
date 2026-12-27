@@ -357,7 +357,9 @@ the app restores your prompt if you haven't started another one. Your
 accepted steering messages follow the original prompt in that draft.
 Review the combined text before sending. A lost connection can leave
 the outcome uncertain. After a working local connection
-drops, the app tries to reconnect up to three times. You can keep typing or
+drops, the app tries to reconnect up to three times. The retry count
+resets after 30 seconds of stability or new turn progress. A handshake
+or replay of the same preview alone won't reset it. You can keep typing or
 press **Reconnect** to try immediately. If the window opens but cannot
 connect or the retries run out, use **Reconnect**. If the app reports
 that it could not open, dismiss the message and launch it again.
@@ -914,12 +916,14 @@ after the script reports that verification passed.
 
 ```powershell
 npm run check --prefix ui
+npm run test:unit --prefix ui
 cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 cargo test --locked --workspace --all-features
 npm test --prefix ui -- paste
 ```
 
+The unit tests run UI logic in memory without building or launching the desktop.
 The UI check includes a 300-line limit for handwritten TypeScript modules.
 Reduce existing allowances in `ui/unit/check-size.mjs` as you split each
 feature. Rust generates `protocol.ts`, which is excluded from this check.
@@ -988,7 +992,7 @@ in Runvil. Use `--select` to choose it in the disposable desktop profile
 without changing the global default.
 
 ```powershell
-npm run test:live --prefix ui -- unsloth/unsloth/Qwen4-35B-A3B-GGUF --select
+npm run test:live --prefix ui -- unsloth/unsloth/gemma-4-26B-A4B-it-GGUF --select
 ```
 
 This separate command uses real Runvil settings. Check your provider

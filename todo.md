@@ -3,11 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — bound automatic retries and enforce complete socket decoding
+## Next story — keep every remaining message across a queued submission
 
-A Ready loop without useful work must stop after three retries. Keep
-manual retry and turn recovery. Use -2 connection.ts and unit tests.
-Regenerated wire types must not silently diverge from runtime checks.
+Integrate -1 target/queue-transition. AskQueued carries one input and
+an independent recovery snapshot. Test automatic and manual submissions
+during dropped writes and page reload. Keep recovery data out of inference.
 
 ## Architecture checkpoint
 
@@ -42,14 +42,14 @@ and VibeLight 200 direct steering validation still open.
 
 ## Verified state
 
+- Stop after three automatic reconnects without progress. Verify
+  reconnect, recovery, reload, steer-reconnect and stop-reconnect.
+  Run npm run test:unit --prefix ui for fast tests without a desktop.
 - Files owns the view after Back or Reveal. Removing the original draft
   mention keeps later previews open. Test draft-mentions, file-reveal,
   file-filter, file-mentions, tree-to-chat, file-viewer and project-files.
 - Keep blank U+0085 out of queue snapshots so valid rows survive reload.
   Test queue-reload, queue-edit, queued-text and steer (13 passed).
-- Draft UUIDs survive first Send, delete retries and stale saves.
-  Test draft-identity, delete-ack, window, projects, reload. Upgrade
-  persists on save. Older builds can't load migrated files (README).
 - README.md indexes features and suites. Compare the Codex screenshot in
   Temp, `codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png`.
   At 1121 × 758 CSS pixels, sidebar 250 px, header 34 px, conversation
@@ -59,16 +59,16 @@ and VibeLight 200 direct steering validation still open.
 
 Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
-two real local Qwen turns on the integrated build per AGENTS.md. Keep
-fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-denied an attachment Read and approved a project file Read on retry.
-Use --select. Local release is 2cd17ef. MCP dispatch uses fixtures.
+two real local Gemma BF16 turns on the integrated build per AGENTS.md. Keep
+fixtures in CI. Latest live pair on unsloth/unsloth/gemma-4-26B-A4B-it-GGUF
+checked an approved and a denied file Read across a reload. Use
+--select. Local release is 2cd17ef. MCP dispatch uses fixtures.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `2cd17ef`. Check file preview ownership commit.
+Push CI passed through `7e9059b`. Check bounded reconnects commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `e6e39f0` (200), all seven outlines.
