@@ -8,7 +8,7 @@ runvil-engine or runvil-harness. Record gaps for the owner here.
 
 For every commit run the AGENTS.md Rust and frontend checks, plus
 `npm test --prefix ui -- <suite>` for each changed gesture (see README).
-This includes the short real desktop smoke. Current suites: code, failures, files, paste, sidebar, unread,
+This includes the short real desktop smoke. Current suites: bookmarks, code, failures, files, paste, sidebar, unread,
 reconnect, recovery, projects, window, smoke. Add focused files instead of growing smoke.
 Full `npm test --prefix ui` for test infrastructure or unclear scope.
 CI push = smoke + Rust and UI checks. Full on PR, nightly, manual
@@ -17,10 +17,10 @@ and portable ZIP. On this machine ~3s smoke, ~7s smoke plus paste,
 
 ## Current story
 
-Bookmark an important turn without leaving your draft. In a wide chat,
-hover a marker, choose Bookmark turn and switch chats. Confirm the dot
-and bookmarked label return with the chat. ArrowRight reaches the preview
-action and Escape returns to the mark. Check removal and drag navigation.
+Manage chats without leaving the keyboard. Use Ctrl+Alt+P to pin and
+unpin the active chat without losing the draft selection. P and R in
+a chat menu target that chat, including a different sidebar row.
+Check Codex's shortcut scope, avoid intercepting typing or open dialogs.
 
 ## Verified state
 
@@ -28,7 +28,7 @@ See README.md for how to run the app and full features. Desktop tests
 redirect RUNVIL_ASSISTANT_DATA_DIR and use a local provider fixture
 through runvil-client. No live provider calls. Run tools/build-portable.ps1
 for an extracted ZIP test. All 11 passed after the unread fix and provider
-guidance, before bookmarks. Runvil typed errors now distinguish context
+guidance at 8490d29, before bookmarks. Runvil typed errors now distinguish context
 limits, credential rejection, quota and other failures. The failures suite
 checks a shorter request preserves earlier exchanges and attachments.
 See target/limit.png.
@@ -43,8 +43,10 @@ Unread tests include the screen reader description after tool review.
 Edit → Paste now uses the Ctrl+V long-text card. The paste test verifies
 undo, retry and stale permission results when switching identical drafts.
 See README and focused suites for copy, sidebar, unread and paste.
-After four messages with 48px left margin, hover, click or drag user
-message marks. Alt+Up/Down works in narrow windows too. Test in projects.
+At four messages with 48px left margin, hover, click or drag message
+marks. ArrowRight focuses Bookmark turn. Escape returns to the mark.
+The dot follows the end of the line as it grows. See target/bookmark.png.
+Alt+Up/Down works at narrow widths. See projects and bookmarks tests.
 Stop now retains completed public results queued before cancellation.
 Exercise with two Shell requests. Allow the first, stop at the second,
 then expand Stopped → Ran a command → Shell to see the first result.
@@ -65,7 +67,7 @@ for all controls and activity. Attachments, quoted passages and completed
 exchanges stay in memory. First message drafts, theme, sidebar sections
 and registered projects persist locally.
 Never wait for GHA. Track exact SHAs while continuing development.
-Green through 7613c40, no PR. Check b9cbf17 and HEAD (provider errors).
+Green through b9cbf17, no PR. Check 8490d29 and HEAD (bookmarks).
 
 ## VibeLight
 

@@ -197,6 +197,11 @@ hide the marks to leave room for the conversation. At any width, press
 **Alt+↑** or **Alt+↓** to move between your messages while drafting.
 Partway through a long answer, **Alt+↑** first returns to its question.
 
+Choose **Bookmark turn** in the preview to add a dot beside its mark.
+From the keyboard, focus a mark, press **Right** to reach the bookmark
+button and press **Enter** to toggle it. **Escape** returns to the mark.
+Bookmarks stay with the chat until you delete it or close the app.
+
 Hover over the small ring next to the model or focus it with Tab to check
 context usage. It appears when Runvil knows the selected model's context
 limit and the provider reported token counts for the last completed answer.
@@ -301,6 +306,7 @@ npm test --prefix ui -- paste
 
 Choose the desktop suites that cover the change. For example, `paste`
 checks long clipboard text, `files` checks on-request sharing,
+`bookmarks` checks message navigation, `failures` checks provider errors,
 `sidebar` covers collapsed sections, `unread`
 checks background replies,
 `projects` covers folders and project tools,

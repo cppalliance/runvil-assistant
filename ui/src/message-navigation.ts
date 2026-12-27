@@ -9,11 +9,22 @@ export function messageNavigation(transcript: HTMLElement, rail: HTMLElement): {
   const preview = document.createElement("div");
   const prompt = document.createElement("strong");
   const reply = document.createElement("p");
+  const bookmark = document.createElement("button");
+  const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const ribbon = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  icon.setAttribute("viewBox", "0 0 16 16");
+  icon.setAttribute("aria-hidden", "true");
+  ribbon.setAttribute("d", "M5.8 2h4.4A2.8 2.8 0 0 1 13 4.8v7.275a1.5 1.5 0 0 1-2.25 1.3l-2-1.15a1.5 1.5 0 0 0-1.5 0l-2 1.15A1.5 1.5 0 0 1 3 12.075V4.8A2.8 2.8 0 0 1 5.8 2Z");
+  icon.append(ribbon);
+  bookmark.type = "button";
+  bookmark.className = "icon bookmark";
+  bookmark.append(icon);
   list.className = "markers";
   preview.id = "message-preview";
-  preview.role = "tooltip";
+  preview.role = "group";
+  preview.ariaLabel = "Message preview";
   preview.hidden = true;
-  preview.append(prompt, reply);
+  preview.append(prompt, bookmark, reply);
   rail.append(list, preview);
 
   const markers = new Map<Element, HTMLButtonElement>();
@@ -23,6 +34,7 @@ export function messageNavigation(transcript: HTMLElement, rail: HTMLElement): {
     selected?.removeAttribute("aria-describedby");
     selected = undefined;
     preview.hidden = true;
+    bookmark.onclick = null;
     prompt.textContent = "";
     reply.textContent = "";
   }
@@ -111,20 +123,48 @@ export function messageNavigation(transcript: HTMLElement, rail: HTMLElement): {
     const button = document.createElement("button");
     button.className = "marker";
     button.type = "button";
-    button.setAttribute("aria-label", "Jump to user message " + (markers.size + 1).toString());
+    button.setAttribute("aria-keyshortcuts", "ArrowRight");
+    const label = "Jump to user message " + (markers.size + 1).toString();
+
+    // A transcript row survives chat switches. The markers are transient.
+    function syncBookmark() {
+      const saved = row.hasAttribute("data-bookmarked");
+      button.toggleAttribute("data-bookmarked", saved);
+      button.ariaLabel = saved ? label + ", bookmarked turn" : label;
+      if (selected === button) {
+        bookmark.ariaPressed = String(saved);
+        bookmark.ariaLabel = bookmark.title = saved ? "Remove bookmark" : "Bookmark turn";
+      }
+    }
+    syncBookmark();
 
     function reveal() {
       if (selected !== button) dismiss();
       selected = button;
       button.setAttribute("aria-describedby", preview.id);
+      syncBookmark();
+      bookmark.onclick = () => {
+        row.toggleAttribute("data-bookmarked");
+        syncBookmark();
+      };
       prompt.textContent = row.querySelector(".prompt-text")?.textContent.trim() || "(No content)";
       reply.textContent = row.querySelector<HTMLElement>(".answer")?.innerText.trim() ?? "";
       preview.hidden = false;
     }
 
-    button.onpointerenter = reveal;
+    button.onpointerenter = () => {
+      if (!bookmark.matches(":focus-visible")) reveal();
+    };
     button.onfocus = reveal;
-    button.onblur = () => { if (selected === button) dismiss(); };
+    button.onblur = event => {
+      if (selected === button && event.relatedTarget !== bookmark) dismiss();
+    };
+    button.onkeydown = event => {
+      if (event.key !== "ArrowRight" || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+      event.preventDefault();
+      reveal();
+      bookmark.focus({ preventScroll: true });
+    };
     button.onpointerdown = event => {
       if (event.button !== 0 || !event.isPrimary) return;
       moved = false;
@@ -140,9 +180,13 @@ export function messageNavigation(transcript: HTMLElement, rail: HTMLElement): {
     visible.observe(question);
   }
 
-  rail.onpointerleave = () => { if (!drag) dismiss(); };
+  bookmark.onblur = event => { if (event.relatedTarget !== selected) dismiss(); };
+  rail.onpointerleave = () => { if (!drag && !bookmark.matches(":focus-visible")) dismiss(); };
   rail.onkeydown = event => {
-    if (event.key === "Escape") dismiss();
+    if (event.key !== "Escape" || !selected) return;
+    event.stopPropagation();
+    if (event.target === bookmark) selected.focus({ preventScroll: true });
+    dismiss();
   };
 
   return {

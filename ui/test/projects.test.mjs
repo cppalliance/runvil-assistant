@@ -433,7 +433,7 @@ async function checkMessageNavigation(page) {
   const rail = page.getByRole("navigation", { name: "User messages" });
   const second = rail.getByRole("button", { name: "Jump to user message 2" });
   const first = rail.getByRole("button", { name: "Jump to user message 1" });
-  const preview = rail.getByRole("tooltip");
+  const preview = rail.getByRole("group", { name: "Message preview" });
   const prompt = page.locator("#prompt");
   const log = page.getByRole("log");
   await prompt.fill("Preserve this unsent follow-up");
