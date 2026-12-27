@@ -3,12 +3,12 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — report oversized Read failures
+## Next story — recover steering on reconnect
 
-Read an approved file over 16 MiB. Keep its contents private, show
-a failed tool result and ask again for a line range. For PDFs, even
-a range requires a smaller document. Use -2 lib.rs, tests/read.rs,
-ui/test/large-read.test.mjs and target/large-read-live.mjs.
+Lose Steer before admission. Reconnect should unlock the row, never
+resend. A late confirmation consumes only the exact ID and text, even
+during edit. Add steering:null in reconnect.test.mjs (2) and
+assistant-server/tests/it/main.rs. Run all five -3 target scenarios.
 
 ## Architecture checkpoint
 
@@ -26,18 +26,20 @@ threads (-1) prepared steering + protocol (main generated TS), MCP recheck,
 approval expiry (chat/activity.rs) and removal.ts (target/delete-caller.patch).
 desktop (-3) owns steering in app.ts, connection.ts, follow-ups.ts and
 generated protocol.ts plus separate @ spaces. Use -3 target/steer-reconnect.test.mjs.
-Both investigate chat recovery. agent_loop (-2) prepared Read, separately
+Both investigated chat recovery. agent_loop (-2) owns
 ui/test/mcp.test.mjs + target/mcp-invalid.patch and checks Runvil APIs.
 
 ## Queue after architectural prerequisites
 
-One loop fix since elapsed UI. Next large Read, recover dropped Steer
-(add steering:null to reconnect.test.mjs and server/tests/it/main.rs).
-Then MCP failed recheck, ToolInvalidArguments for -32602, @ spaces.
-Also approval expiry, delete recovery, per-file turn approval and chat restore.
+Two loop fixes landed after timer UI. Steer recovery UI next.
+Then MCP failed recheck + invalid arguments, @ spaces UI. Follow with
+approval expiry, transcript on reload, delete recovery and turn Read grants.
 
 ## Verified state
 
+- Whole Read over 16 MiB fails based on a filled extra byte in std
+  c3826b4. Text can retry a range. PDFs must fit even with ranges.
+  Test large-read, tool-errors, search-recovery, project-attachment.
 - One 30 s deadline spans local worker wait and execution after approval.
   Stop or timeout prevents late dispatch. Blocking OS I/O may finish later.
   Test assistant-plugins, shell-time, command-grant, large-output, steer.
@@ -51,8 +53,6 @@ Also approval expiry, delete recovery, per-file turn approval and chat restore.
   rows paused, in order. Steered replay removes only the consumed row.
   No files, quotes or relaunch recovery. Test queue-reload, reload and
   steer, including a missed Stop and a missed steering confirmation.
-- MCP Stop after dispatch without output shows Outcome unknown and
-  reviewed arguments, even on replay. No automatic retry. Test mcp.
 - MCP selection lasts one turn. Recheck settings before dispatch, even
   after catalog reuse. No file grant. Limit 64 tools and 64 KiB.
 - README.md indexes features and suites. Compare the Codex screenshot in
@@ -66,15 +66,15 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-timed out sleep 35 at 30,006 ms, then approved head -n 1 /sample.txt
-in a fresh turn of the same chat. The new file returned only line one.
-The worker stall has a deterministic Rust regression.
+got a typed failure with no file text for a 16 MiB + 1 byte Read. A
+second approval in the same chat returned only line one and the omission
+marker. Both original and corrected requests matched.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `7463f7a`. Check deadline commit.
+Push CI passed through `7463f7a`. Check 0fc5017, large Read commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `ab85eb8` (150), all seven outlines.
@@ -87,7 +87,7 @@ See the VibeLight plan in chat for follow-ups. Reproduce against callers.
   one-line file and offset 1 on the literal diagnostic both yield the same
   completed text "Error: Offset 42 is beyond file length (1 line)".
   read/scan.rs:44 errors but pack.rs:114 loses the failure for model
-  calls. Need typed failures. Never classify by file contents.
+  calls. Need typed failures (also binary and PDF errors). Never classify by file contents.
 
 - RAG clear retains cumulative limits (32 MiB and 4,096 mutations in
   678a09a). Need a bounded reset for long chats. Use Grep or Read on failure.

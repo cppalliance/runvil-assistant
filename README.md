@@ -692,6 +692,13 @@ Unknown Read arguments, invalid ranges and project paths containing a
 that the named path resolves to that regular file. If the path goes through
 a link to another location, ask for the file by its own project path.
 The app uses a read-only Runvil filesystem scoped to this call and file.
+
+A whole-file read over 16 MiB fails without sending file contents to the
+model. For a large text file, retry with a specific offset and line limit.
+That range needs its own approval. Runvil may scan the entire file locally
+to find the lines. PDFs have to fit in full before conversion, even for
+a line range. Use a smaller PDF or a text excerpt.
+
 **Deny** returns a refusal. Blocked filesystem reads
 stay separate from completed reads. A plugin message after a successful
 disk read can still describe a problem such as an out-of-range offset.

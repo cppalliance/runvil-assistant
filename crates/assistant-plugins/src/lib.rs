@@ -40,6 +40,7 @@ const SHELL_TIMEOUT: &str = "Shell reached its time limit. Changes to temporary 
 struct Files {
     access: Access,
     read: AtomicBool,
+    filled_prefix: AtomicBool,
     listed: AtomicBool,
     file_stat: OnceLock<String>,
     other_access: AtomicBool,
@@ -50,6 +51,7 @@ impl Files {
         Self {
             access,
             read: false.into(),
+            filled_prefix: false.into(),
             listed: false.into(),
             file_stat: OnceLock::new(),
             other_access: false.into(),
@@ -76,6 +78,13 @@ impl ToolFiles for Files {
             // that could itself be the contents of the requested file.
             if result.is_err() || matches!(op, VfsOp::ReadRange { .. }) {
                 self.read.store(result.is_ok(), Ordering::Relaxed);
+            }
+            if let (VfsOp::ReadRange { offset: 0, len, .. }, Ok(VfsOutcome::Bytes(bytes))) =
+                (&op, &result)
+                && *len > 0
+                && bytes.len() as u64 == *len
+            {
+                self.filled_prefix.store(true, Ordering::Relaxed);
             }
             if result.is_ok() && matches!(op, VfsOp::List { .. }) {
                 self.listed.store(true, Ordering::Relaxed);
@@ -464,8 +473,9 @@ fn describe_tools(offers: &mut Vec<ToolOffer>, project: bool, attachments: &[Str
                 // The standard plugin assumes links can be followed and encourages
                 // speculative batches. Assistant reviews each file and range.
                 offer.description = "Read one text file or PDF. Each read requires approval. \
-                    Use offset and limit for a specific line range. PDF text is converted \
-                    to Markdown. Line number prefixes and omitted-line markers are metadata."
+                    Use offset and limit for a specific line range, especially in large text files. \
+                    PDFs must fit in full and are converted to Markdown. \
+                    Line number prefixes and omitted-line markers are metadata."
                     .into();
                 if project {
                     offer.description.push_str(
@@ -586,6 +596,23 @@ async fn dispatch(
         .ok_or("Tool unavailable.")?;
     let origin = ToolCallOrigin::new("chat", ToolCaller::Model);
     let context = ToolContext::new(&handler.id, &origin, files);
+    // std/Read c3826b4 reads PDFs in full before applying a line range
+    // to the converted Markdown. A bare ".pdf" has no extension.
+    let pdf = call.name == "Read"
+        && call
+            .arguments
+            .get("path")
+            .and_then(serde_json::Value::as_str)
+            .and_then(|path| path.rsplit(['/', '\\']).next()?.rsplit_once('.'))
+            .is_some_and(|(stem, ext)| !stem.is_empty() && ext.eq_ignore_ascii_case("pdf"));
+    // The whole-file prefix is one byte past the plugin's ceiling. Text
+    // ranges scan in blocks and may legitimately fill the first one.
+    let whole_read = call.name == "Read"
+        && ["offset", "limit"].iter().all(|key| {
+            call.arguments
+                .get(*key)
+                .is_none_or(serde_json::Value::is_null)
+        });
     let grep_path = if call.name == "Grep" {
         let path = call
             .arguments
@@ -601,6 +628,12 @@ async fn dispatch(
         Ok(_) if call.name == "Read" && !files.read.load(Ordering::Relaxed) => {
             Err("Could not read this file. Check the path and file type.")
         }
+        Ok(_) if pdf && files.filled_prefix.load(Ordering::Relaxed) => {
+            Err("This PDF is too large to read. Choose a smaller PDF or share a text excerpt.")
+        }
+        Ok(_) if whole_read && files.filled_prefix.load(Ordering::Relaxed) => Err(
+            "This file is too large to read in full. For text files, use offset and limit to select fewer lines.",
+        ),
         Ok(_) if grep_path.is_some_and(|path| !files.searched(&path)) => {
             Err("Could not search file contents. Check the path, pattern and options.")
         }
@@ -897,6 +930,7 @@ mod tests {
                 .find(|tool| tool.name == "Read")
                 .unwrap();
             assert!(read.description.contains("Each read requires approval"));
+            assert!(read.description.contains("large text files"));
             assert!(!read.description.contains("speculatively"));
             assert!(!read.description.contains("link is read through"));
             assert_eq!(read.description.contains("/project/"), connected);
