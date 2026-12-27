@@ -3,11 +3,13 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — start and retain a file note with the keyboard
+## Next story — keep chat usable when a saved project name needs repair
 
-Select text in an attachment or project preview. Ctrl+1 opens Add to chat.
-After focus returns to the same preview the comment survives. Escape,
-switching file or changing chats discards it. Use -3 target/file-note-combined.patch.
+Old display labels with direction overrides cannot identify an approval.
+Explain rename recovery to the model. No project tools until renamed.
+Keep attachments, project instruction snapshots and MCP independent.
+Use -2 target/project-approval/project-labels.patch and project-labels/
+ui/test/legacy-project.test.mjs.
 
 ## Architecture checkpoint
 
@@ -28,23 +30,22 @@ commits and tracks CI.
 
 ## Queue after architectural prerequisites
 
-Two loop outcomes since approval labels. File notes next. Then limit
-project tools under invalid legacy labels, reject hidden path components
-and add Go to line. Pair draft deletion retry with stable identity (-1
-target/delete-recheck, target/registry/terminal/writer/atomic.patch and -3
-draft-identity.patch). Normalize saved project IDs. Earlier history deferred.
+File notes follow MCP visibility and a consistent reload. Next legacy
+project tools, hidden path components, then Go to line. Pair draft
+deletion retry and IDs (-1 target/delete-recheck, target/registry/terminal/
+writer/atomic.patch then s1.patch and -3 draft-identity.patch). Include
+the live-identity pair. Defer earlier history.
 
 ## Verified state
 
+- Ctrl+1 adds a selected passage to chat. Keep typed notes on refocusing
+  the file. Clear on cancel, file change or chat change. Test file-note
+  and project-quote. Background blur simulated, no physical Alt+Tab.
 - Reload pairs approval, through, steering and elapsed with the saved queue.
   Test queue-reload, steer-reconnect, steer, reload and reconnect. See T2/T3/W1.
 - MCP escapes U+206A–F and U+1D173–1D17A in JSON and excludes them
   from names. Test mcp including a literal backslash, original dispatch,
   denial, history and the 64 KiB formatted limit. See review M1/C1.
-- Tool labels distinguish repeated spaces and format characters. Read
-  uses original paths. Copied searches include their scope. Test tool-paths,
-  projects, read-preview, shell-time, search-filters, search-recovery,
-  project-passages and passages.
 - README.md indexes features and suites. Compare the Codex screenshot in
   Temp, `codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png`.
   At 1121 × 758 CSS pixels, sidebar 250 px, header 34 px, conversation
@@ -56,15 +57,15 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-reloaded with a pending Read, preserved a paused follow-up and draft,
-approved one line and denied the resumed request with no dispatch.
-Use --select. Release at b5e1ebb. MCP dispatch uses isolated fixtures.
+verified Ctrl+1 quote and retained comment in the local release, with
+no adjacent lines. Denied a separate Read. Use --select. Model switches
+and MCP dispatch use isolated fixtures.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `a343d22`. Check a3712e6, paired recovery commit.
+Push CI passed through `a3712e6`. Check e710229, selection shortcut commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `e6e39f0` (200), all seven outlines.
@@ -74,7 +75,8 @@ See the VibeLight plan in chat for follow-ups. Reproduce against callers.
 ## Runvil gaps for the owner
 
 - plugin-std c3826b4 Read with limit 1 on a line ending in LF reports
-  one line not shown. Observed live. Check trailing newline semantics.
+  one line not shown. Confirmed live and in read/scan.rs:116–155. It
+  counts a final empty line. Do not strip messages from plugin output.
 
 - Pinned c239685 preserves private replay across model IDs. Need a
   public cross-model projection retaining public tool exchanges and

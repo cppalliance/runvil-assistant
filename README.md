@@ -21,7 +21,8 @@ Expand a command first to include its output. Use Enter or Shift+Enter
 to cycle through matches, including matches in code blocks. Escape returns
 to your draft. Find highlights up to 1,000 matches.
 
-Select part of a rendered reply and choose **Add to chat**. Click the
+Select part of a rendered reply and choose **Add to chat** or press
+**Ctrl+1** with the selection toolbar visible. Click the
 selection count to review the passages or **×** to remove the group.
 You can attach up to eight passages totaling 64 KB. They go to the model
 as quoted text when you send a follow-up. Shell cannot access them as
@@ -466,8 +467,10 @@ narrow a file search. With both on, `cat` matches `(cat)` and skips
 `C++` is literal. Opening another file resets both filters.
 
 To start a draft from a project file, open **Files** before typing a
-message. Select a passage and choose **Add to chat**. This also works
-with attached files. Write an optional comment. Press **Enter** to attach it, **Shift+Enter** for a line break,
+message. Select a passage and choose **Add to chat** or press **Ctrl+1**.
+This also works with attached files. A comment stays open if you click
+back into the same file. Switching files or chats discards it.
+Press **Enter** to attach it, **Shift+Enter** for a line break,
 or **Escape** to cancel. The selection includes the filename and, in
 source view, the line numbers. Review it in the composer before sending.
 The original attachment keeps its sharing setting. To send only your

@@ -44,6 +44,10 @@ test("add just a file passage with an optional note, preserving attachment appro
   assert.ok(await input.evaluate(node => document.activeElement === node));
   assert.equal(await input.getAttribute("placeholder"), "Add an optional comment…");
   await input.fill("Do not include this");
+  await source.click({ position: { x: 8, y: 8 } });
+  await page.waitForFunction(() => document.activeElement === document.querySelector("#file-note textarea"));
+  assert.equal(await input.inputValue(), "Do not include this");
+  assert.ok(await chip.isHidden());
   const highlight = () => page.evaluate(() => Array.from(
     CSS.highlights.get("file-quote") ?? [], range => range.toString()));
   assert.deepEqual(await highlight(), [excerpt]);
@@ -52,6 +56,20 @@ test("add just a file passage with an optional note, preserving attachment appro
   assert.deepEqual(await highlight(), []);
   assert.ok(await panel.isVisible());
   assert.ok(await chip.isHidden());
+  assert.ok(await source.evaluate(node => node === document.activeElement));
+  await selectExcerpt();
+  await add.click();
+  await source.click({ position: { x: 8, y: 8 } });
+  await input.waitFor({ state: "hidden" });
+  await selectExcerpt();
+  await add.click();
+  await input.fill("Another unsent note");
+  await page.getByRole("button", { name: "Open file readme.md" }).click();
+  await input.waitFor({ state: "hidden" });
+  await panel.locator(".file-preview strong").waitFor();
+  assert.deepEqual(await highlight(), []);
+  assert.ok(await chip.isHidden());
+  await opener.click();
   await selectExcerpt();
   await add.click();
   assert.equal(await input.inputValue(), "");
@@ -60,6 +78,24 @@ test("add just a file passage with an optional note, preserving attachment appro
   assert.ok(await input.evaluate(node => node.validity.customError));
   assert.ok(await chip.isHidden());
   await input.fill("Explain this");
+  await input.press("Tab");
+  const submit = panel.getByRole("button", { name: "Add to chat", exact: true });
+  assert.ok(await submit.evaluate(node => node === document.activeElement));
+  await submit.press("Shift+Tab");
+  // The WebView has one document. Simulate switching away and returning
+  // before the first animation frame, without taking focus from the host.
+  await input.evaluate(async node => {
+    Object.defineProperty(document, "hasFocus", { configurable: true, value: () => false });
+    try { node.blur(); } finally { delete document.hasFocus; }
+    await new Promise(requestAnimationFrame);
+  });
+  assert.ok(await input.isVisible());
+  assert.equal(await input.inputValue(), "Explain this");
+  assert.deepEqual(await highlight(), [excerpt]);
+  assert.ok(await chip.isHidden());
+  await input.focus();
+  await input.press("Shift+Tab");
+  await page.waitForFunction(() => document.activeElement === document.querySelector("#file-note textarea"));
   await input.press("Shift+Enter");
   await page.keyboard.type("briefly");
   await page.setViewportSize({ width: 390, height: 758 });
@@ -106,7 +142,7 @@ test("add just a file passage with an optional note, preserving attachment appro
   assert.equal(fixture.exchanges.length, 1);
   const sent = JSON.stringify(fixture.exchanges[0].messages.at(-1));
   assert.match(sent, /notes.txt · Lines 2–3.*Selected part.*second line.*Explain this.*briefly.*readme.md.*this passage/);
-  assert.doesNotMatch(sent, /excluded prefix|private line|Do not include this|Overview/);
+  assert.doesNotMatch(sent, /excluded prefix|private line|Do not include this|Another unsent note|Overview/);
   fixture.finish(" there");
   await page.getByText("Hello there", { exact: true }).waitFor();
   await desktop.close(true);

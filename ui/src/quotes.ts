@@ -48,6 +48,28 @@ function fileNote(panel: HTMLElement, attach: Attach) {
       input.setCustomValidity("");
     }
   };
+  // Keep an unfinished note if focus falls back into the same preview.
+  // A new preview, chat, cancellation or submission invalidates the anchor.
+  note.addEventListener("focusout", event => {
+    const current = anchor;
+    // A background tab may not paint again until focus has returned.
+    if (!current || !document.hasFocus()) return;
+    if (event.relatedTarget instanceof Node && note.contains(event.relatedTarget)) return;
+    requestAnimationFrame(() => {
+      if (current !== anchor || !document.hasFocus() || note.contains(document.activeElement)) return;
+      if (input.value.trim() && current.file.contains(document.activeElement)) {
+        input.focus({ preventScroll: true });
+      } else note.hidePopover();
+    });
+  });
+  note.onkeydown = event => {
+    if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const file = anchor?.file;
+    note.hidePopover();
+    file?.focus({ preventScroll: true });
+  };
   input.oninput = () => { input.setCustomValidity(""); };
   input.onkeydown = event => {
     if (event.isComposing || event.key !== "Enter" || event.shiftKey) return;
@@ -83,7 +105,7 @@ export function quoteSelection(
   transcript: HTMLElement, panel: HTMLElement, add: HTMLButtonElement, attach: Attach,
 ): () => void {
   const note = fileNote(panel, attach);
-  let selected: { text: string; range: Range; file: HTMLElement | null } | undefined;
+  let selected: { text: string; range: Range; file: HTMLElement | null; content: Element } | undefined;
   const hide = () => {
     selected = undefined;
     if (add.matches(":popover-open")) add.hidePopover();
@@ -115,7 +137,7 @@ export function quoteSelection(
       hide();
       return;
     }
-    selected = { text, range, file };
+    selected = { text, range, file, content };
     if (!add.matches(":popover-open")) add.showPopover();
     place(add, rect, bounds);
   };
@@ -125,12 +147,31 @@ export function quoteSelection(
   }
   window.addEventListener("resize", hide);
   document.addEventListener("keydown", event => {
-    if (selected && event.key === "Escape") {
+    if (!selected) return;
+    if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
       hide();
       window.getSelection()?.removeAllRanges();
+      return;
     }
+    if (event.code !== "Digit1" || !event.ctrlKey || event.altKey || event.metaKey || event.shiftKey
+      || event.key.length !== 1 || /[a-z]/i.test(event.key) || event.repeat || event.isComposing || event.defaultPrevented
+      || add.disabled || !add.checkVisibility()
+      || document.querySelector("dialog[open], :popover-open:not(#add-quote)")) return;
+    // Only the selected passage and its own toolbar can activate the shortcut.
+    const { content, range } = selected;
+    const target = event.target;
+    const selection = window.getSelection();
+    if (!selection?.rangeCount || selection.isCollapsed || selection.getRangeAt(0) !== range
+      || !(target instanceof Element)) return;
+    if (!add.contains(target)) {
+      if (!content.contains(target) && !target.contains(content)) return;
+      if (target.closest("button, a[href], input, textarea, select, [contenteditable], [role=menuitem], [role=button]")) return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    add.click();
   }, true);
   add.onmousedown = event => { event.preventDefault(); };
   add.onclick = () => {
