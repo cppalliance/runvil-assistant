@@ -190,9 +190,12 @@ Opening the picker makes no provider request. If listing fails, you can
 still enter a model manually. Configure credentials in Runvil.
 
 Choose **MCP** in the composer to see enabled servers from your local
-Runvil settings. Opening the menu makes no server connection. Pick one
-server for the next message, or remove the chip to cancel. Sending may
-start a configured local process or contact a remote endpoint. The
+Runvil settings. Opening the menu makes no server connection. If Runvil
+cannot resolve an entry's configuration, the menu shows **Check settings
+in Runvil** and skips it during keyboard navigation. Fix the settings
+and reopen the menu to check again. Selectable entries can still fail to
+connect. Pick one server for the next message, or remove the chip to cancel.
+Sending may start a configured local process or contact a remote endpoint. The
 model receives the selected server's tool descriptions and schemas.
 Queued follow-ups and later turns do not inherit this selection.
 

@@ -65,6 +65,15 @@ name: string,
  * Whether the entry can be expanded.
  */
 directory: boolean, };
+export type McpServer = {
+/**
+ * User-configured name.
+ */
+name: string,
+/**
+ * Runvil could not resolve the local configuration for this server.
+ */
+configurationError: boolean, };
 export type Appearance = {
 /**
  * Use the light color scheme.
@@ -352,9 +361,9 @@ paths: Array<string> | null, } | { "kind": "mcpServers",
  */
 id: string,
 /**
- * Enabled server names, or null when settings are unavailable.
+ * Enabled servers, or null when settings are unavailable.
  */
-servers: Array<string> | null, } | { "kind": "levels",
+servers: Array<McpServer> | null, } | { "kind": "levels",
 /**
  * Runvil model selector.
  */

@@ -5,7 +5,7 @@ use axum::extract::ws::{Message, WebSocket};
 use tokio::task::JoinSet;
 
 use crate::drafts::Updates;
-use assistant_protocol::{Command, ProjectEntry, ServerEvent as Event};
+use assistant_protocol::{Command, McpServer, ProjectEntry, ServerEvent as Event};
 
 pub(super) enum Incoming {
     Command(Command),
@@ -88,7 +88,15 @@ impl Inbox {
     fn list_servers(&mut self, id: String) {
         self.servers = JoinSet::new();
         self.servers.spawn(async move {
-            let servers = assistant_chat::mcp_servers().await.ok();
+            let servers = assistant_chat::mcp_servers().await.ok().map(|entries| {
+                entries
+                    .into_iter()
+                    .map(|server| McpServer {
+                        name: server.name,
+                        configuration_error: server.configuration_error,
+                    })
+                    .collect()
+            });
             Event::McpServers { id, servers }
         });
     }

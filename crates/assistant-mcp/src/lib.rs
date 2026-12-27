@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::time::Duration;
 
-use runvil_keys::KeyStore;
+use runvil_keys::{KeyStore, McpServerStatus};
 use runvil_types::{ModelDescriptor, ToolCall, ToolExecutor, ToolId, ToolOffer, ToolOutput};
 use serde_json::Value;
 use tokio::sync::{mpsc, oneshot};
@@ -28,22 +28,37 @@ fn valid_name(name: &str) -> bool {
     !name.is_empty() && name.len() <= 256 && name.trim() == name && !name.chars().any(hidden)
 }
 
-fn names(keys: &KeyStore) -> Result<Vec<String>, &'static str> {
-    Ok(keys
-        .mcp_servers()
-        .map_err(|_| SETTINGS)?
-        .into_iter()
-        .filter(|row| row.spec.enabled && valid_name(&row.name))
-        .map(|row| row.name)
-        .collect())
+/// Local picker entry for an enabled MCP server.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Server {
+    /// Configured name, safe to display.
+    pub name: String,
+    /// Runvil could not resolve the local settings. A clear flag does not
+    /// guarantee the server is reachable.
+    pub configuration_error: bool,
 }
 
-/// List enabled, displayable server names without starting or contacting any server.
+fn picker_entries(rows: Vec<McpServerStatus>) -> Vec<Server> {
+    rows.into_iter()
+        .filter(|row| row.spec.enabled && valid_name(&row.name))
+        .map(|row| Server {
+            name: row.name,
+            configuration_error: row.target_error.is_some(),
+        })
+        .collect()
+}
+
+/// List enabled servers and local configuration failures without contacting any server.
 ///
 /// # Errors
 /// Returns a fixed message if local Runvil settings cannot be read in time.
-pub async fn servers() -> Result<Vec<String>, &'static str> {
-    let task = tokio::task::spawn_blocking(|| names(&KeyStore::open_default()));
+pub async fn servers() -> Result<Vec<Server>, &'static str> {
+    let task = tokio::task::spawn_blocking(|| {
+        KeyStore::open_default()
+            .mcp_servers()
+            .map(picker_entries)
+            .map_err(|_| SETTINGS)
+    });
     tokio::time::timeout(Duration::from_secs(4), task)
         .await
         .map_err(|_| SETTINGS)?

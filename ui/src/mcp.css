@@ -41,7 +41,7 @@
   #mcp:disabled, #remove-mcp:disabled { opacity: 0.5; }
 
   #mcp-menu {
-    --menu-height: min(340px, 46dvh);
+    --menu-height: min(340px, 46dvh, max(230px, 50dvh - 96px));
 
     position-anchor: --composer;
     left: anchor(left);
@@ -81,6 +81,15 @@
   }
 
   #mcp-menu button:focus-visible { background: var(--hover); }
+
+  #mcp-menu button:disabled { color: var(--secondary); }
+
+  #mcp-menu small {
+    flex: none;
+    max-inline-size: 60%;
+    margin-inline-start: auto;
+    font-size: 12px;
+  }
 
   #mcp-menu [aria-checked="true"]::after {
     content: "✓";

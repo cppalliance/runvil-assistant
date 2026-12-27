@@ -115,6 +115,17 @@ pub struct ProjectEntry {
     pub directory: bool,
 }
 
+/// One enabled MCP server in local settings. No network probe is performed.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct McpServer {
+    /// User-configured name.
+    pub name: String,
+    /// Runvil could not resolve the local configuration for this server.
+    pub configuration_error: bool,
+}
+
 /// An explicit in-memory copy sent with a prompt.
 #[derive(Clone, Deserialize, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -344,12 +355,12 @@ pub enum ServerEvent {
         /// Matching paths, or null on failure.
         paths: Option<Vec<String>>,
     },
-    /// Local server names for this picker only.
+    /// Local server choices for this picker only.
     McpServers {
         /// Picker request identifier.
         id: String,
-        /// Enabled server names, or null when settings are unavailable.
-        servers: Option<Vec<String>>,
+        /// Enabled servers, or null when settings are unavailable.
+        servers: Option<Vec<McpServer>>,
     },
     /// Available reasoning options for the model.
     Levels {
@@ -638,6 +649,7 @@ mod tests {
             Outcome::decl(),
             Project::decl(),
             ProjectEntry::decl(),
+            McpServer::decl(),
             Appearance::decl(),
             Draft::decl(),
             Drafts::decl(),

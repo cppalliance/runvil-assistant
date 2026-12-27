@@ -44,7 +44,10 @@ const message = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("projectRenamed"), project: project.nullable() }),
   z.object({ kind: z.literal("projectRemoved"), id: z.string(), removed: z.boolean() }),
   z.object({ kind: z.literal("storage"), unsaved: z.boolean() }),
-  z.object({ kind: z.literal("mcpServers"), id: z.string(), servers: z.array(z.string()).nullable() }),
+  z.object({
+    kind: z.literal("mcpServers"), id: z.string(),
+    servers: z.array(z.object({ name: z.string(), configurationError: z.boolean() })).nullable(),
+  }),
   z.object({
     kind: z.literal("mcp"), id: z.string(), step: z.int().positive(),
     server: z.string(), tool: z.string(), arguments: z.string(),

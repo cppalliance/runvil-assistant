@@ -102,11 +102,57 @@ impl Fixture {
 #[tokio::test]
 async fn listing_and_invalid_selections_never_contact_a_server() {
     let fixture = Fixture::start(vec![tool("greet")]).await;
-    assert_eq!(names(&fixture.keys).unwrap(), ["demo", "other"]);
+    assert_eq!(
+        picker_entries(fixture.keys.mcp_servers().unwrap()),
+        ["demo", "other"].map(|name| Server {
+            name: name.into(),
+            configuration_error: false,
+        })
+    );
     for invalid in ["missing", "disabled", " demo", "hidden\u{202e}"] {
         assert!(fixture.connect(invalid).await.is_err());
     }
     assert!(fixture.requests.lock().unwrap().is_empty());
+}
+
+#[test]
+fn only_resolution_errors_block_an_enabled_server() {
+    let keys = KeyStore::in_memory();
+    let saved =
+        McpEnv::empty().with_env(|key| (key == "MCP_HOST").then(|| "a.example.test".into()));
+    let moved =
+        McpEnv::empty().with_env(|key| (key == "MCP_HOST").then(|| "b.example.test".into()));
+    keys.add_mcp_server_with(
+        "demo",
+        &McpServerInput {
+            enabled: Some(true),
+            limits: None,
+            target: McpTargetInput::Remote {
+                url: "http://${env:MCP_HOST}/mcp".into(),
+                headers: vec![McpKeyValue {
+                    key: "Authorization".into(),
+                    value: Some("Bearer test-only".into()),
+                }],
+            },
+        },
+        &saved,
+    )
+    .unwrap();
+
+    let original = keys.mcp_servers_with(&saved).unwrap();
+    let changed = keys.mcp_servers_with(&moved).unwrap();
+    let missing = keys.mcp_servers_with(&McpEnv::empty()).unwrap();
+    assert_eq!(original[0].warnings.len(), 1);
+    assert!(changed[0].saved_for_other_target);
+    for (rows, configuration_error) in [(original, false), (changed, false), (missing, true)] {
+        assert_eq!(
+            picker_entries(rows),
+            [Server {
+                name: "demo".into(),
+                configuration_error,
+            }]
+        );
+    }
 }
 
 #[tokio::test]

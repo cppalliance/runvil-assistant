@@ -3,15 +3,15 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — show MCP configuration problems before selecting a server
+## Next story — use tools on switchable models that require thinking off
 
-Open the MCP picker with two enabled servers, one with a missing environment
-variable. Mark that entry unavailable with a generic local settings hint.
-Enter selects the usable server and skips disabled rows. No live checks,
-secret hints, target details or raw errors. A valid selection still needs
-approval for each call. Use Runvil KeyStore.mcp_servers target_error only.
-Warnings and saved_for_other_target alone allow use. See Codex v2/mcp.rs:88
-and mcp_server_status.rs. Test an isolated mcp-fixture and the MCP suite.
+Choose Default on a model with controls.tools WithoutThinking, thinking
+Switchable and default_thinking true. Ask for a command. Expect one review,
+one tool result and a successful answer. The default now fails locally.
+Resolve with Runvil InferenceOptions before MCP. Keep explicit incompatible
+effort rejected. Test synthetic descriptors with resolve_for plus a loopback
+fixture using pinned runvil-providers profiles/native.rs:216. No provider
+names in app code. Keep defaults for other models. Recheck tool-budget.
 
 ## Architecture checkpoint
 
@@ -31,16 +31,14 @@ a time. A full reload or process restart differs from socket recovery.
 Main owns master, shared contracts, desktop tests and pushes. Agent 1 owns
 threads in runvil-assistant-1, Agent 2 the loop in -2, Agent 3 UI in -3.
 Use the three agents in parallel. Reuse threads, agent_loop and desktop
-on their detached worktrees. Agree on interfaces first. Main owns shared protocol, integration and user updates. Coordinate
-before crossing scopes. Sync all three after each tested commit. Never
+on their detached worktrees. Agree on interfaces and coordinate before
+crossing scopes. Sync all three after each tested commit. Never
 stage stale snapshots, commit in a worktree or create branches.
 
 ## Queue after architectural prerequisites
 
-Cycle complete (loop budget and reload, UI queued draft isolation). Next
-cycle starts with MCP picker UI. Then verify switchable model defaults
-against Runvil WithoutThinking for tool support, and revisit public dynamic
-tool discovery. Preserve a draft when a selected effort level disappears.
+Cycle 1 UI (MCP configuration). Next two loops. Then preserve drafts when
+a selected effort disappears. Revisit public dynamic tool discovery.
 See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
 
 ## Verified state
@@ -59,7 +57,9 @@ See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
   times exclude approval. See 509236 specificElapsed and YQfv.
 - Reviewed project instructions are explicit for one turn. No automatic
   loading pending project trust. Test project-instructions.
-- MCP supports one server per turn (870871e2). Approve every tool call.
+- MCP picker shows local configuration errors (Runvil target_error).
+  Check mcp. Codex bundle 399202 shows per-server status. Runvil checks
+  settings locally until send. One server per turn, one approval per call.
   No file grant. Static catalog up to 64 tools and 64 KiB.
 - Diff preview (996625, 34058, 270627) reads .diff and .patch snapshots.
   No live Git comparisons yet. Test diff-preview.
@@ -88,7 +88,7 @@ provider calls. Full desktop suite for shared test infrastructure or
 unclear scope, PRs, nightly, manual runs and portable ZIP. All 55 scenarios
 passed on ZIP `c649b1d` in 405s. See `tools/build-portable.ps1`.
 
-Push CI passed through `8f7f0ff`. Check reload next. No open PR at last check. Monitor each push and PR feedback. Never wait for CI.
+Push CI passed through `685860c`. Check MCP picker next. No open PR at last check. Monitor each push and PR feedback. Never wait for CI.
 
 VibeLight ran at `fd16e28` (offset 100 from `7c15d22`). Next due at 150. Recount with `git rev-list --count 7c15d22..HEAD`.
 Reproduce slow storage before changing startup.

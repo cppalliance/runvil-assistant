@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { chooseModel, session } from "./desktop.mjs";
 
 async function mcpServer(t, profile, onCall) {
+  assert.ok(!Object.hasOwn(process.env, "RUNVIL_ASSISTANT_TEST_ONLY_MCP_HOST"));
   const requests = [];
   const server = createServer(async (req, res) => {
     const chunks = [];
@@ -48,9 +49,22 @@ test("only the selected MCP server connects and every call needs its own approva
   const requests = await mcpServer(t, profile);
   const desktop = await launch();
   const { page } = desktop;
+  const listings = [];
+  await page.routeWebSocket("**/socket", socket => {
+    const server = socket.connectToServer();
+    server.onMessage(frame => {
+      const event = JSON.parse(frame);
+      if (event.kind === "mcpServers") listings.push(event);
+      socket.send(frame);
+    });
+  });
+  await page.reload();
+  await page.waitForFunction(() => document.getElementById("connection")?.textContent === "");
   const editor = page.locator("#prompt");
   const picker = page.getByRole("button", { name: "MCP servers", exact: true });
-  const demo = page.getByRole("menuitemradio", { name: "demo" });
+  const menu = page.locator("#mcp-menu");
+  const broken = menu.getByRole("menuitemradio", { name: "broken", exact: true });
+  const demo = menu.getByRole("menuitemradio", { name: "demo", exact: true });
   const chip = page.locator("#mcp-selected");
   const review = page.getByRole("region", { name: "MCP tool approval" });
   const live = () => page.locator(".answer").last().getByText("Hello", { exact: true }).waitFor();
@@ -63,8 +77,31 @@ test("only the selected MCP server connects and every call needs its own approva
   await editor.fill("Say hello");
   await picker.click();
   await demo.waitFor();
-  assert.equal(await page.getByRole("menuitemradio").count(), 1);
+  assert.equal(await menu.getByRole("menuitemradio").count(), 2);
+  assert.ok(await broken.isDisabled());
+  assert.ok(await broken.getByText("Check settings in Runvil", { exact: true }).isVisible());
+  assert.ok(await demo.isEnabled());
+  assert.ok(await demo.evaluate(item => item === document.activeElement));
+  await page.keyboard.press("ArrowUp");
+  assert.ok(await demo.evaluate(item => item === document.activeElement));
+  assert.equal(listings.length, 1);
+  assert.deepEqual(listings[0].servers, [
+    { name: "broken", configurationError: true },
+    { name: "demo", configurationError: false },
+  ]);
+  // The synthetic credential and its masked hint both end in z9QX.
+  const privateDetails = /https?:\/\/|127\.0\.0\.1|RUNVIL_ASSISTANT_TEST_ONLY_MCP_HOST|Authorization|Bearer|z9QX/i;
+  assert.doesNotMatch(JSON.stringify(listings[0]), privateDetails);
+  assert.doesNotMatch(await menu.evaluate(node => node.outerHTML), privateDetails);
+  const bounds = await menu.boundingBox();
+  assert.ok(bounds.y + bounds.height <= (await editor.boundingBox()).y);
+  if (process.env.ASSISTANT_SCREENSHOT) {
+    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../mcp-menu.png"), scale: "css" });
+  }
+  assert.equal(await editor.inputValue(), "Say hello");
+  assert.ok(await chip.isHidden());
   assert.equal(requests.length, 0);
+  assert.equal(fixture.exchanges.length, 0);
   await page.keyboard.press("Escape");
   await demo.waitFor({ state: "hidden" });
   assert.ok(await picker.evaluate(button => document.activeElement === button));

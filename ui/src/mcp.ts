@@ -1,13 +1,14 @@
 import { menuNavigation } from "./menus";
+import type { McpServer } from "./protocol";
 
-// Opening the menu lists configured names only. The chat owns the choice
+// Opening the menu checks local configuration only. The chat owns the choice
 // and decides when to consume it for the next turn.
 export function mcpPicker(
   select: (name: string | null) => void,
   load: (id: string) => boolean,
 ): {
   sync: (selected: string | null, available: boolean) => void;
-  receive: (id: string, servers: string[] | null) => void;
+  receive: (id: string, servers: McpServer[] | null) => void;
   close: () => void;
 } {
   const trigger = document.querySelector<HTMLButtonElement>("#mcp");
@@ -35,29 +36,37 @@ export function mcpPicker(
   };
   remove.onclick = () => { choose(null); };
 
-  const receive = (id: string, servers: string[] | null) => {
+  const receive = (id: string, servers: McpServer[] | null) => {
     if (id !== pending) return;
     pending = undefined;
     if (!servers?.length) {
       status.textContent = servers ? "No MCP servers configured" : "MCP servers unavailable";
       return;
     }
-    status.textContent = "";
-    const items = servers.map(server => {
+    const items = servers.map(({ name: server, configurationError }) => {
       const button = document.createElement("button");
       button.type = "button";
       button.role = "menuitemradio";
       button.ariaChecked = String(server === selected);
       button.ariaLabel = button.textContent = server;
+      if (configurationError) {
+        button.disabled = true;
+        const hint = document.createElement("small");
+        button.ariaDescription = hint.textContent = "Check settings in Runvil";
+        button.append(hint);
+        return button;
+      }
       button.onclick = () => {
-        if (menu.matches(":popover-open") && list.contains(button)) choose(server);
+        if (!button.disabled && menu.matches(":popover-open") && list.contains(button)) choose(server);
       };
       return button;
     });
     list.append(...items);
-    menuNavigation(menu, items);
-    const current = items.find(item => item.ariaChecked === "true");
-    (current ?? items[0])?.focus();
+    const enabled = items.filter(item => !item.disabled);
+    status.textContent = enabled.length ? "" : "No MCP servers available";
+    menuNavigation(menu, enabled);
+    const current = enabled.find(item => item.ariaChecked === "true");
+    (current ?? enabled[0] ?? menu).focus();
   };
 
   menu.onbeforetoggle = event => {
