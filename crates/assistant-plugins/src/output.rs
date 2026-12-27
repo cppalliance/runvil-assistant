@@ -4,12 +4,15 @@ use runvil_types::{ToolCall, ToolOutput, ToolReply, ToolReplyPart};
 use serde_json::json;
 
 const SHELL_HEADER: &str = "\n\nCommand output:\n\n```\n";
+// Bashkit e4c3ed6 appends this outside the closing fence if it clipped a stream.
+const SHELL_WARNING: &str = "\n\nThe command wrote more than the shell keeps of one output stream, so the end of its output is missing.";
 
 /// One completed tool call, ready to display and to answer the model.
 pub struct Execution {
     call_id: String,
     mcp: bool,
-    /// Original output, separated from the exit code for shell commands.
+    shell_warning: &'static str,
+    /// Original output and any truncation warning, separated from the shell exit code.
     pub output: String,
     /// Absent for an unrecognized format. In that case output is the full reply.
     pub exit_code: Option<i32>,
@@ -20,6 +23,7 @@ impl Execution {
         Self {
             call_id: call.id.clone(),
             mcp: true,
+            shell_warning: "",
             output: result.text().to_owned(),
             exit_code: None,
         }
@@ -29,13 +33,18 @@ impl Execution {
         let mut result = Self {
             call_id: call.id.clone(),
             mcp: false,
+            shell_warning: "",
             output: text,
             exit_code: None,
         };
-        // Only peel off Bashkit's outer fence. Output can include arbitrary
-        // fences and the plugin sometimes adds a warning after the block.
+        // Peel off only the outer fence and the exact plugin warning.
+        // Commands can print arbitrary fences and warnings of their own.
+        let (packet, warning) = match result.output.strip_suffix(SHELL_WARNING) {
+            Some(packet) => (packet, SHELL_WARNING),
+            None => (result.output.as_str(), ""),
+        };
         if call.name == "Shell"
-            && let Some(rest) = result.output.strip_prefix("Exit code: ")
+            && let Some(rest) = packet.strip_prefix("Exit code: ")
             && let Some((status, body)) = rest.split_once(SHELL_HEADER)
             && let Ok(code) = status.parse::<i32>()
             && status == code.to_string()
@@ -43,7 +52,8 @@ impl Execution {
             && (output.is_empty() || output.ends_with('\n'))
         {
             result.exit_code = Some(code);
-            result.output = output.to_owned();
+            result.shell_warning = warning;
+            result.output = format!("{output}{warning}");
         }
         result
     }
@@ -67,14 +77,22 @@ impl Execution {
             // the omission notice, inside the same single untrusted JSON value.
             json!({"untrusted_mcp_output": text}).to_string()
         } else if let Some(code) = self.exit_code {
-            format!("Exit code: {code}{SHELL_HEADER}{text}```")
+            format!(
+                "Exit code: {code}{SHELL_HEADER}{text}```{}",
+                self.shell_warning
+            )
         } else {
             text.to_owned()
         }
     }
 
     fn bounded_text(&self, max_bytes: usize) -> String {
-        let text = &self.output;
+        // Budget the warning as part of the framing so clipping the command
+        // output can never lose the notice or move it inside the fence.
+        let text = self
+            .output
+            .strip_suffix(self.shell_warning)
+            .unwrap_or(&self.output);
         if text.len() <= max_bytes {
             let full = self.render(text);
             if full.len() <= max_bytes {
@@ -212,5 +230,39 @@ mod tests {
         assert_eq!(result.exit_code, None);
         assert_eq!(result.output, warning);
         assert_eq!(result.reply(256), ToolReply::text(&call, warning));
+    }
+
+    #[tokio::test]
+    async fn clipped_shell_stream_keeps_nonzero_exit_and_warning_outside_the_fence() {
+        let tools = crate::ThreadPlugins::default()
+            .turn(&crate::Snapshot::default(), None)
+            .await
+            .unwrap();
+        // Each seq writes 588,895 bytes, together exceeding Bashkit's 1 MiB stream limit.
+        let call = ToolCall::from_parts(
+            "id",
+            "Shell",
+            json!({
+                "command": "seq 1 100000; seq 1 100000; exit 7"
+            }),
+        )
+        .unwrap();
+        let result = tools.run(&call).await.unwrap();
+        assert_eq!(result.exit_code, Some(7));
+        let body = result.output.strip_suffix(SHELL_WARNING).unwrap();
+        assert!(body.starts_with("1\n2\n3\n"));
+        let header = "Exit code: 7\n\nCommand output:\n\n```\n";
+        let footer = format!("```{SHELL_WARNING}");
+        let full = format!("{header}{body}{footer}");
+        assert_eq!(result.reply(full.len()), ToolReply::text(&call, full));
+        let reply = result.reply(256);
+        let text = reply_text(&reply);
+        assert!(text.len() <= 256);
+        let excerpt = text
+            .strip_prefix(header)
+            .unwrap()
+            .strip_suffix(&footer)
+            .unwrap();
+        check_omission(body, excerpt);
     }
 }

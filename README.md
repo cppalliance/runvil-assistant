@@ -551,6 +551,9 @@ A command may already have changed temporary files before the timeout.
 Inspect those files before retrying. A command that finished with a
 nonzero exit code still counts as a command that ran. Its nested summary
 shows **Command failed**. Expand it to see the output and exit code.
+If Bashkit drops part of an output stream, its warning appears after the
+remaining text. Assistant preserves the warning and exit code even in a
+shorter excerpt sent back to the model.
 If you're in another chat, the composer and sidebar tooltip identify
 the pending request, such as **File read approval** or **Command approval**.
 Press **Ctrl+Alt+A** to focus it without submitting or discarding your draft.

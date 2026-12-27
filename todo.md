@@ -3,11 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — keep the exit code when Bashkit clips output
+## Next story — show interrupted MCP actions
 
-Reproduce with two seq calls exceeding the stream cap then exit 7.
-Recognize only the pinned post-fence warning. Keep it visible in history
-and in bounded replies. Then preserve unknown MCP outcomes through Stop.
+Show the reviewed action and an unknown outcome after Stop if dispatch
+started and no result arrived. Test replay of a lost terminal frame.
+Never retry. No warning before approval or after confirmed output.
 
 ## Architecture checkpoint
 
@@ -38,6 +38,8 @@ See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
 
 ## Verified state
 
+- Preserve the Bashkit e4c3ed6 stream warning and nonzero status even
+  through model clipping. Test large-output, plus output.rs unit tests.
 - Shell Approval options → Allow commands for this turn. Rust owns
   the grant across reconnects. It expires with the turn. Other tools
   still ask. Bundle 509236. Test command-grant, reload, reconnect,
@@ -99,7 +101,7 @@ Check the saved selector. No fallback. Full desktop suite for shared infrastruct
 unclear scope, PRs, nightly, manual runs and portable ZIP. All 55 scenarios
 passed on ZIP `c649b1d` in 405s. See `tools/build-portable.ps1`.
 
-Push CI passed through `31cab74`. Check the command grant next.
+Push CI passed through `31cab74`. Check `7f15300` and clipped commands.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight ran at `fd16e28` (offset 100 from `7c15d22`). Next due at 150. Recount with `git rev-list --count 7c15d22..HEAD`.
