@@ -442,6 +442,7 @@ function togglePin(chat: Chat) {
   }
   refresh();
   remember();
+  if (document.activeElement === prompt) return;
   if (chat.button.checkVisibility()) chat.button.focus();
   else prompt.focus();
 }
@@ -473,7 +474,8 @@ function chatActions(get: () => Chat | undefined): ChatActions {
   };
 }
 
-current.after(chatMenu(current, chatActions(() => active)));
+const currentActions = chatActions(() => active);
+current.after(chatMenu(current, currentActions));
 
 function addChat(draft?: Draft): Chat {
   const button = document.createElement("button");
@@ -906,6 +908,11 @@ document.addEventListener("keydown", event => {
     if (!event.repeat) void latestCode.copy();
     return;
   }
+  if (primary && event.shiftKey && !event.altKey && event.code === "KeyU") {
+    event.preventDefault();
+    if (!event.repeat && currentActions.unread() === false) currentActions.toggleUnread();
+    return;
+  }
   if (event.altKey && !primary && !event.shiftKey && !event.defaultPrevented
     && (event.key === "ArrowUp" || event.key === "ArrowDown")
     && !(event.target instanceof HTMLSelectElement) && !find.isOpen()) {
@@ -940,7 +947,10 @@ document.addEventListener("keydown", event => {
   if (primary && event.altKey && !event.shiftKey) {
     const previous = event.code === "BracketLeft" || event.code === "ArrowLeft";
     const next = event.code === "BracketRight" || event.code === "ArrowRight";
-    if (event.code === "KeyR" && active) {
+    if (event.code === "KeyP" && active && !event.getModifierState("AltGraph")) {
+      event.preventDefault();
+      if (!event.repeat) currentActions.togglePin();
+    } else if (event.code === "KeyR" && active) {
       event.preventDefault();
       if (!event.repeat) renameChat(active);
     } else if (previous || next) {

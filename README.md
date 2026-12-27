@@ -28,6 +28,8 @@ the current chat. Press Enter to save or Escape to cancel. A custom title
 is independent of the first line of your draft.
 
 Choose **Pin** in a chat’s menu to keep it at the top of the sidebar.
+Press **Ctrl+Alt+P** to pin or unpin the current chat. With another chat's
+menu open, **P** pins or unpins that chat and **R** opens Rename.
 Click **Pinned** to fold or expand the list. **Unpin** returns the chat
 to its project or to Recents. Pinned drafts keep their pins on relaunch.
 The filter beside Search opens **Chat sidebar options → Show sections**.
@@ -41,7 +43,8 @@ waiting. Press **Ctrl+Alt+A** to reveal the chat and review the request.
 A blue dot marks a reply that finished while you were in another chat.
 Opening the chat clears it. Use **Mark as unread** to flag a conversation
 for later or **Mark as read** to clear it without switching. Press **U**
-in the chat menu for the same action. These marks last for this session.
+in the chat menu for the same action. Use **Ctrl+Shift+U** to mark the current
+chat unread after a turn ends. These marks last for this session.
 
 To group chats under a folder, choose **+** beside **Projects**, use
 **File → Open Folder…** or press **Ctrl+O**. Select a folder to start

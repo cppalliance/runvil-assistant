@@ -82,8 +82,8 @@ export function sidebarRow(button: HTMLButtonElement, actions: ChatActions): HTM
 
 export function chatMenu(options: HTMLButtonElement, actions: ChatActions): HTMLElement {
   return menuFor(options, "Chat options", [
-    { label: "Rename", shortcut: "Control+Alt+R", select: actions.rename },
-    { label: () => actions.pinned() ? "Unpin" : "Pin", select: actions.togglePin },
+    { label: "Rename", shortcut: "R", select: actions.rename },
+    { label: () => actions.pinned() ? "Unpin" : "Pin", shortcut: "P", select: actions.togglePin },
     {
       label: () => {
         const unread = actions.unread();
@@ -132,7 +132,7 @@ function menuFor(options: HTMLButtonElement, label: string, actions: Action[]): 
     const shortcut = visible.find(item => item.getAttribute("aria-keyshortcuts") === event.key.toUpperCase());
     if (shortcut) {
       event.preventDefault();
-      shortcut.click();
+      if (!event.repeat) shortcut.click();
       return;
     }
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;

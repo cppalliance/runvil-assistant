@@ -8,8 +8,9 @@ runvil-engine or runvil-harness. Record gaps for the owner here.
 
 For every commit run the AGENTS.md Rust and frontend checks, plus
 `npm test --prefix ui -- <suite>` for each changed gesture (see README).
-This includes the short real desktop smoke. Current suites: bookmarks, code, failures, files, paste, sidebar, unread,
-reconnect, recovery, projects, window, smoke. Add focused files instead of growing smoke.
+This includes the short real desktop smoke. Use separate desktop suites for
+new gestures. See ui/test. The chat-keys suite checks menu P/R,
+Ctrl+Alt+P and Ctrl+Shift+U with an active draft selection.
 Full `npm test --prefix ui` for test infrastructure or unclear scope.
 CI push = smoke + Rust and UI checks. Full on PR, nightly, manual
 and portable ZIP. On this machine ~3s smoke, ~7s smoke plus paste,
@@ -17,10 +18,10 @@ and portable ZIP. On this machine ~3s smoke, ~7s smoke plus paste,
 
 ## Current story
 
-Manage chats without leaving the keyboard. Use Ctrl+Alt+P to pin and
-unpin the active chat without losing the draft selection. P and R in
-a chat menu target that chat, including a different sidebar row.
-Check Codex's shortcut scope, avoid intercepting typing or open dialogs.
+Copy a conversation as Markdown from its chat menu. Check Codex modules
+dJ44 and ChIU for title, prompt, activity and answer formatting, and M
+inside the menu. Exclude unsent drafts, attachment bodies and private
+reasoning. Test inactive chat, clipboard refusal and current selection.
 
 ## Verified state
 
@@ -67,7 +68,7 @@ for all controls and activity. Attachments, quoted passages and completed
 exchanges stay in memory. First message drafts, theme, sidebar sections
 and registered projects persist locally.
 Never wait for GHA. Track exact SHAs while continuing development.
-Green through b9cbf17, no PR. Check 8490d29 and HEAD (bookmarks).
+Green through 732cd09, no PR. Check HEAD (chat keys).
 
 ## VibeLight
 
@@ -96,6 +97,5 @@ codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png. At 1121 × 758
 CSS pixels, sidebar 250 px, header 34 px, conversation 708 px wide,
 composer 14 px from bottom. Compare both 1121 and 390 wide. Either
 installed Codex bundle works. Check exact icons and fonts. Runvil branding.
-Re-rank after each delivery. Improve recovery
-after provider failures, context management and easier
-navigation of long threads. Leave GitHub login until late.
+Re-rank after each delivery. Prioritize sharing a transcript, model and
+effort controls and practical project context. Leave GitHub login until late.
