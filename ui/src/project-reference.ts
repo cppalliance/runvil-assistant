@@ -36,18 +36,29 @@ export function disableReferences(root: HTMLElement): void {
   }
 }
 
+// The draft and sent prompt must recognize exactly the same paths.
+export function* projectReferences(prompt: string) {
+  const reference = /(?<![!\\])\[(?:\\.|[^[\]\\\r\n])+\]\((\/project\/(?:\\\)|[^)\\:\p{Cc}])+)\)/gu;
+  for (const match of prompt.matchAll(reference)) {
+    const href = match[1];
+    if (!href) continue;
+    const path = href.replaceAll("\\)", ")");
+    if (!path || path.split("/").slice(2).some(part => !part || part === "." || part === "..")) continue;
+    const { name, icon, markdown } = projectReference(path);
+    if (markdown !== match[0]) continue;
+    // Exclude the two parentheses and escaped destination from the label.
+    const labelEnd = match.index + markdown.length - href.length - 2;
+    yield { index: match.index, labelEnd, name, icon, path, markdown };
+  }
+}
+
 // Keep other Markdown literal. Only the display of the original prompt changes.
 export function sentPrompt(prompt: string, inProject = false): HTMLElement {
   const text = document.createElement("span");
   text.className = "prompt-text";
   const template = document.querySelector<HTMLTemplateElement>("#file-match");
-  const reference = /(?<![!\\])\[(?:\\.|[^[\]\\\r\n])+\]\((\/project\/(?:\\\)|[^)\\:\p{Cc}])+)\)/gu;
   let start = 0;
-  for (const match of prompt.matchAll(reference)) {
-    const path = match[1]?.replaceAll("\\)", ")");
-    if (!path || path.split("/").slice(2).some(part => !part || part === "." || part === "..")) continue;
-    const { name, icon, markdown } = projectReference(path);
-    if (markdown !== match[0]) continue;
+  for (const { index, name, icon, path, markdown } of projectReferences(prompt)) {
     const label = inProject ? referenceButton(path, name) : document.createElement("span");
     if (!inProject) {
       label.className = "file-reference";
@@ -58,8 +69,8 @@ export function sentPrompt(prompt: string, inProject = false): HTMLElement {
     }
     const glyph = template?.content.querySelector(icon);
     if (glyph) label.prepend(glyph.cloneNode(true));
-    text.append(prompt.slice(start, match.index), label);
-    start = match.index + match[0].length;
+    text.append(prompt.slice(start, index), label);
+    start = index + markdown.length;
   }
   text.append(prompt.slice(start));
   return text;

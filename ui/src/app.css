@@ -1578,6 +1578,16 @@
     white-space: pre-wrap;
   }
 
+  ::highlight(draft-mentions) {
+    color: light-dark(#0169cc, #76b9ff);
+    text-decoration: underline;
+  }
+
+  ::highlight(draft-focus) {
+    background-color: Highlight;
+    color: HighlightText;
+  }
+
   .file-reference {
     color: light-dark(#0169cc, #339cff);
     font-weight: 500;

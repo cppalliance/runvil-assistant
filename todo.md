@@ -3,12 +3,12 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — open a file from an unsent @ mention
+## Next story — protect private replay data across model changes
 
-Click the underlined filename in the composer to preview the file
-without transmitting its contents. Test keyboard, caret and drag at
-390 px. -3 target/draft-mentions.patch and live-draft-mentions.mjs.
-The installed WebView passed the native value-range probe.
+Keep plain history portable. If private replay metadata is present
+prevent sending it to a different Runvil model ID. Keep draft and
+previous model usable. See -1 target/registry/terminal/writer/MODEL.md
+and context-guard.patch. Test with synthetic data only.
 
 ## Architecture checkpoint
 
@@ -29,12 +29,16 @@ runs desktop/live tests, updates contracts, commits and tracks CI.
 
 ## Queue after architectural prerequisites
 
-MCP discovery and ListDir filters complete the loop pair. Next draft
-mentions. Protect private replay on model switches, stale saves after
-Delete, then Glob scope. Earlier transcript history deferred.
+Draft mentions follow ListDir filters and MCP discovery. Next protect
+model switches, late workspace draft saves after deletion (-1), then
+show the reviewed paths in activity (-2 tool-paths, -3 glob-scope).
+Delete recovery and file notes follow. History deferred.
 
 ## Verified state
 
+- In a recent WebView the underlined filename of an unsent @ link
+  opens Files. Test draft-mentions, file-mentions, mention-spaces,
+  tree-to-chat, project-quote and file-reveal. Keep editable Markdown.
 - MCP descriptions include the verified original name even for hashed
   aliases. The fixture denies contacts.write then dispatches only
   contacts.read. Test assistant-mcp, mcp, model-tools.
@@ -55,15 +59,15 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-denied an attachment Read, then approved ListDir discovery and an
-exact Read. Use --select. MCP calls use isolated fixtures because
-model settings share its vault.
+previewed an unsent @ mention, undid an edit and approved a fresh
+one-line Read. Denied a second Read. Use --select. MCP calls use
+isolated fixtures because settings share a vault.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `24801dc`. Check d77183d, MCP names commit.
+Push CI passed through `24801dc`. Check d77183d, 5a0a6ed, draft mentions commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `ab85eb8` (150), all seven outlines.
@@ -71,6 +75,10 @@ Next due at 200. Recount with `git rev-list --count 7c15d22..HEAD`.
 See the VibeLight plan in chat for follow-ups. Reproduce against callers.
 
 ## Runvil gaps for the owner
+
+- Pinned c239685 preserves private replay across model IDs. Need a
+  public cross-model projection retaining public tool exchanges and
+  provider identity that detects a URL change behind an unchanged ID.
 
 - plugin-std c3826b4 returns formatted text for Glob and ListDir.
   Need typed final matches for links. Never parse output as paths.

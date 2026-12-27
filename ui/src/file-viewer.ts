@@ -1,3 +1,4 @@
+import { draftMentions } from "./draft-mentions";
 import { copyNotice } from "./clipboard";
 import type { FileSearch } from "./file-search";
 import type { findInView } from "./find";
@@ -55,6 +56,8 @@ export function fileViewer(
   const main = document.querySelector("main");
   const sidebar = document.getElementById("sidebar");
   const trigger = document.getElementById("toggle-panel");
+  const prompt = document.querySelector<HTMLTextAreaElement>("#prompt");
+  const mentions = prompt && draftMentions(prompt);
   if (!title || !close || !source || !preview || !main || !sidebar || !trigger) throw new Error("Missing file viewer");
   const clearView = () => {
     panel.querySelector<HTMLElement>("#project-files :popover-open")?.hidePopover();
@@ -163,7 +166,7 @@ export function fileViewer(
     if (path === undefined) return;
     const id = project();
     const current = chat();
-    if (!id || current?.project !== id || !current.body.contains(button)) return;
+    if (!id || current?.project !== id || (!current.body.contains(button) && !mentions?.owns(button))) return;
     owner?.setAttribute("aria-expanded", "false");
     if (browser.active() !== id) browser.release();
     owner = button;
@@ -192,6 +195,8 @@ export function fileViewer(
       }
     },
     sync() {
+      const current = chat();
+      mentions?.sync(current?.project ? current : undefined);
       if ((owner && !owner.isConnected) || (browser.active() && browser.active() !== project())) closeTab(false);
       trigger.hidden = !owner && !project();
     },
