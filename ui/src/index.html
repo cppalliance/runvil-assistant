@@ -239,6 +239,13 @@
           <p id="draft-warning" class="draft-warning" role="alert" hidden></p>
           <p id="project-warning" class="draft-warning" role="alert" hidden></p>
           <p id="edit-notice" role="status"></p>
+          <div id="project-instructions" class="file" role="group" aria-label="Project instructions for this turn" hidden>
+            <small>This turn</small>
+            <bdi id="instructions-name"></bdi>
+            <button type="button" id="remove-project-instructions" class="icon" title="Remove project instructions" aria-label="Remove project instructions" aria-describedby="instructions-name">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M6 14l8-8"/></svg>
+            </button>
+          </div>
           <div id="mcp-selected" role="group" aria-label="MCP server for the next message" hidden>
             <small>MCP</small>
             <bdi id="mcp-name"></bdi>
@@ -315,6 +322,10 @@
           <button type="button" role="menuitemcheckbox" id="file-wrap" aria-checked="false">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h11a3 3 0 0 1 0 6h-4m2-2-2 2 2 2M3 15h3"/></svg>
             Word wrap
+          </button>
+          <button type="button" role="menuitem" id="use-project-instructions" hidden>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M9 17H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v4M7 7h6M7 10h3m1 5 2 2 5-5"/></svg>
+            Use for this turn
           </button>
         </div>
         <button type="button" class="icon close" title="Close tab (Ctrl+W)" aria-label="Close tab" aria-keyshortcuts="Control+W Control+F4">

@@ -2,6 +2,7 @@ import { fileList, fileTransfers, pastedText, read } from "./attachment";
 import { imagePreview } from "./image-preview";
 import { fileViewer } from "./file-viewer";
 import { projectFiles } from "./project-files";
+import { projectInstructions } from "./project-instructions";
 import { mcpPicker } from "./mcp";
 import { fileMentions } from "./file-mentions";
 import { FollowUps, queueView } from "./follow-ups";
@@ -13,7 +14,7 @@ import { projectPreview } from "./project-preview";
 import { desktopMenus } from "./menus";
 import { titlebar } from "./titlebar";
 import type { Selection } from "./attachment";
-import type { Draft, Drafts } from "./protocol";
+import type { Draft, Drafts, Instructions } from "./protocol";
 import { connect } from "./connection";
 import type { Offline } from "./connection";
 import { removalDialog } from "./removal";
@@ -183,7 +184,23 @@ function showQuotes() {
 }
 const clearImageCopy = imagePreview(element("image-preview", HTMLDialogElement));
 const filesPanel = projectFiles(command => transmit(command));
-const viewer = fileViewer(panel, () => active, find, clearSelection, () => activeProject, filesPanel);
+const showInstructions = projectInstructions(() => {
+  if (active) delete active.instructions;
+  refresh();
+  prompt.focus();
+});
+const viewer = fileViewer(panel, () => active, find, clearSelection, {
+  files: filesPanel,
+  project: () => activeProject,
+  canShare: () => !!activeProject && !pending && !active?.queue.editing,
+  share(instructions) {
+    active ??= addChat();
+    active.instructions = instructions;
+    refresh();
+    viewer.revealChat();
+    prompt.focus();
+  },
+});
 const showFiles = fileList(selected, element("remove-file", HTMLTemplateElement), prompt, files => {
   if (!active) return;
   if (files.length) active.selection = { kind: "ready", files };
@@ -204,6 +221,7 @@ type Chat = {
   history: PromptHistory;
   richPreview?: boolean;
   mcp?: string;
+  instructions?: Instructions;
   quotes: string[];
   pinned: boolean;
   project: string | null;
@@ -381,6 +399,7 @@ function refresh() {
   send.disabled = !online || (pending ? !running || stopping : !!blocked || !prompt.value.trim());
   choose.disabled = running;
   mcp.sync(active?.mcp ?? null, online && !pending && !editing);
+  showInstructions(editing ? null : active?.instructions?.path ?? null);
   const selector = active?.model || defaultModel;
   modelName.textContent = selector || "Choose model";
   effort.show(online ? selector : "", active?.effort ?? null, running);
@@ -479,7 +498,10 @@ function renameChat(chat: Chat) {
 function detachProject(id: string) {
   if (activeProject === id) mentions.dismiss();
   for (const chat of allChats) {
-    if (chat.project === id) chat.project = null;
+    if (chat.project === id) {
+      chat.project = null;
+      delete chat.instructions;
+    }
   }
   projects.remove(id, chats);
   if (activeProject === id) activeProject = null;
@@ -758,8 +780,9 @@ function submit() {
     return;
   }
   const message = draft(active);
-  if (!message || !startTurn(active, message, active.mcp)) return;
+  if (!message || !startTurn(active, message, { mcp: active.mcp ?? null, instructions: active.instructions ?? null })) return;
   delete active.mcp;
+  delete active.instructions;
   clearDraft(active);
   transcript.scrollTop = transcript.scrollHeight;
 }
@@ -869,19 +892,22 @@ function nextFollowUp(chat: Chat, resume = false) {
 
 // A queued turn can start in another chat. Appending it must not clear
 // the live composer, switch threads, or move the user's reading position.
-function startTurn(chat: Chat, message: Outgoing, server?: string): boolean {
+function startTurn(
+  chat: Chat, message: Outgoing,
+  context: { mcp: string | null; instructions: Instructions | null } = { mcp: null, instructions: null },
+): boolean {
   const model = chat.model || defaultModel;
   if (pending || !online || !model) return false;
   const id = crypto.randomUUID();
   const { prompt: text, files, quotes } = message;
   if (!transmit({
     kind: "ask", thread: chat.id, project: chat.project, id, model, effort: chat.effort,
-    mcp: server ?? null, prompt: text, quotes, files: files.map(file => file.payload),
+    ...context, prompt: text, quotes, files: files.map(file => file.payload),
   })) return false;
   if (chat === active) markUnread(chat.button, false);
   chat.history.record(text);
   chat.model = model;
-  const view = turn(text, model, files, quotes);
+  const view = turn(text, model, files, quotes, context.instructions);
   pending = {
     ...message, id, chat, model, effort: chat.effort, started: performance.now(), view, stopping: false, seen: 0,
   };

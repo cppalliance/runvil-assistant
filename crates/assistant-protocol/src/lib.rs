@@ -139,6 +139,17 @@ pub enum Attachment {
     },
 }
 
+/// A user-selected copy of the project instructions for a single turn.
+#[derive(Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub struct Instructions {
+    /// Virtual project path shown to the user.
+    pub path: String,
+    /// Exact reviewed text. The server never reopens the path on submission.
+    pub text: String,
+}
+
 /// Requests from the UI after the authenticated handshake.
 #[derive(Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -233,6 +244,8 @@ pub enum Command {
         effort: Option<String>,
         /// Enabled Runvil MCP server chosen explicitly for this turn.
         mcp: Option<String>,
+        /// Explicit context for this turn only.
+        instructions: Option<Instructions>,
         /// User message.
         prompt: String,
         #[serde(default)]
@@ -589,6 +602,7 @@ mod tests {
             Draft::decl(),
             Drafts::decl(),
             Attachment::decl(),
+            Instructions::decl(),
             Command::decl(),
             Resume::decl(),
             ServerEvent::decl(),

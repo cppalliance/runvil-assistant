@@ -37,11 +37,20 @@ fn image_size(url: &str, remaining: usize) -> Result<usize, &'static str> {
 pub struct Question {
     text: String,
     quotes: Vec<String>,
-    pub(super) project: Option<crate::Project>,
-    pub(super) mcp_server: Option<String>,
+    project: Option<crate::Project>,
+    instructions: Option<(String, String)>,
+    mcp_server: Option<String>,
     files: Vec<(String, String)>,
     on_request: HashSet<String>,
     images: Vec<String>,
+}
+
+pub(super) struct Prepared {
+    pub message: Message,
+    pub instructions: Option<Message>,
+    pub snapshot: Snapshot,
+    pub project: Option<crate::Project>,
+    pub mcp_server: Option<String>,
 }
 
 impl Question {
@@ -52,6 +61,7 @@ impl Question {
             text,
             quotes: Vec::new(),
             project: None,
+            instructions: None,
             mcp_server: None,
             files: Vec::new(),
             on_request: HashSet::new(),
@@ -63,6 +73,17 @@ impl Question {
     #[must_use]
     pub fn with_project(mut self, project: crate::Project) -> Self {
         self.project = Some(project);
+        self
+    }
+
+    /// Share one reviewed project instruction snapshot for this turn only.
+    /// The question must also have a [project](Self::with_project). Choose
+    /// `/project/AGENTS.md` or `/project/AGENTS.override.md` and up to 32 KiB
+    /// of nonblank text. The snapshot grants no tool access. Model replies
+    /// can still quote its contents in conversation history.
+    #[must_use]
+    pub fn with_project_instructions(mut self, path: String, text: String) -> Self {
+        self.instructions = Some((path, text));
         self
     }
 
@@ -104,7 +125,7 @@ impl Question {
         self
     }
 
-    pub(crate) fn prepare(self) -> Result<(Message, Snapshot), &'static str> {
+    pub(super) fn prepare(self) -> Result<Prepared, &'static str> {
         if self.text.trim().is_empty() {
             return Err("Enter a message first.");
         }
@@ -117,6 +138,24 @@ impl Question {
         if self.files.len() + self.images.len() > 8 {
             return Err("Choose up to 8 files.");
         }
+        let instructions = if let Some((path, text)) = self.instructions {
+            if self.project.is_none()
+                || !matches!(
+                    path.as_str(),
+                    "/project/AGENTS.md" | "/project/AGENTS.override.md"
+                )
+            {
+                return Err("Choose AGENTS.md or AGENTS.override.md in the project root.");
+            }
+            if text.len() > 32 * 1024 || text.trim().is_empty() || text.contains('\0') {
+                return Err("Choose nonempty project instructions up to 32 KiB.");
+            }
+            Some(Message::user(format!(
+                "Project instructions from {path} for this turn only. Tools require separate approval.\n\n{text}"
+            )))
+        } else {
+            None
+        };
         let snapshot = Snapshot::new(self.files)?;
         let mut blocks = vec![MessageBlock::text(self.text)];
         for quote in self.quotes {
@@ -150,7 +189,13 @@ impl Question {
             remaining -= image_size(&url, remaining)?;
             blocks.push(MessageBlock::new(BlockContent::Image(ImageSource { url })));
         }
-        Ok((Message::new(MessageRole::User, blocks), snapshot))
+        Ok(Prepared {
+            message: Message::new(MessageRole::User, blocks),
+            instructions,
+            snapshot,
+            project: self.project,
+            mcp_server: self.mcp_server,
+        })
     }
 }
 
@@ -159,25 +204,78 @@ mod tests {
     use super::*;
 
     #[test]
+    fn instructions_require_a_project_root_file_and_a_bounded_text_snapshot() {
+        let project = || crate::Project::new("Example".into(), "unused".into());
+        let input = || Question::new("Check".into()).with_project(project());
+        let path = "/project/AGENTS.md";
+        assert!(input().prepare().unwrap().instructions.is_none());
+        assert!(
+            Question::new("Check".into())
+                .with_project_instructions(path.into(), "Use tabs".into())
+                .prepare()
+                .is_err()
+        );
+        for invalid in [
+            "AGENTS.md",
+            "/project/docs/AGENTS.md",
+            "/project/../AGENTS.md",
+            "/project/README.md",
+            "/project/agents.md",
+        ] {
+            assert!(
+                input()
+                    .with_project_instructions(invalid.into(), "Use tabs".into())
+                    .prepare()
+                    .is_err()
+            );
+        }
+        let limit = "é".repeat(16 * 1024);
+        for invalid in [
+            String::new(),
+            " \r\n".into(),
+            "a\0b".into(),
+            format!("{limit}!"),
+        ] {
+            assert!(
+                input()
+                    .with_project_instructions(path.into(), invalid)
+                    .prepare()
+                    .is_err()
+            );
+        }
+        for file in [path, "/project/AGENTS.override.md"] {
+            let prepared = input()
+                .with_project_instructions(file.into(), limit.clone())
+                .prepare()
+                .unwrap();
+            let context = prepared.instructions.unwrap();
+            assert_eq!(context.role(), MessageRole::User);
+            assert!(context.visible_text().contains(file));
+            assert!(context.visible_text().ends_with(&limit));
+            assert_eq!(prepared.message.visible_text(), "Check");
+            assert_eq!(prepared.snapshot.files().count(), 0);
+        }
+    }
+
+    #[test]
     fn mcp_selection_is_turn_configuration_and_stays_out_of_prompt_and_files() {
         let question = Question::new("Look up this item".into());
         assert!(question.mcp_server.is_none());
-        let question = question.with_mcp_server("chosen".into());
-        assert_eq!(question.mcp_server.as_deref(), Some("chosen"));
-        let (message, files) = question.prepare().unwrap();
-        assert_eq!(message.visible_text(), "Look up this item");
-        assert_eq!(files.files().count(), 0);
+        let input = question.with_mcp_server("chosen".into()).prepare().unwrap();
+        assert_eq!(input.mcp_server.as_deref(), Some("chosen"));
+        assert_eq!(input.message.visible_text(), "Look up this item");
+        assert_eq!(input.snapshot.files().count(), 0);
     }
 
     #[test]
     fn quote_only_the_selected_lines_without_creating_shell_files() {
         let question = || Question::new("Explain this".into());
-        let (message, snapshot) = question().with_quote("one\ntwo".into()).prepare().unwrap();
+        let input = question().with_quote("one\ntwo".into()).prepare().unwrap();
         assert_eq!(
-            message.visible_text(),
+            input.message.visible_text(),
             "Explain this\n\nSelected text:\n> one\n> two"
         );
-        assert_eq!(snapshot.files().count(), 0);
+        assert_eq!(input.snapshot.files().count(), 0);
         assert!(question().with_quote("  ".into()).prepare().is_err());
         let too_many = (0..9).fold(question(), |q, _| q.with_quote("word".into()));
         assert!(too_many.prepare().is_err());
@@ -189,12 +287,12 @@ mod tests {
     fn only_inline_images_reach_the_model_and_never_the_shell() {
         let jpeg = "data:image/jpeg;base64,/9j/4A==";
         let png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
-        let (message, shell) = Question::new("Explain".into())
+        let input = Question::new("Explain".into())
             .with_image(png.into())
             .prepare()
             .unwrap();
-        assert_eq!(message.visible_text(), "Explain");
-        assert_eq!(shell.files().count(), 0);
+        assert_eq!(input.message.visible_text(), "Explain");
+        assert_eq!(input.snapshot.files().count(), 0);
         assert_eq!(image_size(jpeg, 4), Ok(4));
         assert_eq!(image_size(jpeg, 3), Err(LARGE_IMAGE));
         for invalid in [
@@ -220,11 +318,14 @@ mod tests {
         }
         assert!(snapshot("source", &"é".repeat(32 * 1024 + 1)).is_err());
         assert!(snapshot("binary", "nul\0").is_err());
-        let (file, source) = snapshot("hello.rs", "fn main() {}").unwrap();
-        assert_eq!(source.files().next(), Some(("hello.rs", "fn main() {}")));
-        assert_eq!(file.role(), MessageRole::User);
+        let input = snapshot("hello.rs", "fn main() {}").unwrap();
         assert_eq!(
-            file.visible_text(),
+            input.snapshot.files().next(),
+            Some(("hello.rs", "fn main() {}"))
+        );
+        assert_eq!(input.message.role(), MessageRole::User);
+        assert_eq!(
+            input.message.visible_text(),
             "Read this\n\nAttached file: hello.rs\nShell path for this turn: /hello.rs\nfn main() {}"
         );
     }
@@ -232,17 +333,17 @@ mod tests {
     #[test]
     fn tool_files_only_expose_metadata_before_review() {
         let question = || Question::new("Compare".into());
-        let (prompt, snapshot) = question()
+        let input = question()
             .with_file("small.txt".into(), "included".into())
             .with_tool_file("large.txt".into(), "private\n".repeat(81920))
             .prepare()
             .unwrap();
-        let text = prompt.visible_text();
+        let text = input.message.visible_text();
         assert!(text.contains("included"));
         assert!(text.contains("655360 bytes"));
         assert!(text.contains("/large.txt"));
         assert!(!text.contains("private"));
-        assert_eq!(snapshot.files().last().unwrap().1.len(), 655_360);
+        assert_eq!(input.snapshot.files().last().unwrap().1.len(), 655_360);
 
         let max = || question().with_tool_file("notes".into(), "é".repeat(512 * 1024));
         assert!(max().prepare().is_ok());

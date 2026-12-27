@@ -4,11 +4,18 @@ import { renderDiff } from "./diff-preview";
 import { renderMarkdown } from "./markdown";
 import { menuNavigation } from "./menus";
 import type { projectFiles } from "./project-files";
+import type { Instructions } from "./protocol";
 import { projectTree } from "./project-tree";
 
 // A text attachment always opens the exact snapshot shown on its chip.
 // Never resolve the provider-facing path against the local machine.
 type Snapshot = { name: string; text: string };
+type ProjectPanel = {
+  files: ReturnType<typeof projectFiles>;
+  project: () => string | null;
+  canShare: () => boolean;
+  share: (instructions: Instructions) => void;
+};
 type ViewerChat = { richPreview?: boolean };
 type CurrentChat = () => ViewerChat | undefined;
 const snapshots = new WeakMap<HTMLButtonElement, Snapshot>();
@@ -28,7 +35,7 @@ export function openFileButton(file: Snapshot): HTMLButtonElement {
 
 export function fileViewer(
   panel: HTMLElement, chat: CurrentChat, find: Pick<ReturnType<typeof findInView>, "inFile" | "releaseFile">,
-  clearSelection: () => void, project: () => string | null, files: ReturnType<typeof projectFiles>,
+  clearSelection: () => void, workspace: ProjectPanel,
 ): {
   sync: () => void;
   leaveProject: () => void;
@@ -49,7 +56,8 @@ export function fileViewer(
     find.releaseFile();
     clearSelection();
   };
-  const showFile = fileOptions(panel, source, preview, chat, clearView);
+  const { project, files } = workspace;
+  const showFile = fileOptions(panel, source, preview, chat, clearView, workspace);
   const content = () => source.hidden ? preview : source;
   const browser = projectBrowser(panel, title, files, showFile, content);
   const focusFile = () => { (browser.control() ?? content()).focus({ preventScroll: true }); };
@@ -173,6 +181,7 @@ export function fileViewer(
 
 function fileOptions(
   panel: HTMLElement, source: HTMLElement, preview: HTMLElement, chat: CurrentChat, clearView: () => void,
+  workspace: ProjectPanel,
 ) {
   const trigger = panel.querySelector<HTMLButtonElement>("#file-options");
   const notice = panel.querySelector<HTMLElement>('[role="status"]');
@@ -180,7 +189,8 @@ function fileOptions(
   const copy = menu?.querySelector<HTMLButtonElement>('[role="menuitem"]');
   const rich = menu?.querySelector<HTMLButtonElement>("#rich-preview");
   const wrap = menu?.querySelector<HTMLButtonElement>("#file-wrap");
-  if (!trigger || !notice || !menu || !wrap || !copy || !rich) throw new Error("Missing file viewer options");
+  const use = menu?.querySelector<HTMLButtonElement>("#use-project-instructions");
+  if (!trigger || !notice || !menu || !wrap || !copy || !rich || !use) throw new Error("Missing file viewer options");
   const clipboard = copyNotice(notice);
   const dismiss = () => {
     menu.hidePopover();
@@ -210,8 +220,22 @@ function fileOptions(
     wrap.setAttribute("aria-checked", String(source.classList.toggle("wrapped")));
     dismiss();
   };
-  menuNavigation(menu, [copy, rich, wrap]);
-  return (file?: Snapshot) => {
+  let instructions: Instructions | undefined;
+  // Only the project browser supplies a path. An attachment with an
+  // identical filename must never become a project instruction implicitly.
+  menu.onbeforetoggle = () => {
+    use.hidden = !instructions || source.hidden || !workspace.canShare();
+  };
+  use.onclick = () => {
+    if (!instructions || source.hidden || !workspace.canShare()) return;
+    dismiss();
+    workspace.share(instructions);
+  };
+  menuNavigation(menu, [copy, rich, wrap, use]);
+  return (file?: Snapshot, path?: string) => {
+    instructions = file && (path === "/project/AGENTS.md" || path === "/project/AGENTS.override.md")
+      && file.text.trim() && new TextEncoder().encode(file.text).length <= 32 * 1024
+      ? { path, text: file.text } : undefined;
     if (menu.matches(":popover-open")) menu.hidePopover();
     clipboard.clear();
     // Copy always reads the unchanged source. Limit synchronous parsing
@@ -233,7 +257,7 @@ function fileOptions(
 
 function projectBrowser(
   panel: HTMLElement, title: HTMLElement, files: ReturnType<typeof projectFiles>,
-  showFile: (file?: Snapshot) => void, content: () => HTMLElement,
+  showFile: (file?: Snapshot, path?: string) => void, content: () => HTMLElement,
 ) {
   const back = panel.querySelector<HTMLButtonElement>("#back-to-files");
   const tree = panel.querySelector<HTMLElement>("#project-files");
@@ -279,7 +303,7 @@ function projectBrowser(
       if (request !== current) return;
       status.textContent = "";
       status.hidden = true;
-      showFile({ name, text });
+      showFile({ name, text }, path);
       if (!panel.hidden && document.activeElement === back) content().focus({ preventScroll: true });
     } catch (error) {
       if (request === current) status.textContent = error instanceof Error ? error.message : "Unable to preview this file.";

@@ -34,8 +34,11 @@ export type TurnSource = {
   finish: (text: string) => void;
 };
 
-export function turnSource(row: HTMLElement, prompt: string, files: Picked[], quotes: string[]): TurnSource {
+export function turnSource(
+  row: HTMLElement, prompt: string, files: Picked[], quotes: string[], instructions?: string,
+): TurnSource {
   const parts = [clean(prompt)];
+  if (instructions) parts.push("Project instructions " + code(instructions));
   for (const quote of quotes) parts.push(clean(quote).replace(/^/gmu, "> "));
   if (files.length) {
     const names = files.map(file => "- " + code(file.name));

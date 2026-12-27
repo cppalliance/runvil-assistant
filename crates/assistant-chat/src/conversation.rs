@@ -61,26 +61,33 @@ impl Conversation {
     pub async fn ask_with_steering(
         &mut self,
         settings: ModelSettings,
-        mut question: Question,
+        question: Question,
         progress: mpsc::Sender<Activity>,
         steering: mpsc::Receiver<Steering>,
     ) -> Result<Answer, &'static str> {
-        let project = question.project.take();
-        let mcp_server = question.mcp_server.take();
-        let (message, snapshot) = question.prepare()?;
+        let input = question.prepare()?;
         let model = settings.open().await?;
-        let mut tools = Tools::open(&snapshot, project).await?;
-        if let Some(server) = mcp_server {
+        let mut tools = Tools::open(&input.snapshot, input.project).await?;
+        if let Some(server) = input.mcp_server {
             tools = tools
                 .with_mcp_server(server, model.model.model_info())
                 .await?;
         }
-        self.run(message, model, tools, progress, steering).await
+        self.run(
+            input.message,
+            input.instructions,
+            model,
+            tools,
+            progress,
+            steering,
+        )
+        .await
     }
 
     async fn run(
         &mut self,
         message: Message,
+        instructions: Option<Message>,
         model: impl Inference,
         tools: Tools,
         progress: mpsc::Sender<Activity>,
@@ -88,8 +95,15 @@ impl Conversation {
     ) -> Result<Answer, &'static str> {
         // Only a returned answer commits the prompt and all its tool exchanges.
         let mut messages = self.history.clone();
+        let temporary = instructions.is_some();
+        messages.extend(instructions);
         messages.push(message);
         let answer = turn::run(&mut messages, model, tools, progress, steering).await?;
+        if temporary {
+            // The loop only appends exchanges. Remove exactly the reviewed
+            // snapshot at the boundary between prior history and this prompt.
+            messages.remove(self.history.len());
+        }
         self.history = messages;
         Ok(answer)
     }
@@ -153,6 +167,66 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn project_instructions_survive_reviews_and_steering_only_for_this_turn() {
+        struct Capture<'a>(&'a mut Vec<Vec<Message>>, Script);
+
+        impl Inference for Capture<'_> {
+            fn window(&self) -> Option<u32> {
+                self.1.window()
+            }
+
+            fn request(
+                &mut self,
+                messages: &[Message],
+                offers: &[ToolOffer],
+                progress: &mpsc::Sender<Activity>,
+            ) -> impl Future<Output = Result<InferenceResponse, &'static str>> {
+                self.0.push(messages.to_vec());
+                self.1.request(messages, offers, progress)
+            }
+        }
+
+        let mut chat = Conversation {
+            history: vec![Message::user("First"), Message::assistant("Done")],
+        };
+        let input = Question::new("Check".into())
+            .with_project_instructions("/project/AGENTS.md".into(), "Use tabs.\r\n".into())
+            .with_project(crate::Project::new("Example".into(), "unused".into()))
+            .prepare()
+            .unwrap();
+        let tools = Tools::open(&input.snapshot, input.project).await.unwrap();
+        let mut requests = Vec::new();
+        let model = Capture(
+            &mut requests,
+            Script(
+                [
+                    shell_request("first"),
+                    InferenceResponse::text("test", "Checked").unwrap(),
+                ]
+                .into(),
+            ),
+        );
+        let (tx, mut rx) = mpsc::channel(4);
+        let (steer, pending) = mpsc::channel(1);
+        steer.try_send(instruction("one", "Explain")).unwrap();
+        let turn = chat.run(input.message, input.instructions, model, tools, tx, pending);
+        let decline = async { review(&mut rx, 1).await.send(false).unwrap() };
+        let (answer, ()) = tokio::join!(turn, decline);
+        assert_eq!(answer.unwrap().text, "Checked");
+        assert_eq!(requests.len(), 2);
+        for request in &requests {
+            assert_eq!(request[2].role(), MessageRole::User);
+            assert!(request[2].visible_text().ends_with("Use tabs.\r\n"));
+            assert_eq!(request[3], Message::user("Check"));
+        }
+        assert_eq!(requests[1][5].role(), MessageRole::Tool);
+        assert_eq!(requests[1][6], Message::user("Explain"));
+        assert_eq!(chat.history[..2], requests[0][..2]);
+        assert_eq!(chat.history[2..6], requests[1][3..]);
+        assert_eq!(chat.history[6..], [Message::assistant("Checked")]);
+    }
+
+    #[tokio::test]
     async fn stopping_at_review_discards_the_prompt_and_invalidates_the_decision() {
         let previous = vec![Message::user("First"), Message::assistant("Done")];
         let mut chat = Conversation {
@@ -166,7 +240,7 @@ mod tests {
             .unwrap();
         let model = Script([shell_request("first")].into());
         let decision = tokio::select! {
-            result = chat.run(Message::user("Second"), model, tools, tx, pending) => {
+            result = chat.run(Message::user("Second"), None, model, tools, tx, pending) => {
                 panic!("finished before approval: {result:?}");
             }
             decision = review(&mut rx, 1) => decision,
@@ -189,6 +263,7 @@ mod tests {
         let answer = chat
             .run(
                 Message::user("First"),
+                None,
                 Script([partial].into()),
                 tools,
                 mpsc::channel(1).0,
@@ -203,6 +278,7 @@ mod tests {
         let (tx, mut rx) = mpsc::channel(1);
         let turn = chat.run(
             Message::user("Second"),
+            None,
             Script([shell_request("first")].into()),
             tools,
             tx,
@@ -242,7 +318,7 @@ mod tests {
         };
         let model = Script([response("Hello", 10), response("Salut", 17)].into());
         let answer = chat
-            .run(Message::user("Greet"), model, tools, tx, pending)
+            .run(Message::user("Greet"), None, model, tools, tx, pending)
             .await
             .unwrap();
         assert_eq!(answer.text, "Salut");
@@ -280,7 +356,7 @@ mod tests {
             ]
             .into(),
         );
-        let turn = chat.run(Message::user("Check"), model, tools, tx, pending);
+        let turn = chat.run(Message::user("Check"), None, model, tools, tx, pending);
         let user = async {
             let first = review(&mut rx, 1).await;
             steer.try_send(instruction("one", "Check again")).unwrap();
@@ -332,7 +408,7 @@ mod tests {
             .into(),
         );
         let answer = chat
-            .run(Message::user("Start"), model, tools, tx, pending)
+            .run(Message::user("Start"), None, model, tools, tx, pending)
             .await
             .unwrap();
         assert_eq!(answer.text, "Last");

@@ -1,4 +1,6 @@
 import { activity } from "./activity";
+import { openFileButton } from "./file-viewer";
+import type { Instructions } from "./protocol";
 import { fileChip } from "./attachment";
 import type { Picked } from "./attachment";
 import { copyButton } from "./clipboard";
@@ -8,7 +10,9 @@ import { sentPrompt } from "./project-reference";
 
 // A chat owns its transcript nodes. Switching away detaches them, so
 // ongoing replies cannot overwrite the selected chat or move its scroll.
-export function turn(prompt: string, model: string, files: Picked[], quotes: string[]): {
+export function turn(
+  prompt: string, model: string, files: Picked[], quotes: string[], instructions: Instructions | null,
+): {
   row: HTMLElement;
   answer: HTMLElement;
   finish: (text: string) => void;
@@ -16,9 +20,9 @@ export function turn(prompt: string, model: string, files: Picked[], quotes: str
   activity: ReturnType<typeof activity>;
 } {
   const row = document.createElement("article");
-  const message = userMessage(prompt, files, quotes);
+  const message = userMessage(prompt, files, quotes, instructions);
   const filenames = files.filter(file => file.payload.kind !== "image").map(file => file.name);
-  const source = turnSource(row, prompt, files, quotes);
+  const source = turnSource(row, prompt, files, quotes, instructions?.path);
   const progress = activity(model, filenames, source);
   const answer = document.createElement("div");
   answer.className = "answer";
@@ -32,9 +36,16 @@ export function turn(prompt: string, model: string, files: Picked[], quotes: str
   };
 }
 
-function userMessage(prompt: string, files: Picked[], quotes: string[]) {
+function userMessage(prompt: string, files: Picked[], quotes: string[], instructions?: Instructions | null) {
   const question = document.createElement("p");
   question.className = "question";
+  if (instructions) {
+    const name = instructions.path.slice("/project/".length);
+    const chip = document.createElement("span");
+    chip.className = "file";
+    chip.append(openFileButton({ name, text: instructions.text }));
+    question.append(chip);
+  }
   if (quotes.length) question.append(quoteChip(quotes));
   for (const file of files) {
     question.append(fileChip(file));

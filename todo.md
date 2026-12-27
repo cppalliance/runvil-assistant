@@ -3,13 +3,12 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — include reviewed project instructions
+## Next story — context usage during tool review
 
-Open the project's AGENTS.md or AGENTS.override.md in Files, switch to
-source, choose Use for this turn, then send. Share only the reviewed
-snapshot (up to 32 KiB), omit it from future requests and never grant
-tool permissions. See ../codex/codex-rs/core/src/agents_md.rs. Leave
-automatic loading for future project trust support.
+On each completed inference show the latest reported context size while
+waiting for a tool approval or processing steering. Reconnect keeps it.
+Stop or failure restores prior committed usage. No cumulative counts.
+See Codex thread/tokenUsage/updated, 509236 and 647747. Test live-context.
 
 ## Architecture checkpoint
 
@@ -28,19 +27,22 @@ a time. A full reload or process restart differs from socket recovery.
 
 Main owns master, shared contracts, desktop tests and pushes. Agent 1 owns
 threads in runvil-assistant-1, Agent 2 the loop in -2, Agent 3 UI in -3.
-Sync detached worktrees after each integration. For project instructions,
-1 owns project-instructions.test.mjs, 2 chat input and conversation,
-3 the option and composer chip. Main owns the protocol and UI integration.
+Sync detached worktrees after each integration. For live context,
+1 owns events and timeline, 2 chat updates, 3 live-context.test.mjs.
+Main owns protocol, runtime checks and UI integration.
 Never stage stale snapshots, commit in a worktree or create branches.
 
 ## Queue after architectural prerequisites
 
-Steer, MCP and diff preview completed a cycle (2 loop, 1 UI). Reset.
-Deliver blocking UI first. Count outcomes. Next focus on context
-enrichment and recovery. Continue to seek a public dynamic tool API.
+Cycle 1 loop (instructions), 0 UI. After live context, open a sent @ file
+reference locally in Files with click or Enter. Deliver blocking UI first. Continue to seek a public dynamic tool API.
 See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
 
 ## Verified state
+
+- Project instructions are explicit per turn. Test project-instructions.
+  Review the root file as source first. No tool authority. Defer automatic
+  loading until project trust is defined. See core/src/agents_md.rs.
 
 - Diff preview (996625, 34058, 270627) works on unified .diff and .patch
   snapshots. Check diff-preview. No live Git comparisons yet.
@@ -79,7 +81,7 @@ provider calls. Full desktop suite for shared test infrastructure or
 unclear scope, PRs, nightly, manual runs and portable ZIP. All 55 scenarios
 passed on ZIP `c649b1d` in 405s. See `tools/build-portable.ps1`.
 
-Push CI passed through `c649b1d`. Check diff preview. No open PR
+Push CI passed through `c649b1d`. Check `1d9dbcc` and the project instructions push. No open PR
 at last check. Monitor each push and PR feedback. Never wait for CI.
 
 VibeLight ran at `fd16e28` (offset 100 from `7c15d22`). Next due at 150. Recount with `git rev-list --count 7c15d22..HEAD`.

@@ -137,6 +137,15 @@ text: string, } | { "kind": "image",
  * Image data URL.
  */
 data: string, };
+export type Instructions = {
+/**
+ * Virtual project path shown to the user.
+ */
+path: string,
+/**
+ * Exact reviewed text. The server never reopens the path on submission.
+ */
+text: string, };
 export type Command = { "kind": "inspect",
 /**
  * Runvil model selector.
@@ -234,6 +243,10 @@ effort: string | null,
  * Enabled Runvil MCP server chosen explicitly for this turn.
  */
 mcp: string | null,
+/**
+ * Explicit context for this turn only.
+ */
+instructions: Instructions | null,
 /**
  * User message.
  */

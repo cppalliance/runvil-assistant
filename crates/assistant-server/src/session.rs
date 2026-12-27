@@ -145,6 +145,7 @@ async fn session(
             model,
             effort,
             mcp,
+            instructions,
             prompt,
             quotes,
             files,
@@ -156,6 +157,9 @@ async fn session(
             return None;
         }
         let mut question = Question::new(prompt);
+        if let Some(file) = instructions {
+            question = question.with_project_instructions(file.path, file.text);
+        }
         if let Some(server) = mcp {
             question = question.with_mcp_server(server);
         }

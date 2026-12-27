@@ -92,6 +92,15 @@ Browsing stays local. It adds nothing to the prompt and grants no model
 access. Each folder can contain up to 1,000 entries. The viewer accepts
 UTF-8 text up to 1 MiB and formats Markdown up to 64 KiB.
 
+To share project instructions, open the root `AGENTS.md` or
+`AGENTS.override.md` in Files. Turn off **Rich preview**, check the source,
+then open the file menu again and choose **Use for this turn**. Remove
+the chip to cancel before sending. The next manual send in this chat
+includes the reviewed copy (up to 32 KiB), even if the file has changed
+on disk. You can reopen the copy from your sent message. This grants no
+tool access. The copy drops out of future model requests, though replies
+can quote it. Selecting instructions again requires opening Files.
+
 In a project chat, type **@** and part of a filename, such as `@main`
 or `@src/main`. Use the arrows and Enter or click a file. Escape keeps
 the typed text. The draft shows a Markdown link using a virtual path,
@@ -570,6 +579,7 @@ Choose the desktop suites that cover the change. For example, `paste`
 checks long clipboard text, `files` checks on-request sharing,
 `steer` checks in-turn instructions, approval order, Stop and replay,
 `mcp` checks server selection, discovery and approvals with a local fixture,
+`project-instructions` checks the reviewed copy, tool isolation and follow-ups,
 `diff-preview` checks numbered changes, literal fallback, Find and source copy,
 `effort-refresh` checks reasoning choices during provider updates,
 `image-copy` checks the clipboard at different zoom levels,

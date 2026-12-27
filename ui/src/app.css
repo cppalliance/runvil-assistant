@@ -3,6 +3,7 @@
 @import url("./project-tree.css");
 @import url("./mcp.css");
 @import url("./diff-preview.css");
+@import url("./project-instructions.css");
 
 @layer reset {
   * { box-sizing: border-box; }
