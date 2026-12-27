@@ -305,7 +305,7 @@ async function checkShell(page, prompt, fixture) {
   await prompt.fill("Keep this draft");
   await page.getByText("Command approval · Ctrl+Alt+A").waitFor();
   await page.getByRole("button", { name: "Show sidebar" }).click();
-  const waiting = page.getByTitle("Command approval (Ctrl+Alt+A)");
+  const waiting = page.getByRole("button").and(page.getByTitle("Command approval (Ctrl+Alt+A)"));
   assert.equal(await waiting.textContent(), "Hello there");
   await page.keyboard.press("Control+Alt+a");
   await page.waitForFunction(() => document.activeElement?.classList.contains("approval"));
@@ -975,8 +975,7 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   assert.deepEqual(await levels.locator("option").allTextContents(), ["Default", "High"]);
   assert.equal(inspections, 1);
   await connection.close();
-  await reconnect.click();
-  await levels.waitFor();
+  await levels.locator('option[value="low"]').waitFor({ state: "attached" });
   assert.deepEqual(await levels.locator("option").allTextContents(), ["Default", "Low"]);
   assert.equal(inspections, 2);
   await page.getByRole("button", { name: "Show sidebar" }).click();

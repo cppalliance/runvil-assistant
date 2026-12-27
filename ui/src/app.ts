@@ -6,6 +6,7 @@ import { titlebar } from "./titlebar";
 import type { Picked, Selection } from "./attachment";
 import type { Draft, Drafts } from "./protocol";
 import { connect } from "./connection";
+import type { Offline } from "./connection";
 import { removalDialog } from "./removal";
 import { modelCatalog } from "./model-catalog";
 import { effortPicker } from "./effort";
@@ -195,6 +196,7 @@ function openFolder() {
 addProject.onclick = openFolder;
 let pending: Pending | undefined;
 let online = false;
+let offlineLabel = "Connecting…";
 let defaultModel = "";
 let saved: Partial<Record<string, string>> = {};
 const recent = new Set<string>();
@@ -301,7 +303,7 @@ function refresh() {
   const elsewhere = approval ? approval + " · Ctrl+Alt+A" : "Working in another chat";
   status.textContent = online
     ? (pending && !running ? elsewhere : "")
-    : (retry.hidden ? "Connecting…" : "Disconnected");
+    : offlineLabel;
 }
 
 function atBottom() {
@@ -710,6 +712,7 @@ function receive(event: Event) {
   }
   if (event.kind === "ready") {
     online = true;
+    retry.hidden = true;
     catalog.configure(event.providers);
     unsaved = event.unsaved;
     saved = event.models;
@@ -780,23 +783,24 @@ function receive(event: Event) {
   if (follow) transcript.scrollTop = transcript.scrollHeight;
 }
 
-function disconnected() {
-  online = false;
-  effort.clear();
-  picking = false;
-  catalog.configure([]);
-  deletion.disconnected();
-  removeProject.disconnected();
-  retry.hidden = false;
-  finish("Connection lost. The request may have completed.", true);
+function disconnected(state: Offline) {
+  offlineLabel = state === "disconnected" ? "Disconnected" : "Reconnecting…";
+  retry.hidden = state === "connecting";
+  if (online) {
+    online = false;
+    effort.clear();
+    picking = false;
+    catalog.configure([]);
+    deletion.disconnected();
+    removeProject.disconnected();
+    finish("Connection lost. The request may have completed.", true);
+  }
   refresh();
 }
 
-let transmit = connect(receive, disconnected);
+const { transmit, reconnect } = connect(receive, disconnected);
 retry.onclick = () => {
-  retry.hidden = true;
-  transmit = connect(receive, disconnected);
-  refresh();
+  reconnect();
   prompt.focus();
 };
 send.onclick = submit;

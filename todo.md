@@ -9,7 +9,7 @@ runvil-engine or runvil-harness. Record gaps for the owner here.
 For every commit run the AGENTS.md Rust and frontend checks, plus
 `npm test --prefix ui -- <suite>` for each changed gesture (see README).
 This includes the short real desktop smoke. Current suites: code, paste, sidebar, unread,
-projects, window, smoke. Add focused files instead of growing smoke.
+reconnect, projects, window, smoke. Add focused files instead of growing smoke.
 Full `npm test --prefix ui` for test infrastructure or unclear scope.
 CI push = smoke + Rust and UI checks. Full on PR, nightly, manual
 and portable ZIP. On this machine ~3s smoke, ~7s smoke plus paste,
@@ -17,11 +17,12 @@ and portable ZIP. On this machine ~3s smoke, ~7s smoke plus paste,
 
 ## Current story
 
-Reconnect after an established local socket drops. Keep explicit
-Reconnect and stop after bounded automatic retries with jitter. No replay
-of asks or tool approvals. Exercise mid-turn loss, recovery while typing,
-manual retry and repeated failure. Keep connection ownership in
-ui/src/connection.ts. Check window.test.mjs around line 920.
+Recover an answer committed to server history when the socket drops
+before the final frame reaches WebView2. Match both thread and turn and
+bound memory to one last answer. Never rerun the turn, restore stale reviews
+or clobber a new draft. Test by dropping the completed frame at the socket
+proxy, verify a followup contains exactly one copy. Keep no-result recovery
+safe. Run reconnect plus smoke.
 
 ## Verified state
 
@@ -29,6 +30,11 @@ See README.md for how to run the app and full features. Desktop tests
 redirect RUNVIL_ASSISTANT_DATA_DIR and use a local provider fixture
 through runvil-client. No live provider calls. Run tools/build-portable.ps1
 for an extracted ZIP test. All four suites passed at 8e1502a.
+Socket owner retries a broken authenticated connection three times with
+jitter, then offers manual recovery. Failed initial launches stay manual.
+Reconnect suite drops a live tool review, verifies no replay, previous history,
+manual retry and draft safety. Window and projects passed after scoping
+the shared approval tooltip check to its chat button.
 Edit → Paste now uses the Ctrl+V long-text card. The paste test verifies
 undo, retry and stale permission results when switching identical drafts.
 Ctrl+Shift+; copies the last rendered assistant snippet from the active
@@ -69,7 +75,7 @@ for all controls and activity. Attachments, quoted passages and completed
 exchanges stay in memory. First message drafts, theme, sidebar sections
 and registered projects persist locally.
 Never wait for GHA. Track exact SHAs while continuing development.
-Green through 63b8717, no PR. Check efcfd8c and HEAD (menu paste).
+Green through dcd1cad, no PR. Check HEAD (automatic reconnect).
 
 ## VibeLight
 

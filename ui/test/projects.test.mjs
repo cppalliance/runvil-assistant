@@ -312,7 +312,7 @@ async function checkProjectRead(page, fixture, project, profile) {
   const other = page.locator("#projects").getByText("Teachpad", { exact: true });
   await other.click();
   assert.equal(await prompt.inputValue(), "Teachpad");
-  const waiting = page.getByTitle("File read approval (Ctrl+Alt+A)");
+  const waiting = page.getByRole("button").and(page.getByTitle("File read approval (Ctrl+Alt+A)"));
   assert.equal(await waiting.textContent(), "runvil-assistant");
   assert.equal(await waiting.getAttribute("aria-description"), "File read approval");
   await page.getByText("File read approval · Ctrl+Alt+A").waitFor();
@@ -332,7 +332,7 @@ async function checkProjectRead(page, fixture, project, profile) {
   const shell = page.getByRole("region", { name: "Command approval" });
   await shell.getByText(/In-memory files only/).waitFor();
   assert.equal(await waiting.count(), 0);
-  await page.getByTitle("Command approval (Ctrl+Alt+A)").waitFor();
+  await page.getByRole("button").and(page.getByTitle("Command approval (Ctrl+Alt+A)")).waitFor();
   await shell.getByRole("button", { name: "Allow once" }).click();
   const row = page.locator("article").last();
   await row.locator(".answer").getByText("Hello", { exact: true }).waitFor();

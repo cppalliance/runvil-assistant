@@ -65,10 +65,53 @@ const message = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("stopped"), id: z.string() }),
 ]) satisfies z.ZodType<Event>;
 
+type Send = (command: Command) => boolean;
+export type Offline = "waiting" | "connecting" | "disconnected";
+
+// Retry only the local handshake. Never buffer commands for a later socket.
 export function connect(
   onEvent: (event: Event) => void,
+  onOffline: (state: Offline) => void,
+): { transmit: Send; reconnect: () => void } {
+  const delays = [600, 1200, 2400];
+  let timer: number | undefined;
+  // A failed first launch needs an explicit retry. Once the window has
+  // authenticated, allow a small number of retries after a socket loss.
+  let attempt = delays.length;
+  let send: Send | undefined;
+
+  function receive(event: Event) {
+    if (event.kind === "ready") attempt = 0;
+    onEvent(event);
+  }
+
+  function closed() {
+    send = undefined;
+    const delay = delays[attempt];
+    if (delay === undefined) {
+      onOffline("disconnected");
+      return;
+    }
+    attempt++;
+    timer = window.setTimeout(reconnect, delay * (0.8 + Math.random() * 0.4));
+    onOffline("waiting");
+  }
+
+  function reconnect() {
+    if (send) return;
+    clearTimeout(timer);
+    onOffline("connecting");
+    send = openSocket(receive, closed);
+  }
+
+  send = openSocket(receive, closed);
+  return { transmit: command => send?.(command) ?? false, reconnect };
+}
+
+function openSocket(
+  onEvent: (event: Event) => void,
   onDisconnect: () => void,
-): (command: Command) => boolean {
+): Send {
   const socket = new WebSocket(new URL("/socket", location.href));
   let ready = false;
   const timeout = window.setTimeout(() => { socket.close(); }, 6000);

@@ -121,7 +121,11 @@ the model to continue. A failed or canceled turn stays out of follow-ups.
 Retrying starts a new turn with fresh approvals and may use the provider
 again. Stopping cannot undo provider usage. On a failure or cancellation
 the app restores your prompt if you haven't started another one. A lost
-connection can leave the outcome uncertain. Reconnect does not resend.
+connection can leave the outcome uncertain. After a working local connection
+drops, the app tries to reconnect up to three times. You can keep typing or
+press **Reconnect** to try immediately. If the first launch fails or automatic
+retries run out, use **Reconnect**. Reconnecting never resends a prompt or
+repeats a tool decision.
 
 Use **+**, drop files on the chat, or paste files into the composer.
 Select up to eight files together or in batches. Text files must use UTF-8,
