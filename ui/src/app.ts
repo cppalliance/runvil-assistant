@@ -299,6 +299,10 @@ const effort = effortPicker(element("effort", HTMLSelectElement), model => {
   refresh();
 });
 
+function canStopFromEscape() {
+  return pending !== undefined && pending.chat === active && !pending.stopping && !pending.approval;
+}
+
 function refresh() {
   const index = active ? allChats.indexOf(active) : allChats.length;
   previousChat.disabled = index >= allChats.length - 1;
@@ -310,8 +314,12 @@ function refresh() {
   projectName.hidden = !current.hidden || !projectName.textContent;
   const stopping = pending?.stopping === true;
   const running = pending !== undefined && pending.chat === active;
-  send.title = running ? "Stop" : "Send";
-  send.setAttribute("aria-label", send.title);
+  const action = running ? "Stop" : "Send";
+  const shortcut = canStopFromEscape();
+  send.title = shortcut ? "Stop (Esc)" : action;
+  send.setAttribute("aria-label", action);
+  if (shortcut) send.setAttribute("aria-keyshortcuts", "Escape");
+  else send.removeAttribute("aria-keyshortcuts");
   send.classList.toggle("stop", running);
   const selection = active?.selection;
   showFiles(selection);
@@ -671,14 +679,18 @@ element("model-form", HTMLFormElement).onsubmit = event => {
   useModel(model.value.trim());
 };
 
+function stopTurn() {
+  if (!pending || pending.chat !== active || pending.stopping) return;
+  if (!transmit({ kind: "stop", id: pending.id })) return;
+  pending.stopping = true;
+  pending.view.activity.stop();
+  refresh();
+}
+
 function submit() {
   if (send.disabled || !active) return;
   if (pending) {
-    if (pending.chat === active && transmit({ kind: "stop", id: pending.id })) {
-      pending.stopping = true;
-      pending.view.activity.stop();
-      refresh();
-    }
+    stopTurn();
     return;
   }
   if (!active.model && !defaultModel) {
@@ -1075,6 +1087,18 @@ function moveInSidebar(previous: boolean) {
   select(neighbor);
 }
 
+// Observe Escape before a nested control can dismiss itself or move focus.
+// A second press immediately after dismissal should not cancel the turn.
+let ignoreStopUntil = 0;
+window.addEventListener("keydown", event => {
+  if (event.key !== "Escape" || !pending) return;
+  const nested = event.target instanceof Element && event.target.closest("#file-viewer, #message-nav, select, .moving");
+  if (event.repeat || event.timeStamp < ignoreStopUntil || nested || find.isOpen() || (narrow.matches && !sidebar.hidden)
+    || document.querySelector("dialog[open], :popover-open, #drop-target:not([hidden]), #context:not(.dismissed):is(:hover, :focus-within)")) {
+    ignoreStopUntil = event.timeStamp + 500;
+  }
+}, true);
+
 document.addEventListener("keydown", event => {
   if (document.querySelector("dialog[open], :popover-open") || event.isComposing) return;
   const primary = event.ctrlKey || event.metaKey;
@@ -1168,6 +1192,12 @@ document.addEventListener("keydown", event => {
   if (event.key === "Escape" && narrow.matches && !sidebar.hidden) {
     setSidebar(false);
     prompt.focus();
+    return;
+  }
+  if (event.key === "Escape" && !primary && !event.shiftKey && !event.altKey && !event.defaultPrevented
+    && event.timeStamp >= ignoreStopUntil && document.hasFocus() && canStopFromEscape()) {
+    event.preventDefault();
+    stopTurn();
   }
 });
 

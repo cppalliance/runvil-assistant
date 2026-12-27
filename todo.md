@@ -14,10 +14,10 @@ and UI checks. No live provider calls. Use `ui/test/<suite>.test.mjs`.
 
 ## Current story
 
-Press Escape to stop the active reply only. HnJW and 774610 leave
-approvals alone. Respect text composition, dialogs, selections, Find,
-menus, file views and the narrow sidebar. Exercise queue pause, draft
-preservation and a turn running in a different chat.
+Hover over or keyboard-focus a project folder. Show the name and
+live counts for chats, waiting, unread and active even when collapsed.
+Don't change the selected chat. Dismiss with Escape, scroll, click or
+leaving. See 116919 and G14k for counts, 240 ms delay, layout and offset.
 
 ## Verified state
 
@@ -40,6 +40,8 @@ and Stop. An edit outlasting the turn pauses on restore until Resume.
 See prompt-history for ArrowUp, queue priority and 20 prompts per chat
 (wkMT, hauU).
 
+See escape-stop (HnJW, 774610, LywJ) for stopping the active reply,
+500 ms after dismissing controls. Use Stop for a pending approval.
 See image-copy (Byei, 842199, 509236) for original PNG and converted
 JPEG copies from drafts, messages and the gallery. Mock clipboard writes.
 See zoom for image gestures (uHQz, zi5V), file-viewer, paste, file-options,
@@ -64,7 +66,7 @@ See recovery and reconnect suites for interruptions and offline edits.
 Drafts, registered projects and appearance persist locally. Completed
 chats, attachments and quotes stay in memory.
 
-GitHub Actions green through f9c39db. Check HEAD (image copy).
+GitHub Actions green through d410e8a. Check HEAD (Escape).
 No PR at last check.
 Never wait for CI. Check pushed SHAs and PRs between local changes.
 
@@ -99,5 +101,5 @@ codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png. At 1121 × 758
 CSS pixels, sidebar 250 px, header 34 px, conversation 708 px wide,
 composer 14 px from bottom. Compare both 1121 and 390 wide. Either
 installed Codex bundle works. Check exact icons and fonts. Runvil branding.
-Re-rank after each delivery. Check stopping from the keyboard, then
+Re-rank after each delivery. Check project summaries, rename and
 practical project context. Leave GitHub login until late.

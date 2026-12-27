@@ -149,7 +149,11 @@ A selection applies to each request in the turn,
 including tool follow-ups. Switching models resets the override.
 
 Press **Enter** to send or **Shift+Enter** for a new line. The button becomes
-**Stop** while a reply streams. If you see **Incomplete**, the model stopped
+**Stop** while a reply streams. Press **Escape** to stop a reply in the
+current chat. Escape dismisses an open menu, dialog or Find first.
+While a tool is waiting for approval, use **Stop** to cancel the turn.
+
+If you see **Incomplete**, the model stopped
 early. The next message still includes the visible reply. You can ask
 the model to continue. A failed or canceled turn stays out of follow-ups.
 If the chat reaches the model’s context limit, shorten the request,
@@ -492,6 +496,7 @@ Choose the desktop suites that cover the change. For example, `paste`
 checks long clipboard text, `files` checks on-request sharing,
 `effort-refresh` checks reasoning choices during provider updates,
 `image-copy` checks the clipboard at different zoom levels,
+`escape-stop` checks cancellation and controls that handle Escape first,
 `bookmarks` checks message navigation, `failures` checks provider errors,
 `sidebar` covers collapsed sections, `unread`
 checks background replies,
