@@ -1,4 +1,4 @@
-import { renderAnswer } from "./markdown";
+import { renderMarkdown } from "./markdown";
 import { copyButton } from "./clipboard";
 import type { TurnSource } from "./conversation-copy";
 import type { Event } from "./protocol";
@@ -237,7 +237,7 @@ export function activity(model: string, filenames: string[], source: TurnSource)
     batch = undefined;
     const message = document.createElement("div");
     message.className = "progress-message";
-    renderAnswer(message, text);
+    renderMarkdown(message, text);
     append(message);
   }
 

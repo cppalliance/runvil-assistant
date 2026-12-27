@@ -1,8 +1,10 @@
 import { copyNotice } from "./clipboard";
+import { renderMarkdown } from "./markdown";
 
 // A text attachment always opens the exact snapshot shown on its chip.
 // Never resolve the provider-facing path against the local machine.
 type Snapshot = { name: string; text: string };
+type CurrentChat = () => { richPreview?: boolean } | undefined;
 const snapshots = new WeakMap<HTMLButtonElement, Snapshot>();
 
 export function openFileButton(file: Snapshot): HTMLButtonElement {
@@ -18,28 +20,29 @@ export function openFileButton(file: Snapshot): HTMLButtonElement {
   return button;
 }
 
-export function fileViewer(panel: HTMLElement): () => void {
+export function fileViewer(panel: HTMLElement, chat: CurrentChat): () => void {
   const title = panel.querySelector("h2");
   const close = panel.querySelector<HTMLButtonElement>(".close");
-  const source = panel.querySelector("pre");
+  const source = panel.querySelector<HTMLPreElement>(".file-source");
+  const preview = panel.querySelector<HTMLElement>(".file-preview");
   const main = document.querySelector("main");
   const sidebar = document.getElementById("sidebar");
-  if (!title || !close || !source || !main || !sidebar) throw new Error("Missing file viewer");
-  const resetOptions = fileOptions(panel, source);
+  if (!title || !close || !source || !preview || !main || !sidebar) throw new Error("Missing file viewer");
+  const showFile = fileOptions(panel, source, preview, chat);
+  const focusFile = () => { (source.hidden ? preview : source).focus({ preventScroll: true }); };
   const overlay = matchMedia("(width < 940px)");
   let owner: HTMLButtonElement | undefined;
 
   const layout = () => {
     main.inert = sidebar.inert = overlay.matches && !panel.hidden;
-    if (main.inert && !panel.contains(document.activeElement)) source.focus();
+    if (main.inert && !panel.contains(document.activeElement)) focusFile();
   };
   overlay.addEventListener("change", layout);
 
   const hide = (restore: boolean) => {
-    resetOptions();
+    showFile();
     panel.hidden = true;
     title.textContent = "";
-    source.textContent = "";
     layout();
     owner?.setAttribute("aria-expanded", "false");
     if (restore) owner?.focus({ preventScroll: true });
@@ -58,17 +61,15 @@ export function fileViewer(panel: HTMLElement): () => void {
     const file = snapshots.get(button);
     if (!file) return;
     if (owner !== button) {
-      resetOptions();
       owner?.setAttribute("aria-expanded", "false");
       owner = button;
       owner.setAttribute("aria-expanded", "true");
       title.textContent = file.name;
-      source.textContent = file.text;
       panel.hidden = false;
-      source.scrollTo(0, 0);
+      showFile(file);
       layout();
     }
-    source.focus({ preventScroll: true });
+    focusFile();
   });
 
   // Dropping a file, sending a draft and changing chats all detach the
@@ -76,18 +77,32 @@ export function fileViewer(panel: HTMLElement): () => void {
   return () => { if (owner && !owner.isConnected) hide(false); };
 }
 
-function fileOptions(panel: HTMLElement, source: HTMLElement) {
+function fileOptions(panel: HTMLElement, source: HTMLElement, preview: HTMLElement, chat: CurrentChat) {
   const trigger = panel.querySelector<HTMLButtonElement>("#file-options");
   const notice = panel.querySelector<HTMLElement>('[role="status"]');
   const menu = panel.querySelector<HTMLElement>("#file-menu");
   const copy = menu?.querySelector<HTMLButtonElement>('[role="menuitem"]');
-  const wrap = menu?.querySelector<HTMLButtonElement>('[role="menuitemcheckbox"]');
-  if (!trigger || !notice || !menu || !wrap || !copy) throw new Error("Missing file viewer options");
+  const rich = menu?.querySelector<HTMLButtonElement>("#rich-preview");
+  const wrap = menu?.querySelector<HTMLButtonElement>("#file-wrap");
+  if (!trigger || !notice || !menu || !wrap || !copy || !rich) throw new Error("Missing file viewer options");
   const clipboard = copyNotice(notice);
-  function dismiss() {
-    menu?.hidePopover();
-    trigger?.focus();
-  }
+  const dismiss = () => {
+    menu.hidePopover();
+    trigger.focus();
+  };
+  const setRich = (enabled: boolean) => {
+    const rendered = enabled && renderMarkdown(preview, source.textContent);
+    if (!rendered) preview.replaceChildren();
+    preview.hidden = !rendered;
+    source.hidden = wrap.hidden = rendered;
+    rich.setAttribute("aria-checked", String(rendered));
+  };
+  rich.onclick = () => {
+    const current = chat();
+    setRich(preview.hidden === true);
+    if (current) current.richPreview = !preview.hidden;
+    dismiss();
+  };
   copy.onclick = () => {
     dismiss();
     void clipboard.copy(source.textContent, "Copied", "Copy failed");
@@ -100,10 +115,22 @@ function fileOptions(panel: HTMLElement, source: HTMLElement) {
     if (event.key === "Tab") menu.hidePopover();
     if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
     event.preventDefault();
-    (document.activeElement === copy ? wrap : copy).focus();
+    const items = [copy, rich, wrap].filter(item => !item.hidden);
+    const index = items.findIndex(item => item === document.activeElement);
+    const step = event.key === "ArrowUp" ? -1 : 1;
+    items[(index + step + items.length) % items.length]?.focus();
   };
-  return () => {
+  return (file?: Snapshot) => {
     if (menu.matches(":popover-open")) menu.hidePopover();
     clipboard.clear();
+    // Copy always reads the unchanged source. Limit synchronous parsing
+    // to the same 64 KiB accepted for an inline text attachment.
+    source.textContent = file?.text ?? "";
+    rich.hidden = !file || file.name.lastIndexOf(".") < 1
+      || !/\.(?:markdown|md|mdown|mdx|mkd)$/iu.test(file.name)
+      || new TextEncoder().encode(file.text).length > 64 * 1024;
+    setRich(!rich.hidden && (chat()?.richPreview ?? true));
+    source.scrollTo(0, 0);
+    preview.scrollTo(0, 0);
   };
 }

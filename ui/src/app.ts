@@ -14,7 +14,7 @@ import { effortPicker } from "./effort";
 import { recentModels } from "./recent-models";
 import { answerActions, chatClipboard } from "./clipboard";
 import { conversationMarkdown } from "./conversation-copy";
-import { renderAnswer } from "./markdown";
+import { renderMarkdown } from "./markdown";
 import { chatSearch } from "./search";
 import { findInChat } from "./find";
 import { messageNavigation } from "./message-navigation";
@@ -143,7 +143,7 @@ function showQuotes() {
   }));
 }
 imagePreview(element("image-preview", HTMLDialogElement));
-const syncFileViewer = fileViewer(element("file-viewer", HTMLElement));
+const syncFileViewer = fileViewer(element("file-viewer", HTMLElement), () => active);
 const showFiles = fileList(selected, element("remove-file", HTMLTemplateElement), prompt, files => {
   if (!active) return;
   if (files.length) active.selection = { kind: "ready", files };
@@ -160,6 +160,7 @@ const rename = renameDialog(element("rename", HTMLDialogElement));
 const catalog = modelCatalog(picker, command => transmit(command), useModel);
 
 type Chat = {
+  richPreview?: boolean;
   quotes: string[];
   pinned: boolean;
   project: string | null;
@@ -726,7 +727,7 @@ function showReply(turn: Pending, event: Reply, elapsed: string) {
   } else {
     delete chat.usage;
   }
-  renderAnswer(view.answer, event.text);
+  renderMarkdown(view.answer, event.text);
   view.finish(event.text);
   view.row.append(answerActions(event.text));
   view.activity.end(

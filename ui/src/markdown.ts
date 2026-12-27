@@ -4,7 +4,7 @@ import { gfmTable } from "micromark-extension-gfm-table";
 import type { RootContent, Table } from "mdast";
 import { snippet } from "./snippet";
 
-// Only construct known, inert elements. Neither URLs nor HTML from an answer
+// Only construct known, inert elements. Neither URLs nor HTML from Markdown
 // become browser resources, navigation targets or executable markup.
 function table(node: Table) {
   const wrapper = document.createElement("div");
@@ -95,7 +95,8 @@ function children(container: HTMLElement | DocumentFragment, nodes: RootContent[
   }
 }
 
-export function renderAnswer(element: HTMLElement, source: string): void {
+// False means the source is displayed literally.
+export function renderMarkdown(element: HTMLElement, source: string): boolean {
   try {
     const tree = fromMarkdown(source, {
       extensions: [gfmTable()],
@@ -105,8 +106,11 @@ export function renderAnswer(element: HTMLElement, source: string): void {
     children(content, tree.children);
     element.replaceChildren(content);
     element.classList.add("formatted");
+    return true;
   } catch {
     // Fail open to literal text if an excessively deep tree cannot render.
+    element.classList.remove("formatted");
     element.textContent = source;
+    return false;
   }
 }

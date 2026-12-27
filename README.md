@@ -183,6 +183,13 @@ the panel. Choose **Copy file contents** to copy the original text,
 including its original line breaks. If copying fails, the file stays
 open so you can try again.
 
+Markdown files up to 64 KiB open with formatting. Toggle **Rich preview**
+under **File viewer options** to see the source or the formatted document.
+This choice applies to other Markdown files in the same chat for this
+session. HTML appears as text and the preview loads no external images.
+**Copy file contents** always copies the source. Larger documents open as
+plain text.
+
 If a batch fails, the earlier selections stay in place. Use **×** to remove one.
 
 Use **Ctrl+V** or **Edit → Paste** with 5,000 characters or more to attach the text as

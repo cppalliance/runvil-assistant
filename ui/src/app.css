@@ -794,15 +794,23 @@
     overflow: hidden;
   }
 
-  .file-source {
+  .file-source, .file-preview {
     margin: 0;
     padding: 16px;
-    font: 13px/1.6 Consolas, monospace;
     overflow: auto;
     tab-size: 4;
     outline-offset: -2px;
     user-select: text;
   }
+
+  .file-source { font: 13px/1.6 Consolas, monospace; }
+
+  .file-preview {
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+
+  .photo-icon { stroke-width: 1.05; }
 
   .file-bar [role="status"] {
     color: var(--secondary);

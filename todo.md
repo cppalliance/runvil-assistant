@@ -18,11 +18,10 @@ and portable ZIP. On this machine ~3s smoke, ~7s smoke plus paste,
 
 ## Current story
 
-Read an attached Markdown document with formatting and switch back to
-its source. Keep Copy file contents exact. Codex sfub uses the Rich preview
-checkbox (photo-light-16) and iM7l defaults it on per chat. Rixd recognizes
-md, mdx, markdown, mdown and mkd. Verify inert links, HTML and code,
-per-chat choice and keyboard order. Bound parsing costs on large input.
+Ctrl+F when focused in the file viewer searches the visible document.
+Use Find in file, Enter, Shift+Enter, F3, up/down and Escape (154702).
+Keep chat and file searches separate. Check narrow overlay, hidden source,
+scrolling long lines, switching files, disposal and returning focus.
 
 ## Verified state
 
@@ -42,6 +41,9 @@ The file-options suite checks keyboard, Escape, clipboard failure, retry,
 and unmodified CRLF at 390px. See target/file-options.png.
 Click a Pasted text preview in the draft or sent message to inspect the
 full snapshot. Show in text field only appears on drafts (196114).
+Rich preview defaults on per chat (sfub, iM7l, Rixd) for md, mdx, markdown,
+mdown and mkd up to 64 KiB. See rich-preview and target/rich-preview.png
+for inert HTML, switching to source, original CRLF copy and other chats.
 Ctrl+Shift+M opens Select model. Alt+M recalls confirmed model/effort
 pairs in this window with three numbered choices. See target/recent-models.png.
 The recent-models and model-keys tests cover draft selection, dismissal,
@@ -74,7 +76,7 @@ See recovery and reconnect suites for interruptions and offline edits.
 Drafts, registered projects and appearance persist locally. Completed
 chats, attachments and quotes stay in memory.
 
-GitHub Actions green through 41f2cd5. Check 5641c4a, HEAD (approvals) and open
+GitHub Actions green through 3dd45c6. Check HEAD (Markdown) and open
 PRs between changes. No PR at last check. Never wait for CI.
 
 ## VibeLight
@@ -104,6 +106,5 @@ codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png. At 1121 × 758
 CSS pixels, sidebar 250 px, header 34 px, conversation 708 px wide,
 composer 14 px from bottom. Compare both 1121 and 390 wide. Either
 installed Codex bundle works. Check exact icons and fonts. Runvil branding.
-Re-rank after each delivery. Next check Rich preview for Markdown
-(417083, source and preview), text selection and search in file viewer,
-and practical project context. Leave GitHub login until late.
+Re-rank after each delivery. Next check text selection in the file viewer,
+side panel toggle and practical project context. Leave GitHub login until late.

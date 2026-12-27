@@ -218,7 +218,15 @@
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.34 5.29V3.96a2 2 0 0 1 2-2H12a2 2 0 0 1 2 2v4.66a2 2 0 0 1-2 2h-1.34M4 5.29h4.66a2 2 0 0 1 2 2v4.67a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7.29a2 2 0 0 1 2-2Z"/></svg>
             Copy file contents
           </button>
-          <button type="button" role="menuitemcheckbox" aria-checked="false">
+          <button type="button" role="menuitemcheckbox" id="rich-preview" aria-checked="true" hidden>
+            <svg class="photo-icon" viewBox="0 0 16 16" aria-hidden="true">
+              <rect x="2" y="2.67" width="12" height="10.66" rx="2"/>
+              <circle cx="10.08" cy="6.53" r="1.5"/>
+              <path d="M2 10.33 3.94 8.4a1.5 1.5 0 0 1 2.12 0L11 13.33"/>
+            </svg>
+            Rich preview
+          </button>
+          <button type="button" role="menuitemcheckbox" id="file-wrap" aria-checked="false">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h11a3 3 0 0 1 0 6h-4m2-2-2 2 2 2M3 15h3"/></svg>
             Word wrap
           </button>
@@ -228,6 +236,7 @@
         </button>
       </div>
       <pre class="file-source" aria-labelledby="file-title" tabindex="0"></pre>
+      <div class="file-preview" aria-labelledby="file-title" tabindex="0" hidden></div>
     </aside>
     <div id="recent-models" class="chat-menu" role="menu" aria-labelledby="recent-title" popover>
       <p><span id="recent-title">Recent models</span><kbd>Alt+M</kbd></p>
