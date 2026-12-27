@@ -20,7 +20,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The host exists only while seeding the vault. The desktop must report
     // the unresolved template without revealing the destination or key hint.
     let seed = McpEnv::empty().with_env(|key| (key == HOST).then(|| "127.0.0.1".into()));
-    for name in ["broken", "demo", "disabled"] {
+    let demo = args.next().unwrap_or_else(|| "demo".into());
+    let demo = demo.to_str().ok_or("Invalid server name")?;
+    for name in ["broken", demo, "disabled"] {
         let host = if name == "broken" {
             format!("${{env:{HOST}}}")
         } else {

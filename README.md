@@ -243,6 +243,10 @@ select the server again to refresh its tools in this chat. Check what
 happened before repeating a call. A refresh never repeats it for you.
 For a fresh catalog without a failure, start a new chat.
 
+Completed MCP calls appear under **Used … integration** with the server
+name you selected, alongside counts of completed local actions. Expand
+the row to see calls in order. Failed and declined calls stay separate.
+
 Each proposed call shows the server, original tool name and JSON arguments.
 If the formatted arguments exceed 64 KiB, the call is blocked before
 approval. Runvil tells you and the model to use smaller arguments.

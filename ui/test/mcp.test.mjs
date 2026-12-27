@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chooseModel, session } from "./desktop.mjs";
 
-async function mcpServer(t, profile, { onCall, names = ["greet"] } = {}) {
+async function mcpServer(t, profile, { onCall, names = ["greet"], serverName = "demo" } = {}) {
   assert.ok(!Object.hasOwn(process.env, "RUNVIL_ASSISTANT_TEST_ONLY_MCP_HOST"));
   const requests = [];
   const server = createServer(async (req, res) => {
@@ -43,7 +43,7 @@ async function mcpServer(t, profile, { onCall, names = ["greet"] } = {}) {
   await once(server, "listening");
   t.after(() => { server.close(); server.closeAllConnections(); });
   const seed = fileURLToPath(new URL("../../target/debug/examples/mcp-fixture.exe", import.meta.url));
-  execFileSync(seed, [join(profile, "vault"), String(server.address().port)], { windowsHide: true });
+  execFileSync(seed, [join(profile, "vault"), String(server.address().port), serverName], { windowsHide: true });
   return requests;
 }
 
@@ -312,6 +312,68 @@ test("only the selected MCP server connects and every call needs its own approva
   assert.deepEqual(requests.map(r => r.method), ["server/discover", "tools/list", "tools/call", "tools/call"]);
   fixture.finish(" reused");
   await page.locator(".answer").getByText("Hello reused", { exact: true }).waitFor();
+  await desktop.close(true);
+});
+
+test("one activity row names the configured integration and counts only completed work", {
+  skip: process.platform !== "win32", timeout: 45000,
+}, async t => {
+  const { profile, fixture, launch } = await session(t);
+  // The service identifies itself as demo. The configured name is different.
+  const name = "team_" + "w".repeat(48);
+  const requests = await mcpServer(t, profile, { serverName: name });
+  const desktop = await launch();
+  const { page } = desktop;
+  await chooseModel(page);
+  await page.setViewportSize({ width: 390, height: 758 });
+  await page.locator("#source").setInputFiles({
+    name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("hello"),
+  });
+  await page.locator("#selected").getByText("note.txt").waitFor();
+  await page.getByRole("button", { name: "MCP servers", exact: true }).click();
+  await page.getByRole("menuitemradio", { name, exact: true }).click();
+  const greet = args => ({ mcpTool: "mcp_" + name + "__greet", args });
+  fixture.requestCommands(greet({}), greet({ who: "Skip" }), "pwd", greet({ who: "Ada" }),
+    { path: "/note.txt" }, "printf done", greet({ who: "Ada" }));
+  await page.locator("#prompt").fill("Greet and check the file");
+  await page.locator("#prompt").press("Enter");
+  const log = page.getByRole("log");
+  const decide = (name, decision = "Allow once") => log.getByRole("region", { name, exact: true })
+    .getByRole("button", { name: decision, exact: true }).click();
+  await decide("MCP tool approval"); // Missing argument is rejected by the server.
+  await decide("MCP tool approval", "Deny");
+  await decide("Command approval");
+  await decide("MCP tool approval");
+  const row = log.locator(".tool-group > summary");
+  const used = "Used " + name + " integration";
+  await log.getByText(used + ", ran a command", { exact: true }).waitFor();
+  await row.press("Enter");
+  await decide("File read approval");
+  await decide("Command approval");
+  await decide("MCP tool approval");
+  await log.locator(".answer").getByText("Hello", { exact: true }).waitFor();
+  fixture.finish(" done");
+  await log.getByText("Hello done", { exact: true }).waitFor();
+
+  // An opened disclosure stays open as successful calls join the same group.
+  assert.equal(await row.count(), 1);
+  if (process.env.ASSISTANT_SCREENSHOT) {
+    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../mcp-mixed.png"), scale: "css" });
+  }
+  assert.equal(await row.textContent(), used + ", read a file, ran 2 commands");
+  assert.equal(await row.getAttribute("aria-description"), name + " · 2 MCP calls");
+  assert.ok(await row.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.parentElement.open));
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const failed = log.getByText(name + " · greet failed", { exact: true });
+  await failed.waitFor();
+  assert.ok(await failed.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  await log.getByText("Declined · " + name + " · greet", { exact: true }).waitFor();
+  const calls = log.getByText(name + " · greet", { exact: true });
+  assert.equal(await calls.count(), 2);
+  await calls.last().press("Enter");
+  await log.locator(".tool-group details[open] .output").getByText("Welcome Ada", { exact: true }).waitFor();
+  assert.equal(await calls.first().evaluate(el => el.parentElement.open), false);
+  assert.equal(requests.filter(r => r.method === "tools/call").length, 3);
   await desktop.close(true);
 });
 

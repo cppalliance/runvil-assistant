@@ -3,11 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — identify the integration alongside local work in activity
+## Next story — show invisible controls in MCP approvals
 
-See the selected MCP server and local counts on one row. Expand it
-to inspect completed calls in order. Keep failed and declined actions
-separate. Preserve the exact configured name and check 390 px.
+Make hidden formatting visible in reviewed keys and values. Block
+ambiguous server/tool names. Keep JSON exact and account for escaped
+bytes before dispatch. Use -2 target/mcp-tags/visible-after-mixed.patch.
 
 ## Architecture checkpoint
 
@@ -22,20 +22,22 @@ loader directly until Runvil exposes its engine-independent PluginSet.
 Main orchestrates on master. Check all three roles every 30 minutes, at
 each handoff and after compaction per AGENTS.md. Preserve active diffs.
 threads (-1) owns removal.ts and elapsed time on recovery. agent_loop
-(-2) owns MCP diagnostics and invisible text in approvals. desktop (-3)
-owns Files tree navigation and MCP activity. Only main integrates,
+(-2) owns MCP approvals and directory path handling. desktop (-3)
+owns Files tree navigation and file mentions. Only main integrates,
 runs desktop/live tests, updates contracts, commits and tracks CI.
 
 ## Queue after architectural prerequisites
 
-Steering retry and catalog guidance complete the loop pair. Next
-mixed MCP activity UI (-3 target/mcp-mixed and mcp-mixed-after-catalog
-patches), invisible arguments (-2 target/mcp-visible), elapsed time,
-Reveal open file UI (-3). Delete recovery and MCP alias clarity follow.
-Earlier history deferred.
+Mixed activity UI followed the steering and catalog pair. Next MCP
+approvals, stable elapsed time (-1 target/registry/terminal), then
+Reveal open file UI (-3). Check trailing slashes from ListDir, Delete
+recovery, MCP aliases and Add to chat on a blank draft. History deferred.
 
 ## Verified state
 
+- Completed actions show the configured integration alongside counts
+  of local work. Failed, declined and interrupted calls stay distinct.
+  Test mcp at 390 px, shell-output, read-preview.
 - MCP catalogs exceeding 64 tools or 64 KiB explain the failure and
   allow manual retry without MCP. Fixture verifies no model request or
   tool dispatch on failure. Test assistant-mcp, mcp and model-tools.
@@ -45,9 +47,6 @@ Earlier history deferred.
 - Click the composer notice to return to a pending review in another
   chat. Offline clears it, reconnect restores it. Test approval-interrupted,
   command-grant, reconnect, file-mentions and read-grant.
-- Grep reports that no files were searched when it made no VFS
-  requests. Keep existing missing-file and oversized-file handling.
-  Test assistant-plugins, search-recovery, search-filters, tool-errors.
 - README.md indexes features and suites. Compare the Codex screenshot in
   Temp, `codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png`.
   At 1121 × 758 CSS pixels, sidebar 250 px, header 34 px, conversation
@@ -59,15 +58,15 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-declined an attachment Read and used ListDir to find a randomly
-named project file before approving one line. MCP uses isolated
-fixtures as live model settings share its vault. Use --select.
+approved scoped Glob and a one-line Read in one turn, then denied
+a fresh Grep. MCP uses isolated fixtures because model settings
+share its vault. Always use --select.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `f7c4ece`. Check 08eba94, e36931c, MCP catalog commit. 08eba94 timed out waiting for the process after shutdown. Local smoke passed 3 more times. CLI retry started.
+Push CI passed through `1afeac5`. Check mixed activity commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `ab85eb8` (150), all seven outlines.

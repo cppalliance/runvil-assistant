@@ -2,10 +2,10 @@ import { renderMarkdown } from "./markdown";
 import { copyButton } from "./clipboard";
 import { menuNavigation } from "./menus";
 import { referenceButton } from "./project-reference";
+import { toolSummary, type Review } from "./tool-summary";
 import type { TurnSource } from "./conversation-copy";
 import type { Decision, Event } from "./protocol";
 
-type Review = Extract<Event, { kind: "mcp" | "review" | "read" | "listDir" | "glob" | "grep" | "passages" }>;
 type Decide = (decision: Decision) => boolean;
 type Output = Extract<Event, { kind: "output" }>;
 
@@ -150,41 +150,9 @@ function details(label: string) {
 function toolGroup(first: Review) {
   const { group, summary } = details("");
   group.className = "tool-group";
-  const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  const path = document.createElementNS(icon.namespaceURI, "path");
-  icon.setAttribute("viewBox", "0 0 20 20");
-  icon.classList.add("tool-icon");
-  icon.setAttribute("aria-hidden", "true");
-  path.setAttribute("d", first.kind === "glob" || first.kind === "grep" || first.kind === "passages"
-    ? "M15 8.8a6.2 6.2 0 1 1-12.4 0 6.2 6.2 0 1 1 12.4 0Zm-1.8 4.4 4.3 4.3"
-    : first.kind === "listDir"
-    ? "M2 5a2 2 0 0 1 2-2h3l3 3h6a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2ZM2 8h16"
-    : first.kind === "read"
-    ? "M6 2h6l4 4v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2ZM11 2v5h5M7 10h6M7 13h4"
-    : "M4.5 3.5h11A2.5 2.5 0 0 1 18 6v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 2 14V6a2.5 2.5 0 0 1 2.5-2.5ZM5.5 7l3 3-3 3m5 0h4");
-  icon.append(path);
-  const label = document.createTextNode("");
-  summary.append(icon, label);
-  const paths = new Set<string>();
-  const counts = new Map<Exclude<Review["kind"], "grep" | "passages">, number>();
-
+  const count = toolSummary(summary, first);
   function append(request: Review, item: HTMLDetailsElement) {
-    if (request.kind === "read") paths.add(request.path);
-    const category = request.kind === "grep" || request.kind === "passages" ? "glob" : request.kind;
-    counts.set(category, category === "read" ? paths.size : (counts.get(category) ?? 0) + 1);
-    const parts = Array.from(counts, ([kind, total], index) => {
-      const count = total.toString();
-      let text: string;
-      switch (kind) {
-        case "read": text = total === 1 ? "Read a file" : "Read " + count + " files"; break;
-        case "listDir": text = total === 1 ? "Listed files" : "Listed files " + count + " times"; break;
-        case "glob": text = total === 1 ? "Searched files" : "Searched files " + count + " times"; break;
-        case "mcp": text = total === 1 ? "Called an MCP tool" : "Made " + count + " MCP calls"; break;
-        case "review": text = total === 1 ? "Ran a command" : "Ran " + count + " commands"; break;
-      }
-      return index ? text.toLowerCase() : text;
-    });
-    label.textContent = parts.join(", ");
+    count(request);
     group.append(item);
   }
   return { group, append };
@@ -515,6 +483,7 @@ export function activity(model: string, filenames: string[], source: TurnSource,
       link.role = "link";
       item.summary.replaceChildren(label + " · ", link);
     }
+    if (request.kind === "mcp") item.summary.classList.add("mcp-call");
     if (searchPath) item.summary.title = summary;
     const location = document.createElement("p");
     if (request.kind === "review") {
@@ -551,6 +520,7 @@ export function activity(model: string, filenames: string[], source: TurnSource,
   function uncertainCall(request: Extract<Review, { kind: "mcp" }>) {
     const { tool, target, detail } = describe(request);
     const item = details("Outcome unknown · " + tool);
+    item.summary.classList.add("mcp-call");
     item.group.className = "history";
     const location = document.createElement("p");
     location.textContent = detail;

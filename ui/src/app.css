@@ -1720,7 +1720,11 @@
     display: flex;
     gap: 7px;
     align-items: center;
-    white-space: normal;
+    white-space: pre-wrap;
+  }
+
+  .history .mcp-call {
+    white-space: pre-wrap;
   }
 
   .history summary:has(> .file-reference) {
