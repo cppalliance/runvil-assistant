@@ -3,6 +3,7 @@ import { imagePreview } from "./image-preview";
 import { fileViewer } from "./file-viewer";
 import { FollowUps, queueView } from "./follow-ups";
 import type { Outgoing } from "./follow-ups";
+import { PromptHistory } from "./prompt-history";
 import { projectGroups } from "./projects";
 import { desktopMenus } from "./menus";
 import { titlebar } from "./titlebar";
@@ -179,6 +180,7 @@ const catalog = modelCatalog(picker, command => transmit(command), useModel);
 
 type Chat = {
   queue: FollowUps;
+  history: PromptHistory;
   richPreview?: boolean;
   quotes: string[];
   pinned: boolean;
@@ -516,6 +518,7 @@ function addChat(draft?: Draft): Chat {
   button.textContent = "New chat";
   const chat: Chat = {
     queue: new FollowUps(),
+    history: new PromptHistory(),
     quotes: [],
     id: crypto.randomUUID(), button, project: activeProject, title: null, pinned: false,
     text: prompt.value, model: defaultModel, effort: null,
@@ -546,6 +549,7 @@ prompt.oninput = () => {
   if (interrupted && interrupted.turn.chat === active) interrupted.restored = false;
   if (!active && prompt.value.trim()) active = addChat();
   if (active) {
+    active.history.reset();
     active.text = prompt.value;
     if (!active.body.childElementCount) {
       labelDraft(active);
@@ -696,6 +700,7 @@ function draft(chat: Chat): Outgoing | undefined {
 }
 
 function clearDraft(chat: Chat) {
+  chat.history.reset();
   delete chat.selection;
   chat.quotes = [];
   showQuotes();
@@ -711,6 +716,7 @@ function canEditQueued() {
 }
 
 function loadComposer(chat: Chat, message: Outgoing) {
+  chat.history.reset();
   prompt.value = chat.text = message.prompt;
   chat.quotes = message.quotes;
   if (message.files.length) chat.selection = { kind: "ready", files: message.files };
@@ -778,6 +784,7 @@ function startTurn(chat: Chat, message: Outgoing): boolean {
     prompt: text, quotes, files: files.map(file => file.payload),
   })) return false;
   if (chat === active) markUnread(chat.button, false);
+  chat.history.record(text);
   chat.model = model;
   const view = turn(text, model, files, quotes);
   pending = {
@@ -991,9 +998,33 @@ retry.onclick = () => {
   reconnect();
   prompt.focus();
 };
+function recall(event: KeyboardEvent) {
+  if (!active || active.queue.editing || event.defaultPrevented || event.isComposing
+    || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey
+    || prompt.selectionStart !== prompt.value.length) return;
+  const older = event.key === "ArrowUp";
+  if (!older && event.key !== "ArrowDown") return;
+  const last = active.queue.messages.at(-1);
+  if (older && !prompt.value && last) {
+    if (canEditQueued()) {
+      event.preventDefault();
+      editQueued(last);
+    }
+    return;
+  }
+  const text = active.history.step(prompt.value, older);
+  if (text === undefined) return;
+  event.preventDefault();
+  prompt.value = active.text = text;
+  prompt.setSelectionRange(text.length, text.length);
+  prompt.setCustomValidity("");
+  refresh();
+}
+
 send.onclick = submit;
 queue.onclick = queueDraft;
 prompt.onkeydown = event => {
+  recall(event);
   if (!event.defaultPrevented && !event.isComposing && event.ctrlKey && !event.altKey && !event.shiftKey
     && event.code === "KeyZ" && undoQueuedEdit()) {
     event.preventDefault();

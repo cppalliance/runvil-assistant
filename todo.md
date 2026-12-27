@@ -14,10 +14,9 @@ and UI checks. No live provider calls. Use `ui/test/<suite>.test.mjs`.
 
 ## Current story
 
-Recall from an empty composer with ArrowUp (774610 h3, wkMT).
-Edit the last queued message first. Otherwise recall sent text in this
-chat. Verify caret, modifiers, arrow down, switching chats and no send.
-**Run VibeLight after the next commit at offset 100.**
+**Run VibeLight now at offset 100 from 7c15d22.** Review all outlines
+using ../vibelight/tools/vibelight.md, reconcile and prioritize the next
+visible change. Verify the portable ZIP from this commit in parallel.
 
 ## Verified state
 
@@ -37,6 +36,9 @@ See queue-grip for drag/keyboard moves during completion (227463, APJO).
 See queue-edit (774610, 509236) for editing, Ctrl+Z, draft restoration,
 attachments and Stop. If editing outlasts the running turn, restoring
 the message pauses the queue until Resume. This is a local safety choice.
+See prompt-history for ArrowUp from empty, queue before history, latest
+20 sent prompts per chat, Down to clear and typing to disengage (wkMT,
+hauU, 774610). Prior files and quotes never come back with sent text.
 
 See zoom for pointer, keyboard and fit (uHQz and zi5V). See file-viewer,
 paste, file-options, rich-preview, file-find and find-options for text
@@ -67,7 +69,7 @@ See recovery and reconnect suites for interruptions and offline edits.
 Drafts, registered projects and appearance persist locally. Completed
 chats, attachments and quotes stay in memory.
 
-GitHub Actions green through 6ccbd9f. Check HEAD (edit queued message)
+GitHub Actions green through 6ccbd9f. Check 88b566c and HEAD (history)
 and open PRs between changes. No PR at last check. Never wait for CI.
 
 ## VibeLight

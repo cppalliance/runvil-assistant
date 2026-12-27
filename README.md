@@ -296,6 +296,12 @@ press **Ctrl+Z** once more. Both actions restore your previous draft,
 including its files, selection and passages. If the chat is now idle,
 choose **Resume** when you're ready.
 
+In an empty composer, press **↑** to edit the last message still waiting.
+If nothing is queued, **↑** cycles through the last 20 prompts sent in
+this chat. Press **↓** to move toward newer prompts and back to an empty
+composer. Recalled text leaves the current files and passages in place.
+Typing ends history navigation. The history stays in this window.
+
 Stop, a provider error, an incomplete answer or a disconnect pauses the
 remaining messages. Choose **Resume** to continue with the model selected in
 that chat. Check the last answer first. A lost connection can leave the last
