@@ -3,11 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — keep deleted first drafts gone across reconnect
+## Next story — keep the file open while editing earlier mentions
 
-Rejoin and delete an unsent chat. A delayed Remember from the first
-connection cannot restore the removed row or override newer text.
-Use -1 target/registry/terminal/writer/draft-writer.patch.
+Preview a draft @ link, then insert another before it. Keep the
+unchanged file open and preserve keyboard focus. Close if the actual
+target disappears. See -3 target/draft-preview-owner.patch.
 
 ## Architecture checkpoint
 
@@ -28,13 +28,17 @@ runs desktop/live tests, updates contracts, commits and tracks CI.
 
 ## Queue after architectural prerequisites
 
-Model replay protection followed inline file mentions. Next first
-draft recovery, then UI keep an open file when another mention is
-inserted before it. Also queue Delete retry, Glob scope and clearer
-path labels. Earlier transcript history deferred.
+Model replay and first-draft saves cover the loop pair. Next maintain
+the open preview across edits, support /project/ lookups (-2 target/
+project-approval/project-prefix.patch), Delete retry (-1 removal.ts plus
+target/delete-recheck/delete.patch), clearer tool labels and Glob scope.
+Earlier transcript history deferred.
 
 ## Verified state
 
+- A superseded socket can no longer replace the received draft list.
+  Delete and its list update remain separate. A reload before the list
+  arrives can lose a deletion. Test server, window, recovery, reconnect.
 - Chats with private provider replay data require their original
   Runvil server/model ID. A different ID leaves the draft intact.
   Test context-guard, live-context, model-tools and recent-models.
@@ -44,9 +48,6 @@ path labels. Earlier transcript history deferred.
 - MCP descriptions include the verified original name even for hashed
   aliases. The fixture denies contacts.write then dispatches only
   contacts.read. Test assistant-mcp, mcp, model-tools.
-- ListDir uses literal JSON exclusions in approvals and history.
-  Empty patterns need correction before approval. Test projects,
-  search-filters, model-tools.
 - README.md indexes features and suites. Compare the Codex screenshot in
   Temp, `codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png`.
   At 1121 × 758 CSS pixels, sidebar 250 px, header 34 px, conversation
@@ -58,15 +59,15 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-confirmed scoped Glob and Read then a denied Grep with the same model.
-The first Grep deviated from expected arguments and was blocked. The
-diagnostic rerun passed. Use --select. Switch models and MCP on fixtures.
+delayed a workspace save across reconnect and confirmed a removed
+draft stayed gone. Two disposable chats approved and denied Read.
+Use --select. Model switches and MCP use isolated fixtures.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `5a0a6ed`. Check eee53ad, model replay commit.
+Push CI passed through `eee53ad`. Check e74b42e, draft ownership commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `ab85eb8` (150), all seven outlines.

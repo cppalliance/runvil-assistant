@@ -36,6 +36,8 @@ impl Folder {
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct State {
+    #[serde(skip)]
+    editor: Arc<()>,
     items: Vec<Draft>,
     selected: Option<u32>,
     #[serde(default)]
@@ -123,12 +125,25 @@ pub(super) type Picker = Arc<dyn Fn() -> Option<PathBuf> + Send + Sync>;
 
 #[derive(Clone)]
 pub(super) struct Updates {
+    editor: Arc<()>,
     snapshots: watch::Sender<Option<State>>,
     pub(super) failure: watch::Receiver<bool>,
     pub(super) pick: Picker,
 }
 
 impl Updates {
+    /// Only the current window can replace the complete first-message snapshot.
+    /// Changing writers alone must not trigger a disk write.
+    pub(super) fn claim_drafts(&mut self) {
+        self.editor = Arc::new(());
+        self.snapshots.send_if_modified(|current| {
+            if let Some(state) = current {
+                state.editor = Arc::clone(&self.editor);
+            }
+            false
+        });
+    }
+
     /// Forget only the folder association. A repeated request after a
     /// lost acknowledgement is safe. No filesystem operation on the root.
     /// True means state is available and the project is now absent, even
@@ -186,6 +201,9 @@ impl Updates {
     pub(super) fn remember(&self, drafts: Drafts) {
         self.snapshots.send_if_modified(|current| {
             let Some(state) = current else { return false };
+            if !Arc::ptr_eq(&state.editor, &self.editor) {
+                return false;
+            }
             state.items = drafts.items;
             state.selected = drafts.selected;
             state.appearance = drafts.appearance;
@@ -316,6 +334,10 @@ pub(super) async fn start(storage: Storage) -> (Updates, tokio::task::JoinHandle
             }
         }
     };
+    let editor = initial
+        .as_ref()
+        .map(|state| Arc::clone(&state.editor))
+        .unwrap_or_default();
     let (snapshots, mut rx) = watch::channel(initial);
     let (status, failure) = watch::channel(false);
     let writer = tokio::spawn(async move {
@@ -346,6 +368,7 @@ pub(super) async fn start(storage: Storage) -> (Updates, tokio::task::JoinHandle
     });
     (
         Updates {
+            editor,
             snapshots,
             failure,
             pick: Arc::new(|| None),

@@ -153,6 +153,7 @@ async fn session(
     catalog: Catalog,
 ) -> Option<()> {
     let hello = authenticate(socket, &token).await?;
+    updates.claim_drafts();
     let (mut active, mut writer) = if let Some(key) = &hello.recover {
         chats.lock().await.resume(key, hello.seen).map(join).unzip()
     } else {

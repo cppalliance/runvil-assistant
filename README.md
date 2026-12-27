@@ -163,6 +163,9 @@ To delete a chat, open **•••** or right-click its title and choose **Delet
 **Ctrl+Shift+Delete** opens the confirmation for the current chat.
 Cancel or press Escape to keep it. Finish or stop the running request first.
 Deletion removes this app's in-memory history and updates saved drafts.
+After the app receives the revised draft list, a delayed save from an
+older connection cannot bring back a deleted draft. If you close the
+window before the updated list reaches the app, the old list may reopen.
 It cannot recall anything already sent to a provider.
 
 Reloading the window keeps the selected project even before you type a

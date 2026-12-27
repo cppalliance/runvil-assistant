@@ -557,3 +557,46 @@ async fn a_late_socket_cannot_overwrite_a_reloaded_draft_after_the_terminal() {
     .await
     .unwrap();
 }
+
+#[tokio::test]
+async fn deleted_first_draft_must_not_reappear_after_a_late_remember() {
+    async fn remember(socket: &mut Socket, items: Value) {
+        let command = json!({"kind":"remember","drafts":{"items":items,"selected":0}});
+        socket
+            .send(Message::text(command.to_string()))
+            .await
+            .unwrap();
+        let fence = json!({"kind":"listFolder","id":"fence","project":"missing","path":"/project"});
+        assert_eq!(round_trip(socket, fence).await["kind"], "folder");
+    }
+    time::timeout(Duration::from_secs(12), async {
+        let server = Server::bind().await.unwrap();
+        let token = server.window_token();
+        let origin = server.origin();
+        let address = origin.strip_prefix("http://").unwrap();
+        let (stop, stopped) = oneshot::channel();
+        let task = tokio::spawn(server.serve(async move { stopped.await.unwrap() }));
+        let hello = json!({"token":token});
+        let (mut old, _) = rejoin(address, &origin, hello.clone()).await;
+        let draft = |text| {
+            json!({
+                "model":" ","title":null,"text":text,"project":null,"effort":null,"pinned":false
+            })
+        };
+        let keep = draft("keep me");
+        let previous = json!([keep, draft("delete me")]);
+        remember(&mut old, previous.clone()).await;
+        let (mut current, ready) = rejoin(address, &origin, hello.clone()).await;
+        assert_eq!(ready["drafts"]["items"], previous);
+        let command = json!({"kind":"delete","thread":"draft-id"});
+        assert_eq!(round_trip(&mut current, command).await["removed"], true);
+        remember(&mut current, json!([keep])).await;
+        remember(&mut old, previous).await;
+        let (_, ready) = rejoin(address, &origin, hello).await;
+        assert_eq!(ready["drafts"]["items"], json!([keep]));
+        stop.send(()).unwrap();
+        task.await.unwrap().unwrap();
+    })
+    .await
+    .unwrap();
+}
