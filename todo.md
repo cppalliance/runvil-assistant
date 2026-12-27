@@ -6,11 +6,12 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Move minimize, maximize, restore, drag and close into the Windows
-title bar. Limit Tauri capabilities to the exact loopback origin and
-main window. Keep native controls on startup failure. Test controls
-while the chat socket is unavailable. Follow with a project sidebar and
-activity timeline using the user's real Codex screenshot.
+Add new project from the sidebar. Choose a local folder, collapse and
+expand it, start a chat in it and restore the grouped draft on restart.
+Do not send local paths to providers. Inspect sidebarElectron.addGenericWorkspaceRoot,
+newThreadInGroup and collapseFolder. Next let Read inspect approved files
+via runvil-vfs RealBackend::rooted with read-only access. Keep Bashkit
+isolated. Follow with the activity timeline from the real screenshot.
 
 ## Where to resume
 
@@ -54,9 +55,9 @@ Long replies can be read while streaming. Scroll to bottom resumes following.
 Delete via the sidebar or Ctrl+Shift+Delete with confirmation. The Rust
 server acknowledges removal, then the UI updates draft storage.
 Use tools/build-portable.ps1 to build and exercise the Windows ZIP from
-an isolated directory. Last verified with app features through 12aa185.
-Check Actions and PR feedback after each commit. Green through 65a5635.
-Check the desktop layout and menu commits.
+an isolated directory. Last verified with the Windows title bar in this commit.
+Check Actions and PR feedback after each commit. Green through ef2871b.
+Check menu and window control commits.
 The real WebView2 test uses a temporary standard
 user on disposable GitHub runners, with its own profile. Verify each push.
 
@@ -77,7 +78,8 @@ Measure against the user's real Codex screenshot in Temp named
 codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png. At 1121 × 758
 CSS pixels (half size) the sidebar is 250 px, header 34 px, conversation
 708 px wide with its composer 14 px above the bottom. Test both 1121
-and 390 wide. First pass includes window menus and Runvil branding. Ctrl+/ lists
+and 390 wide. Title bar uses exact-origin Tauri permissions and keeps the native frame
+if setup fails. First pass includes menus and Runvil branding. Ctrl+/ lists
 shortcuts. View switches the current window's theme. Use target/chat.png after a local desktop test.
 Either installed Codex bundle is suitable. In app/resources/webview.asar
 look up sidebarElectron.newThread, home.hero.workModeWhatShouldWeWorkOn

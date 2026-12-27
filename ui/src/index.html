@@ -9,7 +9,7 @@
   </head>
   <body>
     <a class="skip" href="#prompt">Skip to message</a>
-    <header>
+    <header data-tauri-drag-region>
       <button type="button" class="icon" id="toggle" aria-controls="sidebar" aria-expanded="true" aria-keyshortcuts="Control+B Control+Shift+S" aria-label="Hide sidebar" title="Hide sidebar">
         <svg viewBox="0 0 20 20" aria-hidden="true">
           <rect x="2.5" y="3" width="15" height="14" rx="3"/>
@@ -24,6 +24,20 @@
       </button>
       <div id="shortcuts"></div>
       <div id="menus" role="group" aria-label="Application menus"></div>
+      <div id="window-controls" hidden>
+        <button type="button" class="minimize" aria-label="Minimize" title="Minimize">
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h8"/></svg>
+        </button>
+        <button type="button" class="maximize" aria-label="Maximize" title="Maximize">
+          <svg viewBox="0 0 12 12" aria-hidden="true">
+            <rect x="2" y="2" width="8" height="8" rx="1"/>
+            <path d="M3.5 2.5v-1h7v7h-1M1.5 3.5h7v7h-7z"/>
+          </svg>
+        </button>
+        <button type="button" class="close" aria-label="Close window" title="Close window">
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 2 8 8m0-8-8 8"/></svg>
+        </button>
+      </div>
     </header>
     <nav id="sidebar" aria-label="Chats">
       <div id="brand">

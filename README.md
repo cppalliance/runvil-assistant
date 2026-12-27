@@ -39,6 +39,8 @@ and Delete menu. A small spinner marks the chat currently in progress.
 Choose **View** to switch between the dark and light themes for this
 window. **Help → Keyboard Shortcuts** or **Ctrl+/** lists common actions.
 Press Alt with F, E, V or H to open a menu and use the arrows to navigate.
+On Windows the top bar also moves, minimizes, maximizes and closes the
+window. These controls remain available while the chat reconnects.
 
 Runvil Assistant reads your Runvil default model and provider settings. To
 override the model for a chat, click the model name below the message.

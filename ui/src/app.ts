@@ -1,6 +1,7 @@
 import { fileList, fileTransfers, read } from "./attachment";
 import { imagePreview } from "./image-preview";
 import { desktopMenus } from "./menus";
+import { titlebar } from "./titlebar";
 import type { Picked, Selection } from "./attachment";
 import type { Drafts } from "./protocol";
 import { connect } from "./connection";
@@ -37,6 +38,10 @@ const recents = element("recents", HTMLButtonElement);
 const previousChat = element("previous", HTMLButtonElement);
 const nextChat = element("next", HTMLButtonElement);
 const narrow = matchMedia("(width < 720px)");
+
+void titlebar(element("window-controls", HTMLElement)).catch(() => {
+  // This host keeps the native title bar if the replacement is unavailable.
+});
 
 function setSidebar(open: boolean) {
   sidebar.hidden = !open;

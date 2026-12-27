@@ -59,6 +59,21 @@ fn launch() -> Result<(), Problem> {
         server
     };
     let url = tauri::Url::parse(&server.origin()).map_err(|e| Problem::Startup(e.into()))?;
+    #[cfg(windows)]
+    app.add_capability(
+        tauri::ipc::CapabilityBuilder::new("assistant-titlebar")
+            .local(false)
+            .remote(url.to_string())
+            .window("main")
+            .permission("core:window:allow-is-maximized")
+            .permission("core:window:allow-toggle-maximize")
+            .permission("core:window:allow-minimize")
+            .permission("core:window:allow-close")
+            .permission("core:window:allow-set-decorations")
+            .permission("core:window:allow-start-dragging")
+            .permission("core:window:allow-internal-toggle-maximize"),
+    )
+    .map_err(|e| Problem::Startup(e.into()))?;
     let bootstrap = format!(
         "if (location.origin === '{}') Object.defineProperty(window, 'assistantToken', {{ value: '{}' }});",
         server.origin(),

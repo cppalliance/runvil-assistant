@@ -778,10 +778,14 @@ async function start(cleanup, profile, fixture, binary) {
   await page.waitForURL("http://127.0.0.1:*/");
   const origin = page.url();
   await page.waitForFunction(() => document.getElementById("connection")?.textContent === "");
-  return { page, async close() {
-    execFileSync("powershell.exe", ["-NoProfile", "-Command",
-      `if (-not (Get-Process -Id ${app.pid}).CloseMainWindow()) { exit 1 }`],
-      { windowsHide: true });
+  return { page, async close(useTitlebar = false) {
+    if (useTitlebar) {
+      await page.getByRole("button", { name: "Close window" }).click();
+    } else {
+      execFileSync("powershell.exe", ["-NoProfile", "-Command",
+        `if (-not (Get-Process -Id ${app.pid}).CloseMainWindow()) { exit 1 }`],
+        { windowsHide: true });
+    }
     const [code] = await Promise.race([exited, delay(4000, ["timeout"], { ref: false })]);
     assert.equal(code, 0);
     await browser.close();
@@ -802,6 +806,7 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   const { page } = desktop;
   await page.setViewportSize({ width: 1121, height: 758 });
   const prompt = page.getByRole("textbox", { name: "Message" });
+  await page.getByRole("button", { name: "Minimize", exact: true }).waitFor();
   if (process.env.ASSISTANT_SCREENSHOT) await page.screenshot({ path: process.env.ASSISTANT_SCREENSHOT });
   await page.waitForFunction(() => document.activeElement?.id === "prompt");
   await prompt.fill("First draft\nline two");
@@ -981,6 +986,12 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   const reconnect = page.getByRole("button", { name: "Reconnect" });
   await reconnect.waitFor();
   await prompt.fill("Written while offline");
+  const maximize = page.getByRole("button", { name: "Maximize", exact: true });
+  const restore = page.getByRole("button", { name: "Restore", exact: true });
+  await maximize.click();
+  await restore.click();
+  await maximize.waitFor();
+  assert.ok(await reconnect.isVisible());
   await reconnect.click();
   await page.waitForFunction(() => document.getElementById("connection")?.textContent === "");
   assert.equal(await prompt.inputValue(), "Written while offline");
@@ -1009,7 +1020,7 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   await page.locator("#selected").getByRole("img", { name: "paste.png" }).waitFor();
   await checkRename(page, prompt);
   const count = fixture.exchanges.length;
-  await desktop.close();
+  await desktop.close(true);
   const path = join(profile, "state", "drafts.json");
   const contents = await readFile(path, "utf8");
   assert.doesNotMatch(contents, /private.txt|excluded-attachment|Hello there|printf|café|sk-or-test|paste.png|data:image/);
