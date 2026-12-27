@@ -55,6 +55,13 @@ impl Project {
     }
 }
 
+pub(super) fn visible_child(path: &str, entry: &Entry) -> bool {
+    matches!(entry.stat.file_type, FileType::File | FileType::Directory)
+        && !entry.name.contains('/')
+        && Project::supports_label(&entry.name)
+        && project::directory(&format!("{path}/{}", entry.name))
+}
+
 fn children(path: &str, entries: Vec<Entry>) -> Result<Vec<FolderEntry>, &'static str> {
     // Runvil returns one complete directory. Do not present a partial tree.
     if entries.len() > MAX_ENTRIES {
@@ -62,17 +69,11 @@ fn children(path: &str, entries: Vec<Entry>) -> Result<Vec<FolderEntry>, &'stati
     }
     let mut result = Vec::new();
     for entry in entries {
-        let directory = match entry.stat.file_type {
-            FileType::Directory => true,
-            FileType::File => false,
-            _ => continue,
-        };
-        let name = entry.name;
-        if !name.contains('/')
-            && Project::supports_label(&name)
-            && project::directory(&format!("{path}/{name}"))
-        {
-            result.push(FolderEntry { name, directory });
+        if visible_child(path, &entry) {
+            result.push(FolderEntry {
+                name: entry.name,
+                directory: entry.stat.file_type == FileType::Directory,
+            });
         }
     }
     result.sort_by_cached_key(|entry| (!entry.directory, entry.name.to_lowercase()));

@@ -3,11 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — keep usable files visible alongside excluded paths
+## Next story — distinguish repeated Grep queries by their paths
 
-Find and list a project file next to a mixed-case .GiT directory.
-Files, @ matches, ListDir and Glob must agree on usable children.
-Keep Shell on its private temporary tree.
+Show the virtual path for the same search in two different files, in
+activity and Copy as Markdown. Update ui/test/live-grep.mjs to expect
+"Grep · orchard in /sample.txt". Test narrow layout and multiline copy.
 
 ## Architecture checkpoint
 
@@ -21,21 +21,27 @@ loader directly until Runvil exposes its engine-independent PluginSet.
 
 Main orchestrates on master. Check all three roles every 30 minutes, at
 each handoff and after compaction per AGENTS.md. Preserve active diffs.
-threads (-1) prepared removal.ts + target/delete-caller.patch and
-target/read-grant. Also target/history/threads-history.patch and
-server test. Checking Stop races. desktop (-3) owns Grep paths, prepared
-target/read-grant-ui.patch plus previous turn tests, checks Files.
-agent_loop (-2) prepared target/live-read-grant.mjs
-and fixes mixed-case .GiT in project listings (assistant-plugins).
+threads (-1) works on a lost Stop at target/stop-reconnect and has
+removal.ts + target/delete-caller.patch and target/read-grant ready.
+desktop (-3) owns Grep paths and Tab completion and prepared target/read-grant-ui.patch,
+diff-toggle.patch and diff file opening. agent_loop (-2) prepared
+target/live-read-grant.mjs and target/temporary-read.patch + regression.
+Checks Shell results. Threads prepares live Stop, desktop reviews layout.
+Main runs live tests, integrates and reports each commit in chat.
 
 ## Queue after architectural prerequisites
 
-Stale MCP recovery is first after approval focus UI. Next .GiT, then
-Grep paths UI (main update live-grep label). These edits free -3 activity.ts
-for the one-file Read grant. Then delete and transcript recovery.
+Two loop fixes (MCP refresh and project listing) since approval focus UI.
+After Grep, prioritize temporary Read aliases and one-file Read grants.
+Then diff folding, dropped Stop, delete recovery and opening project
+files from diffs. Earlier history deferred by owner. Scratch kept only.
 
 ## Verified state
 
+- Project @, ListDir, Glob and Grep now share Files visibility rules.
+  Exclude mixed-case .GiT and unsafe names. Preserve .github, .gitignore,
+  Unicode names and Shell isolation. Test project_entries, file-mentions,
+  file-filter, projects.
 - On ToolTransport, reselecting the server refreshes that chat's pack
   on the same RunHandle. No call replay. Ordinary errors keep the pack.
   Test assistant-mcp and mcp.
@@ -45,12 +51,6 @@ for the one-file Read grant. Then delete and transcript recovery.
 - Model input admission includes history, workspace and instructions
   before MCP discovery. Tool schemas are outside Runvil's estimate.
   Test assistant-chat, input-limit, mcp, project-instructions, model-tools.
-- Review expiry at five minutes wins even if the decision is queued.
-  No toolStarted on timeout. Test assistant-chat, command-grant,
-  escape-stop and reconnect.
-- @release notes matches filenames containing spaces. Escape and @ plus
-  immediate space keep text literal. Test mention-spaces (390px),
-  file-mentions, file-filter, model-command and prompt-history.
 - README.md indexes features and suites. Compare the Codex screenshot in
   Temp, `codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png`.
   At 1121 × 758 CSS pixels, sidebar 250 px, header 34 px, conversation
@@ -60,17 +60,18 @@ for the one-file Read grant. Then delete and transcript recovery.
 
 Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
-two real local Qwen turns on the integrated build per AGENTS.md. Keep
-fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-reopened MCP without selecting a server or sending an extra prompt.
-One approved Read completed and a second was declined. The changing
-catalog and removed-tool case used the real plugin on loopback fixtures.
+two real local Ornith turns on the integrated build per AGENTS.md. Keep
+fixtures in CI. Latest live pair on unsloth/unsloth/Ornith-1.5-122B-GGUF:Q8_0
+passed projectCheck and discoveryCheck via --select. Verified exact
+selector and separate approvals. Repeated discovery on the release
+binary with .GiT and an unsafe name. Only the intended file appeared.
+Do not substitute the global default.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `d561566`. Check eed1563, MCP refresh commit.
+Push CI passed through `a942ca8`. Check project visibility commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `ab85eb8` (150), all seven outlines.

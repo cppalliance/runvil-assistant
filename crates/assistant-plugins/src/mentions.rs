@@ -74,7 +74,7 @@ async fn search(
     query: &str,
 ) -> Result<Vec<String>, &'static str> {
     let listing = grant.open().map_err(|_| UNAVAILABLE)?;
-    let files = Files::new(
+    let files = Files::project(
         listing
             .acquire(Origin::new("mentions"))
             .map_err(|_| UNAVAILABLE)?,

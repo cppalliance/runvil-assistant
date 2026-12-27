@@ -39,6 +39,7 @@ const SHELL_TIMEOUT: &str = "Shell reached its time limit. Changes to temporary 
 
 struct Files {
     access: Access,
+    project: bool,
     read: AtomicBool,
     filled_prefix: AtomicBool,
     listed: AtomicBool,
@@ -50,11 +51,19 @@ impl Files {
     fn new(access: Access) -> Self {
         Self {
             access,
+            project: false,
             read: false.into(),
             filled_prefix: false.into(),
             listed: false.into(),
             file_stat: OnceLock::new(),
             other_access: false.into(),
+        }
+    }
+
+    fn project(access: Access) -> Self {
+        Self {
+            project: true,
+            ..Self::new(access)
         }
     }
 
@@ -72,7 +81,7 @@ impl Files {
 impl ToolFiles for Files {
     fn request(&self, op: VfsOp) -> BoxFuture<'_, Result<VfsOutcome, VfsError>> {
         Box::pin(async move {
-            let result = self.access.perform(&op);
+            let mut result = self.access.perform(&op);
             // std/Read returns ordinary model text for some failures.
             // Observe the actual range read instead of guessing from text
             // that could itself be the contents of the requested file.
@@ -86,7 +95,12 @@ impl ToolFiles for Files {
             {
                 self.filled_prefix.store(true, Ordering::Relaxed);
             }
-            if result.is_ok() && matches!(op, VfsOp::List { .. }) {
+            if let (VfsOp::List { path }, Ok(VfsOutcome::Entries(entries))) = (&op, &mut result) {
+                // VFS grants apply to the parent directory. Filter children
+                // before a walker tries to open an excluded path.
+                if self.project {
+                    entries.retain(|entry| listing::visible_child(path, entry));
+                }
                 self.listed.store(true, Ordering::Relaxed);
             }
             if let (VfsOp::Stat { path }, Ok(VfsOutcome::Stat(stat))) = (op, &result)
@@ -108,15 +122,20 @@ enum Workspace {
 }
 
 impl Workspace {
-    fn open(self, temporary: &VfsRef) -> Result<VfsRef, &'static str> {
-        match self {
-            Self::Temporary => Ok(temporary.clone()),
-            Self::Attachment(path) => Ok(VfsRef::builder()
+    fn open(self, temporary: &VfsRef, origin: Origin) -> Result<Files, &'static str> {
+        let acquire = |vfs: &VfsRef| {
+            vfs.acquire(origin)
+                .map_err(|_| "Workspace files unavailable.")
+        };
+        let copies = match self {
+            Self::Temporary => temporary.clone(),
+            Self::Attachment(path) => VfsRef::builder()
                 .mount("/", temporary.clone())
                 .policy(project::Scope::File(path))
-                .build()),
-            Self::Project(grant) => grant.open(),
-        }
+                .build(),
+            Self::Project(grant) => return acquire(&grant.open()?).map(Files::project),
+        };
+        acquire(&copies).map(Files::new)
     }
 }
 
@@ -556,23 +575,18 @@ async fn execute(request: Request, run: &plugins::Run, vfs: &VfsRef) {
         let _ = result.send(Err(QUEUE_TIMEOUT));
         return;
     }
-    let approved = match workspace.open(vfs) {
+    let files = match workspace.open(vfs, Origin::new(call.name.clone())) {
         Ok(files) => files,
         Err(message) => {
             let _ = result.send(Err(message));
             return;
         }
     };
-    let Ok(access) = approved.acquire(Origin::new(call.name.clone())) else {
-        let _ = result.send(Err("Workspace files unavailable."));
-        return;
-    };
     // Opening a project grant may itself have blocked past the deadline.
     if Instant::now() >= deadline {
         let _ = result.send(Err(QUEUE_TIMEOUT));
         return;
     }
-    let files = Files::new(access);
     let answer = tokio::select! {
         biased;
         () = result.closed() => return,
@@ -1120,8 +1134,10 @@ mod tests {
         access.write("/one", b"allowed").unwrap();
         access.write("/two", b"private").unwrap();
         drop(access);
-        let grant = Workspace::Attachment("/one".into()).open(&memory).unwrap();
-        let access = grant.acquire(Origin::new("test")).unwrap();
+        let access = Workspace::Attachment("/one".into())
+            .open(&memory, Origin::new("test"))
+            .unwrap()
+            .access;
         assert_eq!(access.read("/one").unwrap(), b"allowed");
         assert!(access.read("/two").is_err());
         assert!(access.list("/").is_err());
@@ -1138,7 +1154,7 @@ mod tests {
             .grant(project::Scope::Listing("/project".into()))
             .open()
             .unwrap();
-        let files = Files::new(vfs.acquire(Origin::new("Grep")).unwrap());
+        let files = Files::project(vfs.acquire(Origin::new("Grep")).unwrap());
         let path = "/project/note.txt";
         let grep = ToolCall::from_parts("denied", "Grep", json!({"path":path,"pattern":"secret"}))
             .unwrap();

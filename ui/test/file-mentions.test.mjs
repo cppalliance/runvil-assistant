@@ -11,6 +11,8 @@ test("mention and preview project files locally, cancel old matches and approve 
   const root = join(profile, "Runvil");
   await mkdir(join(root, "src"), { recursive: true });
   await mkdir(join(root, ".git"));
+  await mkdir(join(root, "src", ".GiT"));
+  await writeFile(join(root, "src", ".GiT", "main.rs"), "hidden repository data");
   await mkdir(join(profile, "Outside"));
   await symlink(join(profile, "Outside"), join(root, "other"), "junction");
   await writeFile(join(root, "main.rs"), "unselected contents");

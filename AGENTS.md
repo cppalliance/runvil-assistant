@@ -234,6 +234,9 @@ Count user-visible outcomes, independent of how many commits they took.
 - For the UI, prioritize project file access through `@` mentions and the
   right-side panel's folder view, Markdown previews and diffs. Selecting a
   filename grants no access to its contents.
+- Defer restoring earlier transcript history until after file access,
+  approvals and tool reliability. Preserve recovery of the current turn
+  and its pending decisions.
 - Within those priorities, choose the easiest high-value outcome that can
   ship on its own. Re-rank after each story, when priorities change and
   periodically during longer work. Defer GitHub sign-in until late.
@@ -347,11 +350,11 @@ Work on the current branch. Never create topical branches or merge commits.
 Integrate by fast-forward only. Stop on divergence. Rebase or squash requires
 explicit authorization.
 
-### Two live Qwen turns before every commit
+### Two live Ornith turns before every commit
 
 **Before every commit, the main context runs at least two real user turns
 through the integrated desktop harness** with the local Runvil model
-`unsloth/unsloth/Qwen4-35B-A3B-GGUF`. Count separate submitted prompts
+`unsloth/unsloth/Ornith-1.5-122B-GGUF:Q8_0`. Count separate submitted prompts
 with observed outcomes. Multiple tool calls or inference requests within
 one turn still count as one. Run the pair once per candidate commit across
 the team. Keep CI and the regular regression suites on fixtures.
@@ -361,10 +364,12 @@ tool call and one denial or recovery. For example, from the repository root
 after building the current desktop binary, run
 
 ```powershell
-node --test-name-pattern='^(grepCheck|recoverRead) with ' ui/test/live.mjs unsloth/unsloth/Qwen4-35B-A3B-GGUF
+node --test-name-pattern='^(grepCheck|recoverRead) with ' ui/test/live.mjs unsloth/unsloth/Ornith-1.5-122B-GGUF:Q8_0 --select
 ```
 
-Confirm both scenarios ran and the exact selector matched in the UI and
+Use `--select` to choose the exact model in the disposable test window.
+Leave the user's global Runvil settings alone. Confirm both scenarios
+ran and the exact selector matched in the UI and
 each outgoing request. Use disposable files and approve only expected
 operations. Inspect arguments, approvals, execution, tool results and the
 final response for harness bugs. Reproduce suspected defects with a
@@ -374,6 +379,19 @@ model is unavailable or mismatched, record the blocker and hold the commit.
 Never substitute a different provider, model or fixture for these turns.
 
 ## Continuous delivery and review
+
+### Report every commit in this chat
+
+Immediately after each commit, the main context posts a two- or
+three-sentence update in this chat, including during scheduled work.
+Identify the commit by its short SHA. Explain what changed, why the
+user needed it, and what they can now see or do differently. For
+architecture work, name the behavior it enables and say plainly if
+there is no visible change yet. Distinguish what was tested locally
+from what is available in a released build. Report each commit
+individually without waiting for a batch, a heartbeat or CI.
+
+### Rolling GitHub Actions checks
 
 Start GitHub Actions with the first runnable story. Push each locally tested
 commit to the current branch and immediately start the next user story.

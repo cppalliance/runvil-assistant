@@ -655,8 +655,10 @@ name, rename it and attach it again.
 Ask “What files are in this project?” to let the model request **ListDir**.
 Its approval shows the directory, whether subfolders are included and
 any exclusion patterns. Allowing a listing shares names with the model.
-The standard plugin skips `.git` entries and lists links without following
-them. Expand **Listed files** to inspect the result. A listing gives no
+The Files panel, **@** picker and project tools skip `.git` in any
+letter case, links and names that cannot be displayed safely. Files
+such as `.gitignore` and folders such as `.github` are still available.
+Expand **Listed files** to inspect the result. A listing gives no
 permission to read the files.
 
 To narrow the results, ask “Which Rust files are under src?” A **Glob**
@@ -855,16 +857,18 @@ loopback fixture with a temporary credentials directory.
 
 ### Diagnose tool dispatch with a local model
 
-For manual troubleshooting on Windows, give the exact default selector
-you have already configured in Runvil. For example, with a local server,
+For manual troubleshooting on Windows, give the exact selector configured
+in Runvil. Use `--select` to choose it in the disposable desktop profile
+without changing the global default.
 
 ```powershell
-npm run test:live --prefix ui -- unsloth/unsloth/Qwen4-35B-A3B-GGUF
+npm run test:live --prefix ui -- unsloth/unsloth/Ornith-1.5-122B-GGUF:Q8_0 --select
 ```
 
 This separate command uses real Runvil settings. Check your provider
 before running it, since a remote model could incur charges. It refuses
-to run in CI or send a prompt when the displayed default differs.
+to run in CI or send a prompt when the displayed model differs.
+Without `--select`, the desktop default must already match.
 Ordinary tests always use fixtures. During a long live check, the runner
 prints the current step, elapsed time and wait limit every 20 seconds.
 Each wait starts a new clock. The whole turn can take longer than any

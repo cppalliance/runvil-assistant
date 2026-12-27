@@ -14,8 +14,9 @@ import { grepCheck } from "./live-grep.mjs";
 import { discoveryCheck } from "./live-discovery.mjs";
 
 const [model, ...extra] = process.argv.slice(2);
-if (!model?.includes("/") || extra.length || process.env.CI) {
-  throw Error("Run locally with npm run test:live --prefix ui -- <exact-default-model>");
+const select = extra.length === 1 && extra[0] === "--select";
+if (!model?.includes("/") || (extra.length && !select) || process.env.CI) {
+  throw Error("Run locally with npm run test:live --prefix ui -- <exact-model> [--select]");
 }
 
 async function project(profile, name, secret) {
@@ -103,8 +104,14 @@ for (const [check, filename, calls, outcomes = calls.map(() => "completed")] of 
     await page.reload();
     await page.waitForFunction(() => document.querySelector("#model-name")?.textContent
       && document.querySelector("#connection")?.textContent === "", undefined, { polling: 100 });
+    if (select && await page.locator("#model-name").textContent() !== model) {
+      await page.getByTitle("Select model").click();
+      await page.getByRole("textbox", { name: "Runvil model" }).fill(model);
+      await page.getByRole("button", { name: "Use model" }).click();
+      await page.waitForFunction(expected => document.querySelector("#model-name")?.textContent === expected, model);
+    }
     const selected = async () => assert.equal(await page.locator("#model-name").textContent(), model,
-      "Set the expected default model in Runvil before running this check");
+      "Expected a matching model in the desktop. Use --select to choose it in this test window.");
     await selected();
     if (filename) assert.equal(await page.locator("#project-name").innerText(), "Runvil");
 
