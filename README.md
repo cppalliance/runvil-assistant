@@ -82,7 +82,8 @@ Choose a folder with a name that can appear in tool approvals. Names
 in right-to-left languages work. The app rejects new names containing
 control characters or explicit text direction marks. Previously saved
 projects can still be removed.
-An approved **Read** can share text from a project file with the model.
+An approved **Read**, **Grep** or **SearchProjectFile** can share text
+from project files with the model.
 
 Open a project chat and press **Ctrl+Alt+B** or click **Toggle side panel**
 to browse **Files**. Expand a folder with **Right** or click it. Open a
@@ -533,6 +534,16 @@ approval shows a pattern such as `*.rs` and a directory such as
 `/project/src`. The plugin searches names in that directory and below it.
 Only matching paths go back to the model. Expand **Searched files** to see them.
 
+In a project chat, mention a long document with **@** and ask for passages
+about a topic. If the model requests **SearchProjectFile**, review the
+project, file path and search terms. **Allow once** lets Runvil read that
+one UTF-8 file (up to 1 MiB) and rank its passages locally. The search
+uses the file on disk at the time of approval. Up to three passages of
+900 characters each can go to the model, including surrounding text.
+This can include the entire text of a short file. Expand **Searched files**
+to check the returned passages and character positions. **Deny** sends
+no passages.
+
 For a large attachment, try “Find the passages about migration in notes.txt”.
 The model can request **SearchAttachment**. Check the file and search
 terms before choosing **Allow once**. Runvil’s RAG plugin ranks passages
@@ -621,6 +632,7 @@ checks long clipboard text, `files` checks on-request sharing,
 `steer` checks in-turn instructions, approval order, Stop and replay,
 `mcp` checks server selection, discovery and approvals with a local fixture,
 `project-instructions` checks the reviewed copy, tool isolation and follow-ups,
+`project-passages` checks approved retrieval from one file and denial on another,
 `diff-preview` checks numbered changes, literal fallback, Find and source copy,
 `model-tools` checks compatible defaults during a tool call and its follow-up,
 `catalog-reconnect` checks deployment limits and effort after a dropped socket,

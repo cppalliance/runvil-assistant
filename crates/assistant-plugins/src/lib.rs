@@ -1,5 +1,5 @@
 //! Linked Runvil plugins. Each turn owns its own in-memory filesystem.
-//! Only an approved project Read or Grep can send disk contents to a model.
+//! Project file reads, content searches and passage ranking need approval.
 //! The desktop browses folders and previews files through separate local grants.
 
 use std::sync::Arc;
@@ -21,6 +21,8 @@ mod operation;
 mod passages;
 mod preview;
 mod project;
+#[cfg(test)]
+mod project_passage_tests;
 pub use assistant_mcp::servers as mcp_servers;
 pub use listing::FolderEntry;
 pub use operation::Operation;
@@ -59,6 +61,7 @@ enum Workspace {
     Temporary,
     Attachment(String),
     Project(project::Grant),
+    ProjectPassages(project::Grant),
 }
 
 impl Workspace {
@@ -70,6 +73,7 @@ impl Workspace {
                 .policy(project::Scope::File(path))
                 .build()),
             Self::Project(grant) => grant.open(),
+            Self::ProjectPassages(grant) => grant.open_document(),
         }
     }
 }
@@ -298,10 +302,10 @@ impl Tools {
             Operation::Shell { timeout_ms, .. } => Some(*timeout_ms),
             _ => None,
         };
-        let project = |scope| {
+        let grant = |scope| {
             self.project
                 .as_ref()
-                .map(|project| Workspace::Project(project.grant(scope)))
+                .map(|project| project.grant(scope))
                 .ok_or("Project unavailable.")
         };
         let workspace = match operation {
@@ -314,15 +318,18 @@ impl Tools {
                 path,
                 project: Some(_),
                 ..
-            } => project(project::Scope::File(path))?,
+            } => Workspace::Project(grant(project::Scope::File(path))?),
+            Operation::SearchProjectFile { path, .. } => {
+                Workspace::ProjectPassages(grant(project::Scope::File(path))?)
+            }
             Operation::ListDir { path, .. } | Operation::Glob { path, .. } => {
-                project(project::Scope::Listing(path))?
+                Workspace::Project(grant(project::Scope::Listing(path))?)
             }
             Operation::Grep {
                 path,
                 project: Some(_),
                 ..
-            } => project(project::Scope::Search(path))?,
+            } => Workspace::Project(grant(project::Scope::Search(path))?),
             Operation::Grep {
                 path,
                 project: None,
@@ -357,6 +364,9 @@ fn describe_tools(offers: &mut Vec<ToolOffer>, project: bool, attachments: &[Str
         .filter(|path| operation::unambiguous(path, project))
         .count();
     let collision = searchable < attachments.len();
+    if project {
+        offers.push(passages::project_offer());
+    }
     if searchable > 0 {
         offers.push(passages::offer());
     }
@@ -476,7 +486,7 @@ const LOCAL_TOOLS: [&str; 5] = ["Shell", "Read", "ListDir", "Glob", "Grep"];
 fn local_name(name: &str) -> bool {
     LOCAL_TOOLS
         .into_iter()
-        .chain([passages::NAME])
+        .chain([passages::NAME, passages::PROJECT_NAME])
         .any(|local| local.eq_ignore_ascii_case(name))
 }
 
@@ -562,7 +572,7 @@ async fn dispatch(
     call: ToolCall,
     files: &Files,
 ) -> Result<String, &'static str> {
-    if call.name == passages::NAME {
+    if matches!(call.name.as_str(), passages::NAME | passages::PROJECT_NAME) {
         return passages::search(&call, files).await;
     }
     let handler = handlers
@@ -617,6 +627,7 @@ mod tests {
             "Glob",
             "Grep",
             "SearchAttachment",
+            "SearchProjectFile",
         ] {
             assert!(check_mcp_offers(&[offer(name)]).is_err());
         }

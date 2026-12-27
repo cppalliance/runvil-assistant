@@ -62,7 +62,10 @@ const message = z.discriminatedUnion("kind", [
     kind: z.literal("review"), id: z.string(), step: z.int().positive(),
     command: z.string(), directory: z.string(), timeoutMs: z.uint32().positive(),
   }),
-  z.object({ kind: z.literal("passages"), id: z.string(), step: z.int().positive(), path: z.string(), query: z.string() }),
+  z.object({
+    kind: z.literal("passages"), id: z.string(), step: z.int().positive(),
+    project: z.string().nullable(), path: z.string(), query: z.string(),
+  }),
   z.object({
     kind: z.literal("grep"), id: z.string(), step: z.int().positive(),
     project: z.string().nullable(), path: z.string(), pattern: z.string(), options: z.array(z.string()),

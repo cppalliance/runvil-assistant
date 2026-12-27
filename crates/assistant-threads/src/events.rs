@@ -69,6 +69,18 @@ fn approval_event(id: String, step: u32, operation: Operation) -> Event {
         Operation::SearchAttachment { path, query } => Event::Passages {
             id,
             step,
+            project: None,
+            path,
+            query,
+        },
+        Operation::SearchProjectFile {
+            project,
+            path,
+            query,
+        } => Event::Passages {
+            id,
+            step,
+            project: Some(project),
             path,
             query,
         },

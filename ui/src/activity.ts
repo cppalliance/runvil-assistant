@@ -20,6 +20,9 @@ function describe(event: Review) {
     return { tool: "Shell", target: event.command, detail };
   }
   if (event.kind === "passages") {
+    if (event.project !== null) {
+      return { tool: "SearchProjectFile", target: event.query, detail: "Project " + event.project + " · " + event.path };
+    }
     return { tool: "SearchAttachment", target: event.query, detail: "In-memory file only · " + event.path };
   }
   if (event.kind === "grep") {
@@ -349,8 +352,11 @@ export function activity(model: string, filenames: string[], source: TurnSource)
     if (event.kind === "mcp") {
       note.textContent = detail + ". These arguments go to the server. The result goes to the model. This call may change external data.";
     } else if (event.kind === "passages") {
-      note.textContent = tool + " · " + detail
-        + ". Runvil will rank passages by keyword in this copy. Up to 3 passages of 900 characters each, including surrounding text, will be sent to the model.";
+      const scope = event.project === null
+        ? "Runvil will rank passages by keyword in this copy."
+        : "Runvil will read this file and rank passages by keyword.";
+      note.textContent = tool + " · " + detail + ". " + scope
+        + " Up to 3 passages of 900 characters each, including surrounding text, will be sent to the model.";
     } else if (event.kind === "grep" && event.project === null) {
       note.textContent = "Grep · " + detail + ". Only this temporary file will be searched. Results sent to the model can include matching lines and surrounding text.";
     } else if (event.kind === "grep") {

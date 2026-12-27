@@ -76,7 +76,12 @@ pub(super) enum Scope {
 }
 
 pub(super) fn directory(path: &str) -> bool {
-    (path == "/project" || valid(path))
+    path == "/project" || document(path)
+}
+
+// Syntactic check only. The filesystem is examined after approval.
+pub(super) fn document(path: &str) -> bool {
+    valid(path)
         && !path
             .split('/')
             .any(|part| part.eq_ignore_ascii_case(".git"))
@@ -106,11 +111,11 @@ impl Grant {
         Ok(target)
     }
 
-    pub(super) fn open_preview(self) -> Result<VfsRef, &'static str> {
+    pub(super) fn open_document(self) -> Result<VfsRef, &'static str> {
         let Scope::File(path) = &self.scope else {
             return Err(UNAVAILABLE);
         };
-        if path == "/project" || !directory(path) || !self.canonical_target(path)?.is_file() {
+        if !document(path) || !self.canonical_target(path)?.is_file() {
             return Err(UNAVAILABLE);
         }
         self.open()
@@ -214,7 +219,7 @@ mod tests {
             std::fs::write(root.join(file), file).unwrap();
         }
         let project = Project::new("Sample".into(), root);
-        let preview = |path: &str| project.grant(Scope::File(path.into())).open_preview();
+        let preview = |path: &str| project.grant(Scope::File(path.into())).open_document();
         for path in [
             "/project",
             "/project/../one",

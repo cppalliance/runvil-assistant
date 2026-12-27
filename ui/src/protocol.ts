@@ -502,7 +502,11 @@ id: string,
  */
 step: number,
 /**
- * Selected path.
+ * Local project label. Absent for a temporary attachment.
+ */
+project: string | null,
+/**
+ * Exact virtual file path.
  */
 path: string,
 /**

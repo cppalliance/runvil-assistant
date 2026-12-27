@@ -3,16 +3,17 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — rank passages in one approved project file
+## Next story — preserve the draft when a reasoning choice expires
 
-Ask for the relevant passages of a long @-mentioned document. Add a
-project-only SearchProjectFile offer beside SearchAttachment. Require an
-exact /project/file and a short query, show project label, path and query
-before approval. Only after approval use Scope::File + Grant::open_preview
-and the existing bounded Runvil RAG ranking. Never expose neighboring files
-or a host path. Block .git, directories, aliases and ambiguous names.
-Verify denial, successful output, oversized input and attachment isolation.
-See passages.rs, project.rs, projects.test.mjs and project-attachment.
+Choose High. Refresh the deployment and remove High. Today Enter still
+submits, drops one-turn MCP and instruction choices and fails locally.
+While rechecking, prevent submission of unconfirmed effort. Show an
+inline hint when the choice is unavailable. Keep draft, files, MCP,
+instructions and queue intact. Default or a valid override can send
+once. Keep Stop available. Reuse effort.ts, update app.ts on inspection
+and extend effort-refresh.test.mjs. Test model-tools, catalog-reconnect,
+queue-edit, mcp, project-instructions. Missing levels do not imply tools
+are unsupported.
 
 ## Architecture checkpoint
 
@@ -38,29 +39,26 @@ stage stale snapshots, commit in a worktree or create branches.
 
 ## Queue after architectural prerequisites
 
-Cycle 1 UI (MCP configuration), 1 loop (model defaults). One loop left.
-Then preserve drafts when
-a selected effort disappears. Revisit public dynamic tool discovery.
+Cycle complete (MCP picker UI, model defaults and project passage loops).
+Start next cycle with the effort UI gate. Then revisit context enrichment
+and public dynamic tool discovery. Check the raw Markdown in automatic
+chat titles after @ mentions against Codex before changing them.
 See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
 
 ## Verified state
 
+- SearchProjectFile uses the same scoped Grant::open_document as preview
+  and Runvil's existing bounded RAG search. Test project-passages, passages,
+  projects and project-attachment. Inspect target/project-passages.png.
 - Default turns thinking off only as required on switchable tool routes.
-  Tested model-tools against a local Chat Completions fixture. Approval
-  timed out on old code and works after the fix, no live model calls.
-
-- Reload uses only two UUIDs in sessionStorage. Rust restores the exact
-  input and activity of the latest pending turn, including a missed answer.
-  No prior rows, queued drafts or process restart. Check reload and reconnect.
-  Tested both commands once via private copy markers, Stop and follow-up.
-
-- Editing queued text hides the manual draft's MCP and instructions
-  choices. Stop leaves them intact. Check mcp and project-instructions.
-  Activate the WebView with a click before sending the first test key.
-- Test tool-budget, tool-errors and steer. No tools offered after call 12.
-- Reconnect to approved tools without replaying decisions. Check mcp,
-  reconnect, live-context, catalog-reconnect and effort-refresh. Tool
-  times exclude approval. See 509236 specificElapsed and YQfv.
+  The model-tools loopback test reproduced failure before the change.
+- Reload uses two session UUIDs. Rust restores the latest pending turn
+  and its unanswered decision, including a missed reply. No prior rows,
+  queues or process restart. Test reload and reconnect.
+- Queued sends leave manual MCP and instruction choices alone. Stop
+  retains both. Activate WebView with a click before test keys.
+- No offers after call 12. Check tool-budget, tool-errors and steer.
+  Tool times exclude approval. See 509236 specificElapsed and YQfv.
 - Reviewed project instructions are explicit for one turn. No automatic
   loading pending project trust. Test project-instructions.
 - MCP picker shows local configuration errors (Runvil target_error).
@@ -72,11 +70,8 @@ See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
 - Files (Ctrl+Alt+B) opens a project tree. Test project-files. Folder
   scope is one level, max 1,000 entries, preview up to 1 MiB UTF-8.
   Files never become model input through browsing. See 889117 and 842199.
-- `fc18646` landed composer `@` filename search. See `file-mentions`
-  (ziuA, JRie, D1Hc, UiGW, I5dx). Listing-only Glob, 100 ms debounce.
-  Sent references show path on hover/focus. Click/Enter previews the local
-  file, Escape restores focus. Test file-mentions. No model access. Keep
-  raw Markdown for history and copy. See 509236 b4Sa.
+- Composer @ filename search (fc18646) is listing-only. Sent references
+  open in Files. Test file-mentions. No model access. See 509236 b4Sa.
 - Drafts, registered projects and appearance persist locally. Chats,
   attachments and quotes are in memory. Shell uses private runvil-vfs
   copies. Never mount host folders. Keep exact approval scope for Read,
@@ -94,7 +89,7 @@ provider calls. Full desktop suite for shared test infrastructure or
 unclear scope, PRs, nightly, manual runs and portable ZIP. All 55 scenarios
 passed on ZIP `c649b1d` in 405s. See `tools/build-portable.ps1`.
 
-Push CI passed through `685860c`. Check `686b438` and model defaults.
+Push CI passed through `579d314`. Check project passages next.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight ran at `fd16e28` (offset 100 from `7c15d22`). Next due at 150. Recount with `git rev-list --count 7c15d22..HEAD`.

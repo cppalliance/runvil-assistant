@@ -479,13 +479,15 @@ pub enum TurnEvent {
         /// Execution time limit in milliseconds.
         timeout_ms: u32,
     },
-    /// Request passage retrieval from an attachment.
+    /// Request passage retrieval from one attachment or project file.
     Passages {
         /// Identifier of the corresponding request or resource.
         id: String,
         /// One-based tool step within this turn.
         step: u32,
-        /// Selected path.
+        /// Local project label. Absent for a temporary attachment.
+        project: Option<String>,
+        /// Exact virtual file path.
         path: String,
         /// Search string.
         query: String,

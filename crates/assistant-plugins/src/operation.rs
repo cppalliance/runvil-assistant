@@ -27,6 +27,15 @@ pub enum Operation {
         /// Terms used for lexical ranking.
         query: String,
     },
+    /// Rank passages from one approved project file.
+    SearchProjectFile {
+        /// Project shown in the approval card.
+        project: String,
+        /// Exact virtual path under /project/.
+        path: String,
+        /// Terms used for lexical ranking.
+        query: String,
+    },
     /// Inspect the names below one project directory.
     ListDir {
         /// Project shown in the approval card.
@@ -127,6 +136,31 @@ fn shell(call: &ToolCall) -> Option<Operation> {
     })
 }
 
+fn passages(
+    call: &ToolCall,
+    project: Option<&crate::Project>,
+    attachments: &[String],
+) -> Option<Operation> {
+    let (path, query) = crate::passages::arguments(call)?;
+    if call.name == crate::passages::PROJECT_NAME {
+        if !crate::project::document(path) {
+            return None;
+        }
+        return Some(Operation::SearchProjectFile {
+            project: project?.review_label()?,
+            path: path.into(),
+            query: query.into(),
+        });
+    }
+    if !unambiguous(path, project.is_some()) || !attachments.iter().any(|file| file == path) {
+        return None;
+    }
+    Some(Operation::SearchAttachment {
+        path: path.into(),
+        query: query.into(),
+    })
+}
+
 fn grep(
     call: &ToolCall,
     project: Option<&crate::Project>,
@@ -202,22 +236,8 @@ impl Operation {
         let args = &call.arguments;
         match call.name.as_str() {
             "Shell" => shell(call),
-            crate::passages::NAME => {
-                let path = args.get("path")?.as_str()?;
-                let query = args.get("query")?.as_str()?;
-                if args.len() != 2
-                    || !unambiguous(path, project.is_some())
-                    || !attachments.iter().any(|file| file == path)
-                    || query.trim().is_empty()
-                    || query.len() > 4096
-                    || !visible(query)
-                {
-                    return None;
-                }
-                Some(Self::SearchAttachment {
-                    path: path.into(),
-                    query: query.into(),
-                })
+            crate::passages::NAME | crate::passages::PROJECT_NAME => {
+                passages(call, project, attachments)
             }
             "Grep" => grep(call, project, attachments),
             "Glob" => {

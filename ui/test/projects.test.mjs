@@ -370,7 +370,7 @@ async function checkListing(page, fixture, project) {
   await card.getByText(/Project Runvil · Include subfolders · Exclude \*\.txt/).waitFor();
   await card.getByText(/File and folder names will be sent to the model/).waitFor();
   const offered = fixture.exchanges.at(-1).tools.map(t => t.function.name);
-  assert.deepEqual(offered, ["Shell", "Read", "ListDir", "Glob", "Grep"]);
+  assert.deepEqual(offered, ["Shell", "Read", "ListDir", "Glob", "Grep", "SearchProjectFile"]);
   for (const { function: tool } of fixture.exchanges.at(-1).tools) {
     if (tool.name === "Grep") assert.ok(tool.parameters.required.includes("path"));
     if (["Glob", "ListDir"].includes(tool.name)) assert.ok(tool.parameters.required.includes("target_directory"));
