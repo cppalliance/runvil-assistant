@@ -87,7 +87,9 @@ An approved **Read** can share text from a project file with the model.
 In a project chat, type **@** and part of a filename, such as `@main`
 or `@src/main`. Use the arrows and Enter or click a file. Escape keeps
 the typed text. The draft shows a Markdown link using a virtual path,
-such as `[main.rs](/project/src/main.rs)`.
+such as `[main.rs](/project/src/main.rs)`. After sending, hover over the
+filename or focus it with Tab to see the full virtual path. Copy message
+and prompt history keep the original Markdown.
 
 This local lookup uses Runvil’s **Glob** plugin. It can list names
 but cannot read contents. Searches are case-sensitive. The picker

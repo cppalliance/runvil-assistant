@@ -1,6 +1,7 @@
 import { composerMenu } from "./composer-menu";
 import type { ShowMatches } from "./composer-menu";
 import type { Command } from "./protocol";
+import { projectReference } from "./project-reference";
 
 function suggestion(template: HTMLTemplateElement, path: string) {
   const node = template.content.cloneNode(true);
@@ -8,19 +9,16 @@ function suggestion(template: HTMLTemplateElement, path: string) {
   const button = node.querySelector("button");
   const label = node.querySelector("span");
   const detail = node.querySelector("small");
-  const [file, code] = node.querySelectorAll("svg");
-  if (!button || !label || !detail || !file || !code) throw new Error("Missing file suggestion controls");
+  const { name, icon, markdown } = projectReference(path);
+  const glyph = node.querySelector(icon);
+  if (!button || !label || !detail || !glyph) throw new Error("Missing file suggestion controls");
+  button.replaceChildren(glyph, label, detail);
   const relative = path.slice("/project/".length);
   const end = relative.lastIndexOf("/");
-  const name = relative.slice(end + 1);
   label.textContent = name;
   detail.textContent = relative.slice(0, end + 1).replace(/\/$/, "");
   button.title = relative;
-  const source = /\.(rs|[cm]?[jt]sx?|py|rb|go|java|c|cpp|h|hpp|sh)$/iu.test(name);
-  (source ? file : code).remove();
-  const title = name.replaceAll("[", "\\[").replaceAll("]", "\\]").replaceAll("\\](", "\\]\\(");
-  const replacement = "[" + title + "](" + path.replaceAll(")", "\\)") + ") ";
-  return { button, replacement };
+  return { button, replacement: markdown + " " };
 }
 
 // Lookups stay on the local socket. Neither a result nor choosing it

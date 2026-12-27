@@ -3,11 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — bring existing file mentions up to date
+## Next story — project files in the side panel
 
-Send a selected project file, see a compact reference in the sent prompt
-and inspect its path. Preserve Markdown for the model, copy, history and
-retry. Selection alone grants no file access. Trace desktop 509236 b4Sa.
+Open Files for a selected project. Expand a folder and deliberately open
+a text or Markdown preview. Never send names or contents to the model
+through this gesture. Check 889117 workspaceBrowser and 842199 openFile.
 
 ## Architecture checkpoint
 
@@ -26,14 +26,14 @@ a time. A full reload or process restart differs from socket recovery.
 
 Main owns master, shared contracts, desktop tests and pushes. Agent 1 owns
 threads in runvil-assistant-1, Agent 2 the loop in -2, Agent 3 UI in -3.
-The detached worktrees started at 9ec5a38 with a snapshot of the first
-refactor. Initial changes integrated. Review only newly assigned files.
+Worktrees synced to a0be00f. For Files, 1 owns listing and project grants,
+2 owns preview.rs, 3 owns project-tree.ts and CSS. Mentions integrated.
 Never stage stale snapshots, commit in a worktree or create branches.
 
 ## Queue after architectural prerequisites
 
-Current cycle starts at 0 of 2 agent-loop features and 0 of 1 UI feature.
-Deliver blocking UI first. Update counts as features land.
+Finish existing file workflows after the architectural pass. Then start
+the 2 loop to 1 UI cycle. Deliver blocking UI first. Track landed outcomes.
 
 1. Prioritize loop parity and context enrichment. Expand Runvil plugins,
    especially the MCP client and progressive discovery. Consult
@@ -45,6 +45,8 @@ Deliver blocking UI first. Update counts as features land.
 
 - `fc18646` landed composer `@` filename search. See `file-mentions`
   (ziuA, JRie, D1Hc, UiGW, I5dx). Listing-only Glob, 100 ms debounce.
+  Sent references show path on hover/focus. Preserve raw Markdown for
+  history and copy. See 509236 b4Sa and file-mentions.
   A reference never authorizes reading or sending file contents.
 - Drafts, registered projects and appearance persist locally. Chats,
   attachments and quotes are in memory. Shell uses private runvil-vfs
@@ -63,7 +65,8 @@ provider calls. Full desktop suite for shared test infrastructure or
 unclear scope, PRs, nightly, manual runs and portable ZIP. All 47 desktop
 scenarios passed on ZIP `24d8748` in 385s. See `tools/build-portable.ps1`.
 
-Push CI passed through `9ec5a38`. Check the new refactor push. No PR at last check. Check runs and PR
+Push CI passed through `9ec5a38`. Check `a0be00f` and the sent references
+commit. No PR at last check. Check runs and PR
 feedback between local changes. Never wait for CI.
 
 VibeLight ran at `fd16e28` (offset 100 from `7c15d22`). Next due at 150. Recount with `git rev-list --count 7c15d22..HEAD`.

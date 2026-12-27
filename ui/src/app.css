@@ -1534,6 +1534,45 @@
     white-space: pre-wrap;
   }
 
+  .file-reference {
+    color: light-dark(#0169cc, #339cff);
+    font-weight: 500;
+  }
+
+  .file-reference :where(svg) {
+    width: 16px;
+    height: 16px;
+    margin-inline-end: 3px;
+    vertical-align: middle;
+    transform: translateY(calc(0.5ex - 0.5cap));
+    stroke: none;
+  }
+
+  .file-reference:is(:hover, :focus-visible) {
+    text-decoration: underline dashed 0.5px;
+    text-underline-offset: 2px;
+  }
+
+  /* Native title tooltips only appear under the pointer. */
+  .file-reference:focus-visible { anchor-name: --reference; }
+
+  .file-reference:focus-visible::after {
+    content: attr(title);
+    position: fixed;
+    position-anchor: --reference;
+    top: calc(anchor(bottom) + 6px);
+    left: clamp(8px, anchor(left), 100vw - 328px);
+    width: max-content;
+    max-width: min(320px, 100vw - 16px);
+    z-index: 1;
+    background: var(--ink);
+    color: var(--paper);
+    font: 400 12px/18px "Segoe UI", sans-serif;
+    padding: 4px 8px;
+    border-radius: 6px;
+    pointer-events: none;
+  }
+
   .activity {
     margin-block: 4px 12px;
     color: var(--secondary);

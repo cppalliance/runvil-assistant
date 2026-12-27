@@ -111,10 +111,31 @@ test("mention a project file locally, cancel old matches and approve a separate 
   assert.ok(initial.includes(draft));
   assert.ok(!initial.includes(profile.split("\\").at(-1)));
   assert.doesNotMatch(initial, /contents|guide \[A\]|private notes|repository data|not in project/);
+  const sent = page.locator(".user-message").first();
+  const mention = sent.getByTitle("/project/src/main.rs");
+  assert.equal(await sent.locator(".prompt-text").textContent(), "Inspect main.rs please");
+  assert.equal(await mention.textContent(), "main.rs");
+  const lookups = requests.length;
+  await mention.hover();
+  await mention.click();
+  await mention.press("Enter");
+  assert.equal(await mention.evaluate(node => getComputedStyle(node, "::after").content), '"/project/src/main.rs"');
+  assert.equal(await sent.locator("a").count(), 0);
+  assert.ok(await approval.isVisible());
+  assert.equal(requests.length, lookups);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async text => { window.copied = text; } }, configurable: true,
+    });
+  });
+  await sent.getByRole("button", { name: "Copy message" }).click();
+  await sent.getByRole("button", { name: "Copied" }).waitFor();
+  assert.equal(await page.evaluate(() => window.copied), draft);
   await prompt.fill("Follow up @guide");
   await selected.waitFor();
   await selected.click();
-  assert.equal(await prompt.inputValue(), "Follow up [guide \\[A\\] (v2).txt](/project/src/guide [A] (v2\\).txt) ");
+  const followUp = "Follow up [guide \\[A\\] (v2).txt](/project/src/guide [A] (v2\\).txt) ";
+  assert.equal(await prompt.inputValue(), followUp);
   assert.equal(fixture.exchanges.length, 1);
   await approval.getByRole("button", { name: "Allow once" }).click();
   await page.locator(".answer").getByText("Hello", { exact: true }).waitFor();
@@ -124,6 +145,20 @@ test("mention a project file locally, cancel old matches and approve a separate 
   fixture.finish(" done");
   await page.getByText("Hello done").waitFor();
   await page.setViewportSize({ width: 390, height: 680 });
+  const literal = "[different](/project/src/main.rs) [web](https://example.org)";
+  const second = followUp + "[main.rs](/project/main.rs)\n" + literal;
+  await prompt.fill(second);
+  await prompt.press("Enter");
+  await page.locator(".answer").last().getByText("Hello", { exact: true }).waitFor();
+  const sentAgain = page.locator(".prompt-text").last();
+  assert.equal(await sentAgain.textContent(), "Follow up guide [A] (v2).txt main.rs\n" + literal);
+  assert.equal(await sentAgain.getByTitle("/project/src/guide [A] (v2).txt").textContent(), "guide [A] (v2).txt");
+  assert.equal(await sentAgain.getByTitle("/project/main.rs", { exact: true }).textContent(), "main.rs");
+  assert.doesNotMatch(JSON.stringify(fixture.exchanges.at(-1).messages), /private notes|unselected contents/);
+  fixture.finish(" again");
+  await page.getByText("Hello again").waitFor();
+  await prompt.press("ArrowUp");
+  assert.equal(await prompt.inputValue(), second);
   await prompt.fill("Check @main");
   await selected.waitFor();
   const bounds = await files.boundingBox();

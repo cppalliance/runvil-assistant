@@ -4,6 +4,7 @@ import type { Picked } from "./attachment";
 import { copyButton } from "./clipboard";
 import { turnSource } from "./conversation-copy";
 import { quoteChip } from "./quotes";
+import { sentPrompt } from "./project-reference";
 
 // A chat owns its transcript nodes. Switching away detaches them, so
 // ongoing replies cannot overwrite the selected chat or move its scroll.
@@ -22,10 +23,7 @@ export function turn(prompt: string, model: string, files: Picked[], quotes: str
     if (file.payload.kind !== "image") filenames.push(file.name);
     question.append(fileChip(file));
   }
-  const text = document.createElement("span");
-  text.className = "prompt-text";
-  text.textContent = prompt;
-  question.append(text);
+  question.append(sentPrompt(prompt));
   const message = document.createElement("div");
   message.className = "user-message";
   const controls = document.createElement("div");
