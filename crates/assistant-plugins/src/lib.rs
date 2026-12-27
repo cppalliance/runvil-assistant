@@ -11,6 +11,7 @@ use runvil_types::{BoxFuture, ToolCall, ToolCaller, ToolId, ToolOffer, ToolReply
 use runvil_vfs::{Access, MemoryBackend, Origin, VfsError, VfsOp, VfsOutcome, VfsRef};
 use tokio::sync::{mpsc, oneshot};
 
+mod mentions;
 mod operation;
 mod passages;
 mod project;
@@ -362,19 +363,34 @@ struct Handler {
     offer: ToolOffer,
 }
 
-fn load_tools(runtime: &tokio::runtime::Handle) -> Option<Vec<Handler>> {
+fn file_registry() -> Option<PackRegistry> {
     let mut registry = PackRegistry::new();
-    for entry in [
-        runvil_plugin_sdk::entry::<plugin_bashkit::Bashkit>,
+    insert_plugin(
+        &mut registry,
         runvil_plugin_sdk::entry::<plugin_std::Std>,
-    ] {
-        if !insert_plugin(&mut registry, entry, &HostResources::new())
-            .failures()
-            .is_empty()
-        {
-            return None;
-        }
+        &HostResources::new(),
+    )
+    .failures()
+    .is_empty()
+    .then_some(registry)
+}
+
+fn load_tools(runtime: &tokio::runtime::Handle) -> Option<Vec<Handler>> {
+    let mut registry = file_registry()?;
+    if !insert_plugin(
+        &mut registry,
+        runvil_plugin_sdk::entry::<plugin_bashkit::Bashkit>,
+        &HostResources::new(),
+    )
+    .failures()
+    .is_empty()
+    {
+        return None;
     }
+    order_handlers(load_handlers(runtime, registry)?)
+}
+
+fn load_handlers(runtime: &tokio::runtime::Handle, registry: PackRegistry) -> Option<Vec<Handler>> {
     let mut handlers = Vec::new();
     for (_, id, factory) in registry.into_entries() {
         let pack = factory.ok()?.new_pack(&id).ok()?;
@@ -393,7 +409,7 @@ fn load_tools(runtime: &tokio::runtime::Handle) -> Option<Vec<Handler>> {
             }
         }
     }
-    order_handlers(handlers)
+    Some(handlers)
 }
 
 fn order_handlers(mut handlers: Vec<Handler>) -> Option<Vec<Handler>> {

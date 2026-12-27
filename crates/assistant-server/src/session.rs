@@ -270,6 +270,7 @@ async fn turn(
                             send(socket, &Event::Deletion { thread, removed: false }).await?;
                         }
                         Command::AddProject | Command::Remember { .. } | Command::Browse { .. } | Command::Inspect { .. } | Command::CancelBrowse
+                            | Command::FindFiles { .. } | Command::CancelFindFiles
                             | Command::Stop { .. } | Command::Decide { .. } => (),
                         Command::Ask { id: extra, .. } => reject(socket, extra, "Wait for this reply or stop it first.").await?,
                     }

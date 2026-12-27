@@ -91,6 +91,12 @@ pub(super) enum Command {
         provider: String,
     },
     CancelBrowse,
+    FindFiles {
+        id: String,
+        project: String,
+        query: String,
+    },
+    CancelFindFiles,
     AddProject,
     RenameProject {
         id: String,
@@ -140,6 +146,10 @@ pub(super) enum Outcome {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub(super) enum Event {
+    FileMatches {
+        id: String,
+        paths: Option<Vec<String>>,
+    },
     Levels {
         model: String,
         levels: Vec<String>,

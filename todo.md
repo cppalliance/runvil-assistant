@@ -14,18 +14,19 @@ and UI checks. No live provider calls. Use `ui/test/<suite>.test.mjs`.
 
 ## Current story
 
-Mention a project file in the composer. Check how @file search and
-selection work in Codex. Keep filename lookup local with Runvil's
-standard plugin. Only share the selected virtual path when the user
-sends the message. Content reads still require explicit approval.
-Check cancellation, keyboard, switching chats and unavailable folders.
+Display a selected project file in a sent prompt as an inline reference
+with the full path on hover. Trace b4Sa in 509236. Preserve original
+Markdown for copy, history and retries. Do not infer permission to open
+or read a host path from text. Skip any unclear action.
 
 ## Verified state
 
 README.md lists features, shortcuts and suites. Windows desktop tests
 redirect RUNVIL_ASSISTANT_DATA_DIR and use a local provider through
 runvil-client. Run tools/build-portable.ps1 for an extracted ZIP test.
-All 38 desktop scenarios passed on the extracted ZIP 1e73054 in 281s.
+All 47 desktop scenarios passed on ZIP 24d8748 in 385s. Windows had
+locked the release exe so the ZIP used the freshly compiled copy in
+target/release/deps/runvil_assistant.exe, staged in target/portable-24d8748.
 See profile for invalid overrides. Never fall back to a default directory.
 See project-preview (116919, G14k) for 240 ms hover, keyboard focus,
 live counts including pinned chats, and wide and narrow alignment.
@@ -37,6 +38,9 @@ See project-unread (116919, lr91, L23R) for Mark all as read. Snapshot
 unread rows when opening the menu so a new reply keeps its dot.
 See chat-numbers (446058, Bois, jIHc, MV8t, BMwJ, trdK) for Alt+1–9
 and 500 ms shortcut labels. Codex now uses Ctrl+numbers for tabs.
+See file-mentions (ziuA, JRie, D1Hc, UiGW, I5dx) for @search with
+100 ms debounce. Local Glob under listing-only access. Keep model
+requests separate. Shared composer-menu also handles /model.
 The picker and tool approvals share Project::supports_label. New labels
 must be safe to display. Existing folders remain removable on retry.
 See project-attachment for /project collisions. Keep all paths for the
@@ -73,7 +77,7 @@ See recovery and reconnect suites for interruptions and offline edits.
 Drafts, registered projects and appearance persist locally. Completed
 chats, attachments and quotes stay in memory.
 
-GitHub Actions green through 6cac9bb. Check HEAD (chat numbers).
+GitHub Actions green through 24d8748. Check HEAD (file mentions).
 No PR at last check.
 Never wait for CI. Check pushed SHAs and PRs between local changes.
 
@@ -85,6 +89,10 @@ F, D/G, A/I, C, B/H and E addressed. Reproduce slow storage before
 startup changes.
 
 ## Runvil gaps for the owner
+
+File mentions use plugin-std Glob c3826b4 with a literal case-sensitive
+fragment and a 15,000-byte cap. A structured fuzzy file and directory
+search with cancellation would let @ match Codex more closely.
 
 Bashkit e4c3ed6 pack.rs:71 also returns plain trusted text for model
 errors. A typed timeout status would remove reliance on the pinned

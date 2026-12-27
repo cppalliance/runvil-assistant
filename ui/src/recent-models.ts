@@ -1,5 +1,5 @@
 import { effortLabel } from "./effort";
-import { modelCommand } from "./model-command";
+import { composerMenu } from "./composer-menu";
 
 type Choice = { model: string; level: string | null };
 type Settings = Choice & { alternatives: string[] };
@@ -64,15 +64,19 @@ export function recentModels(
       (item.model + " " + label(item)).toLocaleLowerCase().includes(needle)).slice(0, 30);
   }
 
-  modelCommand(prompt, menu, query => {
+  const trigger = /(?:^|\s)(\/model(?:[ \t]+([^\n]*))?)$/i;
+  composerMenu(prompt, menu, trigger, query => {
     const current = settings();
     if (!current) return;
     const matches = choices(current, query);
     title.textContent = query ? "Matching models" : "Recent models";
-    return matches.map(choice => ({
-      button: row(choice),
-      choose: () => { if (available(choice)) select(choice.model, choice.level); },
-    }));
+    return {
+      matches: matches.map(choice => ({
+        button: row(choice),
+        choose: () => { if (available(choice)) select(choice.model, choice.level); },
+      })),
+      empty: "No models found",
+    };
   });
   menu.onkeydown = event => {
     if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;

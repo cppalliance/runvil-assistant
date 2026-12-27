@@ -84,6 +84,17 @@ control characters or explicit text direction marks. Previously saved
 projects can still be removed.
 An approved **Read** can share text from a project file with the model.
 
+In a project chat, type **@** and part of a filename, such as `@main`
+or `@src/main`. Use the arrows and Enter or click a file. Escape keeps
+the typed text. The draft shows a Markdown link using a virtual path,
+such as `[main.rs](/project/src/main.rs)`.
+
+This local lookup uses Runvil’s **Glob** plugin. It can list names
+but cannot read contents. Searches are case-sensitive. The picker
+shows up to 12 results from the plugin's first 15,000 bytes of matches.
+Only the link in your draft goes to the model when you send the
+message. To share file contents, review the model's **Read** request.
+
 To remove a project, right-click the folder or open its **•••** menu and
 choose **Remove project**. Finish any running turn first. **Remove** moves
 unpinned chats to **Recents**, keeps pins and ends access to the folder. Files stay on disk.
@@ -524,7 +535,8 @@ checks long clipboard text, `files` checks on-request sharing,
 `sidebar` covers collapsed sections, `chat-numbers` checks Alt shortcuts
 in pinned, paginated and folded groups, `unread`
 checks background replies,
-`projects` covers folders and project tools, `project-preview` checks
+`projects` covers folders and project tools, `file-mentions` checks local
+filename search, cancellation and separate Read approval, `project-preview` checks
 folder counts during a reply, `project-attachment` checks
 when a temporary path has the same name as the project root, `project-rename`
 checks label changes across approvals and relaunches, `project-pin`

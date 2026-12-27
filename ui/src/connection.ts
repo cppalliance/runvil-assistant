@@ -32,6 +32,7 @@ const message = z.discriminatedUnion("kind", [
     }).nullable(),
   }),
   z.object({ kind: z.literal("projectPicked"), project: project.nullable(), failed: z.boolean() }),
+  z.object({ kind: z.literal("fileMatches"), id: z.string(), paths: z.array(z.string()).nullable() }),
   z.object({ kind: z.literal("projectRenamed"), project: project.nullable() }),
   z.object({ kind: z.literal("projectRemoved"), id: z.string(), removed: z.boolean() }),
   z.object({ kind: z.literal("storage"), unsaved: z.boolean() }),

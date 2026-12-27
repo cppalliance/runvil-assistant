@@ -17,6 +17,7 @@ pub(super) struct Inbox {
     pub(super) catalog: assistant_chat::Catalog,
     listing: JoinSet<(String, Option<assistant_chat::ProviderModels>)>,
     inspection: JoinSet<Event>,
+    file_search: JoinSet<Event>,
     picking: JoinSet<std::io::Result<Option<std::path::PathBuf>>>,
 }
 
@@ -27,6 +28,7 @@ impl Inbox {
             catalog: assistant_chat::Catalog::default(),
             listing: JoinSet::new(),
             inspection: JoinSet::new(),
+            file_search: JoinSet::new(),
             picking: JoinSet::new(),
         }
     }
@@ -57,6 +59,7 @@ impl Inbox {
                     return Some(Incoming::Notify(Event::Catalog { id, models }));
                 }
                 Some(result) = self.inspection.join_next() => return Some(Incoming::Notify(result.ok()?)),
+                Some(result) = self.file_search.join_next() => return Some(Incoming::Notify(result.ok()?)),
                 message = socket.recv() => message?.ok()?,
             };
             let text = match frame {
@@ -65,6 +68,21 @@ impl Inbox {
                 _ => return None,
             };
             match serde_json::from_str(&text).ok()? {
+                Command::FindFiles { id, project, query } => {
+                    if id.is_empty() || id.len() > 64 || project.len() > 128 || query.len() > 1024 {
+                        return None;
+                    }
+                    self.file_search = JoinSet::new();
+                    let folder = self.updates.project(&project);
+                    self.file_search.spawn(async move {
+                        let paths = match folder {
+                            Some(folder) => folder.mention_files(&query).await.ok(),
+                            None => None,
+                        };
+                        Event::FileMatches { id, paths }
+                    });
+                }
+                Command::CancelFindFiles => self.file_search = JoinSet::new(),
                 Command::Inspect { model } => {
                     if model.len() > 1024 {
                         return None;

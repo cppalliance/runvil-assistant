@@ -144,6 +144,7 @@ async fn project_server(root: &std::path::Path) -> Server {
     std::fs::create_dir(&unsafe_name).unwrap();
     std::fs::create_dir(&multilingual).unwrap();
     std::fs::create_dir(&project).unwrap();
+    std::fs::write(project.join("main.rs"), "unsent source").unwrap();
     std::fs::create_dir_all(&other).unwrap();
     let picks = std::sync::Mutex::new(
         [
@@ -233,6 +234,16 @@ async fn exercise_picker(socket: &mut Socket) {
     assert_eq!(picked[6]["project"]["name"], "مشروع-שלום");
     assert_eq!(picked[6]["failed"], false);
     let id = &picked[2]["project"]["id"];
+    let request = serde_json::json!({"kind":"findFiles","id":"match","project":id,"query":"main"});
+    socket
+        .send(Message::text(request.to_string()))
+        .await
+        .unwrap();
+    let frame = socket.next().await.unwrap().unwrap().into_text().unwrap();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&frame).unwrap(),
+        serde_json::json!({"kind":"fileMatches","id":"match","paths":["/project/main.rs"]})
+    );
     for name in ["Renamed", "Runvil (2)"] {
         let request = serde_json::json!({"kind":"renameProject","id":id,"name":name});
         socket

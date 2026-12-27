@@ -1,6 +1,7 @@
 import { fileList, fileTransfers, pastedText, read } from "./attachment";
 import { imagePreview } from "./image-preview";
 import { fileViewer } from "./file-viewer";
+import { fileMentions } from "./file-mentions";
 import { FollowUps, queueView } from "./follow-ups";
 import type { Outgoing } from "./follow-ups";
 import { PromptHistory } from "./prompt-history";
@@ -402,6 +403,7 @@ latest.onclick = () => {
 };
 
 function select(chat?: Chat, project = chat?.project ?? null) {
+  mentions.dismiss();
   clipboard.clear();
   clearImageCopy();
   clearSelection();
@@ -455,6 +457,7 @@ function renameChat(chat: Chat) {
 }
 
 function detachProject(id: string) {
+  if (activeProject === id) mentions.dismiss();
   for (const chat of allChats) {
     if (chat.project === id) chat.project = null;
   }
@@ -643,6 +646,11 @@ const quickModels = recentModels(element("recent-models", HTMLElement), prompt, 
     alternatives: [...recent].reverse().concat(roles, catalog.selectors()),
   };
 });
+
+const mentions = fileMentions(
+  prompt, element("file-mentions", HTMLElement), element("file-match", HTMLTemplateElement),
+  () => activeProject, command => transmit(command),
+);
 
 function useModel(selector: string, level?: string | null) {
   active ??= addChat();
@@ -915,6 +923,10 @@ function recoverReply(reply: Reply | null) {
 }
 
 function receive(event: Event) {
+  if (event.kind === "fileMatches") {
+    mentions.receive(event.id, event.paths);
+    return;
+  }
   if (event.kind === "levels") {
     effort.receive(event.model, event.levels);
     return;
@@ -1028,6 +1040,7 @@ function disconnected(state: Offline) {
   retry.hidden = state === "connecting";
   if (online) {
     online = false;
+    mentions.dismiss();
     effort.clear();
     picking = false;
     catalog.configure([]);
