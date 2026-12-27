@@ -39,6 +39,7 @@ export function copyNotice(notice: HTMLElement): {
 export function chatClipboard(transcript: HTMLElement, notice: HTMLElement): {
   lastCode: () => Promise<void>;
   markdown: (text: string) => Promise<void>;
+  path: (path: string) => Promise<void>;
   clear: () => void;
 } {
   const { clear, copy } = copyNotice(notice);
@@ -52,6 +53,7 @@ export function chatClipboard(transcript: HTMLElement, notice: HTMLElement): {
       if (last) await copy(last.textContent, "Copied code block to clipboard", "Copy failed");
     },
     markdown: text => copy(text, "Copied conversation as Markdown", "Failed to copy conversation as Markdown"),
+    path: path => copy(path, "Copied path", "Copy failed"),
   };
 }
 

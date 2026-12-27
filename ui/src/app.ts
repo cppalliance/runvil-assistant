@@ -6,6 +6,7 @@ import { projectInstructions } from "./project-instructions";
 import { mcpPicker } from "./mcp";
 import { fileMentions, insertProjectMention } from "./file-mentions";
 import { disableReferences } from "./project-reference";
+import { referenceMenu } from "./reference-menu";
 import { FollowUps, queueView } from "./follow-ups";
 import type { Outgoing } from "./follow-ups";
 import { PromptHistory } from "./prompt-history";
@@ -129,6 +130,7 @@ nextChat.onclick = () => { moveInSidebar(false); };
 
 const transcript = element("transcript", HTMLElement);
 const clipboard = chatClipboard(transcript, element("copy-notice", HTMLElement));
+const dismissReferenceMenu = referenceMenu(transcript, clipboard.path);
 const messages = messageNavigation(transcript, element("message-nav", HTMLElement));
 const find = findInView(element("find", HTMLElement), transcript, prompt);
 function openFind() {
@@ -458,6 +460,7 @@ function select(chat?: Chat, project = chat?.project ?? null) {
   mcp.close();
   if (chat !== active || activeProject !== project) viewer.leaveProject();
   mentions.dismiss();
+  dismissReferenceMenu();
   clipboard.clear();
   clearImageCopy();
   clearSelection();
@@ -512,7 +515,10 @@ function renameChat(chat: Chat) {
 }
 
 function detachProject(id: string) {
-  if (activeProject === id) mentions.dismiss();
+  if (activeProject === id) {
+    mentions.dismiss();
+    dismissReferenceMenu();
+  }
   for (const chat of allChats) {
     if (chat.project === id) {
       chat.project = null;

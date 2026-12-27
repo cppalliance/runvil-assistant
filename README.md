@@ -121,6 +121,9 @@ such as `[main.rs](/project/src/main.rs)`. After sending, hover over the
 filename or focus it with Tab to see the full virtual path. Click or press
 Enter to preview the current file in **Files**. Escape returns to the
 filename. Opening a preview leaves any model read approval unanswered.
+Right-click a sent filename or press **Shift+F10** to choose **Open file**
+or **Copy path**. Copying gives you the virtual path, such as
+`/project/src/main.rs`, without opening the file or sharing its contents.
 Removing the project disables its file buttons. Copy message and prompt
 history keep the original Markdown.
 

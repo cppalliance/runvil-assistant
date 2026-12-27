@@ -103,7 +103,8 @@ test("mention and preview project files locally, cancel old matches and approve 
   await page.keyboard.press("Control+n");
   await prompt.fill("Outside @main");
   assert.ok(await files.isHidden());
-  await page.locator("nav .chat").filter({ hasText: draft }).click();
+  const projectChat = page.locator("nav .chat").filter({ hasText: draft });
+  await projectChat.click();
   assert.equal(await prompt.inputValue(), draft);
   fixture.requestCommands({ path: "/project/src/main.rs" });
   await prompt.press("Enter");
@@ -115,13 +116,17 @@ test("mention and preview project files locally, cancel old matches and approve 
   assert.doesNotMatch(initial, /contents|guide \[A\]|private notes|repository data|not in project/);
   const sent = page.locator(".user-message").first();
   const mention = sent.getByTitle("/project/src/main.rs");
+  const actions = page.getByRole("menu", { name: "File actions" });
+  const open = actions.getByRole("menuitem", { name: "Open file" });
+  const copy = actions.getByRole("menuitem", { name: "Copy path" });
+  const focused = control => control.evaluate(node => document.activeElement === node);
   const checkPreview = async (reference, text) => {
     const source = page.locator("#file-source");
     await source.waitFor();
     assert.equal(await source.textContent(), text);
     await page.keyboard.press("Escape");
     await page.locator("#file-viewer").waitFor({ state: "hidden" });
-    assert.ok(await reference.evaluate(node => document.activeElement === node));
+    assert.ok(await focused(reference));
   };
   assert.equal(await sent.locator(".prompt-text").textContent(), "Inspect main.rs please");
   assert.equal(await mention.textContent(), "main.rs");
@@ -136,7 +141,26 @@ test("mention and preview project files locally, cancel old matches and approve 
   assert.equal(await mention.evaluate(node => getComputedStyle(node, "::after").content), '"/project/src/main.rs"');
   assert.equal(await sent.locator("a").count(), 0);
   assert.deepEqual(previews, []);
-  await mention.click();
+  await mention.click({ button: "right" });
+  await open.waitFor();
+  assert.ok(await focused(open));
+  if (process.env.ASSISTANT_SCREENSHOT) {
+    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../file-reference-menu.png"), scale: "css" });
+  }
+  await page.keyboard.press("Escape");
+  await actions.waitFor({ state: "hidden" });
+  assert.ok(await focused(mention));
+  await mention.press("Shift+F10");
+  await open.waitFor();
+  await page.locator("nav .chat").filter({ hasText: "Outside @main" }).click();
+  assert.ok(await actions.isHidden());
+  assert.equal(await prompt.inputValue(), "Outside @main");
+  await projectChat.click();
+  assert.deepEqual(previews, []);
+  await mention.press("Shift+F10");
+  await open.waitFor();
+  assert.ok(await focused(open));
+  await page.keyboard.press("Enter");
   await checkPreview(mention, "approved contents");
   assert.deepEqual(previews, ["/project/src/main.rs"]);
   assert.equal(await prompt.inputValue(), followUp);
@@ -144,9 +168,22 @@ test("mention and preview project files locally, cancel old matches and approve 
   assert.equal(requests.length, lookups);
   await page.evaluate(() => {
     Object.defineProperty(navigator, "clipboard", {
-      value: { writeText: async text => { window.copied = text; } }, configurable: true,
+      value: {
+        async writeText(text) {
+          if (window.blocked) throw Error("blocked");
+          window.copied = text;
+        },
+      }, configurable: true,
     });
   });
+  await mention.click({ button: "right" });
+  await copy.click();
+  await page.getByText("Copied path", { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => window.copied), "/project/src/main.rs");
+  assert.equal(await prompt.inputValue(), followUp);
+  assert.ok(await approval.isVisible());
+  assert.deepEqual(previews, ["/project/src/main.rs"]);
+  await sent.hover();
   await sent.getByRole("button", { name: "Copy message" }).click();
   await sent.getByRole("button", { name: "Copied" }).waitFor();
   assert.equal(await page.evaluate(() => window.copied), draft);
@@ -166,13 +203,28 @@ test("mention and preview project files locally, cancel old matches and approve 
   await page.locator(".answer").last().getByText("Hello", { exact: true }).waitFor();
   const sentAgain = page.locator(".prompt-text").last();
   assert.equal(await sentAgain.textContent(), "Follow up guide [A] (v2).txt main.rs\n" + literal);
-  const guide = sentAgain.getByTitle("/project/src/guide [A] (v2).txt");
+  const guidePath = "/project/src/guide [A] (v2).txt";
+  const guide = sentAgain.getByTitle(guidePath);
   assert.equal(await guide.textContent(), "guide [A] (v2).txt");
   assert.equal(await sentAgain.getByTitle("/project/main.rs", { exact: true }).textContent(), "main.rs");
+  await page.evaluate(() => { window.blocked = true; });
+  await guide.click({ button: "right" });
+  await copy.click();
+  await page.getByText("Copy failed", { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => window.copied), draft);
+  await page.evaluate(() => { window.blocked = false; });
+  await guide.press("Shift+F10");
+  await open.waitFor();
+  assert.ok(await focused(open));
+  await page.keyboard.press("ArrowDown");
+  assert.ok(await focused(copy));
+  await page.keyboard.press("Enter");
+  await page.getByText("Copied path", { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => window.copied), guidePath);
   assert.deepEqual(previews, ["/project/src/main.rs"]);
   await guide.press("Enter");
   await checkPreview(guide, "private notes");
-  assert.deepEqual(previews, ["/project/src/main.rs", "/project/src/guide [A] (v2).txt"]);
+  assert.deepEqual(previews, ["/project/src/main.rs", guidePath]);
   assert.ok(await approval.isHidden());
   assert.equal(fixture.exchanges.length, 3);
   assert.doesNotMatch(JSON.stringify(fixture.exchanges.at(-1).messages), /private notes|unselected contents/);

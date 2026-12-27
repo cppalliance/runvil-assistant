@@ -3,12 +3,13 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — copy the path of a sent project reference
+## Next story — correct invalid searches before asking for approval
 
-Right-click a sent @ mention or use Shift+F10. Offer Open file and
-Copy path, using the /project path already shown. Copying should send
-no request and preserve the draft and approvals. Verify Escape, focus,
-clipboard failure and switching chats. Bundle 509236 markdown.fileReference.
+Ask for project searches. Reject hidden extra arguments on Glob and
+ListDir and invalid Grep options before review. Return guidance to the
+model without echoing arguments. A corrected call needs fresh approval.
+Check std c3826b4 schemas and grep/args.rs, Codex core/src/tools/handlers/mod.rs.
+Leave pattern compilation to the plugin.
 
 ## Architecture checkpoint
 
@@ -34,25 +35,20 @@ stage stale snapshots, commit in a worktree or create branches.
 
 ## Queue after architectural prerequisites
 
-Plugin lifetime was a prerequisite. Files UI and two loops complete.
-Next cycle starts with the reference menu. Defer automatic chat titles
-(509236 n1 uses preview fallback).
+Sent reference menu complete. Two loop stories next. First search
+validation, then review tool guidance on ambiguous workspace paths.
 Revisit public dynamic tool discovery when available.
 See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
 
 ## Verified state
 
+- Sent @ reference context menu Open file and Copy path. Bundle 509236
+  markdown.fileReference. Test file-mentions, tree-to-chat, image-copy.
 - Runvil precheck guards known limits. Measurements apply to one turn
-  with unchanged offers. Test input-limit, failures, large-output, steer.
-  See Codex core/src/session/context_window.rs and turn.rs:1931.
-- Tool excerpts use Runvil's input limit and usage or token estimate.
-  See Codex context_manager/history.rs:807. Test large-output, mcp,
-  shell-output and tool-budget. The original plugin result stays visible.
-- Files > Add to chat uses the @ link without reading the file. Test
-  tree-to-chat and file-mentions. Bundle 178391 workspaceBrowser.addToChat.
+  with unchanged offers. Model tool excerpts preserve full display.
+  Test input-limit, large-output, mcp, steer. Codex context_manager/history.rs:807.
 - Workspace and reviewed instructions are ephemeral. Runvil groups user
   messages on the fixture wire. See model_visible_layout.rs:268.
-- Send and Resume hold unconfirmed efforts. Test effort-refresh, queue-effort.
 - Read, SearchProjectFile and preview share Grant::open. Exclude .git
   before review. Check regular file and aliases after approval, including
   inside the root. Test projects, project-passages, project-attachment.
@@ -70,11 +66,8 @@ See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
   Static catalog up to 64 tools and 64 KiB. See mcp and bundle 399202.
 - Diff preview (996625, 34058, 270627) reads .diff and .patch snapshots.
   No live Git comparisons yet. Test diff-preview.
-- Files (Ctrl+Alt+B) opens a project tree. Test project-files. Folder
-  scope is one level, max 1,000 entries, preview up to 1 MiB UTF-8.
-  Files never become model input through browsing. See 889117 and 842199.
-- Composer @ filename search (fc18646) is listing-only. Sent references
-  open in Files. Test file-mentions. No model access. See 509236 b4Sa.
+- Files tree, @ and previews never share contents with the model.
+  See 178391, 889117, 842199, 509236 b4Sa. Test project-files and file-mentions.
 - Drafts, registered projects and appearance persist locally. Chats,
   attachments and quotes are in memory. Shell uses private runvil-vfs
   copies. Never mount host folders. Keep exact approval scope for Read,
@@ -92,7 +85,7 @@ provider calls. Full desktop suite for shared test infrastructure or
 unclear scope, PRs, nightly, manual runs and portable ZIP. All 55 scenarios
 passed on ZIP `c649b1d` in 405s. See `tools/build-portable.ps1`.
 
-Push CI passed through `5891cf5`. Check `4ebe90b` and input limits next.
+Push CI passed through `ec5784a`. Check the reference menu commit next.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight ran at `fd16e28` (offset 100 from `7c15d22`). Next due at 150. Recount with `git rev-list --count 7c15d22..HEAD`.

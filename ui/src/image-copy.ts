@@ -1,5 +1,5 @@
 import { copyIcon, copyNotice } from "./clipboard";
-import { menuNavigation } from "./menus";
+import { menuNavigation, showContextMenu } from "./menus";
 
 // Only use the attachment's original local data. Neither the dimensions of
 // its thumbnail nor any panning or zooming affect the clipboard.
@@ -81,10 +81,7 @@ export function imageCopy(dialog: HTMLDialogElement, preview: HTMLImageElement):
       menu.hidePopover();
       if (image.isConnected) void feedback.copy(() => writeImage(source), "", "Could not copy image");
     };
-    menu.showPopover();
-    const fit = (coordinate: number, maximum: number) => Math.max(8, Math.min(coordinate, maximum - 8)).toString() + "px";
-    menu.style.left = fit(event.clientX, innerWidth - menu.offsetWidth);
-    menu.style.top = fit(event.clientY, innerHeight - menu.offsetHeight);
+    showContextMenu(menu, event);
   });
   return reset;
 }

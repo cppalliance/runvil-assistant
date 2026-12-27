@@ -2,6 +2,15 @@ type Item = { label: string; keys?: string; run: () => void };
 
 type Section = { label: string; items: () => Item[] };
 
+// Menus need their rendered size to stay inside small windows. Keyboard
+// actions start below the focused control. Pointer actions use the click.
+export function showContextMenu(menu: HTMLElement, anchor: MouseEvent | DOMRect): void {
+  menu.showPopover();
+  const fit = (value: number, max: number) => Math.max(8, Math.min(value, max - 8)).toString() + "px";
+  menu.style.left = fit(anchor instanceof MouseEvent ? anchor.clientX : anchor.left, innerWidth - menu.offsetWidth);
+  menu.style.top = fit(anchor instanceof MouseEvent ? anchor.clientY : anchor.bottom, innerHeight - menu.offsetHeight);
+}
+
 export function menuNavigation(menu: HTMLElement, actions: HTMLButtonElement[]): void {
   menu.onkeydown = event => {
     if (event.key === "Tab") menu.hidePopover();

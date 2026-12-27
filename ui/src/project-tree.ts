@@ -1,4 +1,4 @@
-import { menuNavigation } from "./menus";
+import { menuNavigation, showContextMenu } from "./menus";
 import type { ProjectEntry as Entry } from "./protocol";
 
 function icon(viewBox: string, ...paths: string[]): SVGSVGElement {
@@ -67,11 +67,7 @@ export function projectTree(
       menu.hidePopover();
       addToChat(path);
     };
-    menu.showPopover();
-    const bounds = row.getBoundingClientRect();
-    const fit = (value: number, max: number) => Math.max(8, Math.min(value, max - 8)).toString() + "px";
-    menu.style.left = fit(event instanceof MouseEvent ? event.clientX : bounds.left, innerWidth - menu.offsetWidth);
-    menu.style.top = fit(event instanceof MouseEvent ? event.clientY : bounds.bottom, innerHeight - menu.offsetHeight);
+    showContextMenu(menu, event instanceof MouseEvent ? event : row.getBoundingClientRect());
   }
 
   tree.addEventListener("contextmenu", event => {
