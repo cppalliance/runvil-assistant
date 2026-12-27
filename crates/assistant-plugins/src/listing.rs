@@ -66,8 +66,7 @@ impl Project {
 pub(super) fn visible_child(path: &str, entry: &Entry) -> bool {
     matches!(entry.stat.file_type, FileType::File | FileType::Directory)
         && !entry.name.contains('/')
-        && Project::supports_label(&entry.name)
-        && project::directory(&format!("{path}/{}", entry.name))
+        && project::document(&format!("{path}/{}", entry.name))
 }
 
 fn children(path: &str, entries: Vec<Entry>) -> Result<Vec<FolderEntry>, &'static str> {

@@ -48,6 +48,49 @@ async fn list_dir_keeps_valid_siblings_of_excluded_directories() {
 }
 
 #[tokio::test]
+async fn blank_components_stay_hidden_even_when_requested_by_exact_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    for folder in ["\u{2003}", "Team\u{2003}Notes"] {
+        fs::create_dir(root.join(folder)).unwrap();
+        fs::write(root.join(folder).join("one  file.txt"), "note").unwrap();
+    }
+    fs::write(root.join("Team\u{2003}Notes").join("\u{2003}"), "private").unwrap();
+    let project = Project::new("Example".into(), root);
+    let hidden = "/project/\u{2003}";
+    let visible = "/project/Team\u{2003}Notes/one  file.txt";
+    let root = project.list_folder("/project").await.unwrap();
+    assert_eq!(root.len(), 1);
+    assert_eq!(root[0].name, "Team\u{2003}Notes");
+    assert_eq!(project.preview_text(visible).await.unwrap(), "note");
+    assert!(project.list_folder(hidden).await.is_err());
+    let paths = [
+        "/project/\u{2003}/one  file.txt",
+        "/project/Team\u{2003}Notes/\u{2003}",
+    ];
+    for path in paths {
+        assert!(project.preview_text(path).await.is_err());
+    }
+
+    let tools = ThreadPlugins::default()
+        .turn(&Snapshot::default(), Some(project))
+        .await
+        .unwrap();
+    let call = |name, args| ToolCall::from_parts("file", name, args).unwrap();
+    for path in paths {
+        for request in [
+            call("Read", json!({"path":path})),
+            call("Grep", json!({"path":path,"pattern":"note"})),
+            call("SearchProjectFile", json!({"path":path,"query":"note"})),
+        ] {
+            assert!(tools.review(&request).is_err());
+        }
+    }
+    let read = call("Read", json!({"path":visible,"offset":1,"limit":1}));
+    assert_eq!(tools.run(&read).await.unwrap().output, "note");
+}
+
+#[tokio::test]
 async fn listing_markers_round_trip_with_exact_review_and_scope() {
     let (dir, project) = project();
     for folder in ["My Folder", "My Folder Other", "My%20Folder"] {
@@ -101,6 +144,7 @@ async fn listing_markers_round_trip_with_exact_review_and_scope() {
             "/project/./",
             "/project/src/../",
             "/project/.GiT/",
+            "/project/\u{2003}/",
             "/project/src /",
             &format!("/project/{}/", "x".repeat(4087)),
             r"C:\My Folder\",

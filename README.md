@@ -100,7 +100,9 @@ to browse **Files**. Expand a folder with **Right** or click it. Open a
 file with **Enter** or a click. **Back to Files** restores the expanded
 folders. **Escape** closes the tab. Close and reopen Files to refresh.
 Browsing stays local. It adds nothing to the prompt and grants no model
-access. Each folder can contain up to 1,000 entries. The viewer accepts
+access. The tree can show folders with up to 1,000 entries. Names made
+entirely of whitespace are unavailable in Files and to project tools.
+Spaces inside a name are preserved exactly. The viewer accepts
 UTF-8 text up to 1 MiB and formats Markdown up to 64 KiB.
 
 To find a file inside a collapsed folder, type part of its path in

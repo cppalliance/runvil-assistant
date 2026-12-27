@@ -88,12 +88,13 @@ pub(super) fn directory(path: &str) -> bool {
 
 // Syntactic check only. The filesystem is examined after approval.
 pub(super) fn document(path: &str) -> bool {
-    if path.len() > 4096 || !crate::operation::visible(path) {
+    if path.len() > 4096 {
         return false;
     }
     path.strip_prefix("/project/").is_some_and(|relative| {
         relative.split('/').all(|part| {
-            !matches!(part, "" | "." | "..")
+            Project::supports_label(part)
+                && !matches!(part, "." | "..")
                 && !part.eq_ignore_ascii_case(".git")
                 && !part.contains(['\\', ':'])
                 && !part.ends_with([' ', '.'])

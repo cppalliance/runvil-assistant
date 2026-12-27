@@ -3,11 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — reject whitespace-only project path components consistently
+## Next story — jump to a line in an open text file
 
-Names made entirely of U+2003 don't appear in the tree. Block direct
-lookups, approval and grants for them too. Keep real spaces within
-filenames. Apply -2 target/project-approval/project-components-after-p1.patch.
+In source view press Ctrl+L to preview a numbered line. Enter keeps it,
+Escape restores the previous position. Test narrow and normal widths.
+Apply -3 target/go-to-line.patch and check against go-to-line/README.md.
 
 ## Architecture checkpoint
 
@@ -21,29 +21,28 @@ loader directly until Runvil exposes its engine-independent PluginSet.
 
 Main orchestrates on master. Check all three roles every 30 minutes, at
 each handoff and after compaction per AGENTS.md. Preserve active diffs.
-threads (-1) owns draft recovery and removal.ts. desktop (-3) owns
-Go to line, rename feedback and draft ID UI. agent_loop (-2) owns
-project tools and path grants. Only main integrates, runs desktop/live
+threads (-1) owns draft recovery, removal.ts and steering. desktop (-3)
+owns Go to line and project rename feedback. agent_loop (-2) owns MCP
+discovery and tool collisions. Only main integrates, runs desktop/live
 tests, updates contracts, commits and tracks CI.
 
 ## Queue after architectural prerequisites
 
-One loop feature after file notes. After path checks add Go to line
-from -3/target/go-to-line.patch. Keep draft deletion with identity changes
-(-1 target/delete-recheck, target/registry/terminal/writer/atomic.patch
-then s1.patch and -3 draft-identity.patch). Normalize saved project IDs,
-validate direct steering (c2.patch). Earlier history deferred.
+Two loop features since file notes. UI next. Then address draft deletion
+with stable IDs (-1 target/registry/terminal/writer/INTEGRATION.md).
+Check steering recovery and MCP validation. Next UI shows direct legacy
+project guidance and neutral rename failures. Earlier history deferred.
 
 ## Verified state
 
+- Tree, search, previews and tools reject all-whitespace components and
+  preserve internal spaces. Test project-prefix, project-files, project_entries.
 - Legacy labels needing repair withhold project tools but keep chat,
   explicit instruction snippets and attachment copies. Rename restores
   tools next turn. Test legacy-project, project-rename, assistant-plugins.
 - Ctrl+1 adds a selected passage to chat. Keep typed notes on refocusing
   the file. Clear on cancel, file change or chat change. Test file-note
   and project-quote. Background blur simulated, no physical Alt+Tab.
-- Reload pairs approval, through, steering and elapsed with the saved queue.
-  Test queue-reload, steer-reconnect, steer, reload and reconnect. See T2/T3/W1.
 - README.md indexes features and suites. Compare the Codex screenshot in
   Temp, `codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png`.
   At 1121 × 758 CSS pixels, sidebar 250 px, header 34 px, conversation
@@ -55,16 +54,15 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-tested legacy chat without tools, then renamed and approved one line.
-The model didn't mention rename. Fixture verified guidance reached it.
-Consider direct UI guidance with S2. Use --select. Release at 2a27c2d.
-MCP dispatch and model switches use isolated fixtures.
+confirmed the approved spaced path returned violet-slate-57 and denied
+its sibling without dispatch. Blank U+2003 folder hidden. Use --select.
+Release at 2a27c2d. Model switches and MCP dispatch use fixtures.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `e710229`. Check 2a27c2d, legacy project labels commit.
+Push CI passed through `8fc31ee`. Check blank path components commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `e6e39f0` (200), all seven outlines.
