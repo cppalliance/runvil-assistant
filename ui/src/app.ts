@@ -17,7 +17,7 @@ import { messageNavigation } from "./message-navigation";
 import { quoteSelection, quoteChip } from "./quotes";
 import { sidebarOptions } from "./sections";
 import { windowAppearance } from "./appearance";
-import { chatMenu, renameDialog, sidebarRow } from "./sidebar";
+import { chatMenu, renameDialog, sectionActivity, sidebarRow } from "./sidebar";
 import type { ChatActions } from "./sidebar";
 import type { Event } from "./protocol";
 import { duration, turn } from "./transcript";
@@ -33,6 +33,7 @@ function element<T extends HTMLElement>(id: string, type: new () => T): T {
 const prompt = element("prompt", HTMLTextAreaElement);
 const toggle = element("toggle", HTMLButtonElement);
 const sidebar = element("sidebar", HTMLElement);
+const showSectionActivity = sectionActivity();
 const addProject = element("add-project", HTMLButtonElement);
 const projectName = element("project-name", HTMLElement);
 const projectWarning = element("project-warning", HTMLElement);
@@ -295,6 +296,7 @@ function refresh() {
     markApproval(pending.chat, approval);
     pending.chat.button.classList.add("running");
   }
+  showSectionActivity(pending?.chat.button, approval);
   const elsewhere = approval ? approval + " · Ctrl+Alt+A" : "Working in another chat";
   status.textContent = online
     ? (pending && !running ? elsewhere : "")

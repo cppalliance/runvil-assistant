@@ -8,7 +8,7 @@ runvil-engine or runvil-harness. Record gaps for the owner here.
 
 For every commit run the AGENTS.md Rust and frontend checks, plus
 `npm test --prefix ui -- <suite>` for each changed gesture (see README).
-This includes the short real desktop smoke. Current suites: paste,
+This includes the short real desktop smoke. Current suites: paste, sidebar,
 projects, window, smoke. Add focused files instead of growing smoke.
 Full `npm test --prefix ui` for test infrastructure or unclear scope.
 CI push = smoke + Rust and UI checks. Full on PR, nightly, manual
@@ -17,18 +17,22 @@ and portable ZIP. On this machine ~3s smoke, ~7s smoke plus paste,
 
 ## Current story
 
-Keep working status visible with Recents, Pinned or a project folder
-collapsed. Open or close the section during a turn, verify a single
-visible indicator, review requested, and clearing on Stop. Reference user
-screenshot and webview 116919 SEkh, T1zB, VZGP. Add a small standalone
-sidebar desktop scenario. Recheck packaging after splitting tests.
+After a reply finishes while reading another chat, show an unread
+indicator until opening that conversation. Include collapsed sections.
+Reference VZGP, IYiP, eZPW, EYq1 (509236), --color-unread.
+Verify the signal follows the chat between sections and that foreground
+replies and stopped turns do not look unread.
 
 ## Verified state
 
 See README.md for how to run the app and full features. Desktop tests
 redirect RUNVIL_ASSISTANT_DATA_DIR and use a local provider fixture
 through runvil-client. No live provider calls. Run tools/build-portable.ps1
-for an extracted ZIP test. Last verified at 4ba8186.
+for an extracted ZIP test. All four suites passed at 8e1502a.
+Collapse Recents, Pinned or a folder while work runs to see Working or
+Needs approval at the right edge. Test sidebar covers moving a chat,
+Ctrl+Alt+A, reducing motion, clearing on Stop. See target/collapsed.png
+and Codex 116919 SEkh, T1zB.
 Pastes from 5000 JS characters become removable text cards. Verify Show
 in text field over a selection, fallback at 64 KiB, and exact provider
 payload. See target/paste.png. Bundle 509236 qzeD and 774610.
@@ -66,10 +70,8 @@ See target/grep.png and target/project-read.png. Use real public events
 for all controls and activity. Attachments, quoted passages and completed
 exchanges stay in memory. First message drafts, theme, sidebar sections
 and registered projects persist locally.
-Check GitHub Actions and PR replies after each push. No PR at 39d3dfc.
-First eight failed the desktop step. Green from a314c62 except the narrow
-window issue c2e2aa1 through d13a3af, fixed at 17f90ec. Green through
-0f7facb. Check 39d3dfc and the new smoke run as a standard user.
+Check GitHub Actions and PR replies after each push. No PR at 8e1502a.
+Green through 8e1502a including short push CI. Check collapsed sections.
 
 ## VibeLight
 

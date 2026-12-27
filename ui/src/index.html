@@ -78,10 +78,12 @@
       </div>
       <div class="chat-lists">
         <div id="pinned-group">
-          <button type="button" class="caption" id="pinned-heading" aria-expanded="true" aria-controls="pinned">
-            Pinned
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg>
-          </button>
+          <div class="section-heading">
+            <button type="button" class="caption" id="pinned-heading" aria-expanded="true" aria-controls="pinned">
+              Pinned
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg>
+            </button>
+          </div>
           <ul id="pinned" aria-label="Pinned chats"></ul>
         </div>
         <div id="project-group">
@@ -115,10 +117,12 @@
             <button type="button" class="show-more" hidden>Show more</button>
           </div>
         </template>
-        <button type="button" class="caption" id="recents" aria-expanded="true" aria-controls="chats">
-          Recents
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg>
-        </button>
+        <div class="section-heading">
+          <button type="button" class="caption" id="recents" aria-expanded="true" aria-controls="chats">
+            Recents
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg>
+          </button>
+        </div>
         <ul id="chats"></ul>
       </div>
     </nav>

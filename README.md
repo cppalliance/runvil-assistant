@@ -34,6 +34,10 @@ The filter beside Search opens **Chat sidebar options → Show sections**.
 Check or uncheck **Pinned** or **Projects** to change the sidebar. Hidden
 chats are still available through **Ctrl+K**.
 
+Collapse Recents, Pinned or a project folder while a chat runs. The
+ring moves to its heading. **Needs approval** appears when a tool is
+waiting. Press **Ctrl+Alt+A** to reveal the chat and review the request.
+
 To group chats under a folder, choose **+** beside **Projects**, use
 **File → Open Folder…** or press **Ctrl+O**. Select a folder to start
 a draft there. Click the folder to collapse or expand it. Hover or tab
@@ -261,7 +265,8 @@ npm test --prefix ui -- paste
 ```
 
 Choose the desktop suites that cover the change. For example, `paste`
-checks long clipboard text, `projects` covers folders and project tools,
+checks long clipboard text, `sidebar` covers collapsed sections,
+`projects` covers folders and project tools,
 and `window` covers chat, attachments, approvals and recovery. Pass multiple
 names to cover a change across features. Every selection includes `smoke`,
 which opens the app, sends a message, verifies both a partial and a final

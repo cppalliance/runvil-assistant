@@ -24,6 +24,28 @@ export function renameDialog(dialog: HTMLDialogElement): (initial: string, save:
   };
 }
 
+// The pending chat can move between lists while a turn is running.
+// Its own list heading is the only one that should mirror its activity.
+export function sectionActivity(): (chat: HTMLButtonElement | undefined, approval: string | null) => void {
+  const indicator = document.createElement("span");
+  indicator.className = "section-activity";
+  indicator.setAttribute("role", "status");
+  return (chat, approval) => {
+    const heading = chat?.closest("ul")?.previousElementSibling;
+    if (!heading) {
+      indicator.remove();
+      return;
+    }
+    if (indicator.parentElement !== heading) heading.append(indicator);
+    const label = approval ? "Needs approval" : "Working";
+    if (indicator.ariaLabel !== label) {
+      indicator.ariaLabel = label;
+      indicator.textContent = approval ? label : "";
+    }
+    indicator.title = chat.title || label;
+  };
+}
+
 export type ChatActions = {
   rename: () => void;
   remove: () => void;
