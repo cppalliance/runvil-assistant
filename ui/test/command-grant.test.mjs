@@ -118,9 +118,15 @@ test("allow later Shell commands in one turn while file reads and the next turn 
   await options.click();
   const stale = await grant.elementHandle();
   await page.getByRole("button", { name: "New chat", exact: true }).click();
-  await page.getByText("Command approval · Ctrl+Alt+A").waitFor();
-  await page.keyboard.press("Control+Alt+a");
+  await prompt.fill("Keep this draft");
+  const jump = page.getByRole("button", { name: "Command approval · Ctrl+Alt+A", exact: true });
+  await jump.waitFor();
+  assert.equal(await jump.getAttribute("aria-keyshortcuts"), "Control+Alt+A");
+  assert.ok(await jump.evaluate(node => node.getBoundingClientRect().right <= innerWidth));
+  await jump.click();
   assert.ok(await command.evaluate(node => node === document.activeElement));
+  assert.ok(await jump.isHidden());
+  assert.deepEqual(decisions, [1, 3]);
   assert.ok(await menu.isHidden());
   await stale.evaluate(item => item.click());
   await options.click();

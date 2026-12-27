@@ -155,6 +155,13 @@ const showQueue = queueView(
 );
 const retry = element("retry", HTMLButtonElement);
 const status = element("connection", HTMLElement);
+const approvalJump = document.createElement("button");
+approvalJump.type = "button";
+approvalJump.className = "approval-jump";
+approvalJump.setAttribute("aria-keyshortcuts", "Control+Alt+A");
+approvalJump.onclick = () => {
+  if (approvalJump.isConnected && pending?.view.activity.approval) select(pending.chat);
+};
 const attach = element("attach", HTMLButtonElement);
 const fileInput = element("source", HTMLInputElement);
 const selected = element("selected", HTMLElement);
@@ -435,10 +442,12 @@ function refresh() {
   }
   showSectionActivity(pending?.chat.button, approval);
   preview.refresh();
-  const elsewhere = approval ? approval + " · Ctrl+Alt+A" : "Working in another chat";
-  status.textContent = online
-    ? (pending && !running ? elsewhere : "")
-    : offlineLabel;
+  const elsewhere = online && pending && !running;
+  if (elsewhere && approval) {
+    const label = approval + " · Ctrl+Alt+A";
+    if (approvalJump.textContent !== label) approvalJump.textContent = label;
+    if (status.firstChild !== approvalJump) status.replaceChildren(approvalJump);
+  } else status.textContent = !online ? offlineLabel : elsewhere ? "Working in another chat" : "";
 }
 
 function atBottom() {

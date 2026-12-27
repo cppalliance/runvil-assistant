@@ -1228,6 +1228,13 @@
     font-size: 13px;
   }
 
+  .approval-jump {
+    display: block;
+    padding-inline: 6px;
+    color: var(--ink);
+    border: 1px solid var(--line);
+  }
+
   .send {
     flex: none;
     border-radius: 50%;

@@ -3,11 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — open another chat’s approval from the composer
+## Next story — keep accepted steering when retrying an interrupted turn
 
-A tool is waiting in another chat. Click the approval notice or use
-the keyboard to return to the request and focus its card. Keep the
-draft in the original chat and never decide automatically.
+Correct a running request before the model replies. On failure or
+Stop, keep both the original and the accepted correction in the retry
+draft. Never replace a newer draft or replay a permission.
 
 ## Architecture checkpoint
 
@@ -28,14 +28,17 @@ Main owns integration, contracts, desktop/live checks and delivery.
 
 ## Queue after architectural prerequisites
 
-Two loop fixes since Read preview (reload Stop and Grep guidance).
-Next approval jump UI (-3 target/approval-jump.patch), recover accepted
-steering after failure, MCP catalog guidance (-2 target/catalog-error)
-and mixed MCP activity (-3). Then delete recovery (-1 target/delete-recheck).
+Approval notice UI follows Stop and Grep. Next steering recovery
+(-2 target/steer-recovery), MCP catalog guidance (-2 target/catalog-error)
+then mixed MCP activity UI (-3). Follow with elapsed time on reload,
+delete recovery (-1 target/delete-recheck) and Files navigation.
 Earlier history deferred.
 
 ## Verified state
 
+- Click the composer notice to return to a pending review in another
+  chat. Offline clears it, reconnect restores it. Test approval-interrupted,
+  command-grant, reconnect, file-mentions and read-grant.
 - Grep reports that no files were searched when it made no VFS
   requests. Keep existing missing-file and oversized-file handling.
   Test assistant-plugins, search-recovery, search-filters, tool-errors.
@@ -46,9 +49,6 @@ Earlier history deferred.
   the recorded result, Find, focus, drafts and links after a failed
   preview. Disable links on removal. Test read-preview, projects,
   large-read, read-grant, file-mentions and file-find.
-- MCP argument limit applies to rendered JSON including escapes. Test
-  assistant-mcp, mcp and tool-errors. Local MCP fixture verified block
-  before dispatch and fresh approval for a corrected call.
 - README.md indexes features and suites. Compare the Codex screenshot in
   Temp, `codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png`.
   At 1121 × 758 CSS pixels, sidebar 250 px, header 34 px, conversation
@@ -60,15 +60,15 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-got guidance on [WARN, then separately approved literal=true and
-verified the returned line. Denying a fresh Grep on the changed file
-returned no old or new data. Use --select in disposable profiles.
+switched chats and returned via mouse and keyboard. Stopped Alpha
+without dispatch and approved one line in Beta. No decision made by
+opening the review. Use --select in disposable profiles.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `9db53f6`. Check 85f2f4e, Grep correction commit.
+Push CI passed through `85f2f4e`. Check f7c4ece, approval notice commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `ab85eb8` (150), all seven outlines.

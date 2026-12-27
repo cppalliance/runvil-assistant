@@ -623,7 +623,8 @@ remaining text. Assistant preserves the warning and exit code even in a
 shorter excerpt sent back to the model.
 If you're in another chat, the composer and sidebar tooltip identify
 the pending request, such as **File read approval** or **Command approval**.
-Press **Ctrl+Alt+A** to focus it without submitting or discarding your draft.
+Click the approval notice or press **Ctrl+Alt+A** to focus the review.
+Your draft stays in its chat and the request still needs your decision.
 In a narrow window this hides the Files overlay. **Ctrl+Alt+B** brings
 back the same preview. Side-by-side previews can stay open.
 An unanswered review expires after five minutes. A decision processed
