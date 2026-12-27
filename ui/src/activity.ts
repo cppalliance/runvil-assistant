@@ -1,10 +1,11 @@
 import { renderMarkdown } from "./markdown";
 import { copyButton } from "./clipboard";
+import { menuNavigation } from "./menus";
 import type { TurnSource } from "./conversation-copy";
-import type { Event } from "./protocol";
+import type { Decision, Event } from "./protocol";
 
 type Review = Extract<Event, { kind: "mcp" | "review" | "read" | "listDir" | "glob" | "grep" | "passages" }>;
-type Decide = (allow: boolean) => boolean;
+type Decide = (decision: Decision) => boolean;
 type Output = Extract<Event, { kind: "output" }>;
 
 function describe(event: Review) {
@@ -104,7 +105,9 @@ function shellLine(text: string, command: boolean) {
 
 function commandSummary(command: string, event: Output): string {
   if (event.outcome === "declined") return "Declined " + command;
-  if (event.outcome === "failed" || (event.exit !== null && event.exit !== 0)) return "Command failed (" + command + ")";
+  if (event.outcome === "failed" || (event.exit !== null && event.exit !== 0)) {
+    return "Command failed (" + command + ")";
+  }
   const seconds = Math.floor((event.durationMs ?? 0) / 1000);
   return "Ran " + command + (seconds ? " in " + seconds.toString() + "s" : "");
 }
@@ -188,6 +191,42 @@ function action(label: string, respond: () => void) {
   button.textContent = label;
   button.onclick = respond;
   return button;
+}
+
+function commandApproval(allow: HTMLButtonElement, respond: (decision: Decision) => void) {
+  const split = document.createElement("div");
+  split.className = "command-approval";
+  const menu = document.createElement("div");
+  menu.className = "chat-menu";
+  menu.role = "menu";
+  menu.popover = "auto";
+  const options = document.createElement("button");
+  options.type = "button";
+  options.ariaLabel = options.title = menu.ariaLabel = "Approval options";
+  options.ariaHasPopup = "menu";
+  options.popoverTargetElement = menu;
+
+  function choice(label: string, decision: Decision) {
+    const button = action(label, () => {
+      if (!menu.matches(":popover-open")) return;
+      menu.hidePopover();
+      respond(decision);
+    });
+    button.role = "menuitem";
+    return button;
+  }
+  const once = choice("Allow once", "once");
+  once.autofocus = true;
+  const grant = choice("Allow commands for this turn", "commandsThisTurn");
+  const hint = document.createElement("small");
+  grant.ariaLabel = grant.textContent;
+  grant.ariaDescription = hint.textContent = "All later Shell commands can read and modify temporary copies "
+    + "and send results to the model without asking again. They cannot access folders on your computer.";
+  grant.append(hint);
+  menu.append(once, grant);
+  menuNavigation(menu, [once, grant]);
+  split.append(allow, options, menu);
+  return split;
 }
 
 function indicator(model: string) {
@@ -345,7 +384,7 @@ export function activity(model: string, filenames: string[], source: TurnSource)
     const card = document.createElement("section");
     card.className = "approval";
     card.tabIndex = -1;
-    card.setAttribute("aria-label", label);
+    card.setAttribute("aria-label", event.kind === "review" && event.automatic ? "Running command" : label);
     const heading = document.createElement("h2");
     heading.textContent = question;
     const note = document.createElement("p");
@@ -370,6 +409,7 @@ export function activity(model: string, filenames: string[], source: TurnSource)
       note.textContent = "Read · " + detail + ". The result will be sent to the model.";
     } else note.textContent = tool + " · In-memory files only · " + detail;
     if (event.kind === "review") {
+      if (event.automatic) note.append(" · Allowed for this turn");
       for (const filename of filenames) note.append(" · File copy /" + filename);
       if (filenames.length) note.append(". Shell can read all these copies and share command output with the model.");
     } else if (event.kind === "read" && event.project === null) {
@@ -377,15 +417,15 @@ export function activity(model: string, filenames: string[], source: TurnSource)
     }
     const actions = document.createElement("div");
     actions.className = "dialog-actions";
-    function respond(allow: boolean) {
-      if (!decide || approval !== card) return;
+    function respond(decision: Decision) {
+      if (!decide || approval !== card || !card.isConnected) return;
       approval = undefined;
-      if (!decide(allow)) {
+      if (!decide(decision)) {
         approval = card;
         return;
       }
       actions.replaceChildren();
-      heading.textContent = allow ? "Sending approval…" : "Declined";
+      heading.textContent = decision === "deny" ? "Declined" : "Sending approval…";
       show();
     }
     card.append(heading, block(target), note, actions);
@@ -400,9 +440,10 @@ export function activity(model: string, filenames: string[], source: TurnSource)
     // A past review still supplies the command and scope for its output.
     // Never attach a decision control for it, even between replay frames.
     if (!decide) return;
-    const allow = action("Allow once", () => { respond(true); });
+    const allow = action("Allow once", () => { respond("once"); });
     allow.className = "allow";
-    actions.append(action("Deny", () => { respond(false); }), allow);
+    actions.append(action("Deny", () => { respond("deny"); }),
+      event.kind === "review" ? commandApproval(allow, respond) : allow);
     approval = card;
     show("Waiting for approval");
     element.append(card);
@@ -439,6 +480,7 @@ export function activity(model: string, filenames: string[], source: TurnSource)
       const limits = document.createElement("span");
       limits.textContent = detail;
       location.append(name, " · ", limits);
+      if (request.automatic) location.append(" · Allowed for this turn");
     } else location.textContent = detail;
     item.group.append(location);
     if (request.kind !== "review") {

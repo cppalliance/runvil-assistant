@@ -1,6 +1,7 @@
 //! Session-owned conversations. A socket owns a subscription, never the
 //! task that runs inference or the authority to answer a later turn's review.
 
+mod approvals;
 mod events;
 mod timeline;
 
@@ -12,7 +13,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use assistant_chat::{Activity, Answer, Conversation, ModelSettings, Question, Steering};
-use assistant_protocol::{RestoredTurn, Resume, TurnEvent, TurnInput, TurnKey};
+use assistant_protocol::{Decision, RestoredTurn, Resume, TurnEvent, TurnInput, TurnKey};
 use tokio::sync::{Mutex, mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 
@@ -47,7 +48,7 @@ enum Control {
     Stop,
     Decide {
         step: u32,
-        allow: bool,
+        decision: Decision,
     },
     Steer {
         input: Steering,
@@ -206,10 +207,11 @@ impl Subscription {
     }
 
     /// Answer a specific outstanding request. Duplicate and stale decisions
-    /// are ignored and a decision is never buffered for a later tool.
-    pub async fn decide(&self, id: &str, step: u32, allow: bool) {
+    /// are ignored. Only a command review can grant permission to run
+    /// further commands in this turn.
+    pub async fn decide(&self, id: &str, step: u32, decision: Decision) {
         if id == self.input.id && self.cursor.can_decide(step) {
-            let _ = self.control.send(Control::Decide { step, allow }).await;
+            let _ = self.control.send(Control::Decide { step, decision }).await;
         }
     }
 
@@ -274,7 +276,7 @@ async fn run_turn(
     steering: mpsc::Sender<Steering>,
     publish: watch::Sender<Timeline>,
 ) {
-    let mut review: Option<(u32, oneshot::Sender<bool>)> = None;
+    let mut reviews = approvals::Reviews::default();
     let mut submitted = HashSet::new();
     let result = {
         tokio::pin!(answer);
@@ -287,20 +289,17 @@ async fn run_turn(
                     Some(Control::Steer { input, admitted }) => {
                         let _ = admitted.send(enqueue(&steering, &mut submitted, input));
                     }
-                    Some(Control::Decide { step, allow }) => {
-                        if let Some((_, respond)) = review.take_if(|(pending, _)| *pending == step) {
-                            publish.send_modify(|state| state.approval = None);
-                            let _ = respond.send(allow);
-                        }
+                    Some(Control::Decide { step, decision }) => {
+                        reviews.decide(step, decision, &publish);
                     }
                 },
                 result = &mut answer => break Some(result),
                 Some(update) = rx.recv() => {
-                    let event = events::progress(&id, update, &mut review);
-                    publish.send_modify(|state| {
-                        state.approval = review.as_ref().map(|(step, _)| *step);
-                        state.push(event);
-                    });
+                    if let Activity::Review { step, operation, decision } = update {
+                        reviews.request(&id, step, operation, decision, &publish);
+                    } else if let Some(event) = events::progress(&id, update) {
+                        publish.send_modify(|state| state.push(event));
+                    }
                 }
             }
         }

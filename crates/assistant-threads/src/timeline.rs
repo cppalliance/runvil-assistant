@@ -132,6 +132,7 @@ mod tests {
             state.push(TurnEvent::Review {
                 id: "t".into(),
                 step: 1,
+                automatic: false,
                 command: "pwd".into(),
                 directory: "/".into(),
                 timeout_ms: 30_000,

@@ -51,7 +51,7 @@ test("a lost Allow needs a new decision and Stop ends the original turn", {
   assert.equal(await page.locator(".approval").count(), 0);
   assert.equal(requests.length, 1);
   assert.deepEqual(stops, requests);
-  assert.deepEqual(decisions, [true, false].map(allow => ({ kind: "decide", id: requests[0], step: 1, allow })));
+  assert.deepEqual(decisions, ["once", "deny"].map(decision => ({ kind: "decide", id: requests[0], step: 1, decision })));
   assert.equal(fixture.exchanges.length, 1);
   await desktop.close(true);
 });

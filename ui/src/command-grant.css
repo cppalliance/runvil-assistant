@@ -1,0 +1,63 @@
+@layer chat {
+  .approval:has(.command-approval) { container-type: inline-size; }
+
+  .command-approval { display: flex; }
+
+  .command-approval > .allow {
+    flex: 1;
+    justify-content: center;
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+  }
+
+  .command-approval > [aria-haspopup] {
+    anchor-name: --command-options;
+    justify-content: center;
+    width: 32px;
+    border-radius: 0 8px 8px 0;
+    border-inline-start: 1px solid var(--secondary);
+    background: var(--ink);
+    color: var(--paper);
+  }
+
+  .command-approval > [aria-haspopup]::after {
+    content: "";
+    width: 6px;
+    height: 6px;
+    margin-block-end: 3px;
+    border: solid currentcolor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+  }
+
+  .command-approval .chat-menu {
+    --options-width: min(312px, 100vw - 16px);
+    --options-height: min(220px, 100dvh - var(--titlebar) - 16px);
+
+    position-anchor: --command-options;
+    right: clamp(8px, anchor(right), 100vw - var(--options-width) - 8px);
+    bottom: clamp(8px, anchor(top) + 6px, 100dvh - var(--titlebar) - var(--options-height) - 8px);
+    width: var(--options-width);
+    max-height: var(--options-height);
+  }
+
+  .command-approval [role="menuitem"] {
+    display: block;
+    padding-block: 6px;
+    text-align: start;
+    outline-offset: -2px;
+  }
+
+  .command-approval small {
+    display: block;
+    margin-block-start: 4px;
+    color: var(--secondary);
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  @container (width < 448px) {
+    .dialog-actions:has(.command-approval) { flex-direction: column; }
+    .dialog-actions:has(.command-approval) > button { justify-content: center; }
+  }
+}

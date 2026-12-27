@@ -2,7 +2,7 @@
 
 use assistant_chat::{Activity, Answer, Operation};
 use assistant_protocol::{Outcome, Reply, TurnEvent as Event};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::mpsc;
 
 // Inference has stopped. A result may have been queued just before Stop
 // won the select. Keep those records in order, without waiting for a
@@ -14,15 +14,10 @@ pub(super) fn finish(
 ) -> Vec<Event> {
     let mut events = Vec::new();
     while let Ok(update) = rx.try_recv() {
-        if matches!(
-            update,
-            Activity::Started { .. }
-                | Activity::Output { .. }
-                | Activity::Blocked { .. }
-                | Activity::Update { .. }
-                | Activity::Steered { .. }
-        ) {
-            events.push(progress(&id, update, &mut None));
+        if !matches!(update, Activity::Preview(_))
+            && let Some(event) = progress(&id, update)
+        {
+            events.push(event);
         }
     }
     events.push(match result {
@@ -42,7 +37,12 @@ pub(super) fn finish(
     events
 }
 
-fn approval_event(id: String, step: u32, operation: Operation) -> Event {
+pub(super) fn approval_event(
+    id: String,
+    step: u32,
+    operation: Operation,
+    automatic: bool,
+) -> Event {
     match operation {
         Operation::Shell {
             command,
@@ -51,6 +51,7 @@ fn approval_event(id: String, step: u32, operation: Operation) -> Event {
         } => Event::Review {
             id,
             step,
+            automatic,
             command,
             directory,
             timeout_ms,
@@ -135,13 +136,9 @@ fn approval_event(id: String, step: u32, operation: Operation) -> Event {
     }
 }
 
-pub(super) fn progress(
-    id: &str,
-    update: Activity,
-    review: &mut Option<(u32, oneshot::Sender<bool>)>,
-) -> Event {
+pub(super) fn progress(id: &str, update: Activity) -> Option<Event> {
     let id = id.to_owned();
-    match update {
+    Some(match update {
         Activity::Preview(text) => Event::Preview { id, text },
         Activity::Update {
             text,
@@ -159,14 +156,7 @@ pub(super) fn progress(
             step,
             reason: reason.into(),
         },
-        Activity::Review {
-            step,
-            operation,
-            decision,
-        } => {
-            *review = Some((step, decision));
-            approval_event(id, step, operation)
-        }
+        Activity::Review { .. } => return None,
         Activity::Started { step } => Event::ToolStarted { id, step },
         Activity::Output {
             step,
@@ -189,12 +179,13 @@ pub(super) fn progress(
             duration_ms,
             text,
         },
-    }
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tokio::sync::oneshot;
 
     #[test]
     fn consumed_input_precedes_the_terminal_record_even_when_buffered() {

@@ -3,13 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — give explicit permission for Shell commands this turn
+## Next story — keep the exit code when Bashkit clips output
 
-Compare bundle 509236 approval split and Codex protocol.rs:4743. Keep
-Allow once as default. Explain temporary file access before the user
-chooses broader permission. Never cover non-Shell requests. Keep activity
-and toolStarted replayable without offering stale decisions. Test a
-different command, separate Read, reload, Stop and expiry on next turn.
+Reproduce with two seq calls exceeding the stream cap then exit 7.
+Recognize only the pinned post-fence warning. Keep it visible in history
+and in bounded replies. Then preserve unknown MCP outcomes through Stop.
 
 ## Architecture checkpoint
 
@@ -35,11 +33,15 @@ stage stale snapshots, commit in a worktree or create branches.
 
 ## Queue after architectural prerequisites
 
-Project recovery, Shell errors and long batches complete. Next UI is the
-Shell permission menu. Revisit public dynamic tool discovery when available.
+Shell errors, long batches and command grants complete. Revisit public dynamic tool discovery when available.
 See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
 
 ## Verified state
+
+- Shell Approval options → Allow commands for this turn. Rust owns
+  the grant across reconnects. It expires with the turn. Other tools
+  still ask. Bundle 509236. Test command-grant, reload, reconnect,
+  steer. See target/command-grant.png.
 
 - Long batches preserve every completed result and pair skipped tool
   replies by ID. Stop offering tools after 64 attempts, 12 errors or
@@ -55,8 +57,6 @@ See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
   the registered ID in window session storage. See projects, reload and
   bundle 509236 activeWorkspaceRoot. Read requests no longer encourage
   speculative batches. Test ranges against the real pinned plugin.
-- Sent @ reference context menu Open file and Copy path. Bundle 509236
-  markdown.fileReference. Test file-mentions, tree-to-chat, image-copy.
 - Runvil precheck guards known limits. Measurements apply to one turn
   with unchanged offers. Model tool excerpts preserve full display.
   Test input-limit, large-output, mcp, steer. Codex context_manager/history.rs:807.
@@ -99,7 +99,7 @@ Check the saved selector. No fallback. Full desktop suite for shared infrastruct
 unclear scope, PRs, nightly, manual runs and portable ZIP. All 55 scenarios
 passed on ZIP `c649b1d` in 405s. See `tools/build-portable.ps1`.
 
-Push CI passed through `87d77da`. Check `7c192b7`, `99a5775` and long batches.
+Push CI passed through `31cab74`. Check the command grant next.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight ran at `fd16e28` (offset 100 from `7c15d22`). Next due at 150. Recount with `git rev-list --count 7c15d22..HEAD`.

@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
 import { test } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 import { liveSession } from "./desktop.mjs";
 import { projectCheck } from "./live-project.mjs";
 import { shellCheck } from "./live-shell.mjs";
@@ -59,7 +60,7 @@ async function recoverShell({ page, secret, send, approve, next, answer }) {
   assert.ok((await answer()).includes(secret), "No result after the command failure");
 }
 
-const shell = command => ({ kind: "review", command, directory: "/", timeoutMs: 30000 });
+const shell = command => ({ kind: "review", automatic: false, command, directory: "/", timeoutMs: 30000 });
 const scenarios = [
   [projectCheck, "note.txt", [read("/project/note.txt", "Runvil")]],
   [shellCheck, null, [shell("head -n 1 /sample.txt")]],
@@ -117,7 +118,8 @@ for (const [check, filename, calls, outcomes = calls.map(() => "completed")] of 
       assert.equal(asks.length, 1);
       assert.equal(asks[0].model, model);
       assert.equal(event?.kind, calls[step].kind, "Unexpected step " + (step + 1) + ": " + event?.kind);
-      assert.deepEqual(event, { ...calls[step], id: asks[0].id, step: step + 1 });
+      assert.ok(isDeepStrictEqual(event, { ...calls[step], id: asks[0].id, step: step + 1 }),
+        "Unexpected " + event.kind + " arguments at step " + (step + 1) + ". No approval sent.");
       assert.ok(await page.locator(".approval .allow:enabled").isVisible());
     }
     async function send(prompt) {
@@ -146,7 +148,7 @@ for (const [check, filename, calls, outcomes = calls.map(() => "completed")] of 
       const id = asks[0].id;
       assert.equal(final.id, id);
       assert.deepEqual(decisions, outcomes.map((outcome, i) => ({
-        kind: "decide", id, step: i + 1, allow: outcome !== "declined",
+        kind: "decide", id, step: i + 1, decision: outcome === "declined" ? "deny" : "once",
       })));
       assert.deepEqual(events.slice(0, -1).map(e => [e.id, e.step, e.kind, e.outcome]),
         calls.flatMap((call, i) => [
@@ -159,5 +161,7 @@ for (const [check, filename, calls, outcomes = calls.map(() => "completed")] of 
     }
     await check({ page, secret, send, next, approve: () => decide(true), deny: () => decide(false), answer });
     await desktop.close(true);
+    assert.equal(asks.length, 1, "An extra prompt was sent");
+    assert.equal(asks[0].model, model);
   });
 }

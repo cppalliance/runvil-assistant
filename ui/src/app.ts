@@ -1159,9 +1159,10 @@ function receive(event: Event) {
     case "listDir":
     case "read":
     case "review":
-      view.activity.review(event, pending.replay && pending.replay.approval !== event.step ? undefined : allow => {
-        if (!pending || pending.id !== event.id || pending.stopping || !online) return false;
-        const ok = transmit({ kind: "decide", id: event.id, step: event.step, allow });
+      view.activity.review(event, (event.kind === "review" && event.automatic)
+        || (pending.replay && pending.replay.approval !== event.step) ? undefined : decision => {
+        if (!pending || pending.id !== event.id || pending.chat !== active || pending.stopping || !online) return false;
+        const ok = transmit({ kind: "decide", id: event.id, step: event.step, decision });
         if (ok) {
           refresh();
           prompt.focus();

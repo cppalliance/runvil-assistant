@@ -293,8 +293,8 @@ pub enum Command {
         id: String,
         /// One-based tool step within this turn.
         step: u32,
-        /// Permission for this call only.
-        allow: bool,
+        /// User choice for this operation. Only Shell can accept a turn grant.
+        decision: Decision,
     },
     /// Redirect the current turn with one queued plain-text message.
     Steer {
@@ -310,6 +310,19 @@ pub enum Command {
         /// Identifier of the corresponding request or resource.
         id: String,
     },
+}
+
+/// An explicit response to the currently pending request.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum Decision {
+    /// Decline this call and let the model continue.
+    Deny,
+    /// Approve just this reviewed operation.
+    Once,
+    /// Approve this Shell operation and later Shell commands in this turn's private files.
+    CommandsThisTurn,
 }
 
 /// Reported tool result after approval or denial.
@@ -471,7 +484,9 @@ pub enum TurnEvent {
         id: String,
         /// One-based tool step within this turn.
         step: u32,
-        /// Entire script requiring approval.
+        /// Whether an earlier explicit command grant covers this step.
+        automatic: bool,
+        /// Entire script submitted by the model.
         command: String,
         /// Requested working directory.
         directory: String,
@@ -648,6 +663,7 @@ mod tests {
             TurnKey::decl(),
             Hello::decl(),
             Reply::decl(),
+            Decision::decl(),
             Outcome::decl(),
             Project::decl(),
             ProjectEntry::decl(),

@@ -272,9 +272,9 @@ async fn next_command(
             }
             continue;
         }
-        if let Command::Decide { id, step, allow } = next {
+        if let Command::Decide { id, step, decision } = next {
             if let Some(turn) = active.as_ref() {
-                turn.decide(&id, step, allow).await;
+                turn.decide(&id, step, decision).await;
             }
             continue;
         }

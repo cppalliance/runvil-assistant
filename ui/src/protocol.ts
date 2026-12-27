@@ -46,6 +46,7 @@ tokens: number | null,
  * Effective context capacity for this deployment.
  */
 window: number | null, };
+export type Decision = "deny" | "once" | "commandsThisTurn";
 export type Outcome = "completed" | "failed" | "declined";
 export type Project = {
 /**
@@ -291,9 +292,9 @@ id: string,
  */
 step: number,
 /**
- * Permission for this call only.
+ * User choice for this operation. Only Shell can accept a turn grant.
  */
-allow: boolean, } | { "kind": "steer",
+decision: Decision, } | { "kind": "steer",
 /**
  * Expected conversation and turn.
  */
@@ -482,7 +483,11 @@ id: string,
  */
 step: number,
 /**
- * Entire script requiring approval.
+ * Whether an earlier explicit command grant covers this step.
+ */
+automatic: boolean,
+/**
+ * Entire script submitted by the model.
  */
 command: string,
 /**

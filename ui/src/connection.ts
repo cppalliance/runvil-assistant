@@ -60,7 +60,7 @@ const message = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("deletion"), thread: z.string(), removed: z.boolean() }),
   z.object({
     kind: z.literal("review"), id: z.string(), step: z.int().positive(),
-    command: z.string(), directory: z.string(), timeoutMs: z.uint32().positive(),
+    automatic: z.boolean(), command: z.string(), directory: z.string(), timeoutMs: z.uint32().positive(),
   }),
   z.object({
     kind: z.literal("passages"), id: z.string(), step: z.int().positive(),

@@ -18,7 +18,7 @@ test("reloading restores only the pending command decision and keeps the origina
       const command = JSON.parse(frame);
       if (command.kind === "ask") asks.push({ thread: command.thread, id: command.id });
       if (command.recover) recovered.push(command.recover);
-      if (command.kind === "decide") decisions.push([command.id, command.step, command.allow]);
+      if (command.kind === "decide") decisions.push([command.id, command.step, command.decision]);
       if (command.kind === "stop") stops.push(command.id);
       server.send(frame);
     });
@@ -97,7 +97,7 @@ test("reloading restores only the pending command decision and keeps the origina
   assert.equal(asks[1].thread, asks[0].thread);
   assert.notEqual(asks[1].id, asks[0].id);
   assert.deepEqual(recovered, asks);
-  assert.deepEqual(decisions, [[asks[0].id, 1, true], [asks[0].id, 2, true]]);
+  assert.deepEqual(decisions, [[asks[0].id, 1, "once"], [asks[0].id, 2, "once"]]);
   assert.deepEqual(stops, [asks[1].id]);
   assert.equal(fixture.exchanges.length, 3);
   assert.equal(await page.evaluate(() => sessionStorage.getItem("runvil.pendingTurn")), null);

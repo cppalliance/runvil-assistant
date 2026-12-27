@@ -63,7 +63,7 @@ test("steer a running turn, deny a tool separately and replay the instruction af
   assert.ok(await queue.isHidden());
   assert.deepEqual(sent.map(command => command.kind), ["ask", "steer", "decide"]);
   assert.deepEqual(sent[1].key, { thread: sent[0].thread, id: sent[0].id });
-  assert.equal(sent[2].allow, false);
+  assert.equal(sent[2].decision, "deny");
   assert.equal(fixture.exchanges.length, 2);
   const messages = fixture.exchanges[1].messages;
   assert.deepEqual(messages.slice(-2).map(message => message.role), ["tool", "user"]);

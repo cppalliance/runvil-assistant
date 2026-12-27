@@ -555,7 +555,16 @@ If you're in another chat, the composer and sidebar tooltip identify
 the pending request, such as **File read approval** or **Command approval**.
 Press **Ctrl+Alt+A** to focus it without submitting or discarding your draft.
 **Allow once** applies to that request. **Deny** returns the refusal to the
-model. **Stop** ends the turn, including any outstanding approval.
+model. On a Shell request, open **Approval options** next to **Allow once**
+and choose **Allow commands for this turn** to approve this and subsequent
+Shell commands, including different commands. They can read and modify all
+temporary text copies and send results to the model. They cannot access
+host folders. Each command still goes through validation and appears in
+activity. Read, search and MCP calls still ask separately.
+
+The permission survives a reconnect or window reload. **Stop** ends the
+turn, including the grant and any outstanding approval. The next message
+starts with no grant, even when queued or sent in the same chat.
 Expand **Stopped** to see completed results and public updates. If a tool
 was still running, a missing result leaves its outcome uncertain.
 Expand **Tool request blocked** to see why a request failed validation.
