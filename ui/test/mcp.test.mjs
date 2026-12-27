@@ -152,6 +152,27 @@ test("only the selected MCP server connects and every call needs its own approva
   assert.equal(requests.length, 3);
   fixture.finish(" again");
   await page.locator(".answer").getByText("Hello again", { exact: true }).waitFor();
+
+  // Reuse the live chat's catalog across an unselected turn and Stop.
+  // Even an identical call still needs a separate decision each time.
+  const repeat = async text => {
+    await picker.click();
+    await demo.click();
+    fixture.requestCommands({ mcpTool: tool, args });
+    await send(text);
+    await review.locator("pre").getByText(/Ada/).waitFor();
+    assert.deepEqual(requests.map(r => r.method), ["server/discover", "tools/list", "tools/call"]);
+  };
+  await repeat("Try again");
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await review.waitFor({ state: "hidden" });
+  await page.locator("article").last().getByText("Stopped", { exact: true }).waitFor();
+  await repeat("Continue");
+  await review.getByRole("button", { name: "Allow once" }).click();
+  await live();
+  assert.deepEqual(requests.map(r => r.method), ["server/discover", "tools/list", "tools/call", "tools/call"]);
+  fixture.finish(" reused");
+  await page.locator(".answer").getByText("Hello reused", { exact: true }).waitFor();
   await desktop.close(true);
 });
 

@@ -6,12 +6,13 @@ mod tests;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
+use std::sync::Arc;
 use std::time::Duration;
 
+pub use plugin::{Installation, ThreadPlugins};
 use runvil_keys::{KeyStore, McpServerStatus};
 use runvil_types::{ModelDescriptor, ToolCall, ToolExecutor, ToolId, ToolOffer, ToolOutput};
 use serde_json::Value;
-use tokio::sync::{mpsc, oneshot};
 
 const SETTINGS: &str = "Unable to read the MCP servers in Runvil.";
 const UNAVAILABLE: &str = "Unable to connect to this MCP server. Check its settings in Runvil.";
@@ -80,52 +81,36 @@ struct Route {
     id: ToolId,
 }
 
-struct Request {
-    id: ToolId,
-    arguments: Value,
-    reply: oneshot::Sender<Result<ToolOutput, &'static str>>,
-}
-
-/// A single turn's frozen tool catalog and connection to the chosen server.
+/// One explicitly selected turn's tool catalog and connection to the chosen server.
 pub struct Client {
     server: String,
     offers: Vec<ToolOffer>,
     routes: BTreeMap<String, Route>,
-    requests: mpsc::Sender<Request>,
+    run: Arc<plugin::Run>,
+    keys: KeyStore,
 }
 
-impl Client {
-    /// Connect only after the user selects this server for the turn. Discovery
-    /// can launch a configured process or contact a remote endpoint.
+impl ThreadPlugins {
+    /// Select one server for this turn. Discovery can launch a configured
+    /// process or contact a remote endpoint. Recheck the current settings
+    /// and render the chat's catalog for the current model on every selection.
+    /// Omit this call on turns without MCP. Selection never approves a call.
     ///
     /// # Errors
     /// Fails if the selection is invalid or disabled, discovery fails or times
     /// out, or the server has no usable catalog within the offer budget.
-    pub async fn connect(server: String, model: &ModelDescriptor) -> Result<Self, &'static str> {
-        Self::open(server, model, KeyStore::open_default).await
-    }
-
-    async fn open(
+    pub async fn connect(
+        &self,
+        installed: &Installation,
         server: String,
         model: &ModelDescriptor,
-        keys: impl FnOnce() -> KeyStore + Send + 'static,
-    ) -> Result<Self, &'static str> {
-        if !valid_name(&server) {
-            return Err(UNAVAILABLE);
-        }
-        let (ready, waiting) = oneshot::channel();
-        let model = model.clone();
-        // Loading reads the local vault. Unloading joins the plugin's I/O thread.
-        tokio::task::spawn_blocking(move || {
-            let keys = keys();
-            tokio::runtime::Handle::current().block_on(plugin::serve(server, model, keys, ready));
-        });
-        tokio::time::timeout(Duration::from_secs(12), waiting)
+    ) -> Result<Client, &'static str> {
+        self.open(installed, server, model, KeyStore::open_default)
             .await
-            .map_err(|_| "The MCP server took too long to connect.")?
-            .map_err(|_| UNAVAILABLE)?
     }
+}
 
+impl Client {
     /// Only rendered remote tools. Script helpers and server instructions stay private.
     #[must_use]
     pub fn offers(&self) -> &[ToolOffer] {
@@ -175,17 +160,14 @@ impl Client {
     /// follow an external effect. Check the outcome before attempting it again.
     pub async fn call(&self, call: &ToolCall) -> Result<ToolOutput, &'static str> {
         let (route, _) = self.review(call).ok_or(INVALID)?;
-        let (reply, response) = oneshot::channel();
-        self.requests
-            .try_send(Request {
-                id: route.id.clone(),
-                arguments: Value::Object(call.arguments.clone()),
-                reply,
-            })
-            .map_err(|_| "The MCP server is busy or disconnected.")?;
-        tokio::time::timeout(Duration::from_secs(30), response)
+        let dispatch = self.run.call(
+            self.keys.clone(),
+            self.server.clone(),
+            &route.id,
+            Value::Object(call.arguments.clone()),
+        );
+        tokio::time::timeout(Duration::from_secs(30), dispatch)
             .await
             .map_err(|_| "MCP call timed out. The server may have completed it.")?
-            .map_err(|_| FAILED)?
     }
 }

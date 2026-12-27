@@ -12,7 +12,7 @@ use runvil_vfs::Origin;
 use tokio::sync::{Semaphore, oneshot};
 
 use crate::project::{self, Project, Scope};
-use crate::{Files, file_registry, load_handlers};
+use crate::{Files, plugins};
 
 const UNAVAILABLE: &str = "Unable to search files";
 // A slow filesystem may still be finishing one synchronous directory read
@@ -50,15 +50,14 @@ impl Project {
                     return;
                 }
                 let runtime = tokio::runtime::Handle::current();
-                let Some(handlers) = file_registry().and_then(|r| load_handlers(&runtime, r))
-                else {
+                let Some(glob) = plugins::mention_handler() else {
                     return;
                 };
                 runtime.block_on(async {
                     tokio::select! {
                         biased;
                         () = result.closed() => (),
-                        paths = search(grant, &handlers, &query) => { let _ = result.send(paths); }
+                        paths = search(grant, glob, &query) => { let _ = result.send(paths); }
                     }
                 });
             });
@@ -72,13 +71,9 @@ impl Project {
 
 async fn search(
     grant: project::Grant,
-    handlers: &[crate::Handler],
+    glob: &plugins::Handler,
     query: &str,
 ) -> Result<Vec<String>, &'static str> {
-    let glob = handlers
-        .iter()
-        .find(|h| h.offer.name == "Glob")
-        .ok_or(UNAVAILABLE)?;
     let listing = grant.open().map_err(|_| UNAVAILABLE)?;
     let files = Files {
         access: listing

@@ -170,11 +170,14 @@ pub(super) async fn review(
 
 #[cfg(test)]
 mod tests {
+    use assistant_plugins::{Snapshot, ThreadPlugins};
+
     use super::*;
 
     #[tokio::test]
     async fn invalid_calls_report_one_failure_without_an_approval() {
-        let tools = Tools::open(&assistant_plugins::Snapshot::default(), None)
+        let tools = ThreadPlugins::default()
+            .turn(&Snapshot::default(), None)
             .await
             .unwrap();
         let (tx, mut rx) = mpsc::channel(1);
@@ -197,7 +200,8 @@ mod tests {
 
     #[tokio::test]
     async fn failed_dispatch_reports_duration_only_to_the_caller() {
-        let tools = Tools::open(&assistant_plugins::Snapshot::default(), None)
+        let tools = ThreadPlugins::default()
+            .turn(&Snapshot::default(), None)
             .await
             .unwrap();
         let call = ToolCall {
@@ -237,9 +241,11 @@ mod tests {
 
     #[tokio::test]
     async fn losing_the_decision_or_progress_channel_prevents_dispatch() {
-        let snapshot =
-            assistant_plugins::Snapshot::new(vec![("note".into(), "original".into())]).unwrap();
-        let tools = Tools::open(&snapshot, None).await.unwrap();
+        let snapshot = Snapshot::new(vec![("note".into(), "original".into())]).unwrap();
+        let tools = ThreadPlugins::default()
+            .turn(&snapshot, None)
+            .await
+            .unwrap();
         let shell = |command: &str| ToolCall {
             id: "step".into(),
             name: "Shell".into(),
@@ -272,7 +278,8 @@ mod tests {
 
     #[tokio::test]
     async fn a_single_slot_consumer_can_decline_and_continue() {
-        let tools = Tools::open(&assistant_plugins::Snapshot::default(), None)
+        let tools = ThreadPlugins::default()
+            .turn(&Snapshot::default(), None)
             .await
             .unwrap();
         let call = ToolCall {

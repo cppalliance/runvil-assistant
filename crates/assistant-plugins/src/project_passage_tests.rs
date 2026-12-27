@@ -3,7 +3,7 @@ use std::fs;
 use runvil_types::{ToolCall, ToolReply};
 use serde_json::json;
 
-use crate::{Operation, Project, Snapshot, Tools};
+use crate::{Operation, Project, Snapshot, ThreadPlugins};
 
 const SEARCH: &str = "SearchProjectFile";
 const NOTE: &str = "/project/note.txt";
@@ -20,7 +20,8 @@ async fn search_only_the_file_named_in_the_review_at_dispatch_time() {
     let snapshot =
         Snapshot::new(vec![("note.txt".into(), "otter attachment secret".into())]).unwrap();
     let project = Project::new("Chosen".into(), root.clone());
-    let tools = Tools::open(&snapshot, Some(project)).await.unwrap();
+    let plugins = ThreadPlugins::default();
+    let tools = plugins.turn(&snapshot, Some(project)).await.unwrap();
     let call = search(NOTE, "otter");
     assert!(matches!(
         tools.describe(&call),
@@ -44,16 +45,29 @@ async fn search_only_the_file_named_in_the_review_at_dispatch_time() {
     assert!(tools.describe(&attachment).is_none());
     assert!(tools.run(&attachment).await.is_err());
     assert!(tools.run(&search("/note.txt", "otter")).await.is_err());
-    let outside = Tools::open(&snapshot, None).await.unwrap();
+
+    fs::write(root.join("note.txt"), "replaced").unwrap();
+    assert_eq!(
+        tools.run(&call).await.unwrap().output,
+        "No matching passages."
+    );
+    let outside = plugins.turn(&snapshot, None).await.unwrap();
     assert!(!outside.offers().iter().any(|offer| offer.name == SEARCH));
     assert!(outside.run(&call).await.is_err());
+    let mut local = search("/note.txt", "otter");
+    local.name = "SearchAttachment".into();
+    assert_eq!(
+        outside.run(&local).await.unwrap().output,
+        "Characters 1–23\notter attachment secret"
+    );
 }
 
 #[tokio::test]
 async fn reject_ambiguous_paths_and_unreviewable_arguments_before_dispatch() {
     let dir = tempfile::tempdir().unwrap();
     let project = Project::new("Chosen".into(), dir.path().canonicalize().unwrap());
-    let tools = Tools::open(&Snapshot::default(), Some(project))
+    let tools = ThreadPlugins::default()
+        .turn(&Snapshot::default(), Some(project))
         .await
         .unwrap();
     let offer = tools
@@ -100,7 +114,8 @@ async fn approved_search_refuses_directories_aliases_and_oversized_files() {
     #[cfg(unix)]
     std::os::unix::fs::symlink(root.join("docs"), root.join("alias")).unwrap();
     let project = Project::new("Chosen".into(), root);
-    let tools = Tools::open(&Snapshot::default(), Some(project))
+    let tools = ThreadPlugins::default()
+        .turn(&Snapshot::default(), Some(project))
         .await
         .unwrap();
     let direct = search("/project/docs/note.txt", "otter");

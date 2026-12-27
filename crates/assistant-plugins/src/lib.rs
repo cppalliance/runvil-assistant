@@ -6,19 +6,19 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use harness_plugin_loader::{HostResources, insert_plugin};
-use runvil_plugin::{Pack, PackRegistry, ToolCallOrigin, ToolContext, ToolFiles};
+use runvil_plugin::{ToolCallOrigin, ToolContext, ToolFiles};
 use runvil_types::{
-    BoxFuture, ModelDescriptor, ToolCall, ToolCaller, ToolExecutor, ToolId, ToolOffer, ToolOutput,
+    BoxFuture, ModelDescriptor, ToolCall, ToolCaller, ToolExecutor, ToolOffer, ToolOutput,
     ToolReply, validate_tool_offers,
 };
 use runvil_vfs::{Access, MemoryBackend, Origin, VfsError, VfsOp, VfsOutcome, VfsRef};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::oneshot;
 
 mod listing;
 mod mentions;
 mod operation;
 mod passages;
+mod plugins;
 mod preview;
 mod project;
 #[cfg(test)]
@@ -26,6 +26,7 @@ mod project_passage_tests;
 pub use assistant_mcp::servers as mcp_servers;
 pub use listing::FolderEntry;
 pub use operation::Operation;
+pub use plugins::ThreadPlugins;
 pub use project::Project;
 
 // The host bounds every dispatch. Bashkit can also accept a shorter
@@ -194,21 +195,27 @@ impl Snapshot {
 }
 
 /// One turn's local tools and optional, separately connected MCP server.
-/// Dropping the handle ends the worker and releases the files.
+/// Dropping the handle releases this turn's grants and keeps the chat's packs.
 pub struct Tools {
     offers: Vec<ToolOffer>,
-    requests: mpsc::Sender<Request>,
+    run: Arc<plugins::Run>,
+    vfs: VfsRef,
     project: Option<Project>,
     attachments: Vec<String>,
     mcp: Option<assistant_mcp::Client>,
 }
 
-impl Tools {
-    /// Load the linked plugins and publish only supported tool schemas.
+impl ThreadPlugins {
+    /// Give one turn a fresh workspace, project scope and tool offers.
+    /// The conversation's run survives Stop, success and retry.
     ///
     /// # Errors
-    /// Fails if either plugin cannot initialize or supply its expected tool.
-    pub async fn open(snapshot: &Snapshot, project: Option<Project>) -> Result<Self, &'static str> {
+    /// Fails if a linked plugin is unavailable or a private copy cannot be made.
+    pub async fn turn(
+        &self,
+        snapshot: &Snapshot,
+        project: Option<Project>,
+    ) -> Result<Tools, &'static str> {
         let vfs = VfsRef::new(MemoryBackend::new());
         let mut attachments = Vec::new();
         for (name, contents) in snapshot.files() {
@@ -218,12 +225,8 @@ impl Tools {
                 .map_err(|_| "Could not copy the attachment into the workspace.")?;
             attachments.push(path);
         }
-        let (ready, opened) = oneshot::channel();
-        let (tx, rx) = mpsc::channel(1);
-        // Bashkit owns a Tokio runtime. Loading and finally dropping its
-        // registry must both happen outside an async task.
-        tokio::task::spawn_blocking(move || worker(ready, rx, &vfs));
-        let mut offers = opened.await.map_err(|_| "Runvil plugins unavailable.")?;
+        let run = self.run().await?;
+        let mut offers: Vec<_> = run.handlers.iter().map(|h| h.offer.clone()).collect();
         if project.is_none() {
             offers.retain(|offer| {
                 matches!(offer.name.as_str(), "Shell" | "Read")
@@ -231,15 +234,18 @@ impl Tools {
             });
         }
         describe_tools(&mut offers, project.is_some(), &attachments);
-        Ok(Self {
+        Ok(Tools {
             offers,
-            requests: tx,
+            run,
+            vfs,
             project,
             attachments,
             mcp: None,
         })
     }
+}
 
+impl Tools {
     /// Connect one explicitly selected MCP server and discover its tools
     /// for this model. Each invocation still requires a separate approval.
     ///
@@ -254,7 +260,7 @@ impl Tools {
         if self.mcp.is_some() {
             return Err("Choose one MCP server for this turn.");
         }
-        let client = assistant_mcp::Client::connect(server, model).await?;
+        let client = self.run.connect(server, model).await?;
         check_mcp_offers(client.offers())?;
         self.offers.extend_from_slice(client.offers());
         self.mcp = Some(client);
@@ -369,10 +375,15 @@ impl Tools {
             workspace,
             result,
         };
-        self.requests
-            .send(request)
-            .await
-            .map_err(|_| "Workspace closed.")?;
+        // Keep calls ordered even when Stop has dropped an earlier
+        // receiver while its worker is leaving plugin code.
+        let guard = Arc::clone(&self.run.calls).lock_owned().await;
+        let run = Arc::clone(&self.run);
+        let vfs = self.vfs.clone();
+        tokio::task::spawn_blocking(move || {
+            let _guard = guard;
+            tokio::runtime::Handle::current().block_on(execute(request, &run, &vfs));
+        });
         let text = response.await.map_err(|_| "Workspace closed.")??;
         if shell_limit.is_some_and(|ms| shell_timed_out(&text, ms)) {
             return Err(SHELL_TIMEOUT);
@@ -451,61 +462,6 @@ fn describe_tools(offers: &mut Vec<ToolOffer>, project: bool, attachments: &[Str
     }
 }
 
-struct Handler {
-    pack: Arc<dyn Pack>,
-    id: ToolId,
-    offer: ToolOffer,
-}
-
-fn file_registry() -> Option<PackRegistry> {
-    let mut registry = PackRegistry::new();
-    insert_plugin(
-        &mut registry,
-        runvil_plugin_sdk::entry::<plugin_std::Std>,
-        &HostResources::new(),
-    )
-    .failures()
-    .is_empty()
-    .then_some(registry)
-}
-
-fn load_tools(runtime: &tokio::runtime::Handle) -> Option<Vec<Handler>> {
-    let mut registry = file_registry()?;
-    if !insert_plugin(
-        &mut registry,
-        runvil_plugin_sdk::entry::<plugin_bashkit::Bashkit>,
-        &HostResources::new(),
-    )
-    .failures()
-    .is_empty()
-    {
-        return None;
-    }
-    order_handlers(load_handlers(runtime, registry)?)
-}
-
-fn load_handlers(runtime: &tokio::runtime::Handle, registry: PackRegistry) -> Option<Vec<Handler>> {
-    let mut handlers = Vec::new();
-    for (_, id, factory) in registry.into_entries() {
-        let pack = factory.ok()?.new_pack(&id).ok()?;
-        runtime.block_on(pack.ready()).ok()?;
-        for tool in pack.tools() {
-            // Linking std must never grant the model its write or delete tools.
-            if matches!(
-                tool.qualified_name().as_ref(),
-                "bash/shell" | "std/read" | "std/dir" | "std/glob" | "std/grep"
-            ) {
-                handlers.push(Handler {
-                    pack: Arc::clone(&pack),
-                    id: ToolId::from_tool_info(&tool).ok()?,
-                    offer: ToolOffer::from(&tool),
-                });
-            }
-        }
-    }
-    Some(handlers)
-}
-
 const LOCAL_TOOLS: [&str; 5] = ["Shell", "Read", "ListDir", "Glob", "Grep"];
 
 fn local_name(name: &str) -> bool {
@@ -523,37 +479,7 @@ fn check_mcp_offers(offers: &[ToolOffer]) -> Result<(), &'static str> {
     validate_tool_offers(offers).map_err(|_| "The MCP server offered invalid or duplicate tools.")
 }
 
-fn order_handlers(mut handlers: Vec<Handler>) -> Option<Vec<Handler>> {
-    handlers.sort_by_key(|handler| {
-        LOCAL_TOOLS
-            .iter()
-            .position(|name| *name == handler.offer.name)
-    });
-    let names = handlers.iter().map(|handler| handler.offer.name.as_str());
-    names.eq(LOCAL_TOOLS).then_some(handlers)
-}
-
-fn worker(
-    ready: oneshot::Sender<Vec<ToolOffer>>,
-    mut requests: mpsc::Receiver<Request>,
-    vfs: &VfsRef,
-) {
-    let runtime = tokio::runtime::Handle::current();
-    let Some(handlers) = load_tools(&runtime) else {
-        return;
-    };
-    if ready
-        .send(handlers.iter().map(|h| h.offer.clone()).collect())
-        .is_err()
-    {
-        return;
-    }
-    while let Some(request) = requests.blocking_recv() {
-        runtime.block_on(execute(request, &handlers, vfs));
-    }
-}
-
-async fn execute(request: Request, handlers: &[Handler], vfs: &VfsRef) {
+async fn execute(request: Request, run: &plugins::Run, vfs: &VfsRef) {
     let Request {
         call,
         mut result,
@@ -586,21 +512,22 @@ async fn execute(request: Request, handlers: &[Handler], vfs: &VfsRef) {
     let answer = tokio::select! {
         biased;
         () = result.closed() => return,
-        output = tokio::time::timeout(Duration::from_millis(u64::from(MAX_TOOL_MS)), dispatch(handlers, call, &files)) =>
+        output = tokio::time::timeout(Duration::from_millis(u64::from(MAX_TOOL_MS)), dispatch(run, call, &files)) =>
             output.unwrap_or(Err(timeout)),
     };
     let _ = result.send(answer);
 }
 
 async fn dispatch(
-    handlers: &[Handler],
+    run: &plugins::Run,
     call: ToolCall,
     files: &Files,
 ) -> Result<String, &'static str> {
     if matches!(call.name.as_str(), passages::NAME | passages::PROJECT_NAME) {
-        return passages::search(&call, files).await;
+        return passages::search(&call, files, run.index().await?).await;
     }
-    let handler = handlers
+    let handler = run
+        .handlers
         .iter()
         .find(|h| h.offer.name == call.name)
         .ok_or("Tool unavailable.")?;
@@ -640,7 +567,10 @@ mod tests {
 
     #[tokio::test]
     async fn empty_workspace_explains_the_temporary_file_lifetime() {
-        let tools = Tools::open(&Snapshot::default(), None).await.unwrap();
+        let tools = ThreadPlugins::default()
+            .turn(&Snapshot::default(), None)
+            .await
+            .unwrap();
         let context = tools.workspace_context();
         assert!(context.starts_with("Workspace for this turn. No project is connected."));
         assert!(context.contains("It starts empty."));
@@ -652,7 +582,10 @@ mod tests {
     async fn workspace_context_explains_access_without_sharing_private_details() {
         let project = Project::new("private label".into(), "private root".into());
         let files = Snapshot::new(vec![("private.txt".into(), "private text".into())]).unwrap();
-        let tools = Tools::open(&files, Some(project)).await.unwrap();
+        let tools = ThreadPlugins::default()
+            .turn(&files, Some(project))
+            .await
+            .unwrap();
         let context = tools.workspace_context();
         assert!(context.contains("Project files under /project/ are read-only."));
         assert!(context.contains("Mentioning a filename never grants access."));
@@ -700,7 +633,10 @@ mod tests {
 
     #[tokio::test]
     async fn no_mcp_selection_leaves_remote_calls_ineligible_for_dispatch() {
-        let tools = Tools::open(&Snapshot::default(), None).await.unwrap();
+        let tools = ThreadPlugins::default()
+            .turn(&Snapshot::default(), None)
+            .await
+            .unwrap();
         let call = ToolCall::from_parts("lookup", "remote_lookup", json!({})).unwrap();
         assert!(tools.describe(&call).is_none());
         assert!(tools.run(&call).await.is_err());
@@ -823,7 +759,10 @@ mod tests {
         let grep =
             ToolCall::from_parts("g", "Grep", json!({"path":"/project","pattern":"data"})).unwrap();
         let read = ToolCall::from_parts("r", "Read", json!({"path":"/project"})).unwrap();
-        let alone = Tools::open(&single, Some(project())).await.unwrap();
+        let alone = ThreadPlugins::default()
+            .turn(&single, Some(project()))
+            .await
+            .unwrap();
         let collision = "Read at /project uses the attachment.";
         assert!(alone.workspace_context().contains(collision));
         assert!(
@@ -838,7 +777,10 @@ mod tests {
         assert!(text.contains("in-memory text") && !text.contains("disk-only"));
 
         let both = Snapshot::new(vec![named, ("other.txt".into(), "more text".into())]).unwrap();
-        let mixed = Tools::open(&both, Some(project())).await.unwrap();
+        let mixed = ThreadPlugins::default()
+            .turn(&both, Some(project()))
+            .await
+            .unwrap();
         for name in ["Grep", passages::NAME] {
             let offer = mixed
                 .offers()
@@ -851,7 +793,7 @@ mod tests {
         assert!(mixed.describe(&rank("/project")).is_none());
         assert!(mixed.describe(&grep).is_none());
 
-        let outside = Tools::open(&single, None).await.unwrap();
+        let outside = ThreadPlugins::default().turn(&single, None).await.unwrap();
         assert!(!outside.workspace_context().contains(collision));
         assert!(
             outside
@@ -877,7 +819,10 @@ mod tests {
             ("project".into(), "ambiguous".into()),
         ])
         .unwrap();
-        let tools = Tools::open(&snapshot, Some(project)).await.unwrap();
+        let tools = ThreadPlugins::default()
+            .turn(&snapshot, Some(project))
+            .await
+            .unwrap();
         let search = |path: &str| {
             ToolCall::from_parts("s", "Grep", json!({"path":path, "pattern":"match"})).unwrap()
         };
@@ -958,7 +903,8 @@ mod tests {
         let request = grep("/project/src", "^match");
         assert!(Operation::describe(&request, None, &[]).is_none());
         let project = Project::new("Sample".into(), root);
-        let tools = Tools::open(&Snapshot::default(), Some(project))
+        let tools = ThreadPlugins::default()
+            .turn(&Snapshot::default(), Some(project))
             .await
             .unwrap();
         for path in ["/", "/project/../file", "/project/src/.git", "/tmp"] {
@@ -1005,7 +951,8 @@ mod tests {
         let call = request("/project/src", "*.rs");
         assert!(Operation::describe(&call, None, &[]).is_none());
         let project = Project::new("Chosen".into(), root);
-        let tools = Tools::open(&Snapshot::default(), Some(project))
+        let tools = ThreadPlugins::default()
+            .turn(&Snapshot::default(), Some(project))
             .await
             .unwrap();
         for (path, pattern) in [
@@ -1045,30 +992,6 @@ mod tests {
         );
     }
 
-    #[tokio::test(flavor = "multi_thread")]
-    async fn keep_tool_order_and_reject_duplicate_or_missing_registrations() {
-        let runtime = tokio::runtime::Handle::current();
-        tokio::task::spawn_blocking(move || {
-            let mut registered = load_tools(&runtime).unwrap();
-            registered.reverse();
-            let mut ordered = order_handlers(registered).unwrap();
-            assert!(
-                ordered
-                    .iter()
-                    .map(|h| h.offer.name.as_str())
-                    .eq(["Shell", "Read", "ListDir", "Glob", "Grep"])
-            );
-            let duplicate = load_tools(&runtime).unwrap().pop().unwrap();
-            ordered.push(duplicate);
-            assert!(order_handlers(ordered).is_none());
-            let mut incomplete = load_tools(&runtime).unwrap();
-            incomplete.pop();
-            assert!(order_handlers(incomplete).is_none());
-        })
-        .await
-        .unwrap();
-    }
-
     #[tokio::test]
     async fn only_run_the_offered_plugin_in_ephemeral_files() {
         let files = Snapshot::new(vec![
@@ -1076,7 +999,7 @@ mod tests {
             ("end".into(), " tail".into()),
         ])
         .unwrap();
-        let shell = Tools::open(&files, None).await.unwrap();
+        let shell = ThreadPlugins::default().turn(&files, None).await.unwrap();
         let read = shell.run(&call("cat /note /end")).await.unwrap();
         assert_eq!(read.exit_code, Some(0));
         assert_eq!(read.output, "original tail\n");
@@ -1116,7 +1039,10 @@ mod tests {
         );
         drop(shell);
         assert_eq!(files.files().next(), Some(("note", "original")));
-        let another = Tools::open(&Snapshot::default(), None).await.unwrap();
+        let another = ThreadPlugins::default()
+            .turn(&Snapshot::default(), None)
+            .await
+            .unwrap();
         assert!(
             !another
                 .run(&call("cat /note"))

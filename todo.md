@@ -9,21 +9,22 @@ Right-click a file or use Shift+F10. Add to chat inserts the same link
 as @ and focuses the draft, without preview, read, send or approval.
 Escape keeps the draft and returns to the file. Check narrow overlays
 and switching chats. Codex bundle 178391 workspaceBrowser.addToChat
-dispatches add-context-file for files only. Test project-files, mentions
-and a focused menu path.
+dispatches add-context-file for files only. In -1 file-mentions.ts, -2
+tree-to-chat.test.mjs and -3 project-tree.ts are ready. Wire app.ts and
+file-viewer.ts. Test tree-to-chat, project-files and file-mentions.
 
 ## Architecture checkpoint
 
 Compared with `../codex/codex-rs/app-server/tests/suite/v2/thread_resume.rs`
 at b78f3a1653. Follow responsibilities and behavior, skip internal minutiae.
-The app owns running turns beyond a single WebSocket. assistant-threads
-tracks approvals, live progress and replay of the latest turn.
-assistant-protocol owns Rust and generated TS contracts. assistant-server
-owns authenticated transport and drafts. assistant-chat separates history,
-turn orchestration and inference. assistant-plugins owns tool execution.
-The desktop owns presentation and offline edits. Recheck reconnect,
-recovery, queue-edit and escape-stop for lifecycle changes. One turn at
-a time. A full reload or process restart differs from socket recovery.
+One PluginSet per process (assistant-plugins/plugins.rs). One live chat
+owns the Runvil runs and packs in Conversation.plugins. Keep them across
+turns, Stop, switching chats and reconnect. A window can show many chats.
+Keep VFS, offers, MCP selection and approvals turn-local. Release runs on
+forget or shutdown. Test mcp, passages, project-passages, file-mentions,
+projects, reload, steer and reconnect. Runvil's own PluginSet lives in
+harness-runner with a runvil-engine dependency. Use harness-plugin-loader
+directly until the owner exposes the type independently.
 
 ## Team
 
@@ -36,40 +37,32 @@ stage stale snapshots, commit in a worktree or create branches.
 
 ## Queue after architectural prerequisites
 
-Cycle complete (effort UI, exact project reads and workspace context).
-Next UI above, then two loop stories. Revisit context budget and tool
+Cycle complete (effort UI, exact reads and workspace context). Plugin
+lifetime was a prerequisite. Next UI, then two loops. Revisit context budget and tool
 recovery. Defer automatic chat titles (509236 n1 uses preview fallback).
 Revisit public dynamic tool discovery when available.
 See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
 
 ## Verified state
 
-- Workspace facts appear once before reviewed instructions and user input.
-  Only real input and exchanges enter history. Runvil groups adjacent user
-  messages on the fixture wire. See Codex model_visible_layout.rs:268.
-  Test projects, project-attachment, project-instructions and failures.
-- Send and Resume hold unconfirmed reasoning choices. Stop stays live.
-  Test effort-refresh and queue-effort. See target/effort-unavailable.png
-  and Codex app-server model_list.rs (withdrawn High).
+- Workspace and reviewed instructions are ephemeral. Runvil groups user
+  messages on the fixture wire. See model_visible_layout.rs:268.
+- Send and Resume hold unconfirmed efforts. Test effort-refresh, queue-effort.
 - Read, SearchProjectFile and preview share Grant::open. Exclude .git
   before review. Check regular file and aliases after approval, including
   inside the root. Test projects, project-passages, project-attachment.
   See target/project-read.png. Atomic reads still need Runvil support.
-- Default turns thinking off only as required on switchable tool routes.
-  The model-tools loopback test reproduced failure before the change.
 - Reload uses two session UUIDs. Rust restores the latest pending turn
   and its unanswered decision, including a missed reply. No prior rows,
   queues or process restart. Test reload and reconnect.
-- Queued sends leave manual MCP and instruction choices alone. Stop
-  retains both. Activate WebView with a click before test keys.
+- Activate WebView with a click before test keys.
 - No offers after call 12. Check tool-budget, tool-errors and steer.
   Tool times exclude approval. See 509236 specificElapsed and YQfv.
 - Reviewed project instructions are explicit for one turn. No automatic
   loading pending project trust. Test project-instructions.
-- MCP picker shows local configuration errors (Runvil target_error).
-  Check mcp. Codex bundle 399202 shows per-server status. Runvil checks
-  settings locally until send. One server per turn, one approval per call.
-  No file grant. Static catalog up to 64 tools and 64 KiB.
+- MCP server selection applies once. Same thread can reselect a cached
+  catalog, even after Stop. Recheck settings at dispatch. No file grant.
+  Static catalog up to 64 tools and 64 KiB. See mcp and bundle 399202.
 - Diff preview (996625, 34058, 270627) reads .diff and .patch snapshots.
   No live Git comparisons yet. Test diff-preview.
 - Files (Ctrl+Alt+B) opens a project tree. Test project-files. Folder
@@ -94,13 +87,16 @@ provider calls. Full desktop suite for shared test infrastructure or
 unclear scope, PRs, nightly, manual runs and portable ZIP. All 55 scenarios
 passed on ZIP `c649b1d` in 405s. See `tools/build-portable.ps1`.
 
-Push CI passed through `0f39dfb`. Check workspace context next.
+Push CI passed through `1275800`. Check plugin lifetime next.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight ran at `fd16e28` (offset 100 from `7c15d22`). Next due at 150. Recount with `git rev-list --count 7c15d22..HEAD`.
 Reproduce slow storage before changing startup.
 
 ## Runvil gaps for the owner
+
+- RAG clear retains cumulative limits (32 MiB and 4,096 mutations in
+  678a09a). Need a bounded reset for long chats. Use Grep or Read on failure.
 
 - GetDynamicTools, CallDynamicTool and argument validation are private in
   runvil-runtime (execute/scope.rs, scheduler/tool_call.rs) and runvil-lua.

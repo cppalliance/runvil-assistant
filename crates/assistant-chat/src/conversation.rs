@@ -1,15 +1,18 @@
 //! Keep returned answers, including partial text. Dropping an unfinished request discards its prompt.
 
-use assistant_plugins::Tools;
+use assistant_plugins::{ThreadPlugins, Tools};
 use runvil_types::Message;
 use tokio::sync::mpsc;
 
 use crate::{Activity, ModelSettings, Question, Steering, inference::Inference, turn};
 
-/// History for one chat in the current desktop session.
+/// History and reusable plugin handles for one chat in the current desktop session.
+/// Each question supplies its own files and optional project. Temporary files
+/// and tool approvals expire at the end of the turn.
 #[derive(Default)]
 pub struct Conversation {
     history: Vec<Message>,
+    plugins: ThreadPlugins,
 }
 
 /// The final visible response, which supersedes any streaming preview.
@@ -38,7 +41,7 @@ impl Conversation {
     ///
     /// # Errors
     /// Returns a user-facing diagnosis on invalid input, missing configuration,
-    /// timeout or provider failure. The conversation is unchanged on error.
+    /// timeout or provider failure. History is unchanged on error.
     pub async fn ask(
         &mut self,
         settings: ModelSettings,
@@ -67,7 +70,7 @@ impl Conversation {
     ) -> Result<Answer, &'static str> {
         let input = question.prepare()?;
         let model = settings.open().await?;
-        let mut tools = Tools::open(&input.snapshot, input.project).await?;
+        let mut tools = self.plugins.turn(&input.snapshot, input.project).await?;
         if let Some(server) = input.mcp_server {
             tools = tools
                 .with_mcp_server(server, model.model.model_info())
@@ -137,11 +140,13 @@ mod tests {
         }
     }
 
-    fn shell_request(id: &str) -> InferenceResponse {
+    fn shell_request(id: &str, command: &str) -> InferenceResponse {
         let call = ToolCall {
             id: id.into(),
             name: "Shell".into(),
-            arguments: [("command".to_owned(), "pwd".into())].into_iter().collect(),
+            arguments: [("command".to_owned(), command.into())]
+                .into_iter()
+                .collect(),
             executor: ToolExecutor::Client,
         };
         InferenceResponse::tool_calls("test", vec![call]).unwrap()
@@ -197,19 +202,24 @@ mod tests {
 
         let mut chat = Conversation {
             history: vec![Message::user("First"), Message::assistant("Done")],
+            ..Conversation::default()
         };
         let input = Question::new("Check".into())
             .with_project_instructions("/project/AGENTS.md".into(), "Use tabs.\r\n".into())
             .with_project(crate::Project::new("Example".into(), "unused".into()))
             .prepare()
             .unwrap();
-        let tools = Tools::open(&input.snapshot, input.project).await.unwrap();
+        let tools = chat
+            .plugins
+            .turn(&input.snapshot, input.project)
+            .await
+            .unwrap();
         let mut requests = Vec::new();
         let model = Capture(
             &mut requests,
             Script(
                 [
-                    shell_request("first"),
+                    shell_request("first", "pwd"),
                     InferenceResponse::text("test", "Checked").unwrap(),
                 ]
                 .into(),
@@ -241,7 +251,7 @@ mod tests {
         assert_eq!(chat.history[6..], [Message::assistant("Checked")]);
 
         let previous = chat.history.clone();
-        let tools = Tools::open(&Snapshot::default(), None).await.unwrap();
+        let tools = chat.plugins.turn(&Snapshot::default(), None).await.unwrap();
         let reply = InferenceResponse::text("test", "No project").unwrap();
         chat.run(
             Message::user("What can you access now?"),
@@ -272,18 +282,64 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_follow_up_cannot_read_a_private_shell_copy_from_the_previous_turn() {
+        let mut chat = Conversation::default();
+        let copy = Question::new("Make a copy".into())
+            .with_tool_file("note".into(), "private text".into());
+        let read = Question::new("Can you still read it?".into());
+        for (question, command, success) in [
+            (copy, "cat /note > /copy", true),
+            (read, "cat /copy", false),
+        ] {
+            let input = question.prepare().unwrap();
+            let tools = chat
+                .plugins
+                .turn(&input.snapshot, input.project)
+                .await
+                .unwrap();
+            let model = Script(
+                [
+                    shell_request("step", command),
+                    InferenceResponse::text("test", "Checked").unwrap(),
+                ]
+                .into(),
+            );
+            let (tx, mut rx) = mpsc::channel(2);
+            let turn = chat.run(input.message, None, model, tools, tx, mpsc::channel(1).1);
+            let approve = async { review(&mut rx, 1, None).await.send(true).unwrap() };
+            let (answer, ()) = tokio::join!(turn, approve);
+            answer.unwrap();
+            assert!(matches!(
+                rx.recv().await,
+                Some(Activity::Started { step: 1 })
+            ));
+            let Some(Activity::Output {
+                exit: Some(code),
+                text,
+                ..
+            }) = rx.recv().await
+            else {
+                panic!("expected shell output");
+            };
+            assert_eq!(code == 0, success);
+            assert!(!text.contains("private text"));
+        }
+    }
+
+    #[tokio::test]
     async fn stopping_at_review_discards_the_prompt_and_invalidates_the_decision() {
         let previous = vec![Message::user("First"), Message::assistant("Done")];
         let mut chat = Conversation {
             history: previous.clone(),
+            ..Conversation::default()
         };
-        let tools = Tools::open(&Snapshot::default(), None).await.unwrap();
+        let tools = chat.plugins.turn(&Snapshot::default(), None).await.unwrap();
         let (tx, mut rx) = mpsc::channel(2);
         let (steer, pending) = mpsc::channel(1);
         steer
             .try_send(instruction("queued", "Still waiting"))
             .unwrap();
-        let model = Script([shell_request("first")].into());
+        let model = Script([shell_request("first", "pwd")].into());
         let decision = tokio::select! {
             result = chat.run(Message::user("Second"), None, model, tools, tx, pending) => {
                 panic!("finished before approval: {result:?}");
@@ -304,7 +360,7 @@ mod tests {
             InferenceStopReason::Length,
         )
         .unwrap();
-        let tools = Tools::open(&Snapshot::default(), None).await.unwrap();
+        let tools = chat.plugins.turn(&Snapshot::default(), None).await.unwrap();
         let answer = chat
             .run(
                 Message::user("First"),
@@ -319,12 +375,12 @@ mod tests {
         assert!(answer.partial);
         assert_eq!(answer.window, Some(8192));
 
-        let tools = Tools::open(&Snapshot::default(), None).await.unwrap();
+        let tools = chat.plugins.turn(&Snapshot::default(), None).await.unwrap();
         let (tx, mut rx) = mpsc::channel(1);
         let turn = chat.run(
             Message::user("Second"),
             None,
-            Script([shell_request("first")].into()),
+            Script([shell_request("first", "pwd")].into()),
             tools,
             tx,
             mpsc::channel(1).1,
@@ -351,7 +407,7 @@ mod tests {
     #[tokio::test]
     async fn steering_turns_a_final_reply_into_an_update_and_uses_the_last_usage() {
         let mut chat = Conversation::default();
-        let tools = Tools::open(&Snapshot::default(), None).await.unwrap();
+        let tools = chat.plugins.turn(&Snapshot::default(), None).await.unwrap();
         let (tx, mut rx) = mpsc::channel(4);
         let (steer, pending) = mpsc::channel(2);
         steer.try_send(instruction("one", "Shorter")).unwrap();
@@ -394,13 +450,13 @@ mod tests {
     #[tokio::test]
     async fn steering_waits_for_the_tool_reply_and_preserves_the_next_review() {
         let mut chat = Conversation::default();
-        let tools = Tools::open(&Snapshot::default(), None).await.unwrap();
+        let tools = chat.plugins.turn(&Snapshot::default(), None).await.unwrap();
         let (tx, mut rx) = mpsc::channel(1);
         let (steer, pending) = mpsc::channel(1);
         let model = Script(
             [
-                shell_request("first").with_metrics(usage(12)),
-                shell_request("second").with_metrics(usage(31)),
+                shell_request("first", "pwd").with_metrics(usage(12)),
+                shell_request("second", "pwd").with_metrics(usage(31)),
                 InferenceResponse::text("test", "Done").unwrap(),
             ]
             .into(),
@@ -471,7 +527,10 @@ mod tests {
                     .count();
                 if replies < 12 {
                     assert!(offers.iter().any(|tool| tool.name == "Shell"));
-                    return std::future::ready(Ok(shell_request(&format!("call-{replies}"))));
+                    return std::future::ready(Ok(shell_request(
+                        &format!("call-{replies}"),
+                        "pwd",
+                    )));
                 }
                 assert_eq!(replies, 12);
                 assert_eq!(offers, []);
@@ -481,7 +540,7 @@ mod tests {
         }
 
         let mut chat = Conversation::default();
-        let tools = Tools::open(&Snapshot::default(), None).await.unwrap();
+        let tools = chat.plugins.turn(&Snapshot::default(), None).await.unwrap();
         let (tx, mut rx) = mpsc::channel(4);
         let (steer, pending) = mpsc::channel(1);
         let turn = chat.run(
@@ -516,7 +575,7 @@ mod tests {
     #[tokio::test]
     async fn excess_steering_is_neither_acknowledged_nor_carried_into_another_round() {
         let mut chat = Conversation::default();
-        let tools = Tools::open(&Snapshot::default(), None).await.unwrap();
+        let tools = chat.plugins.turn(&Snapshot::default(), None).await.unwrap();
         let (tx, mut rx) = mpsc::channel(Steering::LIMIT + 3);
         let (steer, pending) = mpsc::channel(Steering::LIMIT + 1);
         for i in 0..=Steering::LIMIT {

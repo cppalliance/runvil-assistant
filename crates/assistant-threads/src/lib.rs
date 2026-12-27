@@ -20,21 +20,22 @@ use timeline::{Cursor, Timeline};
 
 const TURN_ENDED: &str = "This turn is no longer running.";
 
-/// Model history for each chat plus the current window's latest turn.
+/// Each live thread owns a conversation and its plugin runs. The window
+/// tracks the latest turn separately so a reconnect can replay its events.
 /// A completed turn stays available until deletion or the next request.
 #[derive(Default)]
 pub struct Threads {
-    histories: HashMap<String, History>,
-    latest: Option<Run>,
+    entries: HashMap<String, Thread>,
+    latest: Option<Turn>,
 }
 
 #[derive(Default)]
-struct History {
+struct Thread {
     conversation: Arc<Mutex<Conversation>>,
     submitted: HashSet<String>,
 }
 
-struct Run {
+struct Turn {
     input: Arc<TurnInput>,
     started: Instant,
     feed: watch::Receiver<Timeline>,
@@ -72,7 +73,7 @@ impl Threads {
     pub fn busy(&self) -> bool {
         self.latest
             .as_ref()
-            .is_some_and(|run| !run.feed.borrow().finished() && !run.task.is_finished())
+            .is_some_and(|turn| !turn.feed.borrow().finished() && !turn.task.is_finished())
     }
 
     /// Start one turn and retain its original input for a window reload.
@@ -91,7 +92,7 @@ impl Threads {
         if self.busy() {
             return Err("Wait for this reply or stop it first.");
         }
-        let history = self.histories.entry(input.thread.clone()).or_default();
+        let history = self.entries.entry(input.thread.clone()).or_default();
         if !history.submitted.insert(input.id.clone()) {
             return Err("This request has already been submitted.");
         }
@@ -107,15 +108,15 @@ impl Threads {
             let answer = chat.ask_with_steering(settings, question, tx, input);
             run_turn(id, answer, rx, commands, steering, publish).await;
         });
-        let run = Run {
+        let turn = Turn {
             input: Arc::new(input),
             started,
             feed,
             control,
             task,
         };
-        let stream = run.subscribe(0).ok_or("Unable to open this turn.")?;
-        self.latest = Some(run);
+        let stream = turn.subscribe(0).ok_or("Unable to open this turn.")?;
+        self.latest = Some(turn);
         Ok(stream)
     }
 
@@ -125,7 +126,7 @@ impl Threads {
     pub fn resume(&self, key: &TurnKey, seen: u32) -> Option<Subscription> {
         self.latest
             .as_ref()
-            .filter(|run| matches_turn(&run.input, key))?
+            .filter(|turn| matches_turn(&turn.input, key))?
             .subscribe(seen as usize)
     }
 
@@ -134,18 +135,19 @@ impl Threads {
         if self.busy() {
             return false;
         }
-        self.histories.remove(thread);
-        self.latest.take_if(|run| run.input.thread == thread);
+        self.entries.remove(thread);
+        self.latest.take_if(|turn| turn.input.thread == thread);
         true
     }
 
-    /// Cancel any outstanding work and wait for the task to release its resources.
+    /// Cancel outstanding work, wait for the turn task and release all conversations.
     pub async fn shutdown(&mut self) {
-        if let Some(run) = &mut self.latest {
-            let _ = run.control.send(Control::Stop).await;
-            let _ = (&mut run.task).await;
+        if let Some(turn) = &mut self.latest {
+            let _ = turn.control.send(Control::Stop).await;
+            let _ = (&mut turn.task).await;
             self.latest = None;
         }
+        self.entries.clear();
     }
 }
 
@@ -153,13 +155,13 @@ impl Drop for Threads {
     fn drop(&mut self) {
         // Dropping the owner without shutdown must not leave work running
         // just because a window still holds a subscription.
-        if let Some(run) = &self.latest {
-            run.task.abort();
+        if let Some(turn) = &self.latest {
+            turn.task.abort();
         }
     }
 }
 
-impl Run {
+impl Turn {
     fn subscribe(&self, seen: usize) -> Option<Subscription> {
         // A task lost before its outcome cannot answer a replayed review.
         if self.task.is_finished() && !self.feed.borrow().finished() {

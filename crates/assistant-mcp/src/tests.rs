@@ -10,6 +10,9 @@ use tokio::task::JoinHandle;
 
 struct Fixture {
     keys: KeyStore,
+    url: String,
+    installed: Installation,
+    thread: ThreadPlugins,
     requests: Arc<Mutex<Vec<Value>>>,
     task: JoinHandle<()>,
 }
@@ -82,21 +85,147 @@ impl Fixture {
         }
         Self {
             keys,
+            url,
+            installed: Installation::default(),
+            thread: ThreadPlugins::default(),
             requests,
             task,
         }
     }
 
     async fn connect(&self, name: &str) -> Result<Client, &'static str> {
-        let keys = self.keys.clone();
-        let model = ModelDescriptor::new(
-            ModelId::new("fixture", "chat").unwrap(),
-            "Local",
-            None,
-            None,
-        );
-        Client::open(name.to_owned(), &model, move || keys).await
+        self.select(&self.thread, name, "chat").await
     }
+
+    async fn select(
+        &self,
+        thread: &ThreadPlugins,
+        name: &str,
+        model: &str,
+    ) -> Result<Client, &'static str> {
+        let keys = self.keys.clone();
+        let model =
+            ModelDescriptor::new(ModelId::new("fixture", model).unwrap(), "Local", None, None);
+        thread
+            .open(&self.installed, name.to_owned(), &model, move || keys)
+            .await
+    }
+}
+
+#[tokio::test]
+async fn only_the_same_chat_reuses_its_run_across_selected_turns() {
+    let fixture = Fixture::start(vec![tool("greet")]).await;
+    let first = fixture.connect("demo").await.unwrap();
+    let run = Arc::downgrade(&first.run);
+    drop(first);
+    let next = fixture
+        .select(&fixture.thread, "demo", "another")
+        .await
+        .unwrap();
+    assert!(Arc::ptr_eq(&run.upgrade().unwrap(), &next.run));
+    assert_eq!(next.offers()[0].name, "mcp_demo__greet");
+    assert_eq!(fixture.requests.lock().unwrap().len(), 2);
+
+    let thread = ThreadPlugins::default();
+    let other = fixture.select(&thread, "demo", "chat").await.unwrap();
+    assert!(!Arc::ptr_eq(&next.run, &other.run));
+    let call = ToolCall::from_parts("id", "mcp_demo__greet", json!({"who":"Ada"})).unwrap();
+    assert_eq!(other.call(&call).await.unwrap().text(), "Hello Ada");
+    assert_eq!(next.call(&call).await.unwrap().text(), "Hello Ada");
+    let changed = fixture.connect("other").await.unwrap();
+    assert!(changed.describe(&call).is_none());
+    assert_eq!(changed.offers()[0].name, "mcp_other__greet");
+    drop(next);
+    assert!(run.upgrade().is_none());
+}
+
+#[tokio::test]
+async fn stopping_a_settings_recheck_preserves_the_live_run() {
+    let fixture = Fixture::start(vec![tool("greet")]).await;
+    let first = fixture.connect("demo").await.unwrap();
+    let run = Arc::downgrade(&first.run);
+    drop(first);
+    let keys = fixture.keys.clone();
+    let model = ModelDescriptor::new(
+        ModelId::new("fixture", "chat").unwrap(),
+        "Local",
+        None,
+        None,
+    );
+    let (started, waiting) = tokio::sync::oneshot::channel();
+    let (release, paused) = std::sync::mpsc::channel();
+    tokio::select! {
+        result = fixture.thread.open(&fixture.installed, "demo".into(), &model, move || {
+            let _ = started.send(());
+            let _ = paused.recv_timeout(Duration::from_secs(5));
+            keys
+        }) => panic!("unexpected completion: {:?}", result.err()),
+        ready = waiting => ready.unwrap(),
+    }
+    release.send(()).unwrap();
+    let next = fixture.connect("demo").await.unwrap();
+    assert!(Arc::ptr_eq(&run.upgrade().unwrap(), &next.run));
+    assert_eq!(fixture.requests.lock().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn simultaneous_selections_share_a_load_but_never_a_run() {
+    let fixture = Fixture::start(vec![tool("greet")]).await;
+    let thread = ThreadPlugins::default();
+    let (first, second) = tokio::join!(
+        fixture.connect("demo"),
+        fixture.select(&thread, "demo", "chat"),
+    );
+    assert!(!Arc::ptr_eq(&first.unwrap().run, &second.unwrap().run));
+    let requests = fixture.requests.lock().unwrap();
+    assert_eq!(
+        requests
+            .iter()
+            .filter(|r| r["method"] == "server/discover")
+            .count(),
+        1
+    );
+    assert!(!requests.iter().any(|r| r["method"] == "tools/call"));
+}
+
+#[tokio::test]
+async fn changed_or_disabled_settings_cannot_reuse_an_approved_route() {
+    let fixture = Fixture::start(vec![tool("greet")]).await;
+    let first = fixture.connect("demo").await.unwrap();
+    let call = ToolCall::from_parts("id", "mcp_demo__greet", json!({"who":"Ada"})).unwrap();
+    let server = fixture.keys.mcp_server("demo").unwrap();
+    let changed = McpServerInput {
+        enabled: Some(true),
+        limits: None,
+        target: McpTargetInput::Remote {
+            url: fixture.url.clone(),
+            headers: vec![
+                McpKeyValue {
+                    key: "Authorization".into(),
+                    value: Some("Bearer test-only".into()),
+                },
+                McpKeyValue {
+                    key: "X-Revision".into(),
+                    value: Some("private-revision".into()),
+                },
+            ],
+        },
+    };
+    server.update_with(&changed, &McpEnv::empty()).unwrap();
+    assert_eq!(first.call(&call).await.unwrap_err(), UNAVAILABLE);
+    assert_eq!(fixture.requests.lock().unwrap().len(), 2);
+    let next = fixture.connect("demo").await.unwrap();
+    assert!(!Arc::ptr_eq(&first.run, &next.run));
+    assert_eq!(fixture.requests.lock().unwrap().len(), 4);
+    assert!(
+        !serde_json::to_string(next.offers())
+            .unwrap()
+            .contains("private-revision")
+    );
+    server.set_enabled(false).unwrap();
+    assert!(fixture.connect("demo").await.is_err());
+    assert_eq!(next.call(&call).await.unwrap_err(), UNAVAILABLE);
+    assert_eq!(fixture.requests.lock().unwrap().len(), 4);
 }
 
 #[tokio::test]

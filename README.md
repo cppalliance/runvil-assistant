@@ -207,6 +207,12 @@ Sending may start a configured local process or contact a remote endpoint. The
 model receives the selected server's tool descriptions and schemas.
 Queued follow-ups and later turns do not inherit this selection.
 
+Select the same server again in this chat to reuse its catalog. Even
+after **Stop**, each call still needs its own approval. Runvil checks
+the server settings again on selection and before dispatch. A change
+invalidates the old route. To refresh a server's tools after the server
+itself changes, start a new chat.
+
 Each proposed call shows the server, original tool name and JSON arguments.
 Choose **Deny** to skip it or **Allow once** to send those arguments and
 return the result to the model. Runvil Assistant grants the server no
@@ -556,7 +562,7 @@ no passages.
 For a large attachment, try “Find the passages about migration in notes.txt”.
 The model can request **SearchAttachment**. Check the file and search
 terms before choosing **Allow once**. Runvil’s RAG plugin ranks passages
-by keyword (BM25) in a temporary index of that one copy. It needs no
+by keyword (BM25) in a chat-local index containing only that copy. It needs no
 embedding model or remote search service. Up to three passages of 900
 characters each, including nearby text, can go to the model. A short file
 may fit in a single passage. **Deny** shares no passages. Under
@@ -606,6 +612,26 @@ Closing a disclosure doesn't change anything that ran. A timed-out
 command may have changed the turn's private files. Check them before
 repeating a command in the same turn.
 
+## Plugin lifetime
+
+One process-wide `PluginSet` loads the linked plugins on demand through
+Runvil's plugin loader. Each live chat owns one logical run. Each plugin
+participating in that run supplies its own handle and pack. Switching
+chats, reconnecting a window and stopping a turn leave the chat alive.
+Deleting the chat or shutting down releases its runs.
+
+Every turn gets fresh temporary files, project permissions, tool offers
+and approval decisions. The local **@** picker shares a separate listing
+handler and gets a new folder grant for each lookup. Passage searches
+clear the chat's index after use and before reuse after cancellation.
+Runvil's cumulative index limits apply across searches in the chat.
+
+MCP loads only configurations explicitly selected by the user. Chats
+using the same settings may share a transport. Each chat keeps its own
+run for the last selected server. Selecting a different server replaces
+it. A connection can stay open between turns, even when the model has
+no MCP tools. The last live reference releases the transport.
+
 ## Build on Windows
 
 Install stable Rust with the MSVC toolchain, Visual Studio C++ build tools,
@@ -642,7 +668,7 @@ checks long clipboard text, `files` checks on-request sharing,
 `live-context` checks the context ring through approvals, reconnect and Stop,
 `tool-budget` checks the last tool result and the next turn,
 `steer` checks in-turn instructions, approval order, Stop and replay,
-`mcp` checks server selection, discovery and approvals with a local fixture,
+`mcp` checks server selection, catalog reuse across Stop and fresh approvals,
 `project-instructions` checks the reviewed copy, tool isolation and follow-ups,
 `project-passages` checks approved retrieval from one file and denial on another,
 `diff-preview` checks numbered changes, literal fallback, Find and source copy,

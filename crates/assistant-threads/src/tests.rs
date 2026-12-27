@@ -56,7 +56,11 @@ async fn only_the_latest_turn_replays_but_each_chat_remembers_all_submitted_ids(
     assert!(threads.forget("chat"));
     assert!(threads.resume(&other, 0).is_some());
     assert!(start(&mut threads, first).is_ok());
+    let chat = Arc::downgrade(&threads.entries["chat"].conversation);
+    let idle = Arc::downgrade(&threads.entries["other"].conversation);
     threads.shutdown().await;
+    assert!(chat.upgrade().is_none());
+    assert!(idle.upgrade().is_none());
 }
 
 // Drive the same turn task with a suspended model and explicit activity.
@@ -84,7 +88,7 @@ fn running() -> (Threads, mpsc::Sender<Activity>, mpsc::Receiver<Steering>) {
         publish,
     ));
     let mut threads = Threads::default();
-    threads.latest = Some(Run {
+    threads.latest = Some(Turn {
         input: Arc::new(request),
         started: Instant::now(),
         feed,

@@ -1,10 +1,12 @@
-//! Each approved search gets a private Runvil index for one attachment
-//! or project file. The model controls only the query and the exact path.
+//! One private Runvil index per chat. Only the current approved file
+//! participates in a query, even if the preceding search was cancelled.
 
-use harness_plugin_loader::{HostResources, insert_plugin};
-use runvil_plugin::{Pack, PackRegistry, ToolCallOrigin, ToolContext};
+use std::sync::Arc;
+
+use runvil_plugin::{Pack, ToolCallOrigin, ToolContext};
 use runvil_types::{ToolCall, ToolCaller, ToolId, ToolOffer};
 use serde_json::{Value, json};
+use tokio::sync::Mutex;
 
 use crate::Files;
 
@@ -14,6 +16,26 @@ const UNAVAILABLE: &str = "Could not search this file. Try Grep or Read.";
 const EMPTY: &str = "No matching passages.";
 const CHARACTERS: usize = 900;
 const MAX_HITS: usize = 3;
+
+pub(super) struct Index {
+    pack: Arc<dyn Pack>,
+    state: Mutex<State>,
+}
+
+enum State {
+    New,
+    Empty,
+    NeedsClear,
+}
+
+impl Index {
+    pub(super) fn new(pack: Arc<dyn Pack>) -> Self {
+        Self {
+            pack,
+            state: Mutex::new(State::New),
+        }
+    }
+}
 
 pub(super) fn offer() -> ToolOffer {
     ToolOffer {
@@ -79,17 +101,28 @@ async fn invoke(
     Ok(result.text().to_owned())
 }
 
-pub(super) async fn search(call: &ToolCall, files: &Files) -> Result<String, &'static str> {
+pub(super) async fn search(
+    call: &ToolCall,
+    files: &Files,
+    index: &Index,
+) -> Result<String, &'static str> {
     let unavailable = match call.name.as_str() {
         NAME => "Could not search this attachment. Try Grep or Read.",
         PROJECT_NAME => UNAVAILABLE,
         _ => return Err("Unsupported tool request."),
     };
     let (path, query) = arguments(call).ok_or(unavailable)?;
-    rank(files, path, query).await.map_err(|_| unavailable)
+    rank(index, files, path, query)
+        .await
+        .map_err(|_| unavailable)
 }
 
-async fn rank(files: &Files, path: &str, query: &str) -> Result<String, &'static str> {
+async fn rank(
+    index: &Index,
+    files: &Files,
+    path: &str,
+    query: &str,
+) -> Result<String, &'static str> {
     // Either file may have changed since review. Bound the current
     // contents read through the single-file policy.
     let bytes = files
@@ -103,28 +136,27 @@ async fn rank(files: &Files, path: &str, query: &str) -> Result<String, &'static
     if text.trim().is_empty() {
         return Ok(EMPTY.into());
     }
-    let mut registry = PackRegistry::new();
-    let entry = runvil_plugin_sdk::entry::<plugin_rag::Rag>;
-    if !insert_plugin(&mut registry, entry, &HostResources::new())
-        .failures()
-        .is_empty()
-    {
-        return Err(UNAVAILABLE);
+    let mut state = index.state.lock().await;
+    let pack = index.pack.as_ref();
+    let clear = || invoke(pack, files, "rag/clear", json!({"index":"file"}));
+    match *state {
+        State::New => {
+            invoke(
+                pack,
+                files,
+                "rag/create",
+                json!({"index":"file","method":"lexical","chunk_chars":CHARACTERS}),
+            )
+            .await?;
+        }
+        State::NeedsClear => {
+            clear().await?;
+        }
+        State::Empty => {}
     }
-    let (_, id, factory) = registry.into_entries().next().ok_or(UNAVAILABLE)?;
-    let pack = factory
-        .map_err(|_| UNAVAILABLE)?
-        .new_pack(&id)
-        .map_err(|_| UNAVAILABLE)?;
-    pack.ready().await.map_err(|_| UNAVAILABLE)?;
-    let pack = pack.as_ref();
-    invoke(
-        pack,
-        files,
-        "rag/create",
-        json!({"index":"file","method":"lexical","chunk_chars":CHARACTERS}),
-    )
-    .await?;
+    // Runvil queues mutations in order. If this future is dropped, the
+    // next search must enqueue a clear before adding its own document.
+    *state = State::NeedsClear;
     invoke(
         pack,
         files,
@@ -140,8 +172,11 @@ async fn rank(files: &Files, path: &str, query: &str) -> Result<String, &'static
             "index":"file", "id":"source", "query":query, "top_k":MAX_HITS
         }),
     )
-    .await?;
-    format_hits(&hits)
+    .await;
+    clear().await?;
+    *state = State::Empty;
+    drop(state);
+    format_hits(&hits?)
 }
 
 fn format_hits(hits: &str) -> Result<String, &'static str> {
@@ -165,7 +200,7 @@ fn format_hits(hits: &str) -> Result<String, &'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Project, Snapshot, Tools};
+    use crate::{Project, Snapshot, ThreadPlugins};
 
     #[test]
     fn enforce_the_approved_size_before_sharing_any_passage() {
@@ -174,6 +209,57 @@ mod tests {
             format_hits(&json!([hit(900), hit(900), hit(900), hit(900)]).to_string()).unwrap();
         assert_eq!(result.matches('λ').count(), 2700);
         assert!(format_hits(&json!([hit(10), hit(901)]).to_string()).is_err());
+    }
+
+    #[tokio::test]
+    async fn a_cancelled_query_must_clear_before_the_next_add() {
+        use runvil_types::{BoxFuture, Error, ToolDescriptor, ToolOutput};
+        use runvil_vfs::{MemoryBackend, Origin, VfsRef};
+
+        #[derive(Default)]
+        struct Recording(std::sync::Mutex<Vec<String>>);
+
+        impl Pack for Recording {
+            fn tools(&self) -> Vec<ToolDescriptor> {
+                ["create", "add", "query", "clear"]
+                    .map(|name| ToolDescriptor::new(name, "", json!({})).with_pack("rag"))
+                    .into()
+            }
+
+            fn call<'a>(
+                &'a self,
+                cx: ToolContext<'a>,
+                _: Value,
+            ) -> BoxFuture<'a, Result<ToolOutput, Error>> {
+                let mut calls = self.0.lock().unwrap();
+                calls.push(cx.tool().name().to_owned());
+                if calls.len() == 3 {
+                    return Box::pin(std::future::pending());
+                }
+                Box::pin(std::future::ready(Ok(ToolOutput::trusted("[]"))))
+            }
+        }
+
+        let pack = Arc::new(Recording::default());
+        let index = Index::new(pack.clone());
+        let vfs = VfsRef::new(MemoryBackend::new());
+        let files = Files {
+            access: vfs.acquire(Origin::new("test")).unwrap(),
+            read: false.into(),
+            listed: false.into(),
+        };
+        files.access.write("/a", b"first").unwrap();
+        files.access.write("/b", b"second").unwrap();
+        tokio::select! {
+            biased;
+            result = rank(&index, &files, "/a", "first") => panic!("expected pending query: {result:?}"),
+            () = std::future::ready(()) => {}
+        }
+        assert_eq!(rank(&index, &files, "/b", "first").await.unwrap(), EMPTY);
+        assert_eq!(
+            *pack.0.lock().unwrap(),
+            ["create", "add", "query", "clear", "add", "query", "clear"]
+        );
     }
 
     #[tokio::test]
@@ -187,7 +273,8 @@ mod tests {
             ("project".into(), "conflicting path".into()),
         ])
         .unwrap();
-        let tools = Tools::open(&snapshot, Some(project)).await.unwrap();
+        let plugins = ThreadPlugins::default();
+        let tools = plugins.turn(&snapshot, Some(project)).await.unwrap();
         let search = |path: &str| {
             ToolCall::from_parts("s", NAME, json!({"path":path, "query":"otter"})).unwrap()
         };
@@ -213,7 +300,11 @@ mod tests {
                 .unwrap();
         tools.run(&change).await.unwrap();
         assert_eq!(tools.run(&search("/a.txt")).await.unwrap().output, EMPTY);
-        let empty = Tools::open(&Snapshot::default(), None).await.unwrap();
+        let empty = plugins.turn(&Snapshot::default(), None).await.unwrap();
         assert!(!empty.offers().iter().any(|t| t.name == NAME));
+        assert!(empty.run(&search("/b.txt")).await.is_err());
+        let replacement = Snapshot::new(vec![("b.txt".into(), "fresh text".into())]).unwrap();
+        let next = plugins.turn(&replacement, None).await.unwrap();
+        assert_eq!(next.run(&search("/b.txt")).await.unwrap().output, EMPTY);
     }
 }
