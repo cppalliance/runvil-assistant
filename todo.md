@@ -6,10 +6,9 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Drop files on a chat or paste them into the composer. Reuse the attachment
-picker's checks, preserve text paste, and avoid navigation on file drop.
-Verify the visible target, cancellation, invalid files and a real send.
-Enable HTML drag and drop in Tauri's WebView2 host.
+Paste, drop or choose a screenshot. Expect a removable preview and an image
+block sent with the message to a vision model. Test invalid input, retries,
+and keeping image bytes out of the draft store and shell.
 
 ## Where to resume
 
@@ -27,7 +26,8 @@ lookup. No inference or model discovery request at startup.
 The composer offers model-specific reasoning effort via Runvil's local
 profile. An explicit level applies to all requests in the turn. Selecting
 a different model clears it.
-The composer accepts eight UTF-8 text files, 64 KB total. Duplicate names
+Choose, drop or paste up to eight UTF-8 files, 64 KB total. Canceling
+a drag clears the overlay. Normal text paste still works. Duplicate names
 are rejected and a failed batch preserves earlier choices. Completed
 answers support Markdown, tables, copying the original Markdown, and code
 with copy and wrapping. Links
@@ -49,7 +49,8 @@ Delete via the sidebar or Ctrl+Shift+Delete with confirmation. The Rust
 server acknowledges removal, then the UI updates draft storage.
 Use tools/build-portable.ps1 to build and exercise the Windows ZIP from
 an isolated directory. Last verified with app features through c8aff9a.
-Check Actions and PR feedback after each commit. Green through c8aff9a.
+Check Actions and PR feedback after each commit. Green through 6dd8fbb.
+Check the multiple-file and drop commits.
 The real WebView2 test uses a temporary standard
 user on disposable GitHub runners, with its own profile. Verify each push.
 
@@ -78,7 +79,6 @@ and transitions in the running app.
 
 - Resume a full conversation and recover after a broken socket.
 - Use the verified context windows returned by provider catalogs when available.
-- Attach a screenshot as a Runvil image block for models with vision.
 - Leave GitHub login and other expensive optional integrations until late.
 
 Re-rank after each delivery and remove completed items.

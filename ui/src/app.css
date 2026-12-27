@@ -183,10 +183,26 @@
 
 @layer chat {
   main {
+    position: relative;
     display: grid;
     place-items: center;
     min-block-size: 100dvh;
     padding: 60px clamp(16px, 4vw, 60px) max(60px, 14dvh);
+  }
+
+  #drop-target:not([hidden]) {
+    position: absolute;
+    z-index: 1;
+    inset: 12px;
+    display: grid;
+    place-items: center;
+    border: 2px dashed var(--focus);
+    border-radius: 20px;
+    background: color-mix(in srgb, var(--paper) 93%, transparent);
+    color: var(--ink);
+    font-size: 18px;
+    font-weight: 500;
+    pointer-events: none;
   }
 
   .start {

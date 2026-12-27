@@ -1,4 +1,4 @@
-import { fileList, read } from "./attachment";
+import { fileList, fileTransfers, read } from "./attachment";
 import type { Selection } from "./attachment";
 import type { Attachment, Drafts } from "./protocol";
 import { connect } from "./connection";
@@ -303,7 +303,12 @@ attach.onclick = () => { fileInput.click(); };
 fileInput.onchange = () => {
   const files = Array.from(fileInput.files ?? []);
   fileInput.value = "";
-  if (!files.length) return;
+  addFiles(files);
+};
+fileTransfers(prompt, element("drop-target", HTMLElement), addFiles);
+
+function addFiles(files: File[]) {
+  if (!files.length || attach.disabled) return;
   active ??= addChat();
   const chat = active;
   const reading: Selection = { kind: "reading", files: chat.selection?.files ?? [] };
@@ -315,7 +320,7 @@ fileInput.onchange = () => {
     chat.selection = selection;
     if (chat === active) refresh();
   });
-};
+}
 
 function useModel(selector: string) {
   active ??= addChat();

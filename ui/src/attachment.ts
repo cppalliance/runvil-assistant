@@ -8,6 +8,49 @@ export type Selection = { files: Attachment[] } & (
 
 const maxBytes = 64 * 1024;
 
+export function fileTransfers(
+  editor: HTMLTextAreaElement,
+  overlay: HTMLElement,
+  add: (files: File[]) => void,
+): void {
+  const accepts = (target: EventTarget | null) =>
+    target instanceof Element && !!target.closest("main") && !document.querySelector("dialog[open]");
+
+  let expiry: number | undefined;
+  const clear = () => {
+    clearTimeout(expiry);
+    overlay.hidden = true;
+  };
+  const drag = (event: DragEvent) => {
+    if (!event.dataTransfer?.types.includes("Files")) return;
+    event.preventDefault();
+    overlay.hidden = !accepts(event.target);
+    event.dataTransfer.dropEffect = overlay.hidden ? "none" : "copy";
+    // An external source can cancel without sending dragend to WebView2.
+    // Dragover continues to fire while a drag is still over the window.
+    clearTimeout(expiry);
+    expiry = window.setTimeout(clear, 900);
+  };
+  window.addEventListener("blur", clear);
+  document.addEventListener("keydown", event => { if (event.key === "Escape") clear(); });
+  document.addEventListener("dragenter", drag);
+  document.addEventListener("dragover", drag);
+  document.addEventListener("dragleave", event => { if (!event.relatedTarget) clear(); });
+  document.addEventListener("dragend", clear);
+  document.addEventListener("drop", event => {
+    clear();
+    if (!event.dataTransfer?.types.includes("Files")) return;
+    event.preventDefault();
+    if (accepts(event.target)) add(Array.from(event.dataTransfer.files));
+  });
+  editor.addEventListener("paste", event => {
+    const files = event.clipboardData?.files;
+    if (!files?.length) return;
+    event.preventDefault();
+    add(Array.from(files));
+  });
+}
+
 // Reject the entire new batch on error. Files already shown stay selected.
 export async function read(files: Attachment[], batch: File[]): Promise<Selection> {
   const failed = (message: string): Selection => ({ files, kind: "failed", message });

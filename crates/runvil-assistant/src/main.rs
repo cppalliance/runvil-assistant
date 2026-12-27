@@ -71,6 +71,8 @@ fn launch() -> Result<(), Problem> {
 
     let window = WebviewWindowBuilder::new(&app, "main", WebviewUrl::External(url.clone()))
         .title("Runvil Assistant")
+        // Let HTML receive the user's File objects instead of native paths.
+        .disable_drag_drop_handler()
         .initialization_script(bootstrap)
         .inner_size(1160.0, 800.0)
         .min_inner_size(380.0, 360.0)

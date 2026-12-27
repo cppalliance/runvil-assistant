@@ -52,8 +52,9 @@ request. Stopping cannot undo provider usage. On a failure or cancellation
 the app restores your prompt if you haven't started another one. A lost
 connection can leave the outcome uncertain. Reconnect does not resend.
 
-Use **+** to attach up to eight UTF-8 files totaling 64 KB. Select them
-together or add more later. Each needs a different filename. If a batch
+Use **+**, drop files on the chat, or paste files into the composer.
+Select up to eight UTF-8 files totaling 64 KB, together or in batches.
+Each needs a different filename. If a batch
 fails, the earlier selections stay in place. Use **×** to remove one.
 Sending includes the selected names and contents in the model context.
 

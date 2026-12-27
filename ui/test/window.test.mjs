@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:http";
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, rmdir } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, rmdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -376,7 +376,54 @@ async function checkShell(page, prompt, fixture) {
   assert.equal(fixture.exchanges.length, first + 4);
 }
 
-async function checkAttachment(page, fixture) {
+async function checkTransfers(page, profile) {
+  const prompt = page.getByRole("textbox", { name: "Message" });
+  const original = await prompt.inputValue();
+  const selected = page.locator("#selected");
+  // Synthetic paste events avoid reading or replacing the user's clipboard.
+  assert.ok(await prompt.evaluate(node => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", "Ordinary clipboard text");
+    return node.dispatchEvent(new ClipboardEvent("paste", { clipboardData, cancelable: true }));
+  }));
+  await prompt.evaluate(node => {
+    const clipboardData = new DataTransfer();
+    clipboardData.items.add(new File(["pasted"], "pasted.txt", { type: "text/plain" }));
+    node.dispatchEvent(new ClipboardEvent("paste", { clipboardData, cancelable: true }));
+  });
+  await selected.getByText("pasted.txt", { exact: true }).waitFor();
+  assert.equal(await prompt.inputValue(), original);
+  await selected.getByRole("button", { name: "Remove attachment" }).click();
+  const file = join(profile, "example.rs");
+  await writeFile(file, "fn café() {}");
+  const client = await page.context().newCDPSession(page);
+  const bounds = await prompt.boundingBox();
+  const drag = type => client.send("Input.dispatchDragEvent", {
+    type, x: bounds.x + 8, y: bounds.y + 8,
+    data: { items: [], files: [file], dragOperationsMask: 1 },
+  });
+  const target = page.getByText("Drop files to attach", { exact: true });
+  try {
+    await drag("dragEnter");
+    await drag("dragOver");
+    await target.waitFor();
+    if (process.env.ASSISTANT_SCREENSHOT) {
+      await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../drop.png"), scale: "css" });
+    }
+    await drag("dragCancel");
+    await target.waitFor({ state: "hidden" });
+    assert.ok(await selected.isHidden());
+    await drag("dragEnter");
+    await drag("dragOver");
+    await drag("drop");
+    await target.waitFor({ state: "hidden" });
+  } finally {
+    await client.detach();
+  }
+  assert.equal(await prompt.inputValue(), original);
+}
+
+async function checkAttachment(page, fixture, profile) {
   async function attach(buffer) {
     const opened = page.waitForEvent("filechooser");
     await page.getByRole("button", { name: "Attach file" }).click();
@@ -395,7 +442,7 @@ async function checkAttachment(page, fixture) {
   await selected.getByText("example.rs", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Remove attachment" }).click();
   assert.ok(await selected.isHidden());
-  await attach(Buffer.from("fn café() {}"));
+  await checkTransfers(page, profile);
   await selected.getByText("example.rs", { exact: true }).waitFor();
   await page.getByRole("button", { name: "First draft" }).click();
   assert.ok(await selected.isHidden());
@@ -688,7 +735,7 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   if (process.env.ASSISTANT_SCREENSHOT) {
     await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../chat.png") });
   }
-  await checkAttachment(page, fixture);
+  await checkAttachment(page, fixture, profile);
   await prompt.press("Enter");
   await activity.getByText(/model request failed/i).waitFor();
   assert.equal(await prompt.inputValue(), "Already writing");
