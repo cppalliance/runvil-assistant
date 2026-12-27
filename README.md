@@ -106,6 +106,11 @@ case-sensitive matches. Press **Enter** to preview the first result or
 **Down** to choose another. **Clear file filter** or **Escape** returns
 to the expanded folders. Starting an **@** search cancels a pending filter.
 
+In a project file preview, select **Reveal open file in tree** to clear
+the filter, expand the folders leading to the file and focus it. Use
+**Back to Files** to keep the filter and return to the results. Neither
+action shares the file with the model.
+
 Right-click a file in the tree or focus it and press **Shift+F10**.
 **Add to chat** inserts the same link as an **@** mention at the cursor.
 You can undo the insertion with **Ctrl+Z**. This leaves the file unopened

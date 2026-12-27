@@ -283,11 +283,12 @@ function projectBrowser(
 ) {
   const { files } = workspace;
   const back = panel.querySelector<HTMLButtonElement>("#back-to-files");
+  const reveal = panel.querySelector<HTMLButtonElement>("#reveal-in-tree");
   const tree = panel.querySelector<HTMLElement>("#project-files");
   const status = panel.querySelector<HTMLElement>("#file-loading");
-  if (!back || !tree || !status) throw new Error("Missing Files panel");
+  if (!back || !reveal || !tree || !status) throw new Error("Missing Files panel");
   let project: string | undefined;
-  let dispose: (() => void) | undefined;
+  let browser: ReturnType<typeof projectTree> | undefined;
   let request: object | undefined;
 
   const control = () => {
@@ -297,7 +298,8 @@ function projectBrowser(
   };
   const reset = () => {
     request = undefined;
-    status.hidden = back.hidden = true;
+    status.hidden = back.hidden = reveal.hidden = true;
+    reveal.onclick = null;
     status.textContent = "";
     title.removeAttribute("title");
     showFile();
@@ -308,7 +310,7 @@ function projectBrowser(
     tree.hidden = false;
     // Opening a sent reference needs only the chosen file. List the root
     // when the user asks to browse, retaining any expanded folders.
-    dispose ??= projectTree(
+    return browser ??= projectTree(
       tree, path => files.list(id, path), workspace.search(id), path => { void open(id, path); },
       path => {
         if (!panel.hidden && !tree.hidden && id === workspace.project()) workspace.addToChat(path);
@@ -337,6 +339,10 @@ function projectBrowser(
       status.textContent = "";
       status.hidden = true;
       showFile({ name, text }, path);
+      reveal.hidden = false;
+      reveal.onclick = () => {
+        if (request === current && !panel.hidden && workspace.project() === id) void browse(id).reveal(path);
+      };
       if (!panel.hidden && document.activeElement === back) content().focus({ preventScroll: true });
     } catch (error) {
       if (request === current) status.textContent = error instanceof Error ? error.message : "Unable to preview this file.";
@@ -353,8 +359,8 @@ function projectBrowser(
     release() {
       if (!project) return;
       project = undefined;
-      dispose?.();
-      dispose = undefined;
+      browser?.dispose();
+      browser = undefined;
       tree.hidden = true;
       reset();
       files.cancel();

@@ -3,11 +3,12 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — reveal the current project file in Files
+## Next story — reuse folder paths returned by ListDir
 
-From a preview opened via @ reference, search or completed Read,
-expand its ancestor folders and focus the exact row. Keep Back distinct.
-Use -3 tracked tree and file-reveal test plus target/file-reveal-shared.patch.
+Accept one trailing slash on a valid project directory in ListDir and
+Glob. Review, grant and dispatch the same path. Keep file checks strict.
+Use -2 target/listing-slash/{listing-slash,listing-slash-ui}.patch and
+live.mjs. Check projects, search-filters, assistant-plugins.
 
 ## Architecture checkpoint
 
@@ -28,13 +29,16 @@ tests, updates contracts, commits and tracks CI.
 
 ## Queue after architectural prerequisites
 
-MCP approvals and elapsed time complete the loop pair. Reveal open file
-UI next. Then address directory paths from ListDir, stale queue writes
-after reload and first-action quotes. MCP aliases and Delete recovery
-follow. Earlier transcript history deferred.
+Reveal followed MCP approvals and elapsed time. Next ListDir and
+stale queue writes on reconnect (-1), then first-action file quotes
+(-3 target/project-quote.patch and live-project-quote.mjs). MCP aliases
+and Delete recovery follow. Earlier transcript history deferred.
 
 ## Verified state
 
+- Reveal open file in tree focuses the exact project file. Back keeps
+  filtering. Changing focus cancels navigation. Test file-reveal,
+  file-filter, project-files, read-preview, tree-to-chat, file-options.
 - Worked for uses the actor's elapsedMs on Answer. Recovery excludes
   offline time after completion. Test assistant-threads, working-time,
   reload, recovery, reconnect and stop-reconnect.
@@ -44,9 +48,6 @@ follow. Earlier transcript history deferred.
 - Completed actions show the configured integration alongside counts
   of local work. Failed, declined and interrupted calls stay distinct.
   Test mcp at 390 px, shell-output, read-preview.
-- MCP catalogs exceeding 64 tools or 64 KiB explain the failure and
-  allow manual retry without MCP. Fixture verifies no model request or
-  tool dispatch on failure. Test assistant-mcp, mcp and model-tools.
 - README.md indexes features and suites. Compare the Codex screenshot in
   Temp, `codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png`.
   At 1121 × 758 CSS pixels, sidebar 250 px, header 34 px, conversation
@@ -58,15 +59,15 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-approved a Read then held the answer across a reload, checking the
-same elapsed time. A separate denied Read completed directly. Use
---select. MCP uses isolated fixtures because settings share a vault.
+approved a nested Read, previewed the revised file and revealed it
+without another turn, then denied a fresh Read in the local release
+build. Use --select. Test MCP on fixtures because settings share a vault.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `666aabe`. Check db39d20, duration commit.
+Push CI passed through `db39d20`. Check 9e17c70, Reveal commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `ab85eb8` (150), all seven outlines.

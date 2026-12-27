@@ -51,7 +51,7 @@ export function projectTree(
   search: FileSearch,
   open: (path: string) => void,
   addToChat: (path: string) => void,
-): () => void {
+): { reveal: (path: string) => Promise<void>; dispose: () => void } {
   const filter = root.querySelector("input");
   const clear = root.querySelector<HTMLButtonElement>(".file-filter button");
   if (!filter || !clear) throw new Error("Missing file filter");
@@ -78,11 +78,16 @@ export function projectTree(
   root.append(tree, menu);
   const controller = new AbortController();
   const { signal } = controller;
+  const missing = notice("File not found in this folder.");
+  let navigation = 0;
+  filter.addEventListener("blur", () => { navigation++; }, { signal });
 
   // Keep the expanded folders, roving tab stop and scroll position while
   // showing matching paths, including when returning from a preview.
   let cancel: (() => void) | undefined;
   const update = () => {
+    navigation++;
+    missing.remove();
     cancel?.();
     cancel = undefined;
     const query = filter.value.trim();
@@ -181,26 +186,72 @@ export function projectTree(
     group.ariaBusy = "false";
   }
 
+  // Expansion and Reveal share a listing even while it is still loading.
+  const listings = new WeakMap<HTMLElement, Promise<void>>();
+  function ensureLoaded(group: HTMLElement, path: string, level: number) {
+    const current = listings.get(group);
+    if (current && group.firstElementChild?.role !== "alert") return current;
+    const request = load(group, path, level);
+    listings.set(group, request);
+    return request;
+  }
+
+  function select(row: HTMLButtonElement | null) {
+    const previous = (matches.hidden ? folders : matches).querySelector<HTMLButtonElement>('[aria-selected="true"]');
+    if (previous) previous.ariaSelected = "false";
+    if (row) row.ariaSelected = "true";
+  }
+
+  // Walk only through actual directory entries. Revealing a file never
+  // activates it, and a later search or focus change ends the walk.
+  const reveal = async (path: string) => {
+    if (signal.aborted || !path.startsWith("/project/")) return;
+    reset();
+    select(null);
+    const current = navigation;
+    let group: HTMLElement = folders;
+    let parent = "/project";
+    for (const [level, name] of path.slice("/project/".length).split("/").entries()) {
+      await ensureLoaded(group, parent, level + 1);
+      if (current !== navigation || document.activeElement !== filter || root.closest("[hidden]")) return;
+      const target = parent + "/" + name;
+      const row = Array.from(group.children).find(el => el instanceof HTMLButtonElement && el.dataset.path === target);
+      if (row instanceof HTMLButtonElement) {
+        if (target === path && row.ariaExpanded === null) {
+          select(row);
+          row.focus();
+          return;
+        }
+        const branch = row.nextElementSibling;
+        if (target !== path && row.ariaExpanded !== null && branch instanceof HTMLElement) {
+          row.ariaExpanded = "true";
+          branch.hidden = false;
+          group = branch;
+          parent = target;
+          continue;
+        }
+      }
+      if (group.firstElementChild?.role !== "alert") group.append(missing);
+      group.lastElementChild?.scrollIntoView({ block: "nearest" });
+      return;
+    }
+  };
+
   tree.addEventListener("click", event => {
     if (!(event.target instanceof Element) || event.detail > 1) return;
     const row = event.target.closest("button");
     const path = row?.dataset.path;
     if (!row || !path) return;
+    missing.remove();
     if (row.ariaExpanded !== null) {
       const branch = row.nextElementSibling;
       if (!(branch instanceof HTMLElement)) return;
       row.ariaExpanded = String(branch.hidden);
       branch.hidden = !branch.hidden;
-      // A quick collapse and reopen shares the pending listing. A failed
-      // folder retries on its next expansion without disturbing siblings.
-      if (!branch.hidden && (!branch.firstChild || branch.firstElementChild?.role === "alert")) {
-        void load(branch, path, Number(row.ariaLevel) + 1);
-      }
+      if (!branch.hidden) void ensureLoaded(branch, path, Number(row.ariaLevel) + 1);
       return;
     }
-    const previous = tree.querySelector<HTMLButtonElement>('[aria-selected="true"]:not([hidden] *)');
-    if (previous) previous.ariaSelected = "false";
-    row.ariaSelected = "true";
+    select(row);
     open(path);
   }, { signal });
 
@@ -250,8 +301,9 @@ export function projectTree(
     event.stopPropagation();
   }, { signal });
 
-  void load(folders, "/project", 1);
-  return () => {
+  void ensureLoaded(folders, "/project", 1);
+  const dispose = () => {
+    navigation++;
     cancel?.();
     filter.value = "";
     clear.hidden = true;
@@ -260,4 +312,5 @@ export function projectTree(
     menu.remove();
     tree.remove();
   };
+  return { reveal, dispose };
 }
