@@ -231,6 +231,7 @@ export function activity(model: string, filenames: string[], source: TurnSource)
   instruction: (message: HTMLElement) => void;
   blocked: (reason: string) => void;
   review: (event: Review, decide: (allow: boolean) => boolean) => void;
+  started: (step: number) => void;
   output: (event: Output) => void;
   end: (label: string, explanation?: string) => void;
 } {
@@ -274,7 +275,13 @@ export function activity(model: string, filenames: string[], source: TurnSource)
     append(message);
   }
 
-  let pending: { event: Review; card: HTMLElement; decide: (allow: boolean) => boolean } | undefined;
+  let pending: {
+    event: Review;
+    card: HTMLElement;
+    decide: (allow: boolean) => boolean;
+    running: boolean;
+    showRunning: () => void;
+  } | undefined;
   // Keep the request for its eventual output even after its buttons expire.
   let approval: HTMLElement | undefined;
 
@@ -297,7 +304,8 @@ export function activity(model: string, filenames: string[], source: TurnSource)
     reset();
     // A click might have been lost with the old socket. Only offer the
     // decision again if the server still has that exact question open.
-    if (pending && pending.event.step === step) review(pending.event, pending.decide);
+    if (pending?.running) element.append(pending.card);
+    else if (pending && pending.event.step === step) review(pending.event, pending.decide);
   }
 
   function blocked(reason: string) {
@@ -363,16 +371,34 @@ export function activity(model: string, filenames: string[], source: TurnSource)
         return;
       }
       actions.replaceChildren();
-      heading.textContent = allow ? running : "Declined";
+      heading.textContent = allow ? "Sending approval…" : "Declined";
+      show();
     }
     const allow = action("Allow once", () => { respond(true); });
     allow.className = "allow";
     actions.append(action("Deny", () => { respond(false); }), allow);
     card.append(heading, block(target), note, actions);
-    pending = { event, card, decide };
+    pending = {
+      event, card, decide, running: false,
+      showRunning() {
+        actions.replaceChildren();
+        heading.textContent = running;
+        if (!card.parentElement) element.append(card);
+      },
+    };
     approval = card;
     show("Waiting for approval");
     element.append(card);
+  }
+
+  // Only a server event proves that an approval reached the harness.
+  // Keep this phase across socket loss without restoring the buttons.
+  function started(step: number) {
+    if (!pending || pending.event.step !== step) return;
+    approval = undefined;
+    pending.running = true;
+    pending.showRunning();
+    show();
   }
 
   function output(event: Output) {
@@ -433,5 +459,5 @@ export function activity(model: string, filenames: string[], source: TurnSource)
     }
   }
 
-  return { element, get approval() { return approval; }, stop, suspend, resume, update, instruction, blocked, review, output, end };
+  return { element, get approval() { return approval; }, stop, suspend, resume, update, instruction, blocked, review, started, output, end };
 }

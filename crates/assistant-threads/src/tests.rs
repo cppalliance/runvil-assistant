@@ -147,6 +147,43 @@ async fn reconnect_only_answers_the_review_this_subscription_has_seen() {
 }
 
 #[tokio::test]
+async fn reconnect_replays_a_running_tool_without_reopening_its_review() {
+    timeout(Duration::from_secs(2), async {
+        let (threads, tx, _) = running();
+        let turn = key("chat", "turn");
+        let mut window = threads.resume(&turn, 0).unwrap();
+        let decision = review(&tx, 1);
+        assert!(matches!(
+            &*window.next().await.unwrap(),
+            TurnEvent::Review { step: 1, .. }
+        ));
+        window.decide("turn", 1, true).await;
+        assert!(decision.await.unwrap());
+        tx.try_send(Activity::Started { step: 1 }).unwrap();
+
+        // The server read the start, but the socket closed before delivery.
+        window.next().await.unwrap();
+        drop(window);
+        let mut resumed = threads.resume(&turn, 1).unwrap();
+        assert_eq!(resumed.status().approval, None);
+        assert!(matches!(
+            &*resumed.next().await.unwrap(),
+            TurnEvent::ToolStarted { id, step: 1 } if id == "turn"
+        ));
+        assert!(!resumed.cursor.can_decide(1));
+        resumed.decide("turn", 1, true).await;
+        resumed.stop("turn").await;
+        assert!(matches!(
+            &*resumed.next().await.unwrap(),
+            TurnEvent::Stopped { .. }
+        ));
+        assert!(resumed.next().await.is_none());
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
 async fn shutdown_releases_the_pending_review_and_waits_for_task_cleanup() {
     let (mut threads, tx, _) = running();
     let turn = key("chat", "turn");

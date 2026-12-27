@@ -79,6 +79,7 @@ const message = z.discriminatedUnion("kind", [
     kind: z.literal("output"), id: z.string(), step: z.int().positive(),
     outcome: z.enum(["completed", "failed", "declined"]), exit: z.int32().nullable(), text: z.string(),
   }),
+  z.object({ kind: z.literal("toolStarted"), id: z.string(), step: z.int().positive() }),
   z.object({ kind: z.literal("blocked"), id: z.string(), step: z.int().positive(), reason: z.string() }),
   z.object({ kind: z.literal("steerRejected"), id: z.string(), request: z.string(), message: z.string() }),
   z.object({ kind: z.literal("steered"), id: z.string(), request: z.string(), text: z.string() }),

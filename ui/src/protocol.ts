@@ -577,7 +577,15 @@ step: number,
 /**
  * Safe explanation for the user.
  */
-reason: string, } | { "kind": "output",
+reason: string, } | { "kind": "toolStarted",
+/**
+ * Originating turn.
+ */
+id: string,
+/**
+ * One-based tool step of the accepted review.
+ */
+step: number, } | { "kind": "output",
 /**
  * Identifier of the corresponding request or resource.
  */

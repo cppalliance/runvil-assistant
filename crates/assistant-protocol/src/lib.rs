@@ -519,6 +519,14 @@ pub enum TurnEvent {
         /// Safe explanation for the user.
         reason: String,
     },
+    /// The harness accepted the approval and is dispatching this call.
+    /// The operation may still fail, and stopping may leave external effects.
+    ToolStarted {
+        /// Originating turn.
+        id: String,
+        /// One-based tool step of the accepted review.
+        step: u32,
+    },
     /// Terminal tool result, matched by turn and step.
     Output {
         /// Identifier of the corresponding request or resource.

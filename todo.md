@@ -3,13 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — rejoin a running tool
+## Next story — see command duration
 
-Approve an MCP call. While the server is answering, drop the socket.
-Reconnect to the exact in-flight action with no buttons or duplicate calls.
-If the decision never arrived, show the original approval. See Codex
-item/started, app-server-protocol/src/protocol/v2/item.rs. Test mcp,
-reconnect and steer.
+Expand Ran 2 commands, then the exact command. Show "Ran … in 2s"
+for a 2321 ms call. Omit elapsed below 1s or on denial. Time dispatch
+in Rust. See 509236 specificElapsed, YQfv and v2/item.rs.
 
 ## Architecture checkpoint
 
@@ -29,18 +27,20 @@ a time. A full reload or process restart differs from socket recovery.
 Main owns master, shared contracts, desktop tests and pushes. Agent 1 owns
 threads in runvil-assistant-1, Agent 2 the loop in -2, Agent 3 UI in -3.
 Sync detached worktrees after each integration. Keep all three agents working on separate
-assignments. For rejoining a tool, 1 owns events and replay, 2 chat
-dispatch, 3 mcp.test.mjs. Main owns protocol and UI integration.
+assignments. For elapsed time, 1 owns events, 2 chat
+dispatch, 3 shell and window tests. Main owns protocol and UI integration.
 Never stage stale snapshots, commit in a worktree or create branches.
 
 ## Queue after architectural prerequisites
 
-Cycle 1 loop (catalog recovery), 0 UI. After rejoining a tool, show
-approved command elapsed time in activity (509236 specificElapsed).
-Deliver blocking UI first. Continue to seek a public dynamic tool API.
+Cycle 2 loop (catalog recovery, in-flight tools), 0 UI. Command duration
+next. Deliver blocking UI first. Continue to seek a public dynamic tool API.
 See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
 
 ## Verified state
+
+- Reconnect to an approved MCP call without replaying the decision.
+  toolStarted precedes dispatch. Test mcp, reconnect, steer and recovery.
 
 - Catalog snapshots survive reconnect. Test catalog-reconnect,
   effort-refresh. Runvil settings for in-flight turns remain frozen.
@@ -89,7 +89,7 @@ provider calls. Full desktop suite for shared test infrastructure or
 unclear scope, PRs, nightly, manual runs and portable ZIP. All 55 scenarios
 passed on ZIP `c649b1d` in 405s. See `tools/build-portable.ps1`.
 
-Push CI passed through `b8612de`. Check `c9641d5` and catalog recovery. No open PR
+Push CI passed through `c9641d5`. Check `df83b96` and tool start. No open PR
 at last check. Monitor each push and PR feedback. Never wait for CI.
 
 VibeLight ran at `fd16e28` (offset 100 from `7c15d22`). Next due at 150. Recount with `git rev-list --count 7c15d22..HEAD`.

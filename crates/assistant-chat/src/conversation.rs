@@ -389,15 +389,22 @@ mod tests {
             assert!(
                 matches!(rx.recv().await, Some(Activity::Steered { request, text }) if request == "one" && text == "Check again")
             );
-            review(&mut rx, 2, Some(31)).await.send(false).unwrap();
+            review(&mut rx, 2, Some(31)).await.send(true).unwrap();
+            assert!(matches!(
+                rx.recv().await,
+                Some(Activity::Started { step: 2 })
+            ));
             assert!(matches!(
                 rx.recv().await,
                 Some(Activity::Output {
                     step: 2,
-                    approved: false,
+                    approved: true,
+                    failed: false,
+                    exit: Some(0),
                     ..
                 })
             ));
+            assert!(rx.recv().await.is_none());
         };
         let (answer, ()) = tokio::join!(turn, user);
         let answer = answer.unwrap();

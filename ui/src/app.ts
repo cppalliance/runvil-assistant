@@ -1131,6 +1131,11 @@ function receive(event: Event) {
       refresh();
       break;
     }
+    case "toolStarted":
+      view.activity.started(event.step);
+      if (pending.stopping) view.activity.stop();
+      refresh();
+      break;
     case "output":
       view.activity.output(event);
       refresh();

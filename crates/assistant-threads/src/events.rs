@@ -16,7 +16,8 @@ pub(super) fn finish(
     while let Ok(update) = rx.try_recv() {
         if matches!(
             update,
-            Activity::Output { .. }
+            Activity::Started { .. }
+                | Activity::Output { .. }
                 | Activity::Blocked { .. }
                 | Activity::Update { .. }
                 | Activity::Steered { .. }
@@ -154,6 +155,7 @@ pub(super) fn progress(
             *review = Some((step, decision));
             approval_event(id, step, operation)
         }
+        Activity::Started { step } => Event::ToolStarted { id, step },
         Activity::Output {
             step,
             approved,
@@ -208,8 +210,9 @@ mod tests {
 
     #[test]
     fn stop_preserves_queued_results_and_discards_new_reviews() {
-        let (tx, rx) = mpsc::channel(4);
+        let (tx, rx) = mpsc::channel(5);
         let (decision, mut pending) = oneshot::channel();
+        tx.try_send(Activity::Started { step: 1 }).unwrap();
         tx.try_send(Activity::Output {
             step: 1,
             approved: true,
@@ -238,6 +241,7 @@ mod tests {
 
         let events = finish("turn".into(), None, rx);
         assert!(matches!(events.as_slice(), [
+            Event::ToolStarted { step: 1, .. },
             Event::Output { step: 1, outcome: Outcome::Completed, text, .. },
             Event::Update { text: update, tokens: Some(91), window: Some(32_000), .. },
             Event::Stopped { id },

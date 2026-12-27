@@ -36,6 +36,11 @@ pub enum Activity {
         /// Dropping this handle never authorizes execution.
         decision: oneshot::Sender<bool>,
     },
+    /// Approval was received and the tool is about to be dispatched.
+    Started {
+        /// The index assigned in the review.
+        step: u32,
+    },
     /// The requested action failed validation before any approval or execution.
     Blocked {
         /// Index in this turn, including blocked requests.
@@ -126,6 +131,10 @@ pub(super) async fn review(
         .map_err(|_| "Tool approval timed out.")?
         .map_err(|_| "Approval canceled.")?;
     let result = if approved {
+        progress
+            .send(Activity::Started { step })
+            .await
+            .map_err(|_| "Tool start could not be displayed.")?;
         tools.run(call).await
     } else {
         Err(declined)
@@ -172,6 +181,41 @@ mod tests {
         };
         assert!(reason.contains("absolute file path") && !reason.contains("private"));
         assert!(rx.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn losing_the_decision_or_progress_channel_prevents_dispatch() {
+        let snapshot =
+            assistant_plugins::Snapshot::new(vec![("note".into(), "original".into())]).unwrap();
+        let tools = Tools::open(&snapshot, None).await.unwrap();
+        let shell = |command: &str| ToolCall {
+            id: "step".into(),
+            name: "Shell".into(),
+            arguments: [("command".to_owned(), command.into())]
+                .into_iter()
+                .collect(),
+            executor: ToolExecutor::Client,
+        };
+        let write = shell("printf changed > /note");
+        for approve in [false, true] {
+            let (tx, mut rx) = mpsc::channel(1);
+            let disconnect = async {
+                let Some(Activity::Review { decision, .. }) = rx.recv().await else {
+                    panic!("expected review");
+                };
+                if approve {
+                    rx.close();
+                    decision.send(true).unwrap();
+                } else {
+                    drop(decision);
+                }
+            };
+            let (result, ()) = tokio::join!(review(&tx, &tools, &write, 1), disconnect);
+            assert!(result.is_err());
+            assert!(rx.try_recv().is_err());
+        }
+        let read = tools.run(&shell("cat /note")).await.unwrap();
+        assert_eq!(read.output, "original\n");
     }
 
     #[tokio::test]
@@ -222,5 +266,6 @@ mod tests {
         .await
         .unwrap();
         assert!(reply.is_error);
+        assert!(rx.try_recv().is_err());
     }
 }

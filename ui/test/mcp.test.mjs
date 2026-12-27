@@ -7,13 +7,14 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chooseModel, session } from "./desktop.mjs";
 
-async function mcpServer(t, profile) {
+async function mcpServer(t, profile, onCall) {
   const requests = [];
   const server = createServer(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
     const message = JSON.parse(Buffer.concat(chunks));
     requests.push(message);
+    if (message.method === "tools/call" && onCall) await onCall();
     const result = {
       "server/discover": {
         resultType: "complete", supportedVersions: ["2026-07-28"],
@@ -114,6 +115,75 @@ test("only the selected MCP server connects and every call needs its own approva
   assert.equal(requests.length, 3);
   fixture.finish(" again");
   await page.locator(".answer").getByText("Hello again", { exact: true }).waitFor();
+  await desktop.close(true);
+});
+
+test("reconnect shows the approved MCP call still running without asking or invoking it again", {
+  skip: process.platform !== "win32", timeout: 55000,
+}, async t => {
+  const invoked = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  t.after(() => release.resolve());
+  const { profile, fixture, launch } = await session(t);
+  const requests = await mcpServer(t, profile, () => {
+    invoked.resolve();
+    return release.promise;
+  });
+  const desktop = await launch();
+  const { page } = desktop;
+  const started = Promise.withResolvers();
+  const resumed = Promise.withResolvers();
+  let drop;
+  await page.routeWebSocket("**/socket", socket => {
+    const server = socket.connectToServer();
+    drop = () => Promise.all([socket.close(), server.close()]);
+    server.onMessage(frame => {
+      const event = JSON.parse(frame);
+      socket.send(frame);
+      if (event.kind === "toolStarted") started.resolve(event);
+      if (event.kind === "ready" && event.resume) resumed.resolve(event.resume);
+    });
+  });
+  await page.reload();
+  await page.waitForFunction(() => document.getElementById("connection")?.textContent === "");
+  await chooseModel(page);
+  await page.getByRole("button", { name: "MCP servers", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "demo" }).click();
+  const args = { who: "Ada" };
+  fixture.requestCommands({ mcpTool: "mcp_demo__greet", args });
+  const prompt = page.getByRole("textbox", { name: "Message" });
+  await prompt.fill("Greet Ada");
+  await prompt.press("Enter");
+  const card = page.locator(".approval");
+  const running = card.getByText("Calling MCP tool…", { exact: true });
+  try {
+    await card.getByRole("button", { name: "Allow once" }).click();
+    // Both the server signal and the actual call must precede the disconnect.
+    const [event] = await Promise.all([started.promise, invoked.promise]);
+    assert.equal(event.step, 1);
+    await running.waitFor();
+    await drop();
+    const resume = await resumed.promise;
+    assert.equal(resume.id, event.id);
+    assert.equal(resume.approval, null);
+    await running.waitFor();
+    assert.match(await card.innerText(), /demo.*greet/s);
+    assert.deepEqual(JSON.parse(await card.locator("pre").textContent()), args);
+    assert.equal(await page.getByRole("button", { name: /^(Allow once|Deny)$/ }).count(), 0);
+    assert.equal(fixture.exchanges.length, 1);
+  } finally {
+    release.resolve();
+  }
+  const answer = page.locator(".answer");
+  await answer.getByText("Hello", { exact: true }).waitFor();
+  await running.waitFor({ state: "hidden" });
+  assert.match(JSON.stringify(fixture.exchanges[1].messages), /Welcome Ada/);
+  fixture.finish(" done");
+  await answer.getByText("Hello done", { exact: true }).waitFor();
+  assert.equal(fixture.exchanges.length, 2);
+  assert.deepEqual(requests.map(request => request.method), ["server/discover", "tools/list", "tools/call"]);
+  assert.equal(requests[2].params.name, "greet");
+  assert.deepEqual(requests[2].params.arguments, args);
   await desktop.close(true);
 });
 

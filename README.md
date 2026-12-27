@@ -249,7 +249,10 @@ Reconnecting never resends a prompt or repeats a tool decision.
 If the connection drops, the current turn keeps running in the app.
 Reconnect to catch up on missed output or see the same unanswered approval.
 If a click never reached the server, the original question returns. Check
-the command and choose again. **Stop** explicitly cancels the turn.
+the command and choose again. Once the harness dispatches an approved
+tool, reconnecting shows the running call with its original arguments.
+The approval buttons stay gone and reconnecting never repeats the call.
+**Stop** cancels the turn. It cannot undo an external action.
 Queued messages stay paused and edits made offline stay in the composer.
 The server checks both the chat and turn before returning activity. It keeps
 the latest turn in memory until the next request, deletion or app shutdown.
