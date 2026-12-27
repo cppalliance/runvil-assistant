@@ -171,8 +171,7 @@ impl Question {
         for (name, contents) in snapshot.files() {
             if self.on_request.contains(name) {
                 blocks.push(MessageBlock::text(format!(
-                    "\n\nAttached file: {name} ({} bytes)\nAvailable this turn at /{name}. \
-                     Use Read with offset and limit for specific lines. Tools require approval.",
+                    "\n\nAttached file: {name} ({} bytes)\nAvailable this turn at /{name}. Tools require approval.",
                     contents.len()
                 )));
                 continue;
@@ -327,6 +326,19 @@ mod tests {
         assert_eq!(
             input.message.visible_text(),
             "Read this\n\nAttached file: hello.rs\nShell path for this turn: /hello.rs\nfn main() {}"
+        );
+    }
+
+    #[test]
+    fn on_request_metadata_leaves_the_tool_choice_to_the_prompt() {
+        let input = Question::new("Use Shell to print the first line.".into())
+            .with_tool_file("sample.txt".into(), "private\n".into())
+            .prepare()
+            .unwrap();
+        assert_eq!(
+            input.message.visible_text(),
+            "Use Shell to print the first line.\n\nAttached file: sample.txt (8 bytes)\n\
+             Available this turn at /sample.txt. Tools require approval."
         );
     }
 

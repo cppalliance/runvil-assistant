@@ -8,7 +8,9 @@
   "scripts": {
     "check": "tsc --noEmit && eslint src && stylelint src/*.css",
     "pretest": "cargo build --locked --quiet --bins --examples",
-    "test": "node test/run.mjs"
+    "test": "node test/run.mjs",
+    "pretest:live": "cargo build --locked --quiet --bin runvil-assistant",
+    "test:live": "node test/live.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",

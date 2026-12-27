@@ -380,13 +380,25 @@ fn describe_tools(offers: &mut Vec<ToolOffer>, project: bool, attachments: &[Str
         }
         match offer.name.as_str() {
             "Read" => {
-                offer.input_schema["properties"]["limit"]["minimum"] = 1.into();
-                offer.input_schema["additionalProperties"] = false.into();
+                // The standard plugin assumes links can be followed and encourages
+                // speculative batches. Assistant reviews each file and range.
+                offer.description = "Read one text file or PDF. Each read requires approval. \
+                    Use offset and limit for a specific line range. PDF text is converted \
+                    to Markdown. Line number prefixes and omitted-line markers are metadata."
+                    .into();
                 if project {
                     offer.description.push_str(
-                        " For files in the current project use /project/ followed by the relative path. Use the file's own path. Aliases and .git metadata are unavailable. Each project read requires approval. Other paths refer to temporary files.",
+                        " Use the file's own path under /project/ for project files. Aliases and .git metadata are unavailable. Other paths refer to temporary files.",
                     );
+                } else {
+                    offer.description.push_str(" Only temporary files are available.");
                 }
+                let schema = &mut offer.input_schema;
+                schema["additionalProperties"] = false.into();
+                schema["properties"]["offset"]["description"] =
+                    "Starting line. 1 and 0 mean the first line. Negative values count back from the end, with -1 for the last line.".into();
+                schema["properties"]["limit"]["description"] = "Maximum number of lines to read.".into();
+                schema["properties"]["limit"]["minimum"] = 1.into();
             }
             "Grep" => {
                 for key in ["-A", "-B", "-C", "offset", "head_limit"] {
@@ -675,6 +687,33 @@ mod tests {
             50
         ));
         assert!(!shell_timed_out(&format!("{text}\nmore"), 50));
+    }
+
+    #[tokio::test]
+    async fn read_offer_describes_reviewed_ranges_in_the_current_workspace() {
+        let plugins = ThreadPlugins::default();
+        for project in [
+            None,
+            Some(Project::new("Sample".into(), "unmounted".into())),
+        ] {
+            let connected = project.is_some();
+            let tools = plugins.turn(&Snapshot::default(), project).await.unwrap();
+            let read = tools
+                .offers()
+                .iter()
+                .find(|tool| tool.name == "Read")
+                .unwrap();
+            assert!(read.description.contains("Each read requires approval"));
+            assert!(!read.description.contains("speculatively"));
+            assert!(!read.description.contains("link is read through"));
+            assert_eq!(read.description.contains("/project/"), connected);
+            assert_eq!(read.description.contains(".git"), connected);
+            for key in ["offset", "limit"] {
+                let field = &read.input_schema["properties"][key];
+                assert_eq!(field["type"], "integer");
+                assert!(!field["description"].as_str().unwrap().contains("too large"));
+            }
+        }
     }
 
     #[tokio::test]

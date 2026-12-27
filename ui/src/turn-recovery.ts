@@ -4,7 +4,27 @@ import type { RestoredTurn, TurnKey } from "./protocol";
 // This window can retrieve its pending turn only from the same authenticated
 // server. Never put a credential, prompt, attachment or decision in storage.
 const storageKey = "runvil.pendingTurn";
+const projectKey = "runvil.activeProject";
 const key = z.object({ thread: z.uuid(), id: z.uuid() });
+
+// A new project chat has no saved draft until the first keystroke.
+// Keep just the opaque selection through a reload of this window.
+export function rememberProject(id: string | null): void {
+  try {
+    if (id) sessionStorage.setItem(projectKey, id);
+    else sessionStorage.removeItem(projectKey);
+  } catch {
+    // Browser storage is optional. The current window can still work.
+  }
+}
+
+export function selectedProject(): string | null {
+  try {
+    return sessionStorage.getItem(projectKey);
+  } catch {
+    return null;
+  }
+}
 
 export function interruptedTurn(): TurnKey | null {
   try {

@@ -91,6 +91,20 @@ pub(super) fn unambiguous(path: &str, project: bool) -> bool {
     visible(path) && !(project && path == "/project")
 }
 
+// Runvil Read accepts whole JSON numbers such as 2.0. Both 32-bit
+// approval fields fit exactly in f64. Dispatch keeps the original JSON.
+fn read_integer(value: &serde_json::Value) -> Option<i64> {
+    let number = value.as_f64()?;
+    if number.fract() != 0.0 || !(f64::from(i32::MIN)..=f64::from(u32::MAX)).contains(&number) {
+        return None;
+    }
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "checked whole and in range above"
+    )]
+    Some(number as i64)
+}
+
 fn shell(call: &ToolCall) -> Option<Operation> {
     let args = &call.arguments;
     let command = args.get("command")?.as_str()?;
@@ -298,11 +312,11 @@ impl Operation {
                 }
                 let offset = match args.get("offset").filter(|v| !v.is_null()) {
                     None => None,
-                    Some(n) => Some(i32::try_from(n.as_i64()?).ok()?),
+                    Some(n) => Some(i32::try_from(read_integer(n)?).ok()?),
                 };
                 let limit = match args.get("limit").filter(|v| !v.is_null()) {
                     None => None,
-                    Some(n) => match u32::try_from(n.as_u64()?).ok()? {
+                    Some(n) => match u32::try_from(read_integer(n)?).ok()? {
                         0 => return None,
                         count => Some(count),
                     },
@@ -392,6 +406,61 @@ mod tests {
             ("type", json!("ru\u{202e}st")),
         ] {
             assert!(review(key, value).is_none(), "{key}");
+        }
+    }
+
+    #[tokio::test]
+    async fn read_reviews_and_dispatches_whole_json_numbers_as_line_ranges() {
+        let files =
+            crate::Snapshot::new(vec![("note".into(), "first\nsecond\nthird".into())]).unwrap();
+        let tools = crate::ThreadPlugins::default()
+            .turn(&files, None)
+            .await
+            .unwrap();
+        for offset in [2, -2] {
+            let call = ToolCall::from_parts(
+                "id",
+                "Read",
+                json!({"path":"/note", "offset":f64::from(offset), "limit":1.0}),
+            )
+            .unwrap();
+            assert!(matches!(
+                tools.describe(&call),
+                Some(Operation::Read { offset: Some(start), limit: Some(1), .. }) if start == offset
+            ));
+            let output = tools.run(&call).await.unwrap().output;
+            assert!(output.contains("second"));
+            assert!(!output.contains("first") && !output.contains("third"));
+        }
+    }
+
+    #[test]
+    fn read_ranges_must_fit_the_approval_without_rounding() {
+        let review = |offset, limit| {
+            let args = json!({"path":"/note", "offset":offset, "limit":limit});
+            let call = ToolCall::from_parts("id", "Read", args).unwrap();
+            Operation::describe(&call, None, &[])
+        };
+        let start = f64::from(i32::MIN);
+        let count = f64::from(u32::MAX);
+        assert!(matches!(
+            review(json!(start), count),
+            Some(Operation::Read {
+                offset: Some(i32::MIN),
+                limit: Some(u32::MAX),
+                ..
+            })
+        ));
+        for offset in [
+            json!(start - 1.0),
+            json!(f64::from(i32::MAX) + 1.0),
+            json!(1.5),
+            json!("2"),
+        ] {
+            assert!(review(offset, 1.0).is_none());
+        }
+        for limit in [0.0, -1.0, 1.5, count + 1.0, 1e30] {
+            assert!(review(json!(2.0), limit).is_none());
         }
     }
 

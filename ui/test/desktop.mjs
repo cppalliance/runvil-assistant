@@ -141,7 +141,7 @@ async function provider(t) {
   };
 }
 
-async function start(cleanup, profile, fixture, binary, { relativeState = false } = {}) {
+async function start(cleanup, profile, environment, binary, { relativeState = false } = {}) {
   const webview = await mkdtemp(join(profile, "browser-"));
   const reservation = createServer();
   const port = await listen(reservation);
@@ -150,11 +150,8 @@ async function start(cleanup, profile, fixture, binary, { relativeState = false 
     cwd: profile,
     env: {
       ...process.env,
-      RUNVIL_CREDENTIALS_DIR: join(profile, "vault"),
+      ...environment,
       RUNVIL_ASSISTANT_DATA_DIR: relativeState ? "state" : join(profile, "state"),
-      OPENROUTER_BASE_URL: fixture.url,
-      OPENROUTER_API_KEY: "sk-or-test-only",
-      NO_PROXY: "127.0.0.1,localhost",
       WEBVIEW2_USER_DATA_FOLDER: webview,
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=" + port,
     },
@@ -210,17 +207,33 @@ async function start(cleanup, profile, fixture, binary, { relativeState = false 
   } };
 }
 
-// A scenario owns the provider and profile across all of its launches.
-export async function session(t) {
+// A scenario owns its profile across all of its launches.
+async function desktop(t, environment) {
   const profile = await mkdtemp(join(tmpdir(), "runvil-assistant-"));
-  const fixture = await provider(t);
   const cleanup = [];
   t.after(async () => {
     for (const stop of cleanup) await stop();
     await rm(profile, { force: true, recursive: true, maxRetries: 5, retryDelay: 150 });
   });
   const binary = await executable(profile);
-  return { profile, fixture, launch: options => start(cleanup, profile, fixture, binary, options) };
+  const env = environment(profile);
+  return { profile, launch: options => start(cleanup, profile, env, binary, options) };
+}
+
+export async function session(t) {
+  const fixture = await provider(t);
+  const isolated = await desktop(t, profile => ({
+    RUNVIL_CREDENTIALS_DIR: join(profile, "vault"),
+    OPENROUTER_BASE_URL: fixture.url,
+    OPENROUTER_API_KEY: "sk-or-test-only",
+    NO_PROXY: "127.0.0.1,localhost",
+  }));
+  return { ...isolated, fixture };
+}
+
+// Only the separate, opt-in live runner may use the user's Runvil settings.
+export async function liveSession(t) {
+  return desktop(t, () => ({}));
 }
 
 export async function chooseModel(page) {

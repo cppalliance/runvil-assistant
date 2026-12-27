@@ -113,7 +113,8 @@ descriptions and intended workflows alongside the local references.
 questions, including what appears on first launch and what happens on return.
 
 **Out of scope** are Dots (including ChatGPT Dots), ChatGPT Spaces, Pets,
-Codex Micro and Sites. Skip them even when they appear in a reference.
+Codex Micro, Codex Skydive and Sites. Skip them even when they appear in a
+reference.
 
 1. Start with the visible control. Record what you think it does, then try it
    in Codex. Observe the states before, during and after the action, including

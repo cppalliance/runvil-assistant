@@ -3,14 +3,15 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — reduce repeated approvals during testing
+## Next story — surface tool failures and allow recovery
 
-User asked why approvals are one-shot and why there is a tool cap.
-Compare Codex protocol/src/protocol.rs:4743, core/src/tools/sandboxing.rs:75
-and runtimes/unified_exec.rs:90 with our boolean decision. Distinguish
-explicit scoped grants, persistent rules and automatic review. No silent
-permission changes. Preserve per-call validation, new file grants, Stop,
-replay and activity for approved actions.
+Use live model calls to find implementation defects, not to rate a model.
+Reproduce with fixtures. Bashkit e4c3ed6 returns bare diagnostics outside
+its exit envelope. Fix syntax failures, distinguish nonzero exits, keep
+literal output intact and replay a failed call before the next approval.
+Compare bundle 509236 nested command labels. Follow with interrupted batches
+and one explicit Shell grant for this turn. See Codex protocol.rs:4743
+and tools/sandboxing.rs:75. Never infer consent on reconnect.
 
 ## Architecture checkpoint
 
@@ -36,8 +37,8 @@ stage stale snapshots, commit in a worktree or create branches.
 
 ## Queue after architectural prerequisites
 
-Reference menu and search validation complete. One loop left in cycle.
-Prioritize scoped approvals and long turns. Do a gating UI story first.
+Reference menu and search validation complete. Reload restores the selected
+project and reviewed Read accepts whole JSON numbers. Next, tool failures.
 Codex core/src/session/turn.rs:927 has no ordinary fixed call count.
 Our 12 attempts include denied and blocked calls. Eight limits steering.
 Timeline replay relies on bounded steps. Address runaway loops and retained
@@ -47,6 +48,10 @@ See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
 
 ## Verified state
 
+- WebView reload of a blank project used to lose its tools. Keep only
+  the registered ID in window session storage. See projects, reload and
+  bundle 509236 activeWorkspaceRoot. Read requests no longer encourage
+  speculative batches. Test ranges against the real pinned plugin.
 - Invalid search options blocked before review. Test search-recovery.
 - Sent @ reference context menu Open file and Copy path. Bundle 509236
   markdown.fileReference. Test file-mentions, tree-to-chat, image-copy.
@@ -84,12 +89,14 @@ See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
 ## Checks and delivery
 
 Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
-affected gesture, including desktop smoke. Use local fixtures, no live
-provider calls. Full desktop suite for shared test infrastructure or
+affected gesture, including desktop smoke. Keep automated runs on fixtures.
+For live diagnosis use only the user's authorized local model with
+`npm run test:live --prefix ui -- unsloth/unsloth/Qwen4-35B-A3B-GGUF`.
+Check the saved selector. No fallback. Full desktop suite for shared infrastructure or
 unclear scope, PRs, nightly, manual runs and portable ZIP. All 55 scenarios
 passed on ZIP `c649b1d` in 405s. See `tools/build-portable.ps1`.
 
-Push CI passed through `4c71f4c`. Check the search validation commit next.
+Push CI passed through `87d77da`. Check the project recovery commit next.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight ran at `fd16e28` (offset 100 from `7c15d22`). Next due at 150. Recount with `git rev-list --count 7c15d22..HEAD`.

@@ -145,6 +145,11 @@ Cancel or press Escape to keep it. Finish or stop the running request first.
 Deletion removes this app's in-memory history and updates saved drafts.
 It cannot recall anything already sent to a provider.
 
+Reloading the window keeps the selected project even before you type a
+first message. The window remembers only its project ID. A restored turn
+or selected draft takes priority. **New chat** outside a project clears
+the selection. Tool access still requires approval.
+
 Unsent new chats reopen with the app. The local draft file holds the text,
 model names and which draft was selected. Clear the text to remove a saved
 draft. File attachments, completed chats and follow-up drafts stay in memory.
@@ -746,6 +751,29 @@ The Rust integration test starts a real server and checks the embedded assets,
 the WebSocket handshake, the per-launch window credential, origin restrictions
 and shutdown. The desktop test sends messages through the Runvil client to a
 loopback fixture with a temporary credentials directory.
+
+### Diagnose tool dispatch with a local model
+
+For manual troubleshooting on Windows, give the exact default selector
+you have already configured in Runvil. For example, with a local server,
+
+```powershell
+npm run test:live --prefix ui -- unsloth/unsloth/Qwen4-35B-A3B-GGUF
+```
+
+This separate command uses real Runvil settings. Check your provider
+before running it, since a remote model could incur charges. It refuses
+to run in CI or send a prompt when the displayed default differs.
+Ordinary tests always use fixtures.
+
+The checks use disposable project folders, attachment copies and window
+profiles. They inspect the requested operation before clicking Allow once
+or Deny, trace execution and results on the socket, and open tool history.
+They cover a reloaded project, a directory lookup followed by a read,
+recovery from a missing file, Shell, Grep and a declined read. An unexpected
+request stops that scenario before approval. A different model response
+alone does not establish a bug. Reproduce the event sequence with a
+fixture before changing the harness.
 
 The Rust protocol test compares the generated TypeScript declarations to
 `ui/src/protocol.ts`. After editing the Rust message types, set

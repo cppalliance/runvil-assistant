@@ -17,7 +17,7 @@ import { desktopMenus } from "./menus";
 import { titlebar } from "./titlebar";
 import type { Selection } from "./attachment";
 import type { Draft, Drafts, Instructions, RestoredTurn, TurnInput } from "./protocol";
-import { interruptedTurn, rememberTurn } from "./turn-recovery";
+import { interruptedTurn, rememberProject, rememberTurn, selectedProject } from "./turn-recovery";
 import { connect } from "./connection";
 import type { Offline } from "./connection";
 import { removalDialog } from "./removal";
@@ -344,7 +344,10 @@ function restore(savedDrafts: Drafts | null, reloaded?: Chat) {
     const recovered = savedDrafts.items.map(item => addChat(item));
     for (const id of projects.ids()) projects.find(id)?.refresh();
     const selection = savedDrafts.selected;
-    select(current ?? reloaded ?? (selection === null ? undefined : recovered[selection]));
+    const chat = current ?? reloaded ?? (selection === null ? undefined : recovered[selection]);
+    const project = selectedProject();
+    if (!chat && projects.find(project)) select(undefined, project);
+    else select(chat);
   } else if (!active && reloaded) select(reloaded);
   restored = true;
   remember();
@@ -474,6 +477,7 @@ function select(chat?: Chat, project = chat?.project ?? null) {
   if (chat) markUnread(chat.button, false);
   showQuotes();
   activeProject = project;
+  rememberProject(project);
   if ((chat?.pinned || projects.isPinned(project)) && pinned.hidden) pinnedHeading.click();
   if (!chat?.pinned) {
     projects.find(project)?.reveal(chat?.button);
@@ -527,7 +531,10 @@ function detachProject(id: string) {
     }
   }
   projects.remove(id, chats);
-  if (activeProject === id) activeProject = null;
+  if (activeProject === id) {
+    activeProject = null;
+    rememberProject(null);
+  }
   if (chats.hidden) recents.click();
 }
 

@@ -28,6 +28,16 @@ test("group project drafts and reopen the selected chat", { skip: process.platfo
   await create.click();
   assert.equal(await editor.inputValue(), "");
   assert.equal(await page.locator("#project-name").innerText(), "Runvil");
+  await page.reload();
+  await create.waitFor({ state: "attached" });
+  assert.equal(await page.locator("#project-name").innerText(), "Runvil");
+  assert.equal(await editor.inputValue(), "");
+  await editor.click();
+  await editor.press("Control+n");
+  await page.reload();
+  await create.waitFor({ state: "attached" });
+  assert.equal(await page.locator("#project-name").textContent(), "");
+  await create.click();
   await editor.fill("Teachpad");
   await create.click();
   await editor.fill("runvil-assistant");
