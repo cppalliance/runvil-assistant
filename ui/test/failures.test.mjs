@@ -49,6 +49,10 @@ test("recover from provider failures with the same attachment and earlier histor
   assert.deepEqual(messages.map(m => m.role), ["user", "assistant", "user"]);
   assert.match(JSON.stringify(messages[0]), /Keep this earlier exchange/);
   assert.match(JSON.stringify(messages[1]), /Hello original/);
+  assert.doesNotMatch(messages[0].content, /Workspace for this turn/);
+  const [workspace] = messages[2].content.split("\n\n");
+  assert.match(workspace, /^Workspace for this turn.*copies of this turn's text attachments/);
+  assert.doesNotMatch(workspace, /data\.txt|saved selection/);
   assert.match(JSON.stringify(messages[2]), /Shorter.*saved selection/);
   assert.doesNotMatch(JSON.stringify(messages), /My long request/);
   fixture.finish(" recovered");

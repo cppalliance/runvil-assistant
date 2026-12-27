@@ -100,13 +100,19 @@ test("share only the reviewed root instructions for one turn in one project chat
   const shell = page.getByRole("region", { name: "Command approval" });
   await shell.getByText("cat /AGENTS.md", { exact: true }).waitFor();
   assert.ok(await chip.isHidden());
-  const initial = JSON.stringify(fixture.exchanges[1].messages);
+  const sent = fixture.exchanges[1].messages;
+  // Runvil groups consecutive user messages on this provider's wire.
+  assert.deepEqual(sent.map(m => m.role), ["user"]);
+  assert.match(sent[0].content, /^Workspace for this turn.*\/project\/.*\n\nProject instructions/s);
+  assert.ok(sent[0].content.endsWith(reviewed + "\n\nReview this plan"));
+  const initial = JSON.stringify(sent);
   assert.ok(initial.includes(JSON.stringify(reviewed).slice(1, -1)));
   assert.match(initial, /\/project\/AGENTS\.md/);
   assert.doesNotMatch(initial, /Edited after review|Removed override|Nested rules/);
   await shell.getByRole("button", { name: "Allow once" }).click();
   await live();
   const messages = fixture.exchanges[2].messages;
+  assert.deepEqual(messages.slice(0, sent.length), sent);
   assert.match(JSON.stringify(messages), /violet/);
   assert.equal(messages.at(-1).role, "tool");
   assert.doesNotMatch(JSON.stringify(messages.at(-1)), privateText);
@@ -123,6 +129,7 @@ test("share only the reviewed root instructions for one turn in one project chat
   await prompt.press("Enter");
   await live();
   const history = JSON.stringify(fixture.exchanges[3].messages);
+  assert.equal(history.match(/Workspace for this turn\./g)?.length, 1);
   assert.match(history, /Review this plan/);
   assert.match(history, /Hello reviewed/);
   assert.doesNotMatch(history, privateText);

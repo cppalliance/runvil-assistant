@@ -58,5 +58,14 @@ test("read the project-named attachment without approving a search of the projec
   await card.getByRole("button", { name: "Deny" }).click();
   await page.locator(".answer").last().getByText("Hello", { exact: true }).waitFor();
   assert.match(JSON.stringify(fixture.exchanges.at(-1).messages.at(-1)), /declined this passage search/);
+  for (const { messages } of fixture.exchanges) {
+    assert.equal(JSON.stringify(messages).match(/Workspace for this turn\./g)?.length, 1);
+    const [text] = messages.findLast(m => m.role === "user").content.split("\n\n");
+    assert.match(text, /^Workspace for this turn\. Project files under \/project\/ are read-only\./);
+    assert.match(text, /Read at \/project uses the attachment\./);
+    assert.match(text, /It starts with copies of this turn's text attachments\./);
+    assert.match(text, /Each tool call needs approval\./);
+    assert.doesNotMatch(text, /Folder|[A-Za-z]:[\\/]/);
+  }
   await desktop.close(true);
 });

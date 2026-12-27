@@ -867,6 +867,7 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   await prompt.press("Enter");
   await answer.getByText("Hello", { exact: true }).waitFor();
   assert.deepEqual(fixture.exchanges[2].messages.map(m => m.role), ["user", "assistant", "user"]);
+  assert.match(JSON.stringify(fixture.exchanges[2].messages[2]), /Workspace for this turn.*No project is connected.*starts empty/);
   assert.match(JSON.stringify(fixture.exchanges[2].messages), /Hello <world>/);
   assert.doesNotMatch(JSON.stringify(fixture.exchanges[2].messages), /cancel this/);
   await prompt.fill("Already writing");

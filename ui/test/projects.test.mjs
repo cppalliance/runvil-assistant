@@ -84,6 +84,7 @@ test("group project drafts and reopen the selected chat", { skip: process.platfo
   await checkGlob(second.page, fixture, project);
   await checkMessageNavigation(second.page);
   await checkGrep(second.page, fixture, project);
+  for (const { messages } of fixture.exchanges) checkWorkspace(messages, true);
   await group.getByRole("button", { name: "Project options" }).click();
   await second.page.getByRole("menuitem", { name: "Remove project" }).click();
   const dialog = second.page.getByRole("dialog", { name: "Remove Runvil?" });
@@ -106,6 +107,7 @@ test("group project drafts and reopen the selected chat", { skip: process.platfo
   const answer = second.page.locator(".answer").last();
   await answer.getByText("Hello", { exact: true }).waitFor();
   assert.doesNotMatch(JSON.stringify(fixture.exchanges.at(-1).tools), /\/project\//);
+  checkWorkspace(fixture.exchanges.at(-1).messages, false);
   fixture.finish(" again", undefined, "length");
   await answer.getByText("Hello again", { exact: true }).waitFor();
   const incomplete = second.page.locator("article").last().getByText(/Worked for .*Incomplete/);
@@ -116,6 +118,7 @@ test("group project drafts and reopen the selected chat", { skip: process.platfo
   await second.page.locator("#prompt").press("Enter");
   await answer.getByText("Hello", { exact: true }).waitFor();
   const followup = fixture.exchanges.at(-1).messages;
+  checkWorkspace(followup, false);
   assert.deepEqual(followup.slice(-3).map(m => m.role), ["user", "assistant", "user"]);
   assert.equal(followup.filter(m => JSON.stringify(m.content).includes("Continue without a folder")).length, 1);
   assert.equal(followup.filter(m => JSON.stringify(m.content).includes("Hello again")).length, 1);
@@ -137,6 +140,22 @@ test("group project drafts and reopen the selected chat", { skip: process.platfo
   assert.equal(await third.page.locator("#prompt").inputValue(), "Teachpad");
   await third.close(true);
 });
+
+function checkWorkspace(messages, connected) {
+  const history = JSON.stringify(messages);
+  assert.equal(history.match(/Workspace for this turn\./g)?.length, 1);
+  const [text] = messages.findLast(m => m.role === "user").content.split("\n\n");
+  if (connected) {
+    assert.match(text, /^Workspace for this turn\. Project files under \/project\/ are read-only\./);
+    assert.match(text, /Mentioning a filename never grants access\./);
+  } else {
+    assert.match(text, /^Workspace for this turn\. No project is connected\./);
+    assert.doesNotMatch(history, /Project files under \/project\//);
+  }
+  assert.match(text, /Shell uses fresh temporary files and has no project access\. It starts empty\./);
+  assert.match(text, /Temporary files from earlier turns have expired\. Each tool call needs approval\./);
+  assert.doesNotMatch(text, /Runvil|[A-Za-z]:[\\/]|Read at \/project uses the attachment/);
+}
 
 async function checkSidebarOptions(page, folder, editor) {
   const options = page.getByRole("button", { name: "Chat sidebar options" });

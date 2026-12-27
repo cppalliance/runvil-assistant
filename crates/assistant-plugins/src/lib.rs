@@ -286,6 +286,33 @@ impl Tools {
         &self.offers
     }
 
+    /// Describe this turn's initial workspace and approval boundaries for
+    /// the model without inspecting files or including private details.
+    #[must_use]
+    pub fn workspace_context(&self) -> String {
+        let mut context = String::from("Workspace for this turn. ");
+        if self.project.is_some() {
+            context.push_str(
+                "Project files under /project/ are read-only. Mentioning a filename never grants access. ",
+            );
+            if self.attachments.iter().any(|path| path == "/project") {
+                context.push_str("Read at /project uses the attachment. ");
+            }
+        } else {
+            context.push_str("No project is connected. ");
+        }
+        context.push_str("Shell uses fresh temporary files and has no project access. ");
+        context.push_str(if self.attachments.is_empty() {
+            "It starts empty. "
+        } else {
+            "It starts with copies of this turn's text attachments. "
+        });
+        context.push_str(
+            "Temporary files from earlier turns have expired. Each tool call needs approval.",
+        );
+        context
+    }
+
     /// Run a reviewed request. The caller owns the approval decision.
     /// Dropping this future cancels the call. Neither cancellation nor a
     /// timeout rolls back earlier writes or remote actions. Check the
@@ -611,6 +638,30 @@ mod tests {
         ToolCall::from_parts("id", "Shell", json!({ "command": command })).unwrap()
     }
 
+    #[tokio::test]
+    async fn empty_workspace_explains_the_temporary_file_lifetime() {
+        let tools = Tools::open(&Snapshot::default(), None).await.unwrap();
+        let context = tools.workspace_context();
+        assert!(context.starts_with("Workspace for this turn. No project is connected."));
+        assert!(context.contains("It starts empty."));
+        assert!(context.contains("Temporary files from earlier turns have expired."));
+        assert!(context.ends_with("Each tool call needs approval."));
+    }
+
+    #[tokio::test]
+    async fn workspace_context_explains_access_without_sharing_private_details() {
+        let project = Project::new("private label".into(), "private root".into());
+        let files = Snapshot::new(vec![("private.txt".into(), "private text".into())]).unwrap();
+        let tools = Tools::open(&files, Some(project)).await.unwrap();
+        let context = tools.workspace_context();
+        assert!(context.contains("Project files under /project/ are read-only."));
+        assert!(context.contains("Mentioning a filename never grants access."));
+        assert!(context.contains("Shell uses fresh temporary files and has no project access."));
+        assert!(context.contains("copies of this turn's text attachments"));
+        assert!(!context.contains("private"));
+        assert!(!context.contains("Read at /project"));
+    }
+
     #[test]
     fn mcp_cannot_shadow_even_hidden_local_tools_or_repeat_a_wire_name() {
         let offer = |name: &str| ToolOffer {
@@ -773,6 +824,8 @@ mod tests {
             ToolCall::from_parts("g", "Grep", json!({"path":"/project","pattern":"data"})).unwrap();
         let read = ToolCall::from_parts("r", "Read", json!({"path":"/project"})).unwrap();
         let alone = Tools::open(&single, Some(project())).await.unwrap();
+        let collision = "Read at /project uses the attachment.";
+        assert!(alone.workspace_context().contains(collision));
         assert!(
             !alone
                 .offers()
@@ -799,6 +852,7 @@ mod tests {
         assert!(mixed.describe(&grep).is_none());
 
         let outside = Tools::open(&single, None).await.unwrap();
+        assert!(!outside.workspace_context().contains(collision));
         assert!(
             outside
                 .offers()

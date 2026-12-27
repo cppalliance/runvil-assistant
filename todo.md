@@ -3,14 +3,14 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — tell the model what files are available this turn
+## Next story — add a file to the draft from the Files tree
 
-Ask what the model can access in a project, then after removing it.
-Send the current virtual workspace and approval boundaries once per
-request. No local roots, labels, directory scans or new grants. Keep it
-through tools and steering. Keep earlier workspace facts out of future
-turns. See Codex core/tests/suite/model_visible_layout.rs:268. Test
-projects, project-instructions, project-attachment, failures and window.
+Right-click a file or use Shift+F10. Add to chat inserts the same link
+as @ and focuses the draft, without preview, read, send or approval.
+Escape keeps the draft and returns to the file. Check narrow overlays
+and switching chats. Codex bundle 178391 workspaceBrowser.addToChat
+dispatches add-context-file for files only. Test project-files, mentions
+and a focused menu path.
 
 ## Architecture checkpoint
 
@@ -36,13 +36,18 @@ stage stale snapshots, commit in a worktree or create branches.
 
 ## Queue after architectural prerequisites
 
-Effort UI and exact project reads complete. One loop story remains.
-Revisit public dynamic tool discovery when available. Check raw Markdown in automatic
-chat titles after @ mentions against Codex before changing them.
+Cycle complete (effort UI, exact project reads and workspace context).
+Next UI above, then two loop stories. Revisit context budget and tool
+recovery. Defer automatic chat titles (509236 n1 uses preview fallback).
+Revisit public dynamic tool discovery when available.
 See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
 
 ## Verified state
 
+- Workspace facts appear once before reviewed instructions and user input.
+  Only real input and exchanges enter history. Runvil groups adjacent user
+  messages on the fixture wire. See Codex model_visible_layout.rs:268.
+  Test projects, project-attachment, project-instructions and failures.
 - Send and Resume hold unconfirmed reasoning choices. Stop stays live.
   Test effort-refresh and queue-effort. See target/effort-unavailable.png
   and Codex app-server model_list.rs (withdrawn High).
@@ -89,7 +94,7 @@ provider calls. Full desktop suite for shared test infrastructure or
 unclear scope, PRs, nightly, manual runs and portable ZIP. All 55 scenarios
 passed on ZIP `c649b1d` in 405s. See `tools/build-portable.ps1`.
 
-Push CI passed through `00ad00e`. Check `368fecc` and exact project reads.
+Push CI passed through `0f39dfb`. Check workspace context next.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight ran at `fd16e28` (offset 100 from `7c15d22`). Next due at 150. Recount with `git rev-list --count 7c15d22..HEAD`.

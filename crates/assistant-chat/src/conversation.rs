@@ -93,18 +93,15 @@ impl Conversation {
         progress: mpsc::Sender<Activity>,
         steering: mpsc::Receiver<Steering>,
     ) -> Result<Answer, &'static str> {
-        // Only a returned answer commits the prompt and all its tool exchanges.
         let mut messages = self.history.clone();
-        let temporary = instructions.is_some();
+        messages.push(Message::user(tools.workspace_context()));
         messages.extend(instructions);
+        // The loop appends exchanges. Keep the workspace and reviewed
+        // instructions in every request this turn, outside saved history.
+        let prompt_index = messages.len();
         messages.push(message);
         let answer = turn::run(&mut messages, model, tools, progress, steering).await?;
-        if temporary {
-            // The loop only appends exchanges. Remove exactly the reviewed
-            // snapshot at the boundary between prior history and this prompt.
-            messages.remove(self.history.len());
-        }
-        self.history = messages;
+        self.history.extend(messages.into_iter().skip(prompt_index));
         Ok(answer)
     }
 }
@@ -179,7 +176,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn project_instructions_survive_reviews_and_steering_only_for_this_turn() {
+    async fn workspace_and_instructions_survive_reviews_and_steering_only_for_this_turn() {
         struct Capture<'a>(&'a mut Vec<Vec<Message>>, Script);
 
         impl Inference for Capture<'_> {
@@ -226,16 +223,52 @@ mod tests {
         let (answer, ()) = tokio::join!(turn, decline);
         assert_eq!(answer.unwrap().text, "Checked");
         assert_eq!(requests.len(), 2);
-        for request in &requests {
-            assert_eq!(request[2].role(), MessageRole::User);
-            assert!(request[2].visible_text().ends_with("Use tabs.\r\n"));
-            assert_eq!(request[3], Message::user("Check"));
-        }
-        assert_eq!(requests[1][5].role(), MessageRole::Tool);
-        assert_eq!(requests[1][6], Message::user("Explain"));
+        let first = &requests[0];
+        assert_eq!(first.len(), 5);
+        assert_eq!(first[2].role(), MessageRole::User);
+        let workspace = first[2].visible_text();
+        assert!(workspace.starts_with("Workspace for this turn."));
+        assert!(workspace.contains("Project files under /project/ are read-only."));
+        assert_eq!(first[3].role(), MessageRole::User);
+        assert!(first[3].visible_text().ends_with("Use tabs.\r\n"));
+        assert_eq!(first[4], Message::user("Check"));
+        assert_eq!(requests[1].len(), 8);
+        assert_eq!(requests[1][..5], first[..]);
+        assert_eq!(requests[1][6].role(), MessageRole::Tool);
+        assert_eq!(requests[1][7], Message::user("Explain"));
         assert_eq!(chat.history[..2], requests[0][..2]);
-        assert_eq!(chat.history[2..6], requests[1][3..]);
+        assert_eq!(chat.history[2..6], requests[1][4..]);
         assert_eq!(chat.history[6..], [Message::assistant("Checked")]);
+
+        let previous = chat.history.clone();
+        let tools = Tools::open(&Snapshot::default(), None).await.unwrap();
+        let reply = InferenceResponse::text("test", "No project").unwrap();
+        chat.run(
+            Message::user("What can you access now?"),
+            None,
+            Capture(&mut requests, Script([reply].into())),
+            tools,
+            mpsc::channel(1).0,
+            mpsc::channel(1).1,
+        )
+        .await
+        .unwrap();
+        let (history, input) = requests[2].split_at(previous.len());
+        assert_eq!(history, previous.as_slice());
+        assert_eq!(input.len(), 2);
+        let workspace = input[0].visible_text();
+        assert!(workspace.starts_with("Workspace for this turn."));
+        assert!(workspace.contains("No project is connected."));
+        assert!(!workspace.contains("/project/"));
+        assert_eq!(input[1], Message::user("What can you access now?"));
+        assert_eq!(chat.history[..previous.len()], previous[..]);
+        assert_eq!(
+            chat.history[previous.len()..],
+            [
+                Message::user("What can you access now?"),
+                Message::assistant("No project")
+            ]
+        );
     }
 
     #[tokio::test]

@@ -82,6 +82,13 @@ Choose a folder with a name that can appear in tool approvals. Names
 in right-to-left languages work. The app rejects new names containing
 control characters or explicit text direction marks. Previously saved
 projects can still be removed.
+
+When you send a message, the model gets a brief description of its
+workspace for that turn. It knows whether a read-only project is available
+under `/project/`, whether Shell starts with temporary text files and
+that each tool call requires approval. This description omits the local
+path, project name and file list. Removing the project updates the next
+request. Previous messages and approved tool results remain in the chat.
 An approved **Read**, **Grep** or **SearchProjectFile** can share text
 from project files with the model.
 
