@@ -9,7 +9,7 @@ import { connect } from "./connection";
 import { removalDialog } from "./removal";
 import { modelCatalog } from "./model-catalog";
 import { effortPicker } from "./effort";
-import { answerActions } from "./clipboard";
+import { answerActions, lastCodeBlock } from "./clipboard";
 import { renderAnswer } from "./markdown";
 import { chatSearch } from "./search";
 import { findInChat } from "./find";
@@ -98,6 +98,7 @@ previousChat.onclick = () => { moveInSidebar(true); };
 nextChat.onclick = () => { moveInSidebar(false); };
 
 const transcript = element("transcript", HTMLElement);
+const latestCode = lastCodeBlock(transcript, element("copy-notice", HTMLElement));
 const messages = messageNavigation(transcript, element("message-nav", HTMLElement));
 const find = findInChat(element("find", HTMLElement), transcript, prompt);
 function openFind() {
@@ -325,6 +326,7 @@ latest.onclick = () => {
 };
 
 function select(chat?: Chat, project = chat?.project ?? null) {
+  latestCode.clear();
   clearSelection();
   if (chat !== active) find.reset();
   if (active) {
@@ -839,6 +841,11 @@ function moveInSidebar(previous: boolean) {
 document.addEventListener("keydown", event => {
   if (document.querySelector("dialog[open], :popover-open") || event.isComposing) return;
   const primary = event.ctrlKey || event.metaKey;
+  if (primary && event.shiftKey && !event.altKey && event.code === "Semicolon") {
+    event.preventDefault();
+    if (!event.repeat) void latestCode.copy();
+    return;
+  }
   if (event.altKey && !primary && !event.shiftKey && !event.defaultPrevented
     && (event.key === "ArrowUp" || event.key === "ArrowDown")
     && !(event.target instanceof HTMLSelectElement) && !find.isOpen()) {

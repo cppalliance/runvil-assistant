@@ -2,6 +2,43 @@
 const squares = "M5.34 5.29V3.96a2 2 0 0 1 2-2H12a2 2 0 0 1 2 2v4.66a2 2 0 0 1-2 2h-1.34M4 5.29h4.66a2 2 0 0 1 2 2v4.67a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7.29a2 2 0 0 1 2-2Z";
 const check = "M4 8.66 7 11.59 12 4.33";
 
+async function write(value: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Only completed assistant answers have rendered snippets. Ignore commands,
+// inline code, attachments, and previews that may still be incomplete.
+export function lastCodeBlock(transcript: HTMLElement, notice: HTMLElement): {
+  copy: () => Promise<void>;
+  clear: () => void;
+} {
+  let timer: number | undefined;
+  let writing = false;
+  function clear() {
+    clearTimeout(timer);
+    notice.textContent = "";
+  }
+  async function copy() {
+    if (writing) return;
+    const blocks = transcript.querySelectorAll(".answer .snippet pre code");
+    const last = blocks[blocks.length - 1];
+    if (!last) return;
+    writing = true;
+    clear();
+    const copied = await write(last.textContent);
+    writing = false;
+    if (!transcript.contains(last)) return;
+    notice.textContent = copied ? "Copied code block to clipboard" : "Copy failed";
+    timer = window.setTimeout(clear, 2000);
+  }
+  return { copy, clear };
+}
+
 export function copyButton(value: string, label: string): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";
@@ -29,15 +66,9 @@ export function copyButton(value: string, label: string): HTMLButtonElement {
     if (writing) return;
     writing = true;
     clearTimeout(timer);
-    try {
-      await navigator.clipboard.writeText(value);
-      display("Copied");
-    } catch {
-      display("Copy failed");
-    } finally {
-      writing = false;
-      timer = window.setTimeout(() => { display(""); }, 2000);
-    }
+    display(await write(value) ? "Copied" : "Copy failed");
+    writing = false;
+    timer = window.setTimeout(() => { display(""); }, 2000);
   }
   button.onclick = () => { void copy(); };
   display("");

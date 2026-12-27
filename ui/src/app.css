@@ -493,6 +493,23 @@
     padding-inline: 11px;
   }
 
+  #copy-notice {
+    position: absolute;
+    inset-block-start: 54px;
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  #copy-notice:not(:empty) {
+    max-width: 90%;
+    padding: 8px 14px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    box-shadow: 0 4px 14px #0002;
+    font-size: 13px;
+  }
+
   #find:not([hidden]) {
     position: absolute;
     inset: 8px 16px auto auto;

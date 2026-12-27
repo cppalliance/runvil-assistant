@@ -149,6 +149,10 @@ including line breaks. Attached files are excluded.
 Completed answers support Markdown, including tables and fenced code.
 Hover over an answer or focus its actions with Tab. **Copy** preserves
 the whole answer's Markdown. **Copy code** takes just one code block.
+Press **Ctrl+Shift+;** to copy the last code block from a finished reply
+in the current chat, even if a later reply contains only prose. The
+shortcut preserves your draft selection. It leaves the clipboard alone
+when the chat has no code blocks.
 Use **Enable word wrap** to read long lines. Links and images appear as text.
 
 Only one turn runs at a time. You can move between chats and keep drafting

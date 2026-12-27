@@ -8,7 +8,7 @@ runvil-engine or runvil-harness. Record gaps for the owner here.
 
 For every commit run the AGENTS.md Rust and frontend checks, plus
 `npm test --prefix ui -- <suite>` for each changed gesture (see README).
-This includes the short real desktop smoke. Current suites: paste, sidebar, unread,
+This includes the short real desktop smoke. Current suites: code, paste, sidebar, unread,
 projects, window, smoke. Add focused files instead of growing smoke.
 Full `npm test --prefix ui` for test infrastructure or unclear scope.
 CI push = smoke + Rust and UI checks. Full on PR, nightly, manual
@@ -17,11 +17,10 @@ and portable ZIP. On this machine ~3s smoke, ~7s smoke plus paste,
 
 ## Current story
 
-Copy the last assistant code block without scrolling. Reference
-copyLastCodeBlock command in 182679, 139684. Ctrl+Shift+; and a
-"Copied code block to clipboard" confirmation. Check active thread,
-switches, failed clipboard write and selection preservation.
-Confirm whether this applies on the Codex surface before building.
+Edit → Paste should treat long text the same as Ctrl+V. Use the same
+attachment check, normal editor insertion with undo for short pastes,
+and discard stale clipboard results after a change of chat, text or
+selection. Exercise success, permission errors and retry in paste suite.
 
 ## Verified state
 
@@ -29,6 +28,9 @@ See README.md for how to run the app and full features. Desktop tests
 redirect RUNVIL_ASSISTANT_DATA_DIR and use a local provider fixture
 through runvil-client. No live provider calls. Run tools/build-portable.ps1
 for an extracted ZIP test. All four suites passed at 8e1502a.
+Ctrl+Shift+; copies the last rendered assistant snippet from the active
+chat (182679 and 139684). Code suite checks selection, multiple snippets,
+clipboard failure and switching chats. No system clipboard access in tests.
 An 8px blue dot marks unread replies on a row or collapsed heading.
 Chat menu U toggles Mark as read / Mark as unread in memory. Opening
 a chat or sending a prompt clears the dot. See 509236 VZGP, IYiP, EYq1.
@@ -42,18 +44,8 @@ payload. See target/paste.png. Bundle 509236 qzeD and 774610.
 Incomplete replies carry into the next message once. The draft writer
 reports unavailable storage. Missing subpaths and missing project folders
 give different recovery advice.
-Drag across user message marks to jump instantly. Pointer capture
-allows drifting to the side. The desktop test releases outside the column
-and checks that the initial marker doesn't take over. Reference ZkIU.
-Alt+Up/Down moves through messages with the composer selection intact
-even in a 390px window. Local webview.asar mb4B (774610) and rr (234070)
-use a 24px tolerance around scroll padding. Up within a long response
-first returns to the question, then the previous one.
-Open a thread with four sent messages and at least 48px in the left
-margin for the User messages markers. Hover or focus to preview, click or
-press Enter to jump. The desktop test verifies alignment, reduced motion,
-resizing and chat switches. See target/messages.png. Codex reference
-234070, 949519, 142398 (ZkIU, FqDG), CSS 1cdcfcd7afa4.
+After four messages with 48px left margin, hover, click or drag user
+message marks. Alt+Up/Down works in narrow windows too. Test in projects.
 Stop now retains completed public results queued before cancellation.
 Exercise with two Shell requests. Allow the first, stop at the second,
 then expand Stopped → Ran a command → Shell to see the first result.
@@ -74,7 +66,7 @@ for all controls and activity. Attachments, quoted passages and completed
 exchanges stay in memory. First message drafts, theme, sidebar sections
 and registered projects persist locally.
 Never wait for GHA. Track exact SHAs while continuing development.
-Green through 0fca4c5, no PR. Check HEAD (unread indicators) after push.
+Green through 0fca4c5, no PR. Check 63b8717 and HEAD (copy last code).
 
 ## VibeLight
 
