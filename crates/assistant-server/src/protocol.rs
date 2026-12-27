@@ -15,12 +15,23 @@ pub(super) struct Draft {
     pub(super) pinned: bool,
 }
 
+#[derive(Clone, Copy, Default, Deserialize, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct Appearance {
+    pub(super) light: bool,
+    pub(super) hide_pinned: bool,
+    pub(super) hide_projects: bool,
+}
+
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
 pub(super) struct Drafts {
     pub(super) items: Vec<Draft>,
     pub(super) selected: Option<u32>,
+    #[serde(default)]
+    pub(super) appearance: Appearance,
 }
 
 #[derive(Serialize)]
@@ -185,16 +196,21 @@ mod tests {
 
     #[test]
     fn frontend_contract_is_current() {
-        let source = format!(
-            "// Generated from assistant-server/src/protocol.rs.\nexport {}\nexport {}\nexport {}\nexport {}\nexport {}\nexport {}\nexport {}\n",
+        let mut source = String::from("// Generated from assistant-server/src/protocol.rs.\n");
+        for declaration in [
             Outcome::decl(),
             Project::decl(),
+            Appearance::decl(),
             Draft::decl(),
             Drafts::decl(),
             Attachment::decl(),
             Command::decl(),
-            Event::decl()
-        );
+            Event::decl(),
+        ] {
+            source.push_str("export ");
+            source.push_str(&declaration);
+            source.push('\n');
+        }
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ui/src/protocol.ts");
         if std::env::var_os("UPDATE_ASSISTANT_TYPES").is_some() {
             std::fs::write(path, &source).unwrap();

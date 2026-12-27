@@ -1101,8 +1101,30 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   await removal.waitFor({ state: "hidden" });
   assert.equal(await editor.inputValue(), "");
   assert.equal(await second.page.evaluate(() => document.activeElement?.id), "prompt");
+  await second.page.keyboard.press("Alt+v");
+  await second.page.getByRole("menuitem", { name: "Light theme" }).click();
+  const openSections = async page => {
+    await page.getByRole("button", { name: "Chat sidebar options" }).click();
+    await page.getByRole("menuitem", { name: "Show sections" }).press("ArrowRight");
+  };
+  await openSections(second.page);
+  await second.page.getByRole("menuitemcheckbox", { name: "Projects" }).click();
+  assert.ok(await second.page.locator("#project-group").isHidden());
   await second.close();
-  assert.deepEqual(JSON.parse(await readFile(path, "utf8")), { items: [], selected: null });
+  assert.deepEqual(JSON.parse(await readFile(path, "utf8")), {
+    items: [], selected: null, appearance: { light: true, hideProjects: true, hidePinned: false },
+  });
+  const reopened = await start(cleanup, profile, fixture, binary);
+  assert.equal(await reopened.page.locator("main").evaluate(node => getComputedStyle(node).backgroundColor), "rgb(255, 255, 255)");
+  assert.ok(await reopened.page.locator("#project-group").isHidden());
+  await openSections(reopened.page);
+  const projects = reopened.page.getByRole("menuitemcheckbox", { name: "Projects" });
+  assert.equal(await projects.getAttribute("aria-checked"), "false");
+  assert.equal(await reopened.page.getByRole("menuitemcheckbox", { name: "Pinned" }).getAttribute("aria-checked"), "true");
+  await projects.click();
+  await reopened.page.getByRole("button", { name: "Add new project" }).waitFor();
+  await reopened.close(true);
+  assert.equal(JSON.parse(await readFile(path, "utf8")).appearance.hideProjects, false);
 });
 
 test("group project drafts and reopen the selected chat", { skip: process.platform !== "win32", timeout: 50000 }, async t => {

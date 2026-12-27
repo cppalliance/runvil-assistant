@@ -6,15 +6,17 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Save theme and sidebar section choices with the local draft profile.
-They should survive closing the app and reopening, including when the
-list of drafts is empty. Reconnect must keep any local changes. Then
-Ctrl+F within a chat. See codex.threadFindBar.label and findInThread.
+Use Ctrl+F inside one chat. Find text, cycle forward or back via Enter
+or Shift+Enter and close with Escape. Keep the editor, chat and copy
+behavior intact. Codex findInThread and codex.threadFindBar.label,
+Search chat…, Previous result, Next result, Close find. Check 154702
+for 340 × 44 px, rounded 20, count and keyboard handling.
 
 ## Where to resume
 
 Sidebar options → Show sections beside Search hides Pinned or Projects
-for this window. Hidden chats are still in Ctrl+K. See target/sections.png.
+and remembers the choice along with the theme even if no drafts remain.
+Hidden chats are still in Ctrl+K. See target/sections.png.
 Pin or Unpin from a chat menu or the header. Project access follows
 the chat. Old drafts open unpinned. Tested pin across a restart,
 unpin by keyboard and reading while pinned. See target/pinned.png.
@@ -54,7 +56,7 @@ Check Actions and PR feedback after each commit. Green through dbdc93b.
 the log. 18bc306 checks the listener deadline separately. 3d2b164
 timed out waiting for a draft deletion on disk. Retry both older runs
 only when newer CI is idle (concurrency cancels). 18bc306 is green.
-Check 71a1c58, 7423546 and sidebar options.
+71a1c58 green. Check 7423546, 6a3042d and appearance.
 A local reader denying delete sharing for 60 ms reproduced stale drafts
 on Windows. Atomic replacement now retries for 300 ms total in the
 blocking writer. Permanent failures still warn and keep earlier data.
@@ -87,7 +89,7 @@ CSS pixels (half size) the sidebar is 250 px, header 34 px, conversation
 708 px wide with its composer 14 px above the bottom. Test both 1121
 and 390 wide. Title bar uses exact-origin Tauri permissions and keeps the native frame
 if setup fails. First pass includes menus and Runvil branding. Ctrl+/ lists
-shortcuts. View switches the current window's theme. Use target/chat.png after a local desktop test.
+shortcuts. View switches the saved theme. Use target/chat.png after a local desktop test.
 Either installed Codex bundle is suitable. In app/resources/webview.asar
 look up sidebarElectron.newThread, home.hero.workModeWhatShouldWeWorkOn
 and --font-sans-default. See copyButton.copyCode and codeSnippet.wrap.enable
@@ -101,7 +103,7 @@ and transitions in the running app.
 - Resume a full conversation and recover after a broken socket.
 - Read larger attached text files on demand, keeping them out of the initial prompt.
 - Search a scoped project folder via the Runvil standard plugin.
-- Find in chat with Ctrl+F. Quote selected answer text in a follow-up.
+- Quote selected answer text in a follow-up.
 - Leave GitHub login and other expensive optional integrations until late.
 
 Re-rank after each delivery and remove completed items.

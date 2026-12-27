@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use tempfile::NamedTempFile;
 use tokio::sync::watch;
 
-use crate::protocol::{Draft, Drafts, Project};
+use crate::protocol::{Appearance, Draft, Drafts, Project};
 
 const LIMIT: u64 = 1024 * 1024;
 
@@ -38,6 +38,8 @@ impl Folder {
 struct State {
     items: Vec<Draft>,
     selected: Option<u32>,
+    #[serde(default)]
+    appearance: Appearance,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     projects: Vec<Folder>,
 }
@@ -170,6 +172,7 @@ impl Updates {
         let drafts = Drafts {
             items: state.items.clone(),
             selected: state.selected,
+            appearance: state.appearance,
         };
         (
             Some(drafts),
@@ -182,6 +185,7 @@ impl Updates {
             let Some(state) = current else { return false };
             state.items = drafts.items;
             state.selected = drafts.selected;
+            state.appearance = drafts.appearance;
             true
         });
     }
@@ -286,6 +290,7 @@ mod tests {
         for text in ["early", "final"] {
             updates.remember(Drafts {
                 selected: Some(0),
+                appearance: Appearance::default(),
                 items: vec![Draft {
                     text: text.into(),
                     model: "one".into(),
@@ -329,6 +334,7 @@ mod tests {
         let project = updates.register(root).unwrap();
         let drafts = Drafts {
             selected: Some(0),
+            appearance: Appearance::default(),
             items: vec![Draft {
                 text: "Keep me".into(),
                 model: "one".into(),
@@ -378,6 +384,7 @@ mod tests {
         assert!(Store::open(dir.path().into()).is_err());
         updates.remember(Drafts {
             selected: Some(0),
+            appearance: Appearance::default(),
             items: vec![Draft {
                 text: "latest".into(),
                 model: "local".into(),
@@ -436,6 +443,9 @@ mod tests {
         .unwrap();
         let (store, mut drafts) = Store::open(dir.path().into()).unwrap();
         assert_eq!(drafts.items[0].title, None);
+        assert!(!drafts.appearance.light);
+        assert!(!drafts.appearance.hide_projects);
+        assert!(!drafts.appearance.hide_pinned);
         assert!(!drafts.items[0].pinned);
         drafts.items[0].title = Some("A new name".into());
         store.save(&drafts).unwrap();

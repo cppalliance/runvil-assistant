@@ -1,6 +1,11 @@
 // The two popovers form a single menu. Keep the submenu on screen when
 // the sidebar covers a narrow window, including at increased zoom.
-export function sidebarOptions(trigger: HTMLButtonElement, menu: HTMLElement, sections: HTMLElement): void {
+export function sidebarOptions(
+  trigger: HTMLButtonElement,
+  menu: HTMLElement,
+  sections: HTMLElement,
+  onChange: () => void,
+): void {
   const show = menu.querySelector<HTMLButtonElement>('[role="menuitem"]');
   if (!show) throw new Error("Missing Show sections");
   const items = Array.from(sections.querySelectorAll("button"));
@@ -49,14 +54,20 @@ export function sidebarOptions(trigger: HTMLButtonElement, menu: HTMLElement, se
     const delta = event.key === "ArrowDown" ? 1 : -1;
     items[(index + delta + items.length) % items.length]?.focus();
   };
-  for (const item of items) {
+  const bindings = items.map(item => {
     const target = document.getElementById(item.getAttribute("aria-controls") ?? "");
     if (!target) throw new Error("Missing sidebar section");
     item.onclick = () => {
       target.hidden = !target.hidden;
-      item.setAttribute("aria-checked", String(!target.hidden));
+      onChange();
       menu.hidePopover();
       trigger.focus();
     };
-  }
+    return { item, target };
+  });
+  sections.onbeforetoggle = () => {
+    for (const { item, target } of bindings) {
+      item.setAttribute("aria-checked", String(!target.hidden));
+    }
+  };
 }

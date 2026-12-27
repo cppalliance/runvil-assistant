@@ -41,7 +41,13 @@ export function desktopMenus(
   editor: HTMLTextAreaElement,
   help: HTMLDialogElement,
   notice: HTMLElement,
-  actions: { openFolder: () => void; create: () => void; search: () => void; sidebar: () => void },
+  actions: {
+    openFolder: () => void;
+    create: () => void;
+    search: () => void;
+    sidebar: () => void;
+    toggleTheme: () => void;
+  },
 ): void {
   const root = document.documentElement;
   const shortcuts = () => { help.showModal(); };
@@ -56,7 +62,7 @@ export function desktopMenus(
       { label: "Search chats", keys: "Ctrl+K", run: actions.search },
       {
         label: root.dataset.theme === "light" ? "Dark theme" : "Light theme",
-        run: () => { root.dataset.theme = root.dataset.theme === "light" ? "dark" : "light"; },
+        run: actions.toggleTheme,
       },
     ] },
     { label: "Help", items: () => [

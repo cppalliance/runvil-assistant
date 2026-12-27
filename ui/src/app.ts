@@ -13,6 +13,7 @@ import { answerActions } from "./clipboard";
 import { renderAnswer } from "./markdown";
 import { chatSearch } from "./search";
 import { sidebarOptions } from "./sections";
+import { windowAppearance } from "./appearance";
 import { chatMenu, renameDialog, sidebarRow } from "./sidebar";
 import type { ChatActions } from "./sidebar";
 import type { Event } from "./protocol";
@@ -40,7 +41,12 @@ const projects = projectGroups(
 );
 const chats = element("chats", HTMLUListElement);
 const optionsMenu = element("sidebar-menu", HTMLElement);
-sidebarOptions(element("sidebar-options", HTMLButtonElement), optionsMenu, element("sections-menu", HTMLElement));
+const appearance = windowAppearance(
+  element("pinned-group", HTMLElement), element("project-group", HTMLElement), remember,
+);
+sidebarOptions(
+  element("sidebar-options", HTMLButtonElement), optionsMenu, element("sections-menu", HTMLElement), appearance.changed,
+);
 const pinnedHeading = element("pinned-heading", HTMLButtonElement);
 const pinned = element("pinned", HTMLUListElement);
 const create = element("create", HTMLButtonElement);
@@ -176,6 +182,7 @@ function remember() {
   const open = allChats.filter(chat => !chat.body.childElementCount && chat.text.trim());
   const selected = active ? open.indexOf(active) : -1;
   const snapshot: Drafts = {
+    appearance: appearance.read(),
     items: open.map(({ text, model, title, effort, project, pinned }) => ({ text, model, title, effort, project, pinned })),
     selected: selected === -1 ? null : selected,
   };
@@ -188,6 +195,7 @@ function restore(savedDrafts: Drafts | null) {
   writable = savedDrafts !== null;
   draftWarning();
   if (!restored && savedDrafts) {
+    appearance.restore(savedDrafts.appearance);
     // Preserve text already entered while waiting for the first handshake.
     const current = active;
     const recovered = savedDrafts.items.map(item => addChat(item));
@@ -731,7 +739,10 @@ searchButton.onclick = search;
 desktopMenus(
   element("menus", HTMLElement), prompt,
   element("keyboard", HTMLDialogElement), element("edit-notice", HTMLElement),
-  { openFolder, create: () => { select(); }, search, sidebar: () => { setSidebar(!!sidebar.hidden); } },
+    {
+      openFolder, create: () => { select(); }, search, sidebar: () => { setSidebar(!!sidebar.hidden); },
+      toggleTheme: appearance.toggleTheme,
+    },
 );
 element("close-search", HTMLButtonElement).onclick = () => { switcher.close(); };
 

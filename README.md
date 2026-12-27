@@ -20,8 +20,8 @@ Choose **Pin** in a chat’s menu to keep it at the top of the sidebar.
 Click **Pinned** to fold or expand the list. **Unpin** returns the chat
 to its project or to Recents. Pinned drafts keep their pins on relaunch.
 The filter beside Search opens **Chat sidebar options → Show sections**.
-Check or uncheck **Pinned** or **Projects** to change the sidebar in this
-window. Hidden chats are still available through **Ctrl+K**.
+Check or uncheck **Pinned** or **Projects** to change the sidebar. Hidden
+chats are still available through **Ctrl+K**.
 
 To group chats under a folder, choose **+** beside **Projects**, use
 **File → Open Folder…** or press **Ctrl+O**. Select a folder to start
@@ -61,8 +61,9 @@ Use the top arrows to move between chats. Click **Recents** to fold or
 expand the sidebar list. The title above a conversation opens its Rename,
 Pin or Unpin, and Delete menu. A small spinner marks the chat currently in progress.
 
-Choose **View** to switch between the dark and light themes for this
-window. **Help → Keyboard Shortcuts** or **Ctrl+/** lists common actions.
+Choose **View** to switch between the dark and light themes. The local
+profile keeps your theme and sidebar section choices even if you have
+no drafts. **Help → Keyboard Shortcuts** or **Ctrl+/** lists common actions.
 Press Alt with F, E, V or H to open a menu and use the arrows to navigate.
 On Windows the top bar also moves, minimizes, maximizes and closes the
 window. These controls remain available while the chat reconnects.
