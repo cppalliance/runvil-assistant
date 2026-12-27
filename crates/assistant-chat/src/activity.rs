@@ -64,7 +64,7 @@ fn correction(tools: &Tools, call: &ToolCall) -> &'static str {
         "ListDir" => "ListDir needs an available project directory and valid exclusion patterns.",
         "Glob" => "Glob needs an available project directory and a file name pattern.",
         "Shell" => {
-            "Shell needs a command of at most 16 KB and a valid working directory. Avoid control and text direction characters. Scripts can use tabs and line breaks."
+            "Shell needs a command of at most 16 KB and a valid working directory. Avoid control and text direction characters. Scripts can use tabs and line breaks. Use only supported arguments. If supplied, block_until_ms must be a positive integer."
         }
         _ => "Check the arguments against the tool description before requesting it again.",
     }

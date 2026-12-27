@@ -38,7 +38,10 @@ const message = z.discriminatedUnion("kind", [
     models: z.record(z.string(), z.uint32().positive().nullable()).nullable(),
   }),
   z.object({ kind: z.literal("deletion"), thread: z.string(), removed: z.boolean() }),
-  z.object({ kind: z.literal("review"), id: z.string(), step: z.int().positive(), command: z.string(), directory: z.string() }),
+  z.object({
+    kind: z.literal("review"), id: z.string(), step: z.int().positive(),
+    command: z.string(), directory: z.string(), timeoutMs: z.uint32().positive(),
+  }),
   z.object({ kind: z.literal("passages"), id: z.string(), step: z.int().positive(), path: z.string(), query: z.string() }),
   z.object({
     kind: z.literal("grep"), id: z.string(), step: z.int().positive(),

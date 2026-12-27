@@ -8,6 +8,8 @@ pub enum Operation {
         command: String,
         /// Virtual working directory.
         directory: String,
+        /// Command time limit after applying the host ceiling, in milliseconds.
+        timeout_ms: u32,
     },
     /// Rank passages from one approved temporary attachment.
     SearchAttachment {
@@ -74,6 +76,26 @@ fn unambiguous(path: &str, project: bool) -> bool {
 fn shell(call: &ToolCall) -> Option<Operation> {
     let args = &call.arguments;
     let command = args.get("command")?.as_str()?;
+    // Bashkit rejects extra arguments. Never ask for approval of an
+    // invalid request, including a misspelling of the time limit.
+    if args.keys().any(|key| {
+        !matches!(
+            key.as_str(),
+            "command" | "working_directory" | "block_until_ms" | "description"
+        )
+    }) || args
+        .get("description")
+        .is_some_and(|v| !v.is_null() && !v.is_string())
+    {
+        return None;
+    }
+    let timeout_ms = match args.get("block_until_ms").filter(|v| !v.is_null()) {
+        None => crate::MAX_TOOL_MS,
+        Some(value) => match value.as_u64()? {
+            0 => return None,
+            ms => u32::try_from(ms.min(u64::from(crate::MAX_TOOL_MS))).ok()?,
+        },
+    };
     let directory = match args.get("working_directory").filter(|v| !v.is_null()) {
         Some(value) => value.as_str()?,
         None => "/",
@@ -92,6 +114,7 @@ fn shell(call: &ToolCall) -> Option<Operation> {
     Some(Operation::Shell {
         command: command.into(),
         directory: directory.into(),
+        timeout_ms,
     })
 }
 

@@ -14,9 +14,10 @@ and UI checks. No live provider calls. Use `ui/test/<suite>.test.mjs`.
 
 ## Current story
 
-Show Shell’s effective time limit alongside the command in approval
-and history. Validate block_until_ms before approval and test a corrected
-request, capped and default limits with the pinned Runvil Bashkit.
+Queue a follow-up in a running chat (Ctrl+Enter, HnJW). Show the message
+above the composer. Allow removal. Send only after a complete reply, even
+if the user switches chats. Pause on Stop, failure or disconnect. Keep
+new edits, files and the other chat intact.
 
 ## Verified state
 
@@ -54,7 +55,8 @@ Ctrl+Shift+T reopens available snapshots in reverse order per chat
 Model shortcuts Ctrl+Shift+M, Alt+M and /model are covered by
 model-keys, recent-models and model-command. See README.
 Shell approval always shows the whole script. See shell-command and
-shell-output for folded history, scroll fade and copy.
+shell-output for folded history, scroll fade and copy. See shell-time for
+Bashkit e4c3ed6 block_until_ms, 30s cap and validation. target/timeout.png.
 SearchAttachment uses plugin-rag 678a09a in lexical mode on one approved
 temporary copy, up to 3 × 900 characters. The passages desktop test checks
 scope, denial, no hits and provider text against visible results.
@@ -73,7 +75,7 @@ See recovery and reconnect suites for interruptions and offline edits.
 Drafts, registered projects and appearance persist locally. Completed
 chats, attachments and quotes stay in memory.
 
-GitHub Actions green through 687a4c1. Check 8ed6eaa, HEAD (zoom keys) and open
+GitHub Actions green through 8f7bb1e. Check HEAD (Shell limits) and open
 PRs between changes. No PR at last check. Never wait for CI.
 
 ## VibeLight
@@ -103,5 +105,5 @@ codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png. At 1121 × 758
 CSS pixels, sidebar 250 px, header 34 px, conversation 708 px wide,
 composer 14 px from bottom. Compare both 1121 and 390 wide. Either
 installed Codex bundle works. Check exact icons and fonts. Runvil branding.
-Re-rank after each delivery. Next check tool status, image copy
-and practical project context. Leave GitHub login until late.
+Re-rank after each delivery. Next check editing and reordering queued
+follow-ups, image copy and practical project context. Leave GitHub login until late.

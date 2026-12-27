@@ -98,7 +98,7 @@ async function provider(t) {
         index, id: "call" + index, type: "function",
         function: typeof command === "string"
           ? { name: "Shell", arguments: JSON.stringify({ command }) }
-          : { name: "query" in command ? "SearchAttachment" : "pattern" in command ? "Grep" : "glob_pattern" in command ? "Glob" : "target_directory" in command ? "ListDir" : "Read",
+          : { name: "command" in command ? "Shell" : "query" in command ? "SearchAttachment" : "pattern" in command ? "Grep" : "glob_pattern" in command ? "Glob" : "target_directory" in command ? "ListDir" : "Read",
               arguments: JSON.stringify(command) },
       }));
       commands = [];

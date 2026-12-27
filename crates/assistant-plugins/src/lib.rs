@@ -17,6 +17,10 @@ mod project;
 pub use operation::Operation;
 pub use project::Project;
 
+// The host bounds every dispatch. Bashkit can also accept a shorter
+// command deadline, which must be visible before the user approves it.
+const MAX_TOOL_MS: u32 = 30_000;
+
 struct Files {
     access: Access,
     read: AtomicBool,
@@ -412,7 +416,7 @@ async fn execute(request: Request, handlers: &[Handler], vfs: &VfsRef) {
     let answer = tokio::select! {
         biased;
         () = result.closed() => return,
-        output = tokio::time::timeout(Duration::from_secs(30), dispatch(handlers, call, &files)) =>
+        output = tokio::time::timeout(Duration::from_millis(u64::from(MAX_TOOL_MS)), dispatch(handlers, call, &files)) =>
             output.unwrap_or(Err("Tool timed out.")),
     };
     let _ = result.send(answer);
@@ -462,6 +466,28 @@ mod tests {
 
     fn call(command: &str) -> ToolCall {
         ToolCall::from_parts("id", "Shell", json!({ "command": command })).unwrap()
+    }
+
+    #[test]
+    fn review_shows_the_effective_shell_limit_and_blocks_invalid_requests() {
+        let review = |arguments| {
+            let call = ToolCall::from_parts("id", "Shell", arguments).unwrap();
+            match Operation::describe(&call, None, &[]) {
+                Some(Operation::Shell { timeout_ms, .. }) => Some(timeout_ms),
+                _ => None,
+            }
+        };
+        assert_eq!(review(json!({"command":"pwd"})), Some(30_000));
+        let explicit = |ms| review(json!({"command":"pwd","block_until_ms":ms}));
+        assert_eq!(explicit(json!(null)), Some(30_000));
+        assert_eq!(explicit(json!(1)), Some(1));
+        assert_eq!(explicit(json!(1750)), Some(1750));
+        assert_eq!(explicit(json!(u64::MAX)), Some(30_000));
+        for invalid in [json!(0), json!(-2), json!(3.5), json!("100"), json!(true)] {
+            assert_eq!(explicit(invalid), None);
+        }
+        assert_eq!(review(json!({"command":"pwd","timeout":100})), None);
+        assert_eq!(review(json!({"command":"pwd","description":false})), None);
     }
 
     #[test]

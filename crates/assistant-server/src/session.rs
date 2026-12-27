@@ -304,6 +304,76 @@ fn finish(
     events
 }
 
+fn approval_event(id: String, step: u32, operation: Operation) -> Event {
+    match operation {
+        Operation::Shell {
+            command,
+            directory,
+            timeout_ms,
+        } => Event::Review {
+            id,
+            step,
+            command,
+            directory,
+            timeout_ms,
+        },
+        Operation::SearchAttachment { path, query } => Event::Passages {
+            id,
+            step,
+            path,
+            query,
+        },
+        Operation::Grep {
+            project,
+            path,
+            pattern,
+            options,
+        } => Event::Grep {
+            id,
+            step,
+            project,
+            path,
+            pattern,
+            options,
+        },
+        Operation::Glob {
+            project,
+            path,
+            pattern,
+        } => Event::Glob {
+            id,
+            step,
+            project,
+            path,
+            pattern,
+        },
+        Operation::ListDir {
+            project,
+            path,
+            ignore,
+        } => Event::ListDir {
+            id,
+            step,
+            project,
+            path,
+            ignore,
+        },
+        Operation::Read {
+            project,
+            path,
+            offset,
+            limit,
+        } => Event::Read {
+            id,
+            step,
+            project,
+            path,
+            offset,
+            limit,
+        },
+    }
+}
+
 fn progress(
     id: &str,
     update: Activity,
@@ -324,68 +394,7 @@ fn progress(
             decision,
         } => {
             *review = Some((step, decision));
-            match operation {
-                Operation::Shell { command, directory } => Event::Review {
-                    id,
-                    step,
-                    command,
-                    directory,
-                },
-                Operation::SearchAttachment { path, query } => Event::Passages {
-                    id,
-                    step,
-                    path,
-                    query,
-                },
-                Operation::Grep {
-                    project,
-                    path,
-                    pattern,
-                    options,
-                } => Event::Grep {
-                    id,
-                    step,
-                    project,
-                    path,
-                    pattern,
-                    options,
-                },
-                Operation::Glob {
-                    project,
-                    path,
-                    pattern,
-                } => Event::Glob {
-                    id,
-                    step,
-                    project,
-                    path,
-                    pattern,
-                },
-                Operation::ListDir {
-                    project,
-                    path,
-                    ignore,
-                } => Event::ListDir {
-                    id,
-                    step,
-                    project,
-                    path,
-                    ignore,
-                },
-                Operation::Read {
-                    project,
-                    path,
-                    offset,
-                    limit,
-                } => Event::Read {
-                    id,
-                    step,
-                    project,
-                    path,
-                    offset,
-                    limit,
-                },
-            }
+            approval_event(id, step, operation)
         }
         Activity::Output {
             step,
@@ -461,6 +470,7 @@ mod tests {
             operation: Operation::Shell {
                 command: "pwd".into(),
                 directory: "/".into(),
+                timeout_ms: 30_000,
             },
             decision,
         })

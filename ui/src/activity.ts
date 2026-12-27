@@ -8,7 +8,10 @@ type Output = Extract<Event, { kind: "output" }>;
 
 function describe(event: Review) {
   if (event.kind === "review") {
-    return { tool: "Shell", target: event.command, detail: "Working directory " + event.directory };
+    const limit = event.timeoutMs % 1000 === 0
+      ? (event.timeoutMs / 1000).toString() + " s" : event.timeoutMs.toString() + " ms";
+    const detail = "Working directory " + event.directory + " · Time limit " + limit;
+    return { tool: "Shell", target: event.command, detail };
   }
   if (event.kind === "passages") {
     return { tool: "SearchAttachment", target: event.query, detail: "In-memory file only · " + event.path };

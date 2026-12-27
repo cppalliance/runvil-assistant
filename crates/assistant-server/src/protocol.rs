@@ -171,6 +171,8 @@ pub(super) enum Event {
         step: u32,
         command: String,
         directory: String,
+        #[serde(rename = "timeoutMs")]
+        timeout_ms: u32,
     },
     Passages {
         id: String,

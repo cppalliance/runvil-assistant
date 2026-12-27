@@ -320,7 +320,11 @@ Scroll up inside the output to see earlier lines. **Copy output** takes the
 entire result shown by Assistant, in its original order. Results from
 **Read** and searches open at the beginning.
 
-When a model requests **Shell**, review the command and its working directory.
+When a model requests **Shell**, review the command, its working directory
+and the time limit. Runvil Bashkit allows up to 30 seconds. A model can
+request less using a positive whole number of milliseconds. A zero or
+invalid limit blocks the request before approval. Expand the command
+in history to check the same limit.
 If you're in another chat, the composer and sidebar tooltip identify
 the pending request, such as **File read approval** or **Command approval**.
 Press **Ctrl+Alt+A** to focus it without submitting or discarding your draft.
