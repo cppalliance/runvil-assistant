@@ -1,6 +1,6 @@
 //! A turn's outward events. Previews can lag. Decisions and results cannot.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use assistant_plugins::{Operation, Tools};
 use runvil_types::{ToolCall, ToolExecutor, ToolReply};
@@ -54,6 +54,9 @@ pub enum Activity {
         step: u32,
         /// Whether permission was granted.
         approved: bool,
+        /// Elapsed dispatch time in milliseconds, including failed calls.
+        /// A submillisecond call reports zero. Denied calls have no duration.
+        duration_ms: Option<u32>,
         /// True for an approved call that returned a tool error. False also
         /// covers denial, nonzero exits and errors reported only in plugin
         /// text. Check `approved` and `exit` separately.
@@ -130,14 +133,17 @@ pub(super) async fn review(
         .await
         .map_err(|_| "Tool approval timed out.")?
         .map_err(|_| "Approval canceled.")?;
-    let result = if approved {
+    let (result, duration_ms) = if approved {
         progress
             .send(Activity::Started { step })
             .await
             .map_err(|_| "Tool start could not be displayed.")?;
-        tools.run(call).await
+        let start = Instant::now();
+        let result = tools.run(call).await;
+        let elapsed = u32::try_from(start.elapsed().as_millis()).unwrap_or(u32::MAX);
+        (result, Some(elapsed))
     } else {
-        Err(declined)
+        (Err(declined), None)
     };
     let (text, exit, reply) = match result {
         Ok(result) => (result.output, result.exit_code, result.reply),
@@ -147,6 +153,7 @@ pub(super) async fn review(
         .send(Activity::Output {
             step,
             approved,
+            duration_ms,
             failed: approved && reply.is_error,
             exit,
             text,
@@ -181,6 +188,46 @@ mod tests {
         };
         assert!(reason.contains("absolute file path") && !reason.contains("private"));
         assert!(rx.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn failed_dispatch_reports_duration_only_to_the_caller() {
+        let tools = Tools::open(&assistant_plugins::Snapshot::default(), None)
+            .await
+            .unwrap();
+        let call = ToolCall {
+            id: "missing".into(),
+            name: "Read".into(),
+            arguments: [("path".to_owned(), "/missing".into())]
+                .into_iter()
+                .collect(),
+            executor: ToolExecutor::Client,
+        };
+        let (tx, mut rx) = mpsc::channel(1);
+        let approve = async {
+            let Some(Activity::Review { decision, .. }) = rx.recv().await else {
+                panic!("expected review");
+            };
+            decision.send(true).unwrap();
+            assert!(matches!(
+                rx.recv().await,
+                Some(Activity::Started { step: 1 })
+            ));
+            let Some(Activity::Output {
+                step: 1,
+                approved: true,
+                failed: true,
+                duration_ms: Some(_),
+                text,
+                ..
+            }) = rx.recv().await
+            else {
+                panic!("expected a timed failure");
+            };
+            text
+        };
+        let (reply, text) = tokio::join!(review(&tx, &tools, &call, 1), approve);
+        assert_eq!(reply.unwrap(), ToolReply::error(&call, text));
     }
 
     #[tokio::test]
@@ -255,6 +302,7 @@ mod tests {
                 rx.recv().await,
                 Some(Activity::Output {
                     approved: false,
+                    duration_ms: None,
                     step: 1,
                     ..
                 })

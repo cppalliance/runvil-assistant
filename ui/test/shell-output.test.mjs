@@ -34,7 +34,7 @@ test("long Shell results start at the end, while file reads start at the beginni
   await page.getByText("Hello done", { exact: true }).waitFor();
   await page.getByText(/Worked for/).click();
   await page.getByText("Ran 2 commands, read a file", { exact: true }).click();
-  const shell = page.getByText("Shell · cat /build.txt", { exact: true });
+  const shell = page.getByText(/^Ran cat \/build\.txt(?: in [1-9]\d*s)?$/);
   await shell.click();
   const output = page.locator(".output pre").first();
   const metrics = el => {
@@ -73,7 +73,7 @@ test("long Shell results start at the end, while file reads start at the beginni
   await page.getByText("Read · /build.txt", { exact: true }).click();
   const file = await page.locator(".output pre").nth(1).evaluate(metrics);
   assert.ok(file.start && !file.end);
-  await page.getByText("Shell · printf done", { exact: true }).click();
+  await page.getByText(/^Ran printf done(?: in [1-9]\d*s)?$/).click();
   const short = await page.locator(".output pre").last().evaluate(metrics);
   assert.ok(short.start && short.end);
   await desktop.close(true);

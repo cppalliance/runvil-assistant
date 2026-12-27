@@ -34,6 +34,8 @@ test("long commands stay complete for approval and expand from two lines in hist
   await page.getByText(/Worked for/).click();
   await page.getByText("Ran 2 commands", { exact: true }).click();
   const calls = page.locator(".tool-group details > summary");
+  assert.deepEqual((await calls.allTextContents()).map(text => text.replace(/ in [1-9]\d*s$/, "")),
+    ["Ran " + command, "Ran " + wide]);
   await calls.first().click();
   const expand = page.getByRole("button", { name: /^\$ echo start/ });
   await expand.waitFor();

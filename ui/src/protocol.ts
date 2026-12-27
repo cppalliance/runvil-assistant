@@ -599,6 +599,10 @@ step: number,
  */
 outcome: Outcome,
 /**
+ * Dispatch time excludes the approval wait. Absent on denial.
+ */
+durationMs: number | null,
+/**
  * Exit code when available.
  */
 exit: number | null,

@@ -161,6 +161,7 @@ pub(super) fn progress(
             approved,
             failed,
             exit,
+            duration_ms,
             text,
         } => Event::Output {
             id,
@@ -173,6 +174,7 @@ pub(super) fn progress(
                 Outcome::Completed
             },
             exit,
+            duration_ms,
             text,
         },
     }
@@ -218,6 +220,7 @@ mod tests {
             approved: true,
             failed: false,
             exit: Some(0),
+            duration_ms: Some(318),
             text: "done".into(),
         })
         .unwrap();
@@ -242,7 +245,7 @@ mod tests {
         let events = finish("turn".into(), None, rx);
         assert!(matches!(events.as_slice(), [
             Event::ToolStarted { step: 1, .. },
-            Event::Output { step: 1, outcome: Outcome::Completed, text, .. },
+            Event::Output { step: 1, outcome: Outcome::Completed, duration_ms: Some(318), text, .. },
             Event::Update { text: update, tokens: Some(91), window: Some(32_000), .. },
             Event::Stopped { id },
         ] if text == "done" && update == "Second step" && id == "turn"));

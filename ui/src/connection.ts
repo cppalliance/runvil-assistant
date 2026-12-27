@@ -77,6 +77,7 @@ const message = z.discriminatedUnion("kind", [
   }),
   z.object({
     kind: z.literal("output"), id: z.string(), step: z.int().positive(),
+    durationMs: z.uint32().nullable(),
     outcome: z.enum(["completed", "failed", "declined"]), exit: z.int32().nullable(), text: z.string(),
   }),
   z.object({ kind: z.literal("toolStarted"), id: z.string(), step: z.int().positive() }),

@@ -98,6 +98,13 @@ function shellLine(text: string, command: boolean) {
   return line;
 }
 
+function commandSummary(command: string, event: Output): string {
+  if (event.outcome === "declined") return "Declined " + command;
+  if (event.outcome === "failed") return "Command failed (" + command + ")";
+  const seconds = Math.floor((event.durationMs ?? 0) / 1000);
+  return "Ran " + command + (seconds ? " in " + seconds.toString() + "s" : "");
+}
+
 function shellResult(command: string, event: Output) {
   const panel = document.createElement("div");
   panel.className = "shell-result";
@@ -411,10 +418,18 @@ export function activity(model: string, filenames: string[], source: TurnSource)
     show();
     const outcome = { completed: tool, failed: tool + " failed", declined: "Declined" };
     const label = outcome[event.outcome];
-    const item = details(request.kind === "mcp" ? (event.outcome === "declined" ? "Declined · " + tool : label)
-      : label + " · " + target);
+    let summary = label + " · " + target;
+    if (request.kind === "review") summary = commandSummary(target, event);
+    if (request.kind === "mcp") summary = event.outcome === "declined" ? "Declined · " + tool : label;
+    const item = details(summary);
     const location = document.createElement("p");
-    location.textContent = detail;
+    if (request.kind === "review") {
+      const name = document.createElement("span");
+      name.textContent = tool;
+      const limits = document.createElement("span");
+      limits.textContent = detail;
+      location.append(name, " · ", limits);
+    } else location.textContent = detail;
     item.group.append(location);
     if (request.kind !== "review") {
       const result = document.createElement("div");

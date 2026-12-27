@@ -458,7 +458,10 @@ group might say **Ran 2 commands, read a file**. An open result stays open
 when the answer arrives. Reopen the timeline with **Worked for …**.
 Only public model text and actual tool activity appear here.
 
-Expand a **Shell** call to see the end of its output and the exit code.
+Select **Ran 2 commands** to see individual commands. A command that
+ran for at least one second shows its elapsed time in whole seconds,
+excluding the approval wait. Expand a command to see **Shell**, its
+working directory and time limit, the end of its output and the exit code.
 In history, commands that take more than two lines fold to a preview.
 Click the preview or focus it and press Enter or Space to reveal all
 lines. **Copy command** always takes the full command. The approval
@@ -471,7 +474,7 @@ When a model requests **Shell**, review the command, its working directory
 and the time limit. Runvil Bashkit allows up to 30 seconds. A model can
 request less using a positive whole number of milliseconds. A zero or
 invalid limit blocks the request before approval. Expand the command
-in history to check the same limit. **Shell failed** includes timeouts.
+in history to check the same limit. **Command failed** includes timeouts.
 A command may already have changed temporary files before the timeout.
 Inspect those files before retrying. A command that finished with a
 nonzero exit code appears under **Ran a command** with its exit code.

@@ -535,6 +535,9 @@ pub enum TurnEvent {
         step: u32,
         /// Reported execution status.
         outcome: Outcome,
+        /// Dispatch time excludes the approval wait. Absent on denial.
+        #[serde(rename = "durationMs")]
+        duration_ms: Option<u32>,
         /// Exit code when available.
         exit: Option<i32>,
         /// Visible text.

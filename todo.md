@@ -3,11 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — see command duration
+## Next story — let the model finish after tool 12
 
-Expand Ran 2 commands, then the exact command. Show "Ran … in 2s"
-for a 2321 ms call. Omit elapsed below 1s or on denial. Time dispatch
-in Rust. See 509236 specificElapsed, YQfv and v2/item.rs.
+Allow a final inference with all 12 results but no tool offers even on
+steering. Hard reject a 13th call. Confirm a fresh turn gets tools again.
+Test tool-budget and tool-errors.
 
 ## Architecture checkpoint
 
@@ -27,14 +27,17 @@ a time. A full reload or process restart differs from socket recovery.
 Main owns master, shared contracts, desktop tests and pushes. Agent 1 owns
 threads in runvil-assistant-1, Agent 2 the loop in -2, Agent 3 UI in -3.
 Sync detached worktrees after each integration. Keep all three agents working on separate
-assignments. For elapsed time, 1 owns events, 2 chat
-dispatch, 3 shell and window tests. Main owns protocol and UI integration.
+assignments. Agent 2 owns turn.rs, 3 tool-budget.test.mjs, main
+the Rust regression. Agent 1 works ahead on MCP queue recovery coverage.
 Never stage stale snapshots, commit in a worktree or create branches.
 
 ## Queue after architectural prerequisites
 
-Cycle 2 loop (catalog recovery, in-flight tools), 0 UI. Command duration
-next. Deliver blocking UI first. Continue to seek a public dynamic tool API.
+Cycle completed with catalog recovery, tool rejoin and command time.
+Reset. After tool budget, separate retry text from chip-only drafts on
+queue Stop. Then fix a full webview reload orphaning a tool approval.
+Use in-process turn identity. See thread_resume.rs:6429. Keep all
+secrets, prompts and files out of browser storage. Continue to seek a public dynamic tool API.
 See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
 
 ## Verified state
@@ -89,7 +92,7 @@ provider calls. Full desktop suite for shared test infrastructure or
 unclear scope, PRs, nightly, manual runs and portable ZIP. All 55 scenarios
 passed on ZIP `c649b1d` in 405s. See `tools/build-portable.ps1`.
 
-Push CI passed through `c9641d5`. Check `df83b96` and tool start. No open PR
+Push CI passed through `df83b96`. Check `34d15fd` and command time. No open PR
 at last check. Monitor each push and PR feedback. Never wait for CI.
 
 VibeLight ran at `fd16e28` (offset 100 from `7c15d22`). Next due at 150. Recount with `git rev-list --count 7c15d22..HEAD`.

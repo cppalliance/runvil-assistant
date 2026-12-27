@@ -46,10 +46,12 @@ test("review the effective Shell limit before approval and in history", {
   fixture.finish(" checked");
   await page.getByText("Hello checked", { exact: true }).waitFor();
   await page.getByText("Ran 2 commands", { exact: true }).click();
-  await page.getByText("Shell · echo short", { exact: true }).click();
-  await page.getByText(detail, { exact: true }).waitFor();
-  await page.getByText("Declined · echo capped", { exact: true }).click();
-  const declined = page.locator(".history > details[open]").filter({ hasText: "Declined · echo capped" });
+  await page.getByText(/^Ran echo short(?: in [1-9]\d*s)?$/).click();
+  const expanded = page.locator(".tool-group details[open]");
+  await expanded.getByText("Shell", { exact: true }).waitFor();
+  await expanded.getByText(detail, { exact: true }).waitFor();
+  await page.getByText("Declined echo capped", { exact: true }).click();
+  const declined = page.locator(".history > details[open]").filter({ hasText: "Declined echo capped" });
   await declined.getByText("Working directory / · Time limit 30 s", { exact: true }).waitFor();
 
   const sentence = "Shell: the command was stopped at its time limit of 50 ms, before it finished.";
@@ -73,13 +75,64 @@ test("review the effective Shell limit before approval and in history", {
   fixture.finish(" verified");
   await turn.getByText("Hello verified", { exact: true }).waitFor();
   await turn.getByText(/^Worked for /).click();
-  await turn.getByText("Shell failed · sleep 20", { exact: true }).click();
+  await turn.getByText("Command failed (sleep 20)", { exact: true }).click();
   await turn.getByText(/Check.*before retrying/).waitFor();
   await turn.getByText("Ran 2 commands", { exact: true }).click();
-  await turn.getByText("Shell · " + literal, { exact: true }).click();
+  const echoed = turn.locator("summary").filter({ hasText: literal });
+  assert.equal((await echoed.textContent()).replace(/ in [1-9]\d*s$/, ""), "Ran " + literal);
+  await echoed.click();
   await turn.getByText(sentence, { exact: true }).waitFor();
   await turn.getByText("Exit code 0", { exact: true }).waitFor();
-  await turn.getByText("Shell · false", { exact: true }).click();
+  await turn.getByText(/^Ran false(?: in [1-9]\d*s)?$/).click();
   await turn.getByText("Exit code 1", { exact: true }).waitFor();
+  await desktop.close(true);
+});
+
+test("Shell history shows whole seconds only for commands that ran for at least a second", {
+  skip: process.platform !== "win32", timeout: 45000,
+}, async t => {
+  const { fixture, launch } = await session(t);
+  const desktop = await launch();
+  const { page } = desktop;
+  const timed = [];
+  let declined;
+  await page.routeWebSocket("**/socket", socket => {
+    const server = socket.connectToServer();
+    server.onMessage(frame => {
+      const event = JSON.parse(frame);
+      if (event.kind === "output") {
+        if (event.outcome === "declined") declined = event.durationMs;
+        else if (Number.isSafeInteger(event.durationMs) && event.durationMs >= 0) {
+          // Exercise the display threshold independently of machine speed.
+          timed.push(event.step);
+          frame = JSON.stringify({ ...event, durationMs: event.step === 1 ? 2321 : 999 });
+        }
+      }
+      socket.send(frame);
+    });
+  });
+  await page.reload();
+  await page.waitForFunction(() => document.getElementById("connection")?.textContent === "");
+  await chooseModel(page);
+  const commands = ["echo measured", "echo quick", "echo skipped"];
+  fixture.requestCommands(...commands);
+  const prompt = page.getByRole("textbox", { name: "Message" });
+  await prompt.fill("Check command timings");
+  await prompt.press("Enter");
+  const card = page.getByRole("region", { name: "Command approval" });
+  for (const command of commands) {
+    await card.getByText(command, { exact: true }).waitFor();
+    await card.getByRole("button", { name: command === "echo skipped" ? "Deny" : "Allow once" }).click();
+  }
+  await page.locator(".answer").getByText("Hello", { exact: true }).waitFor();
+  assert.deepEqual(timed, [1, 2], "Both approved steps must report a nonnegative duration");
+  assert.equal(declined, null);
+  fixture.finish(" checked");
+  await page.getByText("Hello checked", { exact: true }).waitFor();
+  await page.getByText(/^Worked for /).click();
+  await page.getByText("Ran 2 commands", { exact: true }).click();
+  await page.getByText("Ran echo measured in 2s", { exact: true }).waitFor();
+  await page.getByText("Ran echo quick", { exact: true }).waitFor();
+  await page.getByText("Declined echo skipped", { exact: true }).waitFor();
   await desktop.close(true);
 });

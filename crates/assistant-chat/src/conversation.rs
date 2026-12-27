@@ -399,6 +399,7 @@ mod tests {
                 Some(Activity::Output {
                     step: 2,
                     approved: true,
+                    duration_ms: Some(_),
                     failed: false,
                     exit: Some(0),
                     ..

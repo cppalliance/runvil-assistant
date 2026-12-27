@@ -359,7 +359,7 @@ async function checkShell(page, prompt, fixture) {
   const row = page.locator("article").last();
   await row.getByText(/Worked for/).click();
   await row.getByText("Ran a command", { exact: true }).press("Enter");
-  await row.getByText("Shell · cat /report.txt /tail.txt", { exact: true }).click();
+  await row.getByText(/^Ran cat \/report\.txt \/tail\.txt(?: in [1-9]\d*s)?$/).click();
   await row.locator("pre").filter({ hasText: "42" }).last().waitFor();
   assert.match(await row.locator("pre").last().textContent(), /declined/);
   const output = row.locator("pre").nth(1);
@@ -422,10 +422,10 @@ async function checkShell(page, prompt, fixture) {
   await row.getByText(/Worked for/).click();
   await row.getByText("Ran 2 commands, read a file", { exact: true }).click();
   assert.equal(await row.locator("details details details").count(), 3);
-  await row.getByText("Shell · printf pear > /note", { exact: true }).click();
+  await row.getByText(/^Ran printf pear > \/note(?: in [1-9]\d*s)?$/).click();
   await row.getByText("No output", { exact: true }).waitFor();
   assert.equal(await row.getByRole("button", { name: "Copy output" }).count(), 0);
-  await row.getByText("Shell · cat /note; cat /report.txt", { exact: true }).click();
+  await row.getByText(/^Ran cat \/note; cat \/report\.txt(?: in [1-9]\d*s)?$/).click();
   await row.getByText(/^Exit code [1-9]/).waitFor();
   await row.getByText("Read · /note", { exact: true }).press("Enter");
   await row.getByText("Offset 1 · Limit 1", { exact: true }).waitFor();
@@ -444,7 +444,7 @@ async function checkShell(page, prompt, fixture) {
   const stopped = page.locator("article").last();
   await stopped.getByText("Stopped", { exact: true }).click();
   await stopped.getByText("Ran a command", { exact: true }).press("Enter");
-  await stopped.getByText("Shell · printf complete", { exact: true }).click();
+  await stopped.getByText(/^Ran printf complete(?: in [1-9]\d*s)?$/).click();
   await stopped.locator(".output").getByText("complete", { exact: true }).waitFor();
   assert.doesNotMatch(await stopped.textContent(), /printf canceled/);
   assert.equal(await prompt.inputValue(), "Stop before execution");
