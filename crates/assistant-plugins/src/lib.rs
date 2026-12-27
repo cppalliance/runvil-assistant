@@ -12,6 +12,7 @@ use runvil_types::{
 };
 use runvil_vfs::{Access, FileType, MemoryBackend, Origin, VfsError, VfsOp, VfsOutcome, VfsRef};
 use tokio::sync::oneshot;
+use tokio::time::{Instant, timeout_at};
 
 mod listing;
 mod mentions;
@@ -33,6 +34,7 @@ pub use project::Project;
 // The host bounds every dispatch. Bashkit can also accept a shorter
 // command deadline, which must be visible before the user approves it.
 const MAX_TOOL_MS: u32 = 30_000;
+const QUEUE_TIMEOUT: &str = "Tool timed out before it could start.";
 const SHELL_TIMEOUT: &str = "Shell reached its time limit. Changes to temporary files may remain. Check the files before retrying.";
 
 struct Files {
@@ -112,6 +114,7 @@ impl Workspace {
 struct Request {
     call: ToolCall,
     workspace: Workspace,
+    deadline: Instant,
     result: oneshot::Sender<Result<String, &'static str>>,
 }
 
@@ -368,26 +371,47 @@ impl Tools {
             | Operation::SearchAttachment { path, .. } => Workspace::Attachment(path),
             Operation::Read { project: None, .. } | Operation::Shell { .. } => Workspace::Temporary,
         };
+        let deadline = Instant::now() + Duration::from_millis(u64::from(MAX_TOOL_MS));
+        let text = self.local(call, workspace, deadline).await?;
+        if let Some(limit) = shell_limit {
+            check_shell_result(&text, limit)?;
+        }
+        Ok(Execution::local(call, text))
+    }
+
+    async fn local(
+        &self,
+        call: &ToolCall,
+        workspace: Workspace,
+        deadline: Instant,
+    ) -> Result<String, &'static str> {
+        // Stop and timeouts cannot interrupt synchronous filesystem I/O.
+        // Keep the lock on the worker, but bound both waits on the caller.
+        let guard = timeout_at(deadline, Arc::clone(&self.run.calls).lock_owned())
+            .await
+            .map_err(|_| QUEUE_TIMEOUT)?;
         let (result, response) = oneshot::channel();
         let request = Request {
             call: call.clone(),
             workspace,
+            deadline,
             result,
         };
-        // Keep calls ordered even when Stop has dropped an earlier
-        // receiver while its worker is leaving plugin code.
-        let guard = Arc::clone(&self.run.calls).lock_owned().await;
         let run = Arc::clone(&self.run);
         let vfs = self.vfs.clone();
         tokio::task::spawn_blocking(move || {
             let _guard = guard;
             tokio::runtime::Handle::current().block_on(execute(request, &run, &vfs));
         });
-        let text = response.await.map_err(|_| "Workspace closed.")??;
-        if let Some(limit) = shell_limit {
-            check_shell_result(&text, limit)?;
-        }
-        Ok(Execution::local(call, text))
+        let timeout = if call.name == "Shell" {
+            SHELL_TIMEOUT
+        } else {
+            "Tool timed out."
+        };
+        timeout_at(deadline, response)
+            .await
+            .map_err(|_| timeout)?
+            .map_err(|_| "Workspace closed.")?
     }
 }
 
@@ -516,8 +540,10 @@ async fn execute(request: Request, run: &plugins::Run, vfs: &VfsRef) {
         call,
         mut result,
         workspace,
+        deadline,
     } = request;
-    if result.is_closed() {
+    if result.is_closed() || Instant::now() >= deadline {
+        let _ = result.send(Err(QUEUE_TIMEOUT));
         return;
     }
     let approved = match workspace.open(vfs) {
@@ -531,17 +557,16 @@ async fn execute(request: Request, run: &plugins::Run, vfs: &VfsRef) {
         let _ = result.send(Err("Workspace files unavailable."));
         return;
     };
+    // Opening a project grant may itself have blocked past the deadline.
+    if Instant::now() >= deadline {
+        let _ = result.send(Err(QUEUE_TIMEOUT));
+        return;
+    }
     let files = Files::new(access);
-    let timeout = if call.name == "Shell" {
-        SHELL_TIMEOUT
-    } else {
-        "Tool timed out."
-    };
     let answer = tokio::select! {
         biased;
         () = result.closed() => return,
-        output = tokio::time::timeout(Duration::from_millis(u64::from(MAX_TOOL_MS)), dispatch(run, call, &files)) =>
-            output.unwrap_or(Err(timeout)),
+        output = dispatch(run, call, &files) => output,
     };
     let _ = result.send(answer);
 }
@@ -597,6 +622,79 @@ mod tests {
 
     fn call(command: &str) -> ToolCall {
         ToolCall::from_parts("id", "Shell", json!({ "command": command })).unwrap()
+    }
+
+    #[test]
+    fn deadlines_bound_both_waits_and_neither_timeout_nor_stop_allows_a_late_write() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .max_blocking_threads(1)
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let chat = ThreadPlugins::default();
+            let files = Snapshot::new(vec![("note".into(), "original".into())]).unwrap();
+            let tools = chat.turn(&files, None).await.unwrap();
+            let next = chat.turn(&files, None).await.unwrap();
+            let stopped = ThreadPlugins::default().turn(&files, None).await.unwrap();
+
+            // Hold the only worker until both waits have ended. An expired
+            // request must leave its lock with the worker until it unwinds.
+            let (started, waiting) = oneshot::channel();
+            let (release, paused) = std::sync::mpsc::channel();
+            let worker = tokio::task::spawn_blocking(move || {
+                started.send(()).unwrap();
+                let _ = paused.recv();
+            });
+            waiting.await.unwrap();
+            let write = call("printf changed > /note");
+            // Stop drops a pending call while its deadline is still in the future.
+            tokio::select! {
+                biased;
+                _ = stopped.run(&write) => panic!("the worker is paused"),
+                () = std::future::ready(()) => {}
+            }
+            assert!(stopped.run.calls.try_lock().is_err());
+
+            tokio::time::timeout(Duration::from_secs(5), async {
+                assert_eq!(
+                    tools
+                        .local(&write, Workspace::Temporary, Instant::now())
+                        .await,
+                    Err(SHELL_TIMEOUT)
+                );
+                assert_eq!(
+                    next.local(&write, Workspace::Temporary, Instant::now())
+                        .await,
+                    Err(QUEUE_TIMEOUT)
+                );
+            })
+            .await
+            .expect("the caller must stop waiting before the worker is released");
+            release.send(()).unwrap();
+            worker.await.unwrap();
+            for turn in [tools, next, stopped] {
+                let result = turn.run(&call("cat /note")).await.unwrap();
+                assert_eq!(result.output, "original\n");
+            }
+        });
+    }
+
+    #[tokio::test]
+    async fn expired_worker_does_not_dispatch_even_before_the_caller_observes_timeout() {
+        let tools = ThreadPlugins::default()
+            .turn(&Snapshot::default(), None)
+            .await
+            .unwrap();
+        let (result, response) = oneshot::channel();
+        let request = Request {
+            call: call("printf late > /note"),
+            workspace: Workspace::Temporary,
+            deadline: Instant::now(),
+            result,
+        };
+        execute(request, &tools.run, &tools.vfs).await;
+        assert_eq!(response.await.unwrap(), Err(QUEUE_TIMEOUT));
     }
 
     #[tokio::test]

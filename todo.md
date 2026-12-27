@@ -3,11 +3,12 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — bound tool waits after Stop
+## Next story — report oversized Read failures
 
-A stopped Read can leave the old worker in blocking I/O. The next
-approved tool in this chat must time out instead of waiting forever.
-A timed-out queued Shell must never run later. Keep the lock on the worker.
+Read an approved file over 16 MiB. Keep its contents private, show
+a failed tool result and ask again for a line range. For PDFs, even
+a range requires a smaller document. Use -2 lib.rs, tests/read.rs,
+ui/test/large-read.test.mjs and target/large-read-live.mjs.
 
 ## Architecture checkpoint
 
@@ -21,37 +22,31 @@ loader directly until Runvil exposes its engine-independent PluginSet.
 
 Main orchestrates on master. Check all three roles every 30 minutes, at
 each handoff and after compaction per AGENTS.md. Preserve active diffs.
-threads (-1) prepared steering + protocol (main generated TS), separately
-MCP recheck, expiration in assistant-chat/activity.rs and removal.ts.
-desktop (-3) prepared steering in app.ts, connection.ts, follow-ups.ts
-and generated protocol.ts. See -3 target/steer-reconnect.test.mjs.
-agent_loop (-2) prepared deadlines and Read. Integrate -2
-target/timeout-lib.rs as crates/assistant-plugins/src/lib.rs FIRST.
-Stage just its committed index version in -2 when syncing. Next take
-actual -2 lib.rs + tests/read.rs + ui/test/large-read.test.mjs.
-Use -2 target/{deadline-live,large-read-live}.mjs from main with exact
-selector after review. Keep -2 ui/test/mcp.test.mjs separate.
+threads (-1) prepared steering + protocol (main generated TS), MCP recheck,
+approval expiry (chat/activity.rs) and removal.ts (target/delete-caller.patch).
+desktop (-3) owns steering in app.ts, connection.ts, follow-ups.ts and
+generated protocol.ts plus separate @ spaces. Use -3 target/steer-reconnect.test.mjs.
+Both investigate chat recovery. agent_loop (-2) prepared Read, separately
+ui/test/mcp.test.mjs + target/mcp-invalid.patch and checks Runvil APIs.
 
 ## Queue after architectural prerequisites
 
-User saw a long wait, so shipped live elapsed feedback after Files
-filter. Next deadlines + large Read, lost steering UI (add steering:null
-to reconnect.test.mjs and server/tests/it/main.rs). Then MCP failed
-recheck, typed ToolInvalidArguments for -32602 and @ spaces (see -3
-target/mention-spaces.test.mjs). Also approval expiry, delete recovery
-(-1 target/delete-ack.test.mjs) and per-file turn approval.
+One loop fix since elapsed UI. Next large Read, recover dropped Steer
+(add steering:null to reconnect.test.mjs and server/tests/it/main.rs).
+Then MCP failed recheck, ToolInvalidArguments for -32602, @ spaces.
+Also approval expiry, delete recovery, per-file turn approval and chat restore.
 
 ## Verified state
 
+- One 30 s deadline spans local worker wait and execution after approval.
+  Stop or timeout prevents late dispatch. Blocking OS I/O may finish later.
+  Test assistant-plugins, shell-time, command-grant, large-output, steer.
 - Working for… ticks after one second and catches up on reload from
   elapsedMs. The opt-in CLI reports wait phase every 20s. Test working-time,
   live-progress, projects, reload, reconnect, mcp, command-grant.
 - Filter files searches collapsed folders with spaces, preserving draft,
   expanded tree and @ cancellation. Test file-filter, file-mentions,
   project-files, file-viewer and file-options. See target/file-filter.png.
-- Resolve the current project and admit a turn under one lock. Removal
-  winning the race leaves no turn or stale folder. Test server/session.rs,
-  projects, project-rename, project-instructions and project-attachment.
 - Reload a pending turn to restore the draft and up to eight text-only
   rows paused, in order. Steered replay removes only the consumed row.
   No files, quotes or relaunch recovery. Test queue-reload, reload and
@@ -71,15 +66,15 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-observed a live timer during an approved project Read, a clean denial
-on an attachment, and no residual timer after either. The earlier 345.7s
-turn completed. Each inference has its own timeout.
+timed out sleep 35 at 30,006 ms, then approved head -n 1 /sample.txt
+in a fresh turn of the same chat. The new file returned only line one.
+The worker stall has a deterministic Rust regression.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `27b2972`. Check live elapsed commit.
+Push CI passed through `7463f7a`. Check deadline commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `ab85eb8` (150), all seven outlines.

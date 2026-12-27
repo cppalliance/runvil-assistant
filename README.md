@@ -547,8 +547,8 @@ group might say **Ran 2 commands, read a file**. An open result stays open
 when the answer arrives. Reopen the timeline with **Worked for …**.
 Only public model text and actual tool activity appear here.
 
-Select **Ran 2 commands** to see individual commands. A command that
-ran for at least one second shows its elapsed time in whole seconds,
+Select **Ran 2 commands** to see individual commands. A successful command
+that ran for at least one second shows elapsed time in whole seconds,
 excluding the approval wait. Expand a command to see **Shell**, its
 working directory and time limit, the end of its output and the exit code.
 In history, commands that take more than two lines fold to a preview.
@@ -566,6 +566,11 @@ ask for a narrower line range or a search. The shorter version stays in
 the model's history. Its size depends on the model's input allowance,
 recent usage and how many tools it requested at once. When the allowance
 is unknown, Assistant limits each result to 10,000 bytes.
+
+After approval, local tools have 30 seconds to get a result. That includes
+waiting for an earlier tool in the same chat to release its files. If you
+see **Tool timed out before it could start**, the request won't run later.
+An earlier file operation may still be finishing after **Stop**.
 
 When a model requests **Shell**, review the command, its working directory
 and the time limit. Runvil Bashkit allows up to 30 seconds. A model can
