@@ -129,6 +129,7 @@ dependencies = [
  "base64 0.22.1",
  "runvil-client",
  "runvil-keys",
+ "runvil-lua",
  "runvil-types",
  "tokio",
 ]

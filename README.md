@@ -514,6 +514,14 @@ Scroll up inside the output to see earlier lines. **Copy output** takes the
 entire result shown by Assistant, in its original order. Results from
 **Read** and searches open at the beginning.
 
+For large results, Assistant sends the beginning and end to the model,
+with the number of omitted bytes between them. You can still inspect and
+copy everything the plugin returned. If you need something in the middle,
+ask for a narrower line range or a search. The shorter version stays in
+the model's history. Its size depends on the model's input allowance,
+recent usage and how many tools it requested at once. When the allowance
+is unknown, Assistant limits each result to 10,000 bytes.
+
 When a model requests **Shell**, review the command, its working directory
 and the time limit. Runvil Bashkit allows up to 30 seconds. A model can
 request less using a positive whole number of milliseconds. A zero or
@@ -671,6 +679,7 @@ Choose the desktop suites that cover the change. For example, `paste`
 checks long clipboard text, `files` checks on-request sharing,
 `reload` covers webview recovery between two tool reviews and during completion,
 `live-context` checks the context ring through approvals, reconnect and Stop,
+`large-output` compares a complete Shell log with the excerpt in model history,
 `tool-budget` checks the last tool result and the next turn,
 `steer` checks in-turn instructions, approval order, Stop and replay,
 `mcp` checks server selection, catalog reuse across Stop and fresh approvals,

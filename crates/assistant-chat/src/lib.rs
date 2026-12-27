@@ -1,6 +1,7 @@
 //! Own conversation history and stream visible answers through Runvil.
 
 mod activity;
+mod budget;
 mod catalog;
 mod conversation;
 mod inference;

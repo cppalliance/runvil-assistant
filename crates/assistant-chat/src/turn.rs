@@ -4,7 +4,7 @@ use assistant_plugins::Tools;
 use runvil_types::{InferenceStopReason, Message};
 use tokio::sync::mpsc;
 
-use crate::{Activity, Answer, activity, inference::Inference};
+use crate::{Activity, Answer, activity, budget, inference::Inference};
 
 const TOOL_LIMIT: u32 = 12;
 
@@ -56,13 +56,14 @@ pub(super) async fn run(
         if follow_up {
             update().await?;
         }
+        let max_bytes = budget::reply_bytes(model.input_limit(), messages, &response);
         let mut replies = Vec::with_capacity(calls.len());
         for call in calls {
             if step >= TOOL_LIMIT {
                 return Err("Tool limit reached. Try a smaller task.");
             }
             step += 1;
-            replies.push(activity::review(&progress, &tools, call, step).await?);
+            replies.push(activity::review(&progress, &tools, call, step, max_bytes).await?);
         }
         messages.extend(
             response

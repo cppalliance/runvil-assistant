@@ -3,14 +3,13 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — keep large tool results from crowding out the reply
+## Next story — recover when a message exceeds the model's input limit
 
-Run a Shell command with large output on a small context model. Preserve
-the plugin's original display result. Bound the model's copy with an
-explicit omission notice, preserving call identity and trust. First
-check Runvil's limits, runvil-lua context_admission and estimate_tokens,
-and Codex core/src/context_manager/history.rs:807. Avoid duplicating
-compaction. Test provider payloads, UTF-8, exit codes and disclosure.
+Send a long message to a small deployment. Use Runvil precheck with
+ModelDescriptor::input_limit before inference. Preserve the draft, files
+and history. Try again on a larger model. Check follow-ups and unknown
+limits. Compare Codex core/src/session/context_window.rs and turn.rs:1931.
+Avoid duplicating compaction.
 
 ## Architecture checkpoint
 
@@ -36,14 +35,17 @@ stage stale snapshots, commit in a worktree or create branches.
 
 ## Queue after architectural prerequisites
 
-Plugin lifetime was a prerequisite. Files UI complete. Two loops next,
-context budget and tool recovery. Defer automatic chat titles (509236
+Plugin lifetime was a prerequisite. Files UI and one loop complete.
+Input recovery next, then Files copy path. Defer automatic chat titles (509236
 n1 uses preview fallback).
 Revisit public dynamic tool discovery when available.
 See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
 
 ## Verified state
 
+- Tool excerpts use Runvil's input limit and usage or token estimate.
+  See Codex context_manager/history.rs:807. Test large-output, mcp,
+  shell-output and tool-budget. The original plugin result stays visible.
 - Files > Add to chat uses the @ link without reading the file. Test
   tree-to-chat and file-mentions. Bundle 178391 workspaceBrowser.addToChat.
 - Workspace and reviewed instructions are ephemeral. Runvil groups user
@@ -88,7 +90,7 @@ provider calls. Full desktop suite for shared test infrastructure or
 unclear scope, PRs, nightly, manual runs and portable ZIP. All 55 scenarios
 passed on ZIP `c649b1d` in 405s. See `tools/build-portable.ps1`.
 
-Push CI passed through `1275800`. Check `77a96db` and Files UI next.
+Push CI passed through `5891cf5`. Check the tool excerpt commit next.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight ran at `fd16e28` (offset 100 from `7c15d22`). Next due at 150. Recount with `git rev-list --count 7c15d22..HEAD`.

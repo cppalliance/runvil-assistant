@@ -15,6 +15,11 @@ use crate::Activity;
 pub(super) trait Inference {
     fn window(&self) -> Option<u32>;
 
+    // Input capacity after allowing for the reply, when known.
+    fn input_limit(&self) -> Option<u32> {
+        None
+    }
+
     async fn request(
         &mut self,
         messages: &[Message],
@@ -29,6 +34,10 @@ pub(super) struct Runvil {
 }
 
 impl Inference for Runvil {
+    fn input_limit(&self) -> Option<u32> {
+        self.model.model_info().input_limit(self.options.max_tokens)
+    }
+
     fn window(&self) -> Option<u32> {
         self.model
             .model_info()

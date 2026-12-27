@@ -102,6 +102,7 @@ pub(super) async fn review(
     tools: &Tools,
     call: &ToolCall,
     step: u32,
+    max_bytes: usize,
 ) -> Result<ToolReply, &'static str> {
     if call.executor != ToolExecutor::Client {
         return Err("The model requested an unavailable tool.");
@@ -151,7 +152,10 @@ pub(super) async fn review(
         (Err(declined), None)
     };
     let (text, exit, reply) = match result {
-        Ok(result) => (result.output, result.exit_code, result.reply),
+        Ok(result) => {
+            let reply = result.reply(max_bytes);
+            (result.output, result.exit_code, reply)
+        }
         Err(message) => (message.to_owned(), None, ToolReply::error(call, message)),
     };
     progress
@@ -189,7 +193,7 @@ mod tests {
                 .collect(),
             executor: ToolExecutor::Client,
         };
-        let reply = review(&tx, &tools, &call, 3).await.unwrap();
+        let reply = review(&tx, &tools, &call, 3, 256).await.unwrap();
         assert!(reply.is_error);
         let Some(Activity::Blocked { step: 3, reason }) = rx.recv().await else {
             panic!("expected a validation failure");
@@ -235,7 +239,7 @@ mod tests {
             };
             text
         };
-        let (reply, text) = tokio::join!(review(&tx, &tools, &call, 1), approve);
+        let (reply, text) = tokio::join!(review(&tx, &tools, &call, 1, 256), approve);
         assert_eq!(reply.unwrap(), ToolReply::error(&call, text));
     }
 
@@ -268,7 +272,7 @@ mod tests {
                     drop(decision);
                 }
             };
-            let (result, ()) = tokio::join!(review(&tx, &tools, &write, 1), disconnect);
+            let (result, ()) = tokio::join!(review(&tx, &tools, &write, 1, 256), disconnect);
             assert!(result.is_err());
             assert!(rx.try_recv().is_err());
         }
@@ -298,7 +302,7 @@ mod tests {
             })
             .await
             .unwrap();
-            review(&tx, &tools, &call, 1).await.unwrap()
+            review(&tx, &tools, &call, 1, 256).await.unwrap()
         };
         let consumer = async {
             assert!(matches!(rx.recv().await, Some(Activity::Preview(_))));

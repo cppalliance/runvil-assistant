@@ -34,7 +34,7 @@ async fn search_only_the_file_named_in_the_review_at_dispatch_time() {
     let result = tools.run(&call).await.unwrap();
     let expected = "Characters 1–15\notter eats fish";
     assert_eq!(result.output, expected);
-    assert_eq!(result.reply, ToolReply::text(&call, expected));
+    assert_eq!(result.reply(256), ToolReply::text(&call, expected));
     assert_eq!(
         fs::read_to_string(root.join("note.txt")).unwrap(),
         "otter eats fish"
