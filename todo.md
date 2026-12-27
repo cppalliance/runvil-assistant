@@ -6,12 +6,15 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Use the filter beside Search to show or hide Pinned and Projects.
-Leave the open chat, project access and search results alone. Check
-mouse, keyboard and narrow layout. See sidebar.recents.showSections.
+Save theme and sidebar section choices with the local draft profile.
+They should survive closing the app and reopening, including when the
+list of drafts is empty. Reconnect must keep any local changes. Then
+Ctrl+F within a chat. See codex.threadFindBar.label and findInThread.
 
 ## Where to resume
 
+Sidebar options → Show sections beside Search hides Pinned or Projects
+for this window. Hidden chats are still in Ctrl+K. See target/sections.png.
 Pin or Unpin from a chat menu or the header. Project access follows
 the chat. Old drafts open unpinned. Tested pin across a restart,
 unpin by keyboard and reading while pinned. See target/pinned.png.
@@ -35,25 +38,12 @@ timeout. Loopback connections now get 300 ms after shutdown to drain.
 WebView2 closes with a partial request open and verifies the last draft
 on relaunch. Unsent first messages persist. Completed exchanges and
 attachments stay in memory.
-The test redirects RUNVIL_ASSISTANT_DATA_DIR into a temporary profile. The
-picker lists saved Runvil roles and recent choices as well as manual entry.
-Load models queries just the selected Runvil provider. Escape cancels the
-lookup. No inference or model discovery request at startup.
-Loaded providers refresh their own context windows and effort levels via
-Runvil's verified model descriptors. Other models use local profiles.
-Each turn freezes its settings, including follow-ups. Choosing another
-model resets the effort. Known nonempty options are reused per connection
-until a catalog reload. The server still validates the choice at send time.
-Use README.md for existing commands and behaviors. Select up to eight
-files. UTF-8 text names must differ, 64 KB combined. PNG and JPEG total
-4 MB, sent as inline blocks without filenames or shell copies. Links and
-images in model Markdown stay inert. Tests use a local HTTP provider via the Runvil
-client. No live provider calls. Shell is the actual linked Runvil Bashkit
-plugin. Read comes from the standard plugin. Both use runvil-plugin and the standalone harness-plugin-loader.
-No engine or orchestration runner. Each approved call can use the turn's
-private runvil-vfs memory files. The approval shows the attachment copy's
-virtual path. The desktop test verifies the copy disappears on the next
-turn. No host mounts in Shell. Expanding Worked for, Ran
+Desktop tests redirect RUNVIL_ASSISTANT_DATA_DIR and use a local fixture
+through runvil-client. No live provider calls. README.md covers attachment
+limits, model discovery, reasoning levels and usage. Shell links the
+Runvil Bashkit plugin, Read and ListDir the standard plugin. All use
+runvil-plugin and standalone harness-plugin-loader. Each approved call
+can use the turn's private runvil-vfs memory files. No host mounts in Shell. Expanding Worked for, Ran
 a command, then Shell shows copyable script, output and the reported exit
 code. Each decision is scoped to both turn and step. See README.md for commands.
 Ctrl+Alt+A jumps to an approval in another chat. Scroll to bottom resumes
@@ -63,7 +53,8 @@ Check Actions and PR feedback after each commit. Green through dbdc93b.
 0edb135 timed out waiting for Windows exit on CI, no server deadline in
 the log. 18bc306 checks the listener deadline separately. 3d2b164
 timed out waiting for a draft deletion on disk. Retry both older runs
-only when newer CI is idle (concurrency cancels). Check 18bc306 and 71a1c58.
+only when newer CI is idle (concurrency cancels). 18bc306 is green.
+Check 71a1c58, 7423546 and sidebar options.
 A local reader denying delete sharing for 60 ms reproduced stale drafts
 on Windows. Atomic replacement now retries for 300 ms total in the
 blocking writer. Permanent failures still warn and keep earlier data.

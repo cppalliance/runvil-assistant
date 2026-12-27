@@ -42,6 +42,26 @@
     <nav id="sidebar" aria-label="Chats">
       <div id="brand">
         <strong>Runvil</strong>
+        <button type="button" id="sidebar-options" class="icon" aria-label="Chat sidebar options" title="Chat sidebar options" aria-haspopup="menu" popovertarget="sidebar-menu">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.5h14M5.5 10h9M8 14.5h4"/></svg>
+        </button>
+        <div id="sidebar-menu" class="chat-menu" role="menu" aria-label="Chat sidebar options" popover>
+          <button type="button" role="menuitem" aria-haspopup="menu" popovertarget="sections-menu" popovertargetaction="show">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/></svg>
+            Show sections
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg>
+          </button>
+          <div id="sections-menu" class="chat-menu" role="menu" aria-label="Show sections" popover>
+            <button type="button" role="menuitemcheckbox" aria-controls="pinned-group" aria-checked="true">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m3 17 4.5-4.5m-3.5-4.5 3.5-.5L12 3l-1-1 7 7-1-1-4.5 4.5L12 16Z"/></svg>
+              Pinned
+            </button>
+            <button type="button" role="menuitemcheckbox" aria-controls="project-group" aria-checked="true">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 14V5q0-1.5 1.5-1.5H8l2 2h6Q18 5.5 18 7v7q0 2-2 2H4q-2 0-2-2Z"/></svg>
+              Projects
+            </button>
+          </div>
+        </div>
         <button type="button" id="search" class="icon" aria-haspopup="dialog" aria-label="Search" title="Search (Ctrl+K)" aria-keyshortcuts="Control+K">
           <svg viewBox="0 0 20 20" aria-hidden="true">
             <circle cx="8.7" cy="8.7" r="5.9"/><path d="M13 13l4.2 4.2"/>
@@ -57,20 +77,22 @@
         </button>
       </div>
       <div class="chat-lists">
-        <div id="pinned-group" hidden>
+        <div id="pinned-group">
           <button type="button" class="caption" id="pinned-heading" aria-expanded="true" aria-controls="pinned">
             Pinned
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg>
           </button>
           <ul id="pinned" aria-label="Pinned chats"></ul>
         </div>
-        <div class="project-heading">
-          <span class="caption">Projects</span>
-          <button type="button" class="icon" id="add-project" aria-label="Add new project" title="Add new project (Ctrl+O)" aria-keyshortcuts="Control+O" disabled>
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>
-          </button>
+        <div id="project-group">
+          <div class="project-heading">
+            <span class="caption">Projects</span>
+            <button type="button" class="icon" id="add-project" aria-label="Add new project" title="Add new project (Ctrl+O)" aria-keyshortcuts="Control+O" disabled>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>
+            </button>
+          </div>
+          <div id="projects"></div>
         </div>
-        <div id="projects"></div>
         <template id="folder">
           <div class="project" role="group">
             <div class="project-row">

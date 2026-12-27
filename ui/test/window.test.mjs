@@ -1157,6 +1157,7 @@ test("group project drafts and reopen the selected chat", { skip: process.platfo
   await page.getByRole("list", { name: "Pinned chats" }).getByText("Teachpad").waitFor();
   assert.equal(await folder.getByText("Teachpad").count(), 0);
   assert.equal(await folder.locator("li:visible").count(), 5);
+  await checkSidebarOptions(page, folder, editor);
   await page.getByRole("button", { name: "Pinned", exact: true }).click();
   assert.ok(await page.locator("#pinned").isHidden());
   await first.close(true);
@@ -1225,6 +1226,53 @@ test("group project drafts and reopen the selected chat", { skip: process.platfo
   assert.equal(await third.page.locator("#prompt").inputValue(), "Teachpad");
   await third.close(true);
 });
+
+async function checkSidebarOptions(page, folder, editor) {
+  const options = page.getByRole("button", { name: "Chat sidebar options" });
+  const show = page.getByRole("menuitem", { name: "Show sections" });
+  const projects = page.getByRole("menuitemcheckbox", { name: "Projects" });
+  const pins = page.getByRole("menuitemcheckbox", { name: "Pinned" });
+  await options.click();
+  await show.hover();
+  await projects.waitFor();
+  assert.equal(await projects.getAttribute("aria-checked"), "true");
+  if (process.env.ASSISTANT_SCREENSHOT) {
+    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../sections.png"), scale: "css" });
+  }
+  await projects.click();
+  assert.ok(await folder.isHidden());
+  assert.equal(await editor.inputValue(), "runvil-assistant");
+  await page.keyboard.press("Control+k");
+  await page.locator("#query").fill("Older chat 4");
+  await page.getByRole("option", { name: "Older chat 4" }).waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(await editor.inputValue(), "runvil-assistant");
+  await options.press("Enter");
+  await show.press("ArrowRight");
+  await pins.press("ArrowDown");
+  assert.equal(await projects.getAttribute("aria-checked"), "false");
+  assert.ok(await projects.evaluate(node => node === document.activeElement));
+  await page.keyboard.press("Enter");
+  await folder.getByText("runvil-assistant").waitFor();
+  await page.setViewportSize({ width: 390, height: 758 });
+  await page.getByRole("button", { name: "Show sidebar" }).click();
+  await options.click();
+  await show.click();
+  await pins.waitFor();
+  assert.ok(await pins.evaluate(node => node.getBoundingClientRect().right <= innerWidth));
+  await pins.click();
+  assert.ok(await page.locator("#pinned-group").isHidden());
+  await options.click();
+  await show.hover();
+  await pins.waitFor();
+  assert.equal(await pins.getAttribute("aria-checked"), "false");
+  await pins.press("ArrowLeft");
+  assert.ok(await pins.isHidden());
+  await show.press("ArrowRight");
+  await pins.press("Space");
+  await page.getByRole("list", { name: "Pinned chats" }).getByText("Teachpad").waitFor();
+  await page.setViewportSize({ width: 1121, height: 758 });
+}
 
 async function checkFolderPages(page, folder, editor) {
   const visible = folder.locator("li:visible");

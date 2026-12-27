@@ -12,6 +12,7 @@ import { effortPicker } from "./effort";
 import { answerActions } from "./clipboard";
 import { renderAnswer } from "./markdown";
 import { chatSearch } from "./search";
+import { sidebarOptions } from "./sections";
 import { chatMenu, renameDialog, sidebarRow } from "./sidebar";
 import type { ChatActions } from "./sidebar";
 import type { Event } from "./protocol";
@@ -38,7 +39,8 @@ const projects = projectGroups(
   (id, name) => { removeProject.open(id, name); },
 );
 const chats = element("chats", HTMLUListElement);
-const pinnedGroup = element("pinned-group", HTMLElement);
+const optionsMenu = element("sidebar-menu", HTMLElement);
+sidebarOptions(element("sidebar-options", HTMLButtonElement), optionsMenu, element("sections-menu", HTMLElement));
 const pinnedHeading = element("pinned-heading", HTMLButtonElement);
 const pinned = element("pinned", HTMLUListElement);
 const create = element("create", HTMLButtonElement);
@@ -58,6 +60,7 @@ void titlebar(element("window-controls", HTMLElement)).catch(() => {
 });
 
 function setSidebar(open: boolean) {
+  if (!open) optionsMenu.hidePopover();
   sidebar.hidden = !open;
   if (open) {
     primaryActions.append(create);
@@ -219,7 +222,6 @@ const effort = effortPicker(element("effort", HTMLSelectElement), model => {
 });
 
 function refresh() {
-  pinnedGroup.hidden = !pinned.childElementCount;
   const index = active ? allChats.indexOf(active) : allChats.length;
   previousChat.disabled = index >= allChats.length - 1;
   nextChat.disabled = index <= 0;
@@ -378,8 +380,8 @@ function togglePin(chat: Chat) {
   }
   refresh();
   remember();
-  if (sidebar.hidden) prompt.focus();
-  else chat.button.focus();
+  if (chat.button.checkVisibility()) chat.button.focus();
+  else prompt.focus();
 }
 
 function chatActions(get: () => Chat | undefined): ChatActions {

@@ -181,6 +181,7 @@
   }
 
   #brand strong {
+    margin-inline-end: auto;
     color: var(--frame-text);
     font-size: 19px;
     letter-spacing: -0.045em;
@@ -253,6 +254,7 @@
   }
 
   #pinned-group { margin-bottom: 16px; }
+  #pinned-group:not(:has(li)) { display: none; }
 
   #recents { margin-top: 16px; }
 
@@ -334,6 +336,13 @@
   }
 
   .chat-menu button { width: 100%; }
+
+  #sidebar-menu, #sections-menu { width: min(178px, 46vw); }
+
+  #sidebar-menu :where([aria-haspopup] svg:last-child),
+  #sections-menu [aria-checked="true"]::after { margin-inline-start: auto; }
+
+  #sections-menu [aria-checked="true"]::after { content: "✓"; }
 
   .app-menu {
     width: min(256px, 90vw);

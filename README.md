@@ -19,6 +19,9 @@ is independent of the first line of your draft.
 Choose **Pin** in a chat’s menu to keep it at the top of the sidebar.
 Click **Pinned** to fold or expand the list. **Unpin** returns the chat
 to its project or to Recents. Pinned drafts keep their pins on relaunch.
+The filter beside Search opens **Chat sidebar options → Show sections**.
+Check or uncheck **Pinned** or **Projects** to change the sidebar in this
+window. Hidden chats are still available through **Ctrl+K**.
 
 To group chats under a folder, choose **+** beside **Projects**, use
 **File → Open Folder…** or press **Ctrl+O**. Select a folder to start
