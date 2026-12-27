@@ -127,6 +127,7 @@ mod tests {
                     text: text.into(),
                     model: "one".into(),
                     title: None,
+                    effort: None,
                 }],
             }));
         }
@@ -168,6 +169,7 @@ mod tests {
                 text: "latest".into(),
                 model: "local".into(),
                 title: None,
+                effort: None,
             }],
         }));
         updates.failure.changed().await.unwrap();

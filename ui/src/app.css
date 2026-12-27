@@ -324,6 +324,19 @@
 
   #choose svg { flex: none; }
 
+  #effort {
+    max-width: 32%;
+    min-height: 32px;
+    color: var(--secondary);
+    background: transparent;
+    border: 0;
+    border-radius: 8px;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  #effort:enabled:hover { background: var(--hover); }
+
   .context { position: relative; }
 
   .gauge {

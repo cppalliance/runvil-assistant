@@ -4,6 +4,7 @@ import type { Attachment, Drafts } from "./protocol";
 import { connect } from "./connection";
 import { deleteChatDialog } from "./delete-chat";
 import { modelCatalog } from "./model-catalog";
+import { effortPicker } from "./effort";
 import { answerActions } from "./clipboard";
 import { renderAnswer } from "./markdown";
 import { chatSearch } from "./search";
@@ -60,6 +61,7 @@ type Chat = {
   title: string | null;
   text: string;
   model: string;
+  effort: string | null;
   button: HTMLButtonElement;
   body: HTMLElement;
   scroll: number | null;
@@ -107,7 +109,7 @@ function remember() {
   const open = allChats.filter(chat => !chat.body.childElementCount && chat.text.trim());
   const selected = active ? open.indexOf(active) : -1;
   const snapshot: Drafts = {
-    items: open.map(({ text, model, title }) => ({ text, model, title })),
+    items: open.map(({ text, model, title, effort }) => ({ text, model, title, effort })),
     selected: selected === -1 ? null : selected,
   };
   oversized = new TextEncoder().encode(JSON.stringify(snapshot)).length > 760 * 1024;
@@ -125,6 +127,7 @@ function restore(savedDrafts: Drafts | null) {
       const chat = addChat();
       chat.text = item.text;
       chat.model = item.model;
+      chat.effort = item.effort;
       chat.title = item.title;
       labelDraft(chat);
       chat.button.removeAttribute("aria-current");
@@ -150,6 +153,15 @@ function markApproval(chat: Chat, waiting: boolean) {
   }
 }
 
+const effort = effortPicker(element("effort", HTMLSelectElement), model => {
+  transmit({ kind: "inspect", model });
+}, level => {
+  active ??= addChat();
+  active.effort = level;
+  remember();
+  refresh();
+});
+
 function refresh() {
   const stopping = pending?.stopping === true;
   const running = pending !== undefined && pending.chat === active;
@@ -165,7 +177,9 @@ function refresh() {
   const blocked = selection && selection.kind !== "ready";
   send.disabled = !online || (pending ? !running || stopping : !!blocked || !prompt.value.trim());
   choose.disabled = running;
-  modelName.textContent = active?.model || defaultModel || "Choose model";
+  const selector = active?.model || defaultModel;
+  modelName.textContent = selector || "Choose model";
+  effort.show(online ? selector : "", active?.effort ?? null, running);
   showContext(active && active.usage?.model === active.model ? active.usage : undefined);
   const waiting = !!pending?.approval && !stopping;
   if (pending) markApproval(pending.chat, waiting);
@@ -256,7 +270,7 @@ function addChat(): Chat {
   button.type = "button";
   button.textContent = "New chat";
   const chat: Chat = {
-    id: crypto.randomUUID(), button, title: null, text: prompt.value, model: defaultModel,
+    id: crypto.randomUUID(), button, title: null, text: prompt.value, model: defaultModel, effort: null,
     body: document.createElement("div"), scroll: null,
   };
   allChats.push(chat);
@@ -308,6 +322,7 @@ remove.onclick = () => {
 
 function useModel(selector: string) {
   active ??= addChat();
+  if ((active.model || defaultModel) !== selector) active.effort = null;
   active.model = selector;
   recent.delete(selector);
   recent.add(selector);
@@ -394,7 +409,7 @@ function submit() {
     prompt.reportValidity();
     return;
   }
-  if (!transmit({ kind: "ask", thread: active.id, id, model: selector, prompt: text, file })) return;
+  if (!transmit({ kind: "ask", thread: active.id, id, model: selector, effort: active.effort, prompt: text, file })) return;
   delete active.selection;
   active.model = selector;
   const view = turn(text, selector, file?.name);
@@ -424,6 +439,10 @@ function finish(label: string, restore: boolean) {
 }
 
 function receive(event: Event) {
+  if (event.kind === "levels") {
+    effort.receive(event.model, event.levels);
+    return;
+  }
   if (event.kind === "catalog") {
     catalog.receive(event.id, event.models);
     return;

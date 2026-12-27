@@ -6,6 +6,6 @@ mod conversation;
 mod question;
 
 pub use activity::Activity;
-pub use catalog::{list_models, providers};
+pub use catalog::{ModelSettings, effort_levels, list_models, providers};
 pub use conversation::{Answer, Conversation, saved_models};
 pub use question::Question;

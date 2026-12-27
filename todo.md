@@ -6,10 +6,10 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Set the reasoning effort for a chat using only levels offered by the
-selected Runvil model. Use InferenceOptions::with_effort for every call
-in a turn. Keep the default unchanged when omitted. Verify model switches,
-unsupported models and tool follow-ups, without exposing private reasoning.
+Launch a tested, self-contained Windows release by opening the executable.
+Build the optimized binary and exercise a copy outside the build tree with
+the same isolated desktop suite. Check for missing runtime dependencies and
+verify the Windows GUI subsystem. Keep build products out of Git.
 
 ## Where to resume
 
@@ -24,6 +24,9 @@ The test redirects RUNVIL_ASSISTANT_DATA_DIR into a temporary profile. The
 picker lists saved Runvil roles and recent choices as well as manual entry.
 Load models queries just the selected Runvil provider. Escape cancels the
 lookup. No inference or model discovery request at startup.
+The composer offers model-specific reasoning effort via Runvil's local
+profile. An explicit level applies to all requests in the turn. Selecting
+a different model clears it.
 The composer accepts one explicit UTF-8 file up to 64 KB. Completed
 answers support Markdown, tables, copying the original Markdown, and code
 with copy and wrapping. Links
@@ -43,7 +46,7 @@ equivalents and Ctrl+Alt+A for the next chat waiting for approval.
 Long replies can be read while streaming. Scroll to bottom resumes following.
 Delete via the sidebar or Ctrl+Shift+Delete with confirmation. The Rust
 server acknowledges removal, then the UI updates draft storage.
-Check Actions and PR feedback after each commit. Green through 38644b9.
+Check Actions and PR feedback after each commit. Green through 99d0c18.
 The real WebView2 test uses a temporary standard
 user on disposable GitHub runners, with its own profile. Verify each push.
 

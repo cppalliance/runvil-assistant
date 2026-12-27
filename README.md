@@ -36,6 +36,11 @@ select a model. Escape closes the picker and cancels a pending lookup.
 Opening the picker makes no provider request. If listing fails, you can
 still enter a model manually. Configure credentials in Runvil.
 
+When Runvil knows the model's supported reasoning levels, a **Reasoning
+effort** selector appears next to the model. **Default** leaves the
+choice to the provider. A selection applies to each request in the turn,
+including tool follow-ups. Switching models resets the override.
+
 Press **Enter** to send or **Shift+Enter** for a new line. The button becomes
 **Stop** while a reply streams. Only completed exchanges enter the next
 request. Stopping cannot undo provider usage. On a failure or cancellation

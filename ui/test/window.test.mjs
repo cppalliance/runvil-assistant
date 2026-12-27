@@ -187,11 +187,17 @@ async function checkScrolling(page, prompt, fixture) {
 
 async function checkShell(page, prompt, fixture) {
   const meter = page.getByRole("img", { name: /Context usage/ });
+  const effort = page.getByRole("combobox", { name: "Reasoning effort" });
   assert.equal(await meter.count(), 0);
+  assert.equal(await effort.count(), 0);
   await page.getByTitle("Select model").click();
   const input = page.getByRole("textbox", { name: "Runvil model" });
   await input.fill("openrouter/openai/gpt-5.4-mini");
   await input.press("Enter");
+  await effort.waitFor();
+  assert.equal(await effort.inputValue(), "");
+  assert.deepEqual(await effort.locator("option").allTextContents(), ["Default", "Low", "Medium", "High", "Extra high"]);
+  await effort.selectOption({ label: "High" });
   assert.equal(await meter.count(), 0);
   const question = "Calculate using a shell";
   fixture.requestCommands("cat /report.txt", "printf denied");
@@ -214,6 +220,9 @@ async function checkShell(page, prompt, fixture) {
   await page.waitForFunction(() => document.activeElement?.classList.contains("approval"));
   assert.equal(await prompt.inputValue(), "");
   const first = fixture.exchanges.length;
+  assert.equal(await effort.inputValue(), "high");
+  assert.ok(await effort.isDisabled());
+  assert.equal(fixture.exchanges.at(-1).reasoning.effort, "high");
   assert.equal(fixture.exchanges.at(-1).tools[0].function.name, "Shell");
   if (process.env.ASSISTANT_SCREENSHOT) {
     await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../approval.png"), scale: "css" });
@@ -226,6 +235,7 @@ async function checkShell(page, prompt, fixture) {
   const answer = page.locator(".answer").last();
   await answer.getByText("Hello", { exact: true }).waitFor();
   assert.equal(fixture.exchanges.length, first + 1);
+  assert.equal(fixture.exchanges.at(-1).reasoning.effort, "high");
   const replies = fixture.exchanges.at(-1).messages.filter(m => m.role === "tool");
   assert.equal(replies.length, 2);
   assert.match(JSON.stringify(replies[0]), /Exit code: 0/);
@@ -249,8 +259,11 @@ async function checkShell(page, prompt, fixture) {
   await page.getByTitle("Select model").click();
   await page.getByRole("button", { name: /vendor\/fixture.*Recent/i }).click();
   assert.equal(await meter.count(), 0);
+  assert.equal(await effort.count(), 0);
   await page.getByTitle("Select model").click();
   await page.getByRole("button", { name: /gpt-5.4-mini.*Recent/i }).click();
+  await effort.waitFor();
+  assert.equal(await effort.inputValue(), "");
   await meter.waitFor();
   const row = page.locator("article").last();
   await row.getByText(/Worked for/).click();
@@ -295,6 +308,7 @@ async function checkShell(page, prompt, fixture) {
   await approval.getByRole("button", { name: "Allow once" }).click();
   await answer.getByText("Hello", { exact: true }).waitFor();
   const result = fixture.exchanges.at(-1).messages.at(-1);
+  assert.equal(fixture.exchanges.at(-1).reasoning?.effort, undefined);
   assert.equal(result.role, "tool");
   assert.match(JSON.stringify(result), /pear/);
   assert.doesNotMatch(JSON.stringify(result), /42 is from the snapshot/);

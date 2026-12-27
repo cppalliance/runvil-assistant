@@ -5,9 +5,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use crate::{Activity, Question, activity};
+use crate::{Activity, ModelSettings, Question, activity};
 use assistant_plugins::Shell;
-use runvil_client::Model;
 use runvil_keys::KeyStore;
 use runvil_types::{InferenceStopReason, Message, StreamDelta};
 use tokio::sync::mpsc;
@@ -52,24 +51,12 @@ impl Conversation {
     /// timeout or provider failure. The conversation is unchanged on error.
     pub async fn ask(
         &mut self,
-        selector: String,
+        settings: ModelSettings,
         question: Question,
         progress: mpsc::Sender<Activity>,
     ) -> Result<Answer, &'static str> {
         let (message, snapshot) = question.prepare()?;
-        if selector.trim().is_empty() {
-            return Err("Choose a model first.");
-        }
-        let model = tokio::task::spawn_blocking(move || {
-            let store = KeyStore::open_default();
-            let endpoints = store
-                .resolve()
-                .map_err(|_| "Could not read Runvil settings.")?;
-            Model::resolve(&endpoints.endpoints, selector.trim())
-                .map_err(|_| "Check the model name and provider credentials in Runvil.")
-        })
-        .await
-        .map_err(|_| "Could not load Runvil settings.")??;
+        let (model, options) = settings.open().await?;
 
         let mut messages = self.history.clone();
         messages.push(message);
@@ -81,6 +68,7 @@ impl Conversation {
             let saturated = AtomicBool::new(false);
             let request = model
                 .infer(&messages)
+                .options(options.clone())
                 .tools(&offers)
                 .on_event(Arc::new(move |event| {
                     // Stop sending previews on overflow. The authoritative response
@@ -144,7 +132,10 @@ mod tests {
         for (model, text) in [(" ", "Hello"), ("openai/model", " ")] {
             assert!(
                 chat.ask(
-                    model.to_owned(),
+                    ModelSettings {
+                        selector: model.to_owned(),
+                        effort: None
+                    },
                     Question::new(text.to_owned()),
                     mpsc::channel(1).0
                 )

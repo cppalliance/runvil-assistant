@@ -15,6 +15,7 @@ pub(super) enum Incoming {
 pub(super) struct Inbox {
     updates: Updates,
     listing: JoinSet<Event>,
+    inspection: JoinSet<Event>,
 }
 
 impl Inbox {
@@ -22,6 +23,7 @@ impl Inbox {
         Self {
             updates,
             listing: JoinSet::new(),
+            inspection: JoinSet::new(),
         }
     }
 
@@ -33,6 +35,7 @@ impl Inbox {
                     return Some(Incoming::Notify(Event::Storage { unsaved }));
                 }
                 Some(result) = self.listing.join_next() => return Some(Incoming::Notify(result.ok()?)),
+                Some(result) = self.inspection.join_next() => return Some(Incoming::Notify(result.ok()?)),
                 message = socket.recv() => message?.ok()?,
             };
             let text = match frame {
@@ -41,6 +44,21 @@ impl Inbox {
                 _ => return None,
             };
             match serde_json::from_str(&text).ok()? {
+                Command::Inspect { model } => {
+                    if model.len() > 1024 {
+                        return None;
+                    }
+                    self.inspection = JoinSet::new();
+                    self.inspection.spawn(async move {
+                        let levels = tokio::time::timeout(
+                            std::time::Duration::from_secs(3),
+                            assistant_chat::effort_levels(model.clone()),
+                        )
+                        .await
+                        .unwrap_or_default();
+                        Event::Levels { model, levels }
+                    });
+                }
                 Command::Remember { drafts } => {
                     let updates = &self.updates.snapshots;
                     if text.len() <= 768 * 1024 && updates.borrow().is_some() {

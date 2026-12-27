@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use assistant_chat::{Activity, Conversation, Question};
+use assistant_chat::{Activity, Conversation, ModelSettings, Question};
 use axum::extract::ws::{Message, WebSocket};
 use tokio::sync::{Mutex, mpsc, oneshot, watch};
 use tokio::time;
@@ -99,6 +99,7 @@ async fn session(
             thread,
             id,
             model,
+            effort,
             prompt,
             file,
         } = next
@@ -128,7 +129,10 @@ async fn session(
                 socket,
                 histories.entry(thread).or_default(),
                 id,
-                model,
+                ModelSettings {
+                    selector: model,
+                    effort,
+                },
                 question,
                 &mut inbox,
             )
@@ -142,7 +146,7 @@ async fn turn(
     socket: &mut WebSocket,
     chat: &mut Conversation,
     id: String,
-    model: String,
+    model: ModelSettings,
     question: Question,
     inbox: &mut Inbox,
 ) -> Option<Event> {
@@ -182,7 +186,7 @@ async fn turn(
                 Command::Delete { thread } => {
                     send(socket, &Event::Deletion { thread, removed: false }).await?;
                 }
-                Command::Remember { .. } | Command::Browse { .. } | Command::CancelBrowse
+                Command::Remember { .. } | Command::Browse { .. } | Command::Inspect { .. } | Command::CancelBrowse
                     | Command::Stop { .. } | Command::Decide { .. } => (),
                 Command::Ask { id: extra, .. } => send(socket, &Event::Failed { id: extra, message: "Wait for this reply or stop it first.".into() }).await?,
                 }

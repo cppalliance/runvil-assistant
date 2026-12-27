@@ -9,6 +9,7 @@ pub(super) struct Draft {
     pub(super) text: String,
     pub(super) model: String,
     pub(super) title: Option<String>,
+    pub(super) effort: Option<String>,
 }
 
 #[derive(Clone, Default, Deserialize, Serialize)]
@@ -32,6 +33,9 @@ pub(super) struct Attachment {
 #[serde(deny_unknown_fields)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub(super) enum Command {
+    Inspect {
+        model: String,
+    },
     Browse {
         id: String,
         provider: String,
@@ -47,6 +51,7 @@ pub(super) enum Command {
         thread: String,
         id: String,
         model: String,
+        effort: Option<String>,
         prompt: String,
         file: Option<Attachment>,
     },
@@ -64,6 +69,10 @@ pub(super) enum Command {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub(super) enum Event {
+    Levels {
+        model: String,
+        levels: Vec<String>,
+    },
     Ready {
         drafts: Option<Drafts>,
         unsaved: bool,
