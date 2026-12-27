@@ -3,11 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — bind Stop and approvals to both the chat and turn
+## Next story — explain why an oversized MCP request cannot be reviewed
 
-Switch chats during reconnect. Recover the original question.
-Never let a delayed decision or Stop affect another chat with the same
-turn ID. Use the nested TurnKey already used by Steer and RememberFollowUp.
+Block the call before approval when the full formatted arguments exceed
+64 KiB. Give the user and model the exact limit without echoing arguments.
+A corrected request must ask for its own approval.
 
 ## Architecture checkpoint
 
@@ -21,20 +21,23 @@ loader directly until Runvil exposes its engine-independent PluginSet.
 
 Main orchestrates on master. Check all three roles every 30 minutes, at
 each handoff and after compaction per AGENTS.md. Preserve active diffs.
-threads (-1) owns removal.ts, control isolation tests and reconnect
-probes. agent_loop (-2) owns MCP review and Grep diagnostics. desktop
-(-3) owns previewing completed Reads (activity.ts, CSS and test).
-Main owns contracts, desktop and live tests, integration and delivery.
+threads (-1) owns removal.ts and full reload Stop recovery. agent_loop
+(-2) owns MCP errors, discovery diagnostics and Grep correction. desktop
+(-3) owns completed Read links (activity.ts, test, target/read-preview-
+shared.patch). Main owns contracts, desktop/live tests and delivery.
 
 ## Queue after architectural prerequisites
 
-Diff folding UI follows Stop recovery and passage guidance. Next
-chat-scoped controls (-1 target/turn-key, -3 target/turn-key-nested.patch),
-MCP review errors, Read preview UI. Then Grep correction, delete recovery,
-approval jump. Isolate turns before concurrent chats. History deferred.
+Chat-scoped controls are first loop fix after diff folding UI. Next MCP
+review errors (-2 plus target/mcp-approval.patch), Read preview UI,
+Stop over webview reload, Grep correction and approval jump. One active
+turn until subscriptions are isolated. History deferred.
 
 ## Verified state
 
+- Stop and approval now use both chat and turn like Steer. Nested
+  TurnKey. Test stale IDs, same project labels, replay and lost writes
+  via assistant-threads, reconnect, stop-reconnect, reload, queue-reload.
 - Click a diff header to fold it, Alt-click for all. Keep focus and
   Find on visible changes, copy full source. Test diff-preview, file-find,
   find-options, rich-preview.
@@ -43,9 +46,6 @@ approval jump. Isolate turns before concurrent chats. History deferred.
   tool-errors, temporary-read.
 - A dropped Stop retries once after replay of the same unfinished turn.
   A completed turn wins. Test stop-reconnect, escape-stop, queue, reconnect.
-- Tab completes an active @file in place. Focus traversal still works
-  for unavailable results and /model. Test mention-spaces, file-mentions,
-  file-filter, model-command.
 - README.md indexes features and suites. Compare the Codex screenshot in
   Temp, `codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png`.
   At 1121 × 758 CSS pixels, sidebar 250 px, header 34 px, conversation
@@ -57,15 +57,15 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-opened an @mentioned two-file diff at 390 px. Folded individual
-entries and all together. Allowed a single header and denied a separate
-Read. Use --select in disposable profiles.
+switched between two projects with same-named files. Stopped the
+first Read without dispatch, allowed one line only in the second.
+Use --select and assert nested keys in custom live tests.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `42cd11a`. Check 0880b31, diff folding commit.
+Push CI passed through `0880b31`. Check 66875a3, control isolation commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `ab85eb8` (150), all seven outlines.

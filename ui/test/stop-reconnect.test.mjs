@@ -31,7 +31,7 @@ for (const scenario of ["pending approval", "two lost writes", "completed reply"
         if (command.kind === "ask") asks.push({ thread: command.thread, id: command.id });
         if (command.kind === "decide") decisions.push(command);
         if (command.kind === "stop") {
-          stops.push(command.id);
+          stops.push(command.key);
           if (late && stops.length === 1) {
             // The model wins the race. Drop the socket only after Rust commits the answer.
             fixture.finish(" finished before reconnect");
@@ -73,7 +73,7 @@ for (const scenario of ["pending approval", "two lost writes", "completed reply"
     // A second loss must not start a reconnect loop or disable manual Stop.
     if (twice) {
       await card.getByText("echo never-run", { exact: true }).waitFor();
-      assert.deepEqual(stops, [asks[0].id, asks[0].id]);
+      assert.deepEqual(stops, [asks[0], asks[0]]);
       assert.equal(resumes.length, 2);
       assert.ok(await stop.isEnabled());
       await stop.click();
@@ -97,7 +97,7 @@ for (const scenario of ["pending approval", "two lost writes", "completed reply"
     assert.deepEqual(recoveries, twice ? [asks[0], asks[0]] : [asks[0]]);
     assert.equal(asks.length, 1);
     assert.equal(fixture.exchanges.length, 1);
-    const expected = Array(late || stale ? 1 : twice ? 3 : 2).fill(asks[0].id);
+    const expected = Array(late || stale ? 1 : twice ? 3 : 2).fill(asks[0]);
     assert.deepEqual(stops, expected);
 
     if (!stale) {
@@ -110,7 +110,7 @@ for (const scenario of ["pending approval", "two lost writes", "completed reply"
       assert.deepEqual(stops, expected);
       await stop.click();
       await page.locator("article").last().getByText("Stopped", { exact: true }).waitFor();
-      assert.deepEqual(stops, [...expected, asks[1].id]);
+      assert.deepEqual(stops, [...expected, asks[1]]);
       assert.equal(fixture.exchanges.length, 2);
     }
     assert.deepEqual(decisions, []);

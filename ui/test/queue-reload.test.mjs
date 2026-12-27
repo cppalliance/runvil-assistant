@@ -155,7 +155,7 @@ for (const [scenario, steer, missStop, consume] of [
     assert.ok(asks.every(ask => ask.thread === key.thread));
     assert.equal(new Set(asks.map(ask => ask.id)).size, 3);
     assert.deepEqual(commands.map(command => command.kind), steer ? ["steer", "stop"] : ["stop"]);
-    assert.equal(commands.at(-1).id, key.id);
+    assert.deepEqual(commands.at(-1).key, key);
     if (steer) {
       assert.deepEqual(commands[0].key, key);
       assert.equal(commands[0].text, second);

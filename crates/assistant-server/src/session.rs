@@ -281,15 +281,20 @@ async fn next_command(
             }
             continue;
         }
-        if let Command::Stop { id } = next {
+        if let Command::Stop { key } = next {
             if let Some(turn) = active.as_ref() {
-                turn.stop(&id).await;
+                turn.stop(&key).await;
             }
             continue;
         }
-        if let Command::Decide { id, step, decision } = next {
+        if let Command::Decide {
+            key,
+            step,
+            decision,
+        } = next
+        {
             if let Some(turn) = active.as_ref() {
-                turn.decide(&id, step, decision).await;
+                turn.decide(&key, step, decision).await;
             }
             continue;
         }
@@ -302,6 +307,35 @@ mod tests {
     use super::*;
     use crate::drafts::{self, Storage};
     use std::task::{Context, Waker};
+
+    #[test]
+    fn turn_controls_require_one_unambiguous_key() {
+        for fields in [
+            r#""kind":"stop""#,
+            r#""kind":"decide","step":1,"decision":"once""#,
+            r#""kind":"steer","request":"r","text":"Wait""#,
+            r#""kind":"rememberFollowUp","text":"Later""#,
+        ] {
+            let parse = |key: &str| serde_json::from_str::<Command>(&format!("{{{fields},{key}}}"));
+            assert!(matches!(
+                parse(r#""key":{"thread":"a","id":"turn"}"#).unwrap(),
+                Command::Stop { key } | Command::Decide { key, .. } | Command::Steer { key, .. }
+                    | Command::RememberFollowUp { key, .. }
+                    if key.thread == "a" && key.id == "turn"
+            ));
+            for invalid in [
+                r#""id":"turn""#,
+                r#""thread":"a","id":"turn""#,
+                r#""key":{"thread":"a"}"#,
+                r#""key":{"id":"turn"}"#,
+                r#""key":{"thread":"a","id":"turn"},"id":"other""#,
+                r#""key":{"thread":"a","id":"turn","extra":null}"#,
+                r#""key":{"thread":"a","thread":"b","id":"turn"}"#,
+            ] {
+                assert!(parse(invalid).is_err(), "Accepted {fields},{invalid}");
+            }
+        }
+    }
 
     #[tokio::test]
     async fn removing_a_project_while_ask_waits_prevents_a_stale_grant() {

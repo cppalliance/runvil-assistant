@@ -315,11 +315,11 @@ pub enum Command {
     },
     /// Answer a single outstanding approval.
     Decide {
-        /// Identifier of the corresponding request or resource.
-        id: String,
+        /// Expected conversation and turn.
+        key: TurnKey,
         /// One-based tool step within this turn.
         step: u32,
-        /// User choice for this operation. Only Shell can accept a turn grant.
+        /// User choice for this operation.
         decision: Decision,
     },
     /// Redirect the current turn with one queued plain-text message.
@@ -333,8 +333,8 @@ pub enum Command {
     },
     /// Cancel one turn explicitly.
     Stop {
-        /// Identifier of the corresponding request or resource.
-        id: String,
+        /// Expected conversation and turn.
+        key: TurnKey,
     },
 }
 

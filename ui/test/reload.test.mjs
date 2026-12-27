@@ -23,8 +23,8 @@ test("reload keeps the pending decision and its unsent follow-up without sending
       const command = JSON.parse(frame);
       if (command.kind === "ask") asks.push({ thread: command.thread, id: command.id });
       if (command.recover) recovered.push(command.recover);
-      if (command.kind === "decide") decisions.push([command.id, command.step, command.decision]);
-      if (command.kind === "stop") stops.push(command.id);
+      if (command.kind === "decide") decisions.push([command.key, command.step, command.decision]);
+      if (command.kind === "stop") stops.push(command.key);
       if (command.kind === "rememberFollowUp") {
         if (loseClear && command.text === "") {
           loseClear = false;
@@ -159,8 +159,8 @@ test("reload keeps the pending decision and its unsent follow-up without sending
   assert.equal(asks[1].thread, asks[0].thread);
   assert.notEqual(asks[1].id, asks[0].id);
   assert.deepEqual(recovered, [asks[0], asks[1], asks[1], asks[1], asks[2]]);
-  assert.deepEqual(decisions, [[asks[0].id, 1, "once"], [asks[0].id, 2, "once"]]);
-  assert.deepEqual(stops, [asks[1].id, asks[2].id]);
+  assert.deepEqual(decisions, [[asks[0], 1, "once"], [asks[0], 2, "once"]]);
+  assert.deepEqual(stops, [asks[1], asks[2]]);
   assert.equal(fixture.exchanges.length, 4);
   assert.deepEqual(leaks, []);
   for (const { messages } of fixture.exchanges) assert.doesNotMatch(JSON.stringify(messages), /private-follow-up/);

@@ -29,8 +29,8 @@ test("allow Read ranges on one project file across reload, ask again next turn",
     streams.push(events);
     client.onMessage(frame => {
       const command = JSON.parse(frame);
-      if (command.kind === "ask") turns.push(command.id);
-      if (command.kind === "decide") decisions.push([command.id, command.step, command.decision]);
+      if (command.kind === "ask") turns.push({ thread: command.thread, id: command.id });
+      if (command.kind === "decide") decisions.push([command.key, command.step, command.decision]);
       server.send(frame);
     });
     let held = false;
@@ -146,11 +146,12 @@ test("allow Read ranges on one project file across reload, ask again next turn",
   await read.getByText(file, { exact: true }).waitFor();
   await read.getByRole("button", { name: "Allow once" }).waitFor();
   assert.equal(turns.length, 2);
-  assert.notEqual(turns[0], turns[1]);
+  assert.equal(turns[0].thread, turns[1].thread);
+  assert.notEqual(turns[0].id, turns[1].id);
   assert.deepEqual(decisions, [[turns[0], 1, "readFileThisTurn"], [turns[0], 3, "deny"]]);
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await page.getByText("Stopped", { exact: true }).waitFor();
-  assert.deepEqual(streams[1].filter(e => e.id === turns[1]).map(e => [e.kind, e.automatic]), [["read", false]]);
+  assert.deepEqual(streams[1].filter(e => e.id === turns[1].id).map(e => [e.kind, e.automatic]), [["read", false]]);
   assert.equal(fixture.exchanges.length, 3);
   await desktop.close(true);
 });

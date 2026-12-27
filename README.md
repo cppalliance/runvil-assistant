@@ -318,7 +318,9 @@ tool, reconnecting shows the running call with its original arguments.
 The approval buttons stay gone and reconnecting never repeats the call.
 **Stop** cancels the turn. It cannot undo an external action.
 Queued messages stay paused and edits made offline stay in the composer.
-The server checks both the chat and turn before returning activity. It keeps
+The server checks both the chat and turn before returning activity,
+stopping work or applying an approval. Switching chats cannot redirect
+a late approval or Stop to another turn. The server keeps
 the latest turn in memory until the next request, deletion or app shutdown.
 
 If the webview reloads while a turn is pending, it can recover that turn

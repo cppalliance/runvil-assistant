@@ -99,7 +99,8 @@ async fn exercise_session() {
     exercise_picker(&mut socket).await;
 
     for command in [
-        r#"{"kind":"stop","id":"late"}"#,
+        r#"{"kind":"stop","key":{"thread":"thread","id":"late"}}"#,
+        r#"{"kind":"decide","key":{"thread":"other","id":"late"},"step":1,"decision":"once"}"#,
         r#"{"kind":"ask","thread":"thread","id":"test","prompt":"hello","model":" "}"#,
     ] {
         socket.send(Message::text(command)).await.unwrap();

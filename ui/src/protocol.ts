@@ -317,15 +317,15 @@ text: string,
  */
 queue: Array<QueuedText> | null, } | { "kind": "decide",
 /**
- * Identifier of the corresponding request or resource.
+ * Expected conversation and turn.
  */
-id: string,
+key: TurnKey,
 /**
  * One-based tool step within this turn.
  */
 step: number,
 /**
- * User choice for this operation. Only Shell can accept a turn grant.
+ * User choice for this operation.
  */
 decision: Decision, } | { "kind": "steer",
 /**
@@ -341,9 +341,9 @@ request: string,
  */
 text: string, } | { "kind": "stop",
 /**
- * Identifier of the corresponding request or resource.
+ * Expected conversation and turn.
  */
-id: string, };
+key: TurnKey, };
 export type Resume = {
 /**
  * The matching turn id.

@@ -11,14 +11,16 @@ test("a lost Allow needs a new decision and Stop ends the original turn", {
   const decisions = [];
   const requests = [];
   const stops = [];
+  const reconnect = Promise.withResolvers();
   await page.routeWebSocket("**/socket", socket => {
     const server = socket.connectToServer();
-    socket.onMessage(message => {
-      const data = JSON.parse(message);
-      if (data.kind === "ask") requests.push(data.id);
-      if (data.kind === "stop") stops.push(data.id);
-      if (data.kind === "decide") {
-        decisions.push(data);
+    socket.onMessage(async message => {
+      const { kind, thread, id, step, decision, recover, key } = JSON.parse(message);
+      if (recover) await reconnect.promise;
+      if (kind === "ask") requests.push({ thread, id });
+      if (kind === "stop") stops.push(key);
+      if (kind === "decide") {
+        decisions.push([key, step, decision]);
         if (decisions.length === 1) return Promise.all([socket.close(), server.close()]);
       }
       server.send(message);
@@ -36,6 +38,14 @@ test("a lost Allow needs a new decision and Stop ends the original turn", {
   });
   await page.getByRole("button", { name: "Allow once" }).click();
   await page.getByText("Connection lost. The request may have completed.").waitFor();
+  // Resume while a different draft is selected. The recovered approval,
+  // its decision and Stop still belong to the original chat and turn.
+  await page.getByRole("button", { name: "New chat", exact: true }).click();
+  await prompt.fill("Another draft");
+  reconnect.resolve();
+  await page.getByText("Command approval · Ctrl+Alt+A").waitFor();
+  assert.equal(await prompt.inputValue(), "Another draft");
+  await prompt.press("Control+Alt+a");
   await page.getByRole("button", { name: "Deny" }).waitFor();
   assert.equal(await page.locator(".approval").count(), 1);
   assert.equal(await page.locator(".approval pre").textContent(), "echo private");
@@ -51,7 +61,7 @@ test("a lost Allow needs a new decision and Stop ends the original turn", {
   assert.equal(await page.locator(".approval").count(), 0);
   assert.equal(requests.length, 1);
   assert.deepEqual(stops, requests);
-  assert.deepEqual(decisions, ["once", "deny"].map(decision => ({ kind: "decide", id: requests[0], step: 1, decision })));
+  assert.deepEqual(decisions, [[requests[0], 1, "once"], [requests[0], 1, "deny"]]);
   assert.equal(fixture.exchanges.length, 1);
   await desktop.close(true);
 });

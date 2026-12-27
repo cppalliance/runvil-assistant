@@ -242,17 +242,16 @@ impl Subscription {
     }
 
     /// Only an explicit stop for this turn can interrupt its work.
-    pub async fn stop(&self, id: &str) {
-        if id == self.input.id {
+    pub async fn stop(&self, key: &TurnKey) {
+        if matches_turn(&self.input, key) {
             let _ = self.control.send(Control::Stop).await;
         }
     }
 
-    /// Answer a specific outstanding request. Duplicate and stale decisions
-    /// are ignored. Only a command review can grant permission to run
-    /// further commands in this turn.
-    pub async fn decide(&self, id: &str, step: u32, decision: Decision) {
-        if id == self.input.id && self.cursor.can_decide(step) {
+    /// Answer a review this subscription has seen on the exact turn.
+    /// Duplicate and stale decisions are ignored.
+    pub async fn decide(&self, key: &TurnKey, step: u32, decision: Decision) {
+        if matches_turn(&self.input, key) && self.cursor.can_decide(step) {
             let _ = self.control.send(Control::Decide { step, decision }).await;
         }
     }

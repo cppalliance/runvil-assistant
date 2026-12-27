@@ -17,7 +17,7 @@ import { projectPreview } from "./project-preview";
 import { desktopMenus } from "./menus";
 import { titlebar } from "./titlebar";
 import type { Selection } from "./attachment";
-import type { Draft, Drafts, Instructions, QueuedText, RestoredTurn, TurnInput } from "./protocol";
+import type { Draft, Drafts, Instructions, QueuedText, RestoredTurn, TurnInput, TurnKey } from "./protocol";
 import { interruptedTurn, rememberProject, rememberTurn, selectedProject } from "./turn-recovery";
 import { connect } from "./connection";
 import type { Offline } from "./connection";
@@ -253,7 +253,7 @@ type Pending = Outgoing & {
   usage: Usage | undefined;
   model: string;
   effort: string | null;
-  id: string;
+  key: TurnKey;
   chat: Chat;
   started: number;
   view: ReturnType<typeof turn>;
@@ -799,7 +799,7 @@ element("model-form", HTMLFormElement).onsubmit = event => {
 function stopTurn() {
   if (!pending || pending.chat !== active || pending.stopping) return;
   pending.stopping = "requested";
-  transmit({ kind: "stop", id: pending.id });
+  transmit({ kind: "stop", key: pending.key });
   pending.view.activity.stop();
   refresh();
 }
@@ -835,7 +835,7 @@ function fitsPrompt(text: string) {
 // Only the user's own follow-up belongs to the running turn.
 function rememberFollowUp() {
   if (!pending || !online) return;
-  const { chat, id, rememberedFollowUp, retryDraft } = pending;
+  const { chat, key, rememberedFollowUp, retryDraft } = pending;
   // A retry temporarily fills an empty composer. Reassert that empty value
   // on reconnect in case the previous socket lost the user's clear.
   const value = retryDraft ? "" : chat.queue.editing?.draft.prompt ?? chat.text;
@@ -845,7 +845,6 @@ function rememberFollowUp() {
   const changed = rows.length !== previous?.length
     || rows.some((row, i) => row.id !== previous[i]?.id || row.text !== previous[i].text);
   if (!changed && text === rememberedFollowUp?.text) return;
-  const key = { thread: chat.id, id };
   // Enqueue and clear the draft together. Typing alone never resends the rows.
   if (transmit({ kind: "rememberFollowUp", key, text, queue: changed ? rows : null })) {
     pending.rememberedFollowUp = { text, queue: rows };
@@ -939,8 +938,7 @@ function steerQueued(message: QueuedMessage) {
   if (!pending || !active || pending.chat !== active || pending.stopping || !online) return;
   const followUps = active.queue;
   if (followUps.steering || !followUps.messages.includes(message) || message.files.length || message.quotes.length) return;
-  const key = { thread: active.id, id: pending.id };
-  if (!transmit({ kind: "steer", key, request: message.id, text: message.prompt })) {
+  if (!transmit({ kind: "steer", key: pending.key, request: message.id, text: message.prompt })) {
     followUps.pause(false);
   } else {
     followUps.steering = message;
@@ -976,14 +974,14 @@ function startTurn(
 
 // Sharing the rendering path must never imply sharing the send action.
 function displayTurn(chat: Chat, message: Outgoing, input: TurnInput, recovery?: RestoredTurn) {
-  const { id, model, instructions } = input;
+  const { thread, id, model, instructions } = input;
   const started = performance.now() - (recovery?.elapsedMs ?? 0);
   if (chat === active) markUnread(chat.button, false);
   chat.history.record(message.prompt);
   chat.model = model;
   const view = turn(message, { model, inProject: chat.project !== null, instructions, started });
   pending = {
-    ...message, id, chat, model, usage: chat.usage, effort: chat.effort, started, view, seen: 0,
+    ...message, key: { thread, id }, chat, model, usage: chat.usage, effort: chat.effort, started, view, seen: 0,
     rememberedFollowUp: { text: recovery?.followUp ?? "", queue: recovery?.queue ?? [] },
   };
   chat.body.append(view.row);
@@ -1087,12 +1085,12 @@ function retractRetryDraft(turn: Pending) {
 function retryStop() {
   if (pending?.stopping !== "replay" || pending.seen !== pending.replay?.through) return;
   pending.stopping = "retried";
-  transmit({ kind: "stop", id: pending.id });
+  transmit({ kind: "stop", key: pending.key });
 }
 
 function resumeTurn(resume: Resume | null) {
   if (!pending) return;
-  if (!resume || pending.id !== resume.id) {
+  if (!resume || pending.key.id !== resume.id) {
     // The prompt was already offered at disconnect and may have been cleared.
     interrupt("Connection lost. The request may have completed.", false);
     return;
@@ -1194,7 +1192,7 @@ function receive(event: Event) {
     refresh();
     return;
   }
-  if (!pending || event.id !== pending.id) return;
+  if (!pending || event.id !== pending.key.id) return;
   if (event.kind === "steerRejected") {
     // Rejections are socket responses, never part of the replay cursor.
     if (event.request === pending.chat.queue.steering?.id) {
@@ -1207,7 +1205,7 @@ function receive(event: Event) {
   if (event.kind !== "preview") pending.seen++;
   if (pending.replay && pending.seen > pending.replay.through) delete pending.replay;
   const follow = pending.chat === active && atBottom() && !find.hasMatch();
-  const { view, started } = pending;
+  const { view, started, key } = pending;
   switch (event.kind) {
     case "mcp":
     case "passages":
@@ -1218,8 +1216,8 @@ function receive(event: Event) {
     case "review":
       view.activity.review(event, ("automatic" in event && event.automatic)
         || (pending.replay && pending.replay.approval !== event.step) ? undefined : decision => {
-        if (!pending || pending.id !== event.id || pending.chat !== active || pending.stopping || !online) return false;
-        const ok = transmit({ kind: "decide", id: event.id, step: event.step, decision });
+        if (!pending || pending.key !== key || pending.chat !== active || pending.stopping || !online) return false;
+        const ok = transmit({ kind: "decide", key: pending.key, step: event.step, decision });
         if (ok) {
           refresh();
           prompt.focus();
@@ -1303,7 +1301,7 @@ function disconnected(state: Offline) {
 }
 
 const { transmit, reconnect } = connect(receive, disconnected, () => {
-  if (pending) return { recover: { thread: pending.chat.id, id: pending.id }, seen: pending.seen, restore: false };
+  if (pending) return { recover: pending.key, seen: pending.seen, restore: false };
   const recover = restored ? null : interruptedTurn();
   return { recover, seen: 0, restore: recover !== null };
 });

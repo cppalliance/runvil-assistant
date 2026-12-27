@@ -89,7 +89,7 @@ for (const [check, filename, calls, outcomes = calls.map(() => "completed")] of 
     page.on("websocket", socket => {
       socket.on("framesent", ({ payload }) => {
         const message = JSON.parse(String(payload));
-        if (message.kind === "ask") asks.push({ id: message.id, model: message.model });
+        if (message.kind === "ask") asks.push({ thread: message.thread, id: message.id, model: message.model });
         if (message.kind === "decide") decisions.push(message);
       });
       socket.on("framereceived", ({ payload }) => {
@@ -152,7 +152,7 @@ for (const [check, filename, calls, outcomes = calls.map(() => "completed")] of 
       const id = asks[0].id;
       assert.equal(final.id, id);
       assert.deepEqual(decisions, outcomes.map((outcome, i) => ({
-        kind: "decide", id, step: i + 1, decision: outcome === "declined" ? "deny" : "once",
+        kind: "decide", key: { thread: asks[0].thread, id }, step: i + 1, decision: outcome === "declined" ? "deny" : "once",
       })));
       assert.deepEqual(events.slice(0, -1).map(e => [e.id, e.step, e.kind, e.outcome]),
         calls.flatMap((call, i) => [
