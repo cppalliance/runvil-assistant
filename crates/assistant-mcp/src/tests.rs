@@ -140,6 +140,27 @@ async fn only_the_same_chat_reuses_its_run_across_selected_turns() {
 }
 
 #[tokio::test]
+async fn a_failed_lookup_resets_only_the_requesting_chat() {
+    let mut fixture = Fixture::start(vec![tool("greet")]).await;
+    let first = fixture.connect("demo").await.unwrap();
+    let other = ThreadPlugins::default();
+    let second = fixture.select(&other, "demo", "chat").await.unwrap();
+    let before = fixture.requests.lock().unwrap().len();
+
+    // Simulate a single lookup with the server configuration unavailable.
+    let keys = std::mem::replace(&mut fixture.keys, KeyStore::in_memory());
+    let failed = fixture.select(&other, "demo", "chat").await;
+    assert!(matches!(failed, Err(UNAVAILABLE)));
+    fixture.keys = keys;
+
+    let resumed = fixture.connect("demo").await.unwrap();
+    assert!(Arc::ptr_eq(&first.run, &resumed.run));
+    assert_eq!(fixture.requests.lock().unwrap().len(), before);
+    let retry = fixture.select(&other, "demo", "chat").await.unwrap();
+    assert!(!Arc::ptr_eq(&second.run, &retry.run));
+}
+
+#[tokio::test]
 async fn stopping_a_settings_recheck_preserves_the_live_run_and_serializes_selection() {
     use std::sync::mpsc;
 
@@ -219,7 +240,7 @@ async fn changed_or_disabled_settings_cannot_reuse_an_approved_route() {
     let first = fixture.connect("demo").await.unwrap();
     let call = ToolCall::from_parts("id", "mcp_demo__greet", json!({"who":"Ada"})).unwrap();
     let server = fixture.keys.mcp_server("demo").unwrap();
-    let changed = McpServerInput {
+    let mut changed = McpServerInput {
         enabled: Some(true),
         limits: None,
         target: McpTargetInput::Remote {
@@ -239,7 +260,8 @@ async fn changed_or_disabled_settings_cannot_reuse_an_approved_route() {
     server.update_with(&changed, &McpEnv::empty()).unwrap();
     assert_eq!(first.call(&call).await.unwrap_err(), UNAVAILABLE);
     assert_eq!(fixture.requests.lock().unwrap().len(), 2);
-    let next = fixture.connect("demo").await.unwrap();
+    let other = ThreadPlugins::default();
+    let next = fixture.select(&other, "demo", "chat").await.unwrap();
     assert!(!Arc::ptr_eq(&first.run, &next.run));
     assert_eq!(fixture.requests.lock().unwrap().len(), 4);
     assert!(
@@ -247,10 +269,21 @@ async fn changed_or_disabled_settings_cannot_reuse_an_approved_route() {
             .unwrap()
             .contains("private-revision")
     );
-    server.set_enabled(false).unwrap();
-    assert!(fixture.connect("demo").await.is_err());
+    // A successful replacement supersedes the first host even after a revert.
+    let McpTargetInput::Remote { headers, .. } = &mut changed.target else {
+        unreachable!()
+    };
+    headers.truncate(1);
+    server.update_with(&changed, &McpEnv::empty()).unwrap();
     assert_eq!(next.call(&call).await.unwrap_err(), UNAVAILABLE);
     assert_eq!(fixture.requests.lock().unwrap().len(), 4);
+    let reverted = fixture.connect("demo").await.unwrap();
+    assert!(!Arc::ptr_eq(&first.run, &reverted.run));
+    assert_eq!(fixture.requests.lock().unwrap().len(), 6);
+    server.set_enabled(false).unwrap();
+    assert!(fixture.connect("demo").await.is_err());
+    assert_eq!(reverted.call(&call).await.unwrap_err(), UNAVAILABLE);
+    assert_eq!(fixture.requests.lock().unwrap().len(), 6);
 }
 
 #[tokio::test]

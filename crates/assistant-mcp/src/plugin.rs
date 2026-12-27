@@ -117,10 +117,9 @@ impl Installation {
         let (mut hosts, loaded) = tokio::task::spawn_blocking(move || (hosts, load()))
             .await
             .map_err(|_| UNAVAILABLE)?;
+        // A failed lookup in one chat must not evict another chat's live host.
         if let Ok((host, _)) = &loaded {
             hosts.insert(server.to_owned(), Arc::downgrade(host));
-        } else {
-            hosts.remove(server);
         }
         loaded
     }

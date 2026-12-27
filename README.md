@@ -232,8 +232,10 @@ Queued follow-ups and later turns do not inherit this selection.
 Select the same server again in this chat to reuse its catalog. Even
 after **Stop**, each call still needs its own approval. Runvil checks
 the server settings again on selection and before dispatch. A change
-invalidates the old route. To refresh a server's tools after the server
-itself changes, start a new chat.
+invalidates the old route. If a settings lookup fails, only the chat
+that tried to connect loses its catalog. Other chats can keep using
+theirs once Runvil verifies the same settings. To refresh a server's
+tools after the server itself changes, start a new chat.
 
 Each proposed call shows the server, original tool name and JSON arguments.
 Choose **Deny** to skip it or **Allow once** to send those arguments and

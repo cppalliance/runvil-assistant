@@ -3,11 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — preserve other chats on a failed MCP settings lookup
+## Next story — explain invalid MCP arguments before a corrected call
 
-Select the same server in two chats. After a failed settings check,
-only the affected chat should need a fresh run. A changed or disabled
-server must still block dispatch. Verify with assistant-mcp and desktop.
+On a typed invalid arguments error, give safe guidance to the user and
+model. Do not retry or include private diagnostics. Verify the next call
+uses a fresh approval. Apply -2 target/mcp-invalid.patch in main.
 
 ## Architecture checkpoint
 
@@ -21,22 +21,25 @@ loader directly until Runvil exposes its engine-independent PluginSet.
 
 Main orchestrates on master. Check all three roles every 30 minutes, at
 each handoff and after compaction per AGENTS.md. Preserve active diffs.
-threads (-1) prepared MCP recheck, approval expiry (chat/activity.rs)
-and removal.ts (target/delete-caller.patch). Prototypes chat recovery.
+threads (-1) prepared approval expiry (chat/activity.rs), removal.ts
+(target/delete-caller.patch) and target/history cache. Studies Read grants.
 agent_loop (-2) owns ui/test/mcp.test.mjs + target/mcp-invalid.patch,
-pre-MCP admission (chat conversation.rs, turn.rs + input-limit test).
-desktop (-3) prepared @ spaces, approval focus regression, prior turn
-tests. Working on Grep paths in Copy as Markdown.
+pre-MCP admission (chat conversation.rs, turn.rs + input-limit test)
+and isolated MCP live test preparation. desktop (-3) prepared @ spaces,
+approval focus regression and prior turn tests. Working on Grep paths.
 
 ## Queue after architectural prerequisites
 
-Steer recovery UI landed after timeout + large Read. Next two loop
-stories are MCP lookup isolation + invalid arguments, then @ spaces UI.
-Follow with approval expiry, pre-MCP admission and approval focus UI.
-Then transcript on reload, delete recovery and range Read grants.
+MCP lookup isolation is the first loop story after steering UI. Next
+invalid arguments, then @ spaces UI. Follow with approval expiry, pre-MCP
+admission and approval focus UI. Then transcript on reload, delete
+recovery and range Read grants.
 
 ## Verified state
 
+- MCP selection failures clear only the requesting chat's run. Other
+  chats revalidate the effective configuration and reuse live catalogs.
+  Test assistant-mcp, mcp and model-tools.
 - Reconnect unlocks an unconfirmed Steer without repeating it. Exact
   ID and text reconcile a late confirmation without losing edited drafts.
   Test steer-reconnect, steer, queue-reload, queue-edit, reconnect, reload.
@@ -49,9 +52,6 @@ Then transcript on reload, delete recovery and range Read grants.
 - Working for… ticks after one second and catches up on reload from
   elapsedMs. The opt-in CLI reports wait phase every 20s. Test working-time,
   live-progress, projects, reload, reconnect, mcp, command-grant.
-- Filter files searches collapsed folders with spaces, preserving draft,
-  expanded tree and @ cancellation. Test file-filter, file-mentions,
-  project-files, file-viewer and file-options. See target/file-filter.png.
 - MCP selection lasts one turn. Recheck settings before dispatch, even
   after catalog reuse. No file grant. Limit 64 tools and 64 KiB.
 - README.md indexes features and suites. Compare the Codex screenshot in
@@ -65,15 +65,15 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-dropped a Steer before admission on each of two Read approvals. Both
-rows recovered paused, one project Read succeeded and one attachment
-was denied. No automatic resend or duplicate decisions.
+opened and dismissed MCP twice with no server selected. Allowed one
+project Read and denied one attachment. Cross-chat settings loss and
+recovery used isolated Runvil fixtures.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `0fc5017`. Check dd9e334, steering commit.
+Push CI passed through `dd9e334`. Check c9d2553, MCP lookup commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `ab85eb8` (150), all seven outlines.
