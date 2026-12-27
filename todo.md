@@ -3,12 +3,13 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — inspect a unified diff
+## Next story — include reviewed project instructions
 
-Open a local or attached .diff or .patch file. Render numbered hunks
-in the side panel, keep exact source for copy and the Rich preview
-toggle. Invalid or oversized text should open as source. No file reads
-based on patch paths. See bundle 996625, 34058 and 270627.
+Open the project's AGENTS.md or AGENTS.override.md in Files, switch to
+source, choose Use for this turn, then send. Share only the reviewed
+snapshot (up to 32 KiB), omit it from future requests and never grant
+tool permissions. See ../codex/codex-rs/core/src/agents_md.rs. Leave
+automatic loading for future project trust support.
 
 ## Architecture checkpoint
 
@@ -27,20 +28,22 @@ a time. A full reload or process restart differs from socket recovery.
 
 Main owns master, shared contracts, desktop tests and pushes. Agent 1 owns
 threads in runvil-assistant-1, Agent 2 the loop in -2, Agent 3 UI in -3.
-Sync detached worktrees after each integration. For diffs, 1 owns
-unified-diff.ts, 2 researches dynamic tools, 3 the preview and CSS.
+Sync detached worktrees after each integration. For project instructions,
+1 owns project-instructions.test.mjs, 2 chat input and conversation,
+3 the option and composer chip. Main owns the protocol and UI integration.
 Never stage stale snapshots, commit in a worktree or create branches.
 
 ## Queue after architectural prerequisites
 
-Steer and MCP landed (2 loop, 0 UI). Land diff preview for the UI
-story, then reset. Deliver prerequisite UI first.
-
-1. Progressive tool discovery. Reference ../lean/crates-engine/runvil-engine/
-   read-only and ../codex/codex-rs/core/src/mcp_tool_exposure.rs.
-2. Provider context enrichment, navigation and history compaction.
+Steer, MCP and diff preview completed a cycle (2 loop, 1 UI). Reset.
+Deliver blocking UI first. Count outcomes. Next focus on context
+enrichment and recovery. Continue to seek a public dynamic tool API.
+See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
 
 ## Verified state
+
+- Diff preview (996625, 34058, 270627) works on unified .diff and .patch
+  snapshots. Check diff-preview. No live Git comparisons yet.
 
 - The per-turn picker lists enabled names without connecting. One server
   via assistant-mcp (plugin 870871e2). Display real tool and JSON, separate
@@ -73,15 +76,20 @@ story, then reset. Deliver prerequisite UI first.
 Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. Use local fixtures, no live
 provider calls. Full desktop suite for shared test infrastructure or
-unclear scope, PRs, nightly, manual runs and portable ZIP. Portable suite running on MCP. See `tools/build-portable.ps1`.
+unclear scope, PRs, nightly, manual runs and portable ZIP. All 55 scenarios
+passed on ZIP `c649b1d` in 405s. See `tools/build-portable.ps1`.
 
-Push CI passed through `aa89bd7`. Check the MCP commit. No open PR
+Push CI passed through `c649b1d`. Check diff preview. No open PR
 at last check. Monitor each push and PR feedback. Never wait for CI.
 
 VibeLight ran at `fd16e28` (offset 100 from `7c15d22`). Next due at 150. Recount with `git rev-list --count 7c15d22..HEAD`.
 Reproduce slow storage before changing startup.
 
 ## Runvil gaps for the owner
+
+- GetDynamicTools, CallDynamicTool and argument validation are private in
+  runvil-runtime (execute/scope.rs, scheduler/tool_call.rs) and runvil-lua.
+  Need standalone discovery and validated resolution over rendered tools.
 
 - Runvil VFS lists the entire directory before applying the limit. Need
   bounded enumeration and atomic no-follow file reads. The linked MCP

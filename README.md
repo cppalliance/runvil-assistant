@@ -286,9 +286,16 @@ the panel. Choose **Copy file contents** to copy the original text,
 including its original line breaks. If copying fails, the file stays
 open so you can try again.
 
-Markdown files up to 64 KiB open with formatting. Toggle **Rich preview**
+Open a unified `.diff` or `.patch` from Files or an attachment to compare
+removed and added lines with their original and new line numbers.
+This preview displays text only. Opening it does not read the paths in
+the patch or apply any changes. Unsupported, incomplete or oversized
+patches open as plain text. The viewer formats up to 10,000 lines.
+
+Markdown files and supported patches up to 64 KiB open with formatting.
+Toggle **Rich preview**
 under **File viewer options** to see the source or the formatted document.
-This choice applies to other Markdown files in the same chat for this
+This choice applies to other supported files in the same chat for this
 session. HTML appears as text and the preview loads no external images.
 **Copy file contents** always copies the source. Larger documents open as
 plain text.
@@ -563,6 +570,7 @@ Choose the desktop suites that cover the change. For example, `paste`
 checks long clipboard text, `files` checks on-request sharing,
 `steer` checks in-turn instructions, approval order, Stop and replay,
 `mcp` checks server selection, discovery and approvals with a local fixture,
+`diff-preview` checks numbered changes, literal fallback, Find and source copy,
 `effort-refresh` checks reasoning choices during provider updates,
 `image-copy` checks the clipboard at different zoom levels,
 `escape-stop` checks cancellation and controls that handle Escape first,

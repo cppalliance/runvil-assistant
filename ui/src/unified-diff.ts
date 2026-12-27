@@ -1,0 +1,68 @@
+export type DiffLine = { text: string; oldNumber: number | null; newNumber: number | null };
+export type DiffHunk = { header: string; lines: DiffLine[] };
+export type DiffFile = { headers: string[]; hunks: DiffHunk[] };
+
+const maxBytes = 64 * 1024;
+const maxLines = 10_000;
+const noNewline = "\\ No newline at end of file";
+const gitMetadata = /^(?:index [a-f0-9]+\.\.[a-f0-9]+(?: [0-7]{6})?|(?:new file|deleted file|old|new) mode [0-7]{6}|(?:copy|rename) (?:from|to) .+|(?:dis)?similarity index (?:100|\d{1,2})%)$/u;
+
+// Parse the whole patch or leave the source view intact. File names and
+// hunk labels are display text only, including any timestamps or tabs.
+export function parseDiff(source: string): DiffFile[] | undefined {
+  if (source.length > maxBytes || source.includes("\0") || new TextEncoder().encode(source).length > maxBytes) return;
+  const rows = source.split(/\r?\n/u, maxLines + 2);
+  if (rows.at(-1) === "") rows.pop();
+  if (rows.length > maxLines) return;
+  let index = 0;
+
+  function readHunk(header: string): DiffHunk | undefined {
+    const range = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?:[ \t].*)?$/u.exec(header);
+    if (!range) return;
+    let old = Number(range[1]), before = Number(range[2] ?? 1);
+    let next = Number(range[3]), after = Number(range[4] ?? 1);
+    if (!Number.isSafeInteger(old + before) || !Number.isSafeInteger(next + after)
+      || (before && !old) || (after && !next)) return;
+
+    // Count body rows before looking for another file. A removed line may
+    // itself begin with "--- " and an added line with "+++ ".
+    const lines: DiffLine[] = [];
+    let changed = false;
+    while (before || after) {
+      const text = rows[index++];
+      if (!text || ![" ", "+", "-"].includes(text.charAt(0))) return;
+      const oldNumber = text.startsWith("+") ? null : old++;
+      const newNumber = text.startsWith("-") ? null : next++;
+      if (oldNumber !== null && --before < 0) return;
+      if (newNumber !== null && --after < 0) return;
+      if (!text.startsWith(" ")) changed = true;
+      lines.push({ text, oldNumber, newNumber });
+      if (rows[index] === noNewline) {
+        if ((oldNumber !== null && before) || (newNumber !== null && after)) return;
+        lines.push({ text: noNewline, oldNumber: null, newNumber: null });
+        index++;
+      }
+    }
+    if (changed) return { header, lines };
+  }
+
+  const files: DiffFile[] = [];
+  while (index < rows.length) {
+    const start = index;
+    if (/^diff --git \S+ .*\S$/u.test(rows[index] ?? "")) {
+      index++;
+      while (gitMetadata.test(rows[index] ?? "")) index++;
+    }
+    if (!/^---[ \t]+\S/u.test(rows[index++] ?? "") || !/^\+\+\+[ \t]+\S/u.test(rows[index++] ?? "")) return;
+    const headers = rows.slice(start, index);
+    const hunks: DiffHunk[] = [];
+    while (rows[index]?.startsWith("@@")) {
+      const hunk = readHunk(rows[index++] ?? "");
+      if (!hunk) return;
+      hunks.push(hunk);
+    }
+    if (!hunks.length) return;
+    files.push({ headers, hunks });
+  }
+  return files.length ? files : undefined;
+}

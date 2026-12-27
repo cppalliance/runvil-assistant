@@ -1,5 +1,6 @@
 import { copyNotice } from "./clipboard";
 import type { findInView } from "./find";
+import { renderDiff } from "./diff-preview";
 import { renderMarkdown } from "./markdown";
 import { menuNavigation } from "./menus";
 import type { projectFiles } from "./project-files";
@@ -185,9 +186,11 @@ function fileOptions(
     menu.hidePopover();
     trigger.focus();
   };
+  let render: typeof renderMarkdown | undefined;
   const setRich = (enabled: boolean) => {
     clearView();
-    const rendered = enabled && renderMarkdown(preview, source.textContent);
+    const rendered = enabled && !!render && render(preview, source.textContent);
+    if (enabled && !rendered) rich.hidden = true;
     if (!rendered) preview.replaceChildren();
     preview.hidden = !rendered;
     source.hidden = wrap.hidden = rendered;
@@ -196,7 +199,7 @@ function fileOptions(
   rich.onclick = () => {
     const current = chat();
     setRich(preview.hidden === true);
-    if (current) current.richPreview = !preview.hidden;
+    if (current && !rich.hidden) current.richPreview = !preview.hidden;
     dismiss();
   };
   copy.onclick = () => {
@@ -214,9 +217,12 @@ function fileOptions(
     // Copy always reads the unchanged source. Limit synchronous parsing
     // to the same 64 KiB accepted for an inline text attachment.
     source.textContent = file?.text ?? "";
-    rich.hidden = !file || file.name.lastIndexOf(".") < 1
-      || !/\.(?:markdown|md|mdown|mdx|mkd)$/iu.test(file.name)
-      || new TextEncoder().encode(file.text).length > 64 * 1024;
+    render = undefined;
+    if (file && file.name.lastIndexOf(".") > 0 && new TextEncoder().encode(file.text).length <= 64 * 1024) {
+      if (/\.(?:diff|patch)$/iu.test(file.name)) render = renderDiff;
+      else if (/\.(?:markdown|md|mdown|mdx|mkd)$/iu.test(file.name)) render = renderMarkdown;
+    }
+    rich.hidden = !render;
     setRich(!rich.hidden && (chat()?.richPreview ?? true));
     trigger.hidden = !file;
     if (!file) source.hidden = true;
