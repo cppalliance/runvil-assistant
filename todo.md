@@ -6,11 +6,11 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Open a Shell row and copy just its script or just its output. Show
-the actual exit code separately and label empty output. The model
-still gets the original Runvil reply. Test the real plugin, clipboard
-failure and literal markup. See codex.shell.copyCommand, codex.shell.copyOutput,
-codex.shell.noOutput and execFooter.exitCode.
+See how much context is in use after a reply. Follow the Codex composer
+indicator and tooltip when both the model profile and last response
+report counts. Hide it when unknown. Test model changes, chat switching,
+and a multi-call turn. Read Model::model_info().context and response.usage()
+from Runvil. Avoid double counting intermediate requests or reasoning.
 
 ## Where to resume
 
@@ -30,13 +30,13 @@ No engine or orchestration runner. Each approved call can use the turn's
 private runvil-vfs memory files. The approval shows the attachment copy's
 virtual path. The desktop test verifies the copy disappears on the next
 turn. No host mounts. Expanding Worked for, Ran
-a command, then Shell shows the output. Each decision is scoped to both
-turn and step. See README.md for commands.
+a command, then Shell shows copyable script, output and the reported exit
+code. Each decision is scoped to both turn and step. See README.md for commands.
 Ctrl+K searches chat titles and draft text. The desktop supports Ctrl+B,
 Ctrl+Shift+S, Ctrl+Alt+Left and Right, bracket
 equivalents and Ctrl+Alt+A for the next chat waiting for approval.
 Long replies can be read while streaming. Scroll to bottom resumes following.
-Check Actions and PR feedback after each commit. Green through f2b9e19.
+Check Actions and PR feedback after each commit. Green through 8e027c4.
 The real WebView2 test uses a temporary standard
 user on disposable GitHub runners, with its own profile. Verify each push.
 
@@ -64,7 +64,7 @@ and transitions in the running app.
 ## Candidates
 
 - Resume a full conversation and recover after a broken socket.
-- Show model usage and remaining context when the provider reports it.
+- Let the user find models through the Runvil client, where supported.
 - Surface draft write failures immediately and add explicit draft deletion.
 - Leave GitHub login and other expensive optional integrations until late.
 

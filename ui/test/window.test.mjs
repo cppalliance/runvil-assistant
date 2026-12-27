@@ -162,6 +162,7 @@ async function checkShell(page, prompt, fixture) {
   assert.equal(fixture.exchanges.length, first + 1);
   const replies = fixture.exchanges.at(-1).messages.filter(m => m.role === "tool");
   assert.equal(replies.length, 2);
+  assert.match(JSON.stringify(replies[0]), /Exit code: 0/);
   assert.match(JSON.stringify(replies[0]), /42 is from the snapshot/);
   assert.match(JSON.stringify(replies[1]), /declined/);
   fixture.finish(" again");
@@ -172,9 +173,27 @@ async function checkShell(page, prompt, fixture) {
   await row.locator("pre").filter({ hasText: "42" }).last().waitFor();
   assert.match(await row.locator("pre").last().textContent(), /declined/);
   const output = row.locator("pre").nth(1);
-  assert.match(await output.textContent(), /42 is from the snapshot/);
+  assert.equal(await output.textContent(), "42 is from the snapshot\n");
+  await row.getByText("Exit code 0", { exact: true }).waitFor();
+  const command = row.getByRole("button", { name: "Copy command" });
+  const copy = row.getByRole("button", { name: "Copy output" });
+  await command.click();
+  await row.getByText("Copy failed", { exact: true }).waitFor();
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async text => { window.copiedValue = text; };
+  });
+  await row.getByRole("button", { name: "Copy failed" }).press("Enter");
+  await row.getByRole("button", { name: "Copied" }).waitFor();
+  assert.equal(await page.evaluate(() => window.copiedValue), "cat /report.txt");
+  await copy.click();
+  await page.waitForFunction(() => window.copiedValue === "42 is from the snapshot\n");
   await page.waitForFunction(node => node.getBoundingClientRect().bottom <=
     node.closest(".transcript").getBoundingClientRect().bottom, await output.elementHandle());
+  await page.waitForFunction(node => {
+    const arrow = document.getElementById("latest");
+    return arrow.getAttribute("aria-hidden") === "true"
+      || node.getBoundingClientRect().bottom <= arrow.getBoundingClientRect().top;
+  }, await row.locator(".shell-result").first().elementHandle());
   if (process.env.ASSISTANT_SCREENSHOT) {
     await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../activity.png"), scale: "css" });
   }
@@ -197,6 +216,11 @@ async function checkShell(page, prompt, fixture) {
   await row.getByText(/Worked for/).click();
   await row.getByText("Ran 2 commands", { exact: true }).click();
   assert.equal(await row.locator("details details details").count(), 2);
+  await row.getByText("Shell · printf pear > /note", { exact: true }).click();
+  await row.getByText("No output", { exact: true }).waitFor();
+  assert.equal(await row.getByRole("button", { name: "Copy output" }).count(), 0);
+  await row.getByText("Shell · cat /note; cat /report.txt", { exact: true }).click();
+  await row.getByText(/^Exit code [1-9]/).waitFor();
   fixture.requestCommands("printf canceled");
   await prompt.fill("Stop before execution");
   await prompt.press("Enter");

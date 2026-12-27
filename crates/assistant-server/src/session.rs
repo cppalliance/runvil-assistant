@@ -185,11 +185,13 @@ async fn forward(
         Activity::Output {
             step,
             approved,
+            exit,
             text,
         } => Event::Output {
             id,
             step,
             approved,
+            exit,
             text,
         },
     };

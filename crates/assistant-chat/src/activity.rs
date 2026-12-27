@@ -27,6 +27,8 @@ pub enum Activity {
         step: u32,
         /// Whether permission was granted.
         approved: bool,
+        /// Shell status when the plugin supplied one.
+        exit: Option<i32>,
         /// The plugin output or a safe description of the failure.
         text: String,
     },
@@ -65,17 +67,15 @@ pub(super) async fn review(
     } else {
         Err("The user declined this command.")
     };
-    let (text, reply) = match result {
-        Ok(text) => {
-            let reply = ToolReply::text(call, &text);
-            (text, reply)
-        }
-        Err(message) => (message.to_owned(), ToolReply::error(call, message)),
+    let (text, exit, reply) = match result {
+        Ok(result) => (result.output, result.exit_code, result.reply),
+        Err(message) => (message.to_owned(), None, ToolReply::error(call, message)),
     };
     progress
         .send(Activity::Output {
             step,
             approved,
+            exit,
             text,
         })
         .await

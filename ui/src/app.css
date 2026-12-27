@@ -370,7 +370,7 @@
 
   .history summary:hover { color: var(--ink); }
 
-  .approval pre, .history pre {
+  .approval pre {
     padding: 12px;
     max-height: 30dvh;
     white-space: pre-wrap;
@@ -380,6 +380,49 @@
     color: var(--ink);
     border-radius: 12px;
     line-height: 1.45;
+  }
+
+  .shell-result {
+    margin-block-start: 8px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    overflow: hidden;
+    color: var(--ink);
+  }
+
+  .shell-result > div { position: relative; }
+
+  .shell-result pre {
+    margin: 0;
+    padding: 8px 34px 8px 8px;
+    max-height: 9rem;
+    overflow: auto;
+    font: 500 13px/1.5 Consolas, monospace;
+  }
+
+  .script pre { white-space: pre-wrap; }
+
+  .script pre::before {
+    content: "$ ";
+    color: var(--secondary);
+  }
+
+  .shell-result .copy {
+    position: absolute;
+    inset: 2px 4px auto auto;
+    min-height: 26px;
+    width: 26px;
+    background: var(--panel);
+    color: var(--secondary);
+    font-size: 12px;
+  }
+
+  :where(.shell-result) p {
+    padding: 6px 10px;
+    border-top: 1px solid var(--line);
+    color: var(--secondary);
+    font-size: 12px;
   }
 
   .approval .allow {
@@ -411,6 +454,7 @@
   .copy [role="status"]:empty { display: none; }
 
   @media (hover: hover) {
+    .shell-result > div:not(:hover, :focus-within) .copy:not(.feedback),
     article:not(:hover, :focus-within) .answer-actions:not(:has(.feedback)) {
       opacity: 0;
     }

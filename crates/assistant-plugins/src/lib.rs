@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use harness_plugin_loader::{HostResources, insert_plugin};
 use runvil_plugin::{Pack, PackRegistry, ToolCallOrigin, ToolContext, ToolFiles};
-use runvil_types::{BoxFuture, ToolCall, ToolCaller, ToolExecutor, ToolId, ToolOffer};
+use runvil_types::{BoxFuture, ToolCall, ToolCaller, ToolExecutor, ToolId, ToolOffer, ToolReply};
 use runvil_vfs::{Access, MemoryBackend, Origin, VfsError, VfsOp, VfsOutcome, VfsRef};
 use tokio::sync::{mpsc, oneshot};
 
@@ -21,6 +21,42 @@ impl ToolFiles for Files {
 struct Request {
     call: ToolCall,
     result: oneshot::Sender<Result<String, &'static str>>,
+}
+
+/// The model receives Bashkit's complete reply. The user can copy the
+/// command output separately from its exit code.
+pub struct Execution {
+    /// Unmodified plugin reply for the next inference request.
+    pub reply: ToolReply,
+    /// Standard output and error as returned by Bashkit, including newlines.
+    pub output: String,
+    /// Absent for an unrecognized format. In that case output is the full reply.
+    pub exit_code: Option<i32>,
+}
+
+fn execution(call: &ToolCall, text: String) -> Execution {
+    let reply = ToolReply::text(call, &text);
+    let fields = text
+        .strip_prefix("Exit code: ")
+        .and_then(|text| text.split_once("\n\nCommand output:\n\n```\n"));
+    // Peel off only the outer fence. A command can print arbitrary fences,
+    // and some plugin replies include a truncation warning after the block.
+    if let Some((status, body)) = fields
+        && let Ok(code) = status.parse()
+        && let Some(output) = body.strip_suffix("```")
+        && (output.is_empty() || output.ends_with('\n'))
+    {
+        return Execution {
+            reply,
+            output: output.to_owned(),
+            exit_code: Some(code),
+        };
+    }
+    Execution {
+        reply,
+        output: text,
+        exit_code: None,
+    }
 }
 
 /// The only initial file a turn can expose to its shell. It has no link
@@ -120,7 +156,7 @@ impl Shell {
     /// # Errors
     /// Reports unsupported calls, plugin failures and timeouts. Nonzero
     /// shell exit status is part of the plugin's normal text response.
-    pub async fn run(&self, call: &ToolCall) -> Result<String, &'static str> {
+    pub async fn run(&self, call: &ToolCall) -> Result<Execution, &'static str> {
         self.command(call).ok_or("Unsupported shell request.")?;
         let (result, response) = oneshot::channel();
         let request = Request {
@@ -131,7 +167,8 @@ impl Shell {
             .send(request)
             .await
             .map_err(|_| "Shell closed.")?;
-        response.await.map_err(|_| "Shell closed.")?
+        let text = response.await.map_err(|_| "Shell closed.")??;
+        Ok(execution(call, text))
     }
 }
 
@@ -204,17 +241,26 @@ mod tests {
         ToolCall::from_parts("id", "Shell", json!({ "command": command })).unwrap()
     }
 
+    #[test]
+    fn preserve_embedded_fences_and_unrecognized_replies() {
+        let call = call("false");
+        let raw = "Exit code: 1\n\nCommand output:\n\n```\n```\n<b>message</b>\n```";
+        let result = execution(&call, raw.to_owned());
+        assert_eq!(result.exit_code, Some(1));
+        assert_eq!(result.output, "```\n<b>message</b>\n");
+        let warning = format!("{raw}\n\nOutput truncated");
+        let result = execution(&call, warning.clone());
+        assert_eq!(result.exit_code, None);
+        assert_eq!(result.output, warning);
+    }
+
     #[tokio::test]
     async fn only_run_the_offered_plugin_in_ephemeral_files() {
         let file = Snapshot::new("note".into(), "original".into()).unwrap();
         let shell = Shell::open(Some(&file)).await.unwrap();
-        assert!(
-            shell
-                .run(&call("cat /note"))
-                .await
-                .unwrap()
-                .contains("original")
-        );
+        let read = shell.run(&call("cat /note")).await.unwrap();
+        assert_eq!(read.exit_code, Some(0));
+        assert_eq!(read.output, "original\n");
         assert_eq!(shell.offer().name, "Shell");
         assert!(shell.command(&call(" ")).is_none());
         let mut unsupported = call("echo no");
@@ -224,12 +270,13 @@ mod tests {
             .run(&call("printf apple > /note && cat /note"))
             .await
             .unwrap();
-        assert!(output.contains("apple"), "{output}");
+        assert_eq!(output.output, "apple\n");
         assert!(
             shell
                 .run(&call("cat /note"))
                 .await
                 .unwrap()
+                .output
                 .contains("apple")
         );
         drop(shell);
@@ -240,6 +287,7 @@ mod tests {
                 .run(&call("cat /note"))
                 .await
                 .unwrap()
+                .output
                 .contains("apple")
         );
     }

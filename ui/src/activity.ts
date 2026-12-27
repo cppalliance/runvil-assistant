@@ -1,3 +1,4 @@
+import { copyButton } from "./clipboard";
 import type { Event } from "./protocol";
 
 type Review = Extract<Event, { kind: "review" }>;
@@ -11,6 +12,26 @@ function block(text: string) {
   return pre;
 }
 
+function shellLine(text: string, command: boolean) {
+  const line = document.createElement("div");
+  line.className = command ? "script" : "output";
+  line.append(block(text || "No output"));
+  if (text) line.append(copyButton(text, command ? "Copy command" : "Copy output"));
+  return line;
+}
+
+function shellResult(command: string, event: Output) {
+  const panel = document.createElement("div");
+  panel.className = "shell-result";
+  panel.append(shellLine(command, true), shellLine(event.text, false));
+  if (event.exit !== null) {
+    const footer = document.createElement("p");
+    footer.textContent = "Exit code " + event.exit.toString();
+    panel.append(footer);
+  }
+  return panel;
+}
+
 function details(label: string) {
   const group = document.createElement("details");
   const summary = document.createElement("summary");
@@ -22,8 +43,8 @@ function details(label: string) {
     if (!scroll) return;
     const viewport = scroll.getBoundingClientRect();
     const item = group.getBoundingClientRect();
-    // Reveal the new details without scrolling past their own heading.
-    const offset = Math.min(item.bottom - viewport.bottom + 8, item.top - viewport.top);
+    // Keep the footer above the floating down arrow without losing the heading.
+    const offset = Math.min(item.bottom - viewport.bottom + 52, item.top - viewport.top);
     if (offset > 0) scroll.scrollTop += offset;
   };
   return { group, summary };
@@ -93,7 +114,7 @@ export function activity(filename?: string): {
     const item = details((event.approved ? "Shell" : "Declined") + " · " + command);
     const location = document.createElement("p");
     location.textContent = "Working directory " + directory;
-    item.group.append(location, block(command), block(event.text));
+    item.group.append(location, shellResult(command, event));
     if (event.approved) {
       approved++;
       commands.summary.textContent = approved === 1 ? "Ran a command" : "Ran " + approved.toString() + " commands";

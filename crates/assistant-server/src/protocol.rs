@@ -69,6 +69,7 @@ pub(super) enum Event {
         id: String,
         step: u32,
         approved: bool,
+        exit: Option<i32>,
         text: String,
     },
     Preview {

@@ -61,8 +61,10 @@ give that turn a copy at `/filename`. The approval card shows its virtual
 path. Commands can edit the copy. The original file stays untouched.
 
 Open **Worked for …**, then **Ran a command** and the **Shell** row to see
-the script and result. Denials appear separately. Closing a disclosure
-doesn't change anything that ran.
+the script, result and exit code. Hover over a line or use Tab to reach
+**Copy command** and **Copy output**. The plugin combines standard output
+and error, adding a final newline when needed. Denials appear separately.
+Closing a disclosure doesn't change anything that ran.
 
 ## Run on Windows
 
