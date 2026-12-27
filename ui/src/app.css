@@ -587,6 +587,22 @@
     height: 12px;
   }
 
+  #toggle-panel {
+    flex: none;
+    margin-inline-start: auto;
+  }
+
+  .thread-header .panel-icon {
+    width: 16px;
+    height: 16px;
+    stroke-width: 1.05;
+  }
+
+  #toggle-panel[aria-pressed="true"] { background: var(--hover); }
+
+  #toggle-panel[aria-pressed="true"] .collapsed,
+  #toggle-panel[aria-pressed="false"] .visible { display: none; }
+
   #drop-target:not([hidden]) {
     position: absolute;
     z-index: 1;

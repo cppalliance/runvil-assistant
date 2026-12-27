@@ -136,6 +136,15 @@
           <span id="current-title"></span>
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg>
         </button>
+        <button type="button" id="toggle-panel" class="icon" aria-label="Toggle side panel"
+          title="Toggle side panel (Ctrl+Alt+B)" aria-keyshortcuts="Control+Alt+B"
+          aria-controls="file-viewer" aria-pressed="false" hidden>
+          <svg class="panel-icon" viewBox="0 0 16 16" aria-hidden="true">
+            <rect x="2" y="2.84" width="12" height="10.32" rx="2.5"/>
+            <path class="visible" d="M10 2.84v10.32"/>
+            <path class="collapsed" d="M11.34 5.34v5.32"/>
+          </svg>
+        </button>
       </div>
       <div id="drop-target" hidden>Drop files to attach</div>
       <div id="copy-notice" role="status" aria-keyshortcuts="Control+Shift+;"></div>
@@ -260,6 +269,7 @@
           <dt>Recent models</dt><dd><kbd>Alt+M</kbd></dd>
           <dt>Copy last code block</dt><dd><kbd>Ctrl+Shift+;</kbd></dd>
           <dt>Toggle sidebar</dt><dd><kbd>Ctrl+B</kbd></dd>
+          <dt>Toggle side panel</dt><dd><kbd>Ctrl+Alt+B</kbd></dd>
           <dt>Previous chat</dt><dd><kbd>Ctrl+Alt+←</kbd></dd>
           <dt>Next chat</dt><dd><kbd>Ctrl+Alt+→</kbd></dd>
           <dt>Previous message</dt><dd><kbd>Alt+↑</kbd></dd>

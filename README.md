@@ -178,6 +178,11 @@ The viewer uses the local copy. It never reads the file again or sends
 its contents to a provider. Changes made later by Shell affect only the
 temporary workspace for that turn.
 
+With a file open, choose **Toggle side panel** in the conversation header
+or press **Ctrl+Alt+B** to hide it and return at the same reading position.
+On narrow screens, use the shortcut to get back to the chat. Closing the
+tab or removing the attachment clears the preview.
+
 In **File viewer options**, choose **Word wrap** to fit long lines in
 the panel. Choose **Copy file contents** to copy the original text,
 including its original line breaks. If copying fails, the file stays

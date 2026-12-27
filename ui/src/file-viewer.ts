@@ -24,18 +24,25 @@ export function openFileButton(file: Snapshot): HTMLButtonElement {
 export function fileViewer(
   panel: HTMLElement, chat: CurrentChat, find: Pick<ReturnType<typeof findInView>, "inFile" | "releaseFile">,
   clearSelection: () => void,
-): { sync: () => void; searchTarget: () => HTMLElement | undefined; revealChat: () => void } {
+): {
+  sync: () => void;
+  searchTarget: () => HTMLElement | undefined;
+  revealChat: () => void;
+  toggle: () => boolean;
+} {
   const title = panel.querySelector("h2");
   const close = panel.querySelector<HTMLButtonElement>(".close");
   const source = panel.querySelector<HTMLPreElement>(".file-source");
   const preview = panel.querySelector<HTMLElement>(".file-preview");
   const main = document.querySelector("main");
   const sidebar = document.getElementById("sidebar");
-  if (!title || !close || !source || !preview || !main || !sidebar) throw new Error("Missing file viewer");
-  const showFile = fileOptions(panel, source, preview, chat, () => {
+  const trigger = document.getElementById("toggle-panel");
+  if (!title || !close || !source || !preview || !main || !sidebar || !trigger) throw new Error("Missing file viewer");
+  const clearView = () => {
     find.releaseFile();
     clearSelection();
-  });
+  };
+  const showFile = fileOptions(panel, source, preview, chat, clearView);
   const content = () => source.hidden ? preview : source;
   const focusFile = () => { content().focus({ preventScroll: true }); };
   // Opening the Edit menu temporarily moves focus out of either pane.
@@ -52,21 +59,42 @@ export function fileViewer(
   };
   overlay.addEventListener("change", layout);
 
-  const hide = (restore: boolean) => {
-    showFile();
-    panel.hidden = true;
-    title.textContent = "";
+  const display = (visible: boolean) => {
+    panel.hidden = !visible;
+    trigger.hidden = !owner;
+    trigger.setAttribute("aria-pressed", String(visible));
+    owner?.setAttribute("aria-expanded", String(visible));
     layout();
-    owner?.setAttribute("aria-expanded", "false");
-    if (restore) owner?.focus({ preventScroll: true });
-    owner = undefined;
   };
-  close.onclick = () => { hide(true); };
+  const closeTab = (restore: boolean) => {
+    showFile();
+    title.textContent = "";
+    const previous = owner;
+    previous?.setAttribute("aria-expanded", "false");
+    owner = undefined;
+    display(false);
+    if (restore) previous?.focus({ preventScroll: true });
+  };
+  // Temporarily hiding a tab keeps its DOM, including the scroll offsets.
+  const collapse = () => {
+    const restore = panel.contains(document.activeElement);
+    clearView();
+    display(false);
+    if (restore) owner?.focus({ preventScroll: true });
+  };
+  const toggle = () => {
+    if (!owner) return false;
+    if (panel.hidden) display(true);
+    else collapse();
+    return true;
+  };
+  trigger.onclick = toggle;
+  close.onclick = () => { closeTab(true); };
   panel.onkeydown = event => {
     if (event.key !== "Escape" || event.isComposing || find.inFile() || panel.querySelector(":popover-open")) return;
     event.preventDefault();
     event.stopPropagation();
-    hide(true);
+    closeTab(true);
   };
   document.addEventListener("click", event => {
     const button = event.target;
@@ -76,20 +104,19 @@ export function fileViewer(
     if (owner !== button) {
       owner?.setAttribute("aria-expanded", "false");
       owner = button;
-      owner.setAttribute("aria-expanded", "true");
       title.textContent = file.name;
-      panel.hidden = false;
+      display(true);
       showFile(file);
-      layout();
-    }
+    } else if (panel.hidden) display(true);
     focusFile();
   });
 
   // Dropping a file, sending a draft and changing chats all detach the
   // original control. Release the viewer's copy at the same time.
   return {
-    sync() { if (owner && !owner.isConnected) hide(false); },
-    revealChat() { if (main.inert) hide(false); },
+    toggle,
+    sync() { if (owner && !owner.isConnected) closeTab(false); },
+    revealChat() { if (main.inert) collapse(); },
     searchTarget: () => !panel.hidden && (focused || main.inert) ? content() : undefined,
   };
 }

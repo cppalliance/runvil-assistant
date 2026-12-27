@@ -14,10 +14,9 @@ and UI checks. No live provider calls. Use `ui/test/<suite>.test.mjs`.
 
 ## Current story
 
-Hide the active file panel without closing its tab. Reopen it at the
-same reading position. Check Toggle side panel (465127 N3YE, Wprm)
-and Ctrl+Alt+B (182679). Keep it unavailable without a tab. Verify
-Escape, close, draft selection, detached documents and narrow overlay.
+Narrow a file search with Match case and Whole word (154702).
+Check Unicode, whole identifiers, toggling while a match is selected,
+narrow layout and switching back to the existing chat search.
 
 ## Verified state
 
@@ -40,6 +39,9 @@ editor after file selection before sending shortcuts in desktop tests.
 Select a file passage, Add to chat, then attach an optional comment
 (996625, 868743). The file-note suite checks selection, cancellation,
 oversize retry and what reaches the provider. See target/file-note.png.
+Ctrl+Alt+B toggles the right panel when a file is open (465127 N3YE,
+Wprm and 182679). See side-panel for preserved scroll, disposal,
+keyboard focus and narrow overlay. See target/side-panel.png.
 Model shortcuts Ctrl+Shift+M, Alt+M and /model are covered by
 model-keys, recent-models and model-command. See README.
 Shell approval always shows the whole script. See shell-command and
@@ -62,7 +64,7 @@ See recovery and reconnect suites for interruptions and offline edits.
 Drafts, registered projects and appearance persist locally. Completed
 chats, attachments and quotes stay in memory.
 
-GitHub Actions green through 843b3f0. Check HEAD (file note) and open
+GitHub Actions green through 843b3f0. Check 3e9e160, HEAD (side panel) and open
 PRs between changes. No PR at last check. Never wait for CI.
 
 ## VibeLight

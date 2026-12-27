@@ -988,6 +988,10 @@ document.addEventListener("keydown", event => {
     return;
   }
   if (primary && event.altKey && !event.shiftKey) {
+    if (event.code === "KeyB" && !event.getModifierState("AltGraph")) {
+      if (!event.repeat && viewer.toggle()) event.preventDefault();
+      return;
+    }
     const previous = event.code === "BracketLeft" || event.code === "ArrowLeft";
     const next = event.code === "BracketRight" || event.code === "ArrowRight";
     if (event.code === "KeyP" && active && !event.getModifierState("AltGraph")) {
