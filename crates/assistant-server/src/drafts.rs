@@ -131,6 +131,8 @@ pub(super) struct Updates {
 impl Updates {
     /// Forget only the folder association. A repeated request after a
     /// lost acknowledgement is safe. No filesystem operation on the root.
+    /// True means state is available and the project is now absent, even
+    /// on retry. It does not confirm a disk write. False means unavailable.
     pub(super) fn remove_project(&self, id: &str) -> bool {
         let mut available = false;
         self.snapshots.send_if_modified(|current| {
@@ -201,6 +203,9 @@ impl Updates {
             let Some(base) = path.file_name().and_then(|s| s.to_str()) else {
                 return false;
             };
+            if !assistant_chat::Project::supports_label(base) {
+                return false;
+            }
             let mut name = base.to_owned();
             let mut number = 1;
             while state.projects.iter().any(|folder| folder.name == name) {
@@ -382,12 +387,39 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn existing_projects_can_still_be_removed_when_the_name_cannot_be_approved() {
+        let dir = tempfile::tempdir().unwrap();
+        let name = "old\u{202e}";
+        let path = dir.path().join(name);
+        let file = dir.path().join("drafts.json");
+        let state = State {
+            projects: vec![Folder {
+                id: "old".into(),
+                path: path.clone(),
+                name: name.into(),
+            }],
+            ..State::default()
+        };
+        fs::write(&file, serde_json::to_vec(&state).unwrap()).unwrap();
+        let (updates, task) = start(Storage::Directory(dir.path().into())).await;
+        assert_eq!(updates.register(path.clone()).unwrap().id, "old");
+        assert!(updates.remove_project("old"));
+        assert!(updates.remove_project("old"));
+        assert!(updates.register(path).is_err());
+        drop(updates);
+        task.await.unwrap().unwrap();
+        let saved: State = serde_json::from_slice(&fs::read(file).unwrap()).unwrap();
+        assert!(saved.projects.is_empty());
+    }
+
+    #[tokio::test]
     async fn invalid_files_are_left_intact() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("drafts.json");
         fs::write(&path, "broken").unwrap();
         let (updates, task) = start(Storage::Directory(dir.path().into())).await;
         assert!(updates.snapshots.borrow().is_none());
+        assert!(!updates.remove_project("missing"));
         drop(updates);
         task.await.unwrap().unwrap();
         assert_eq!(fs::read_to_string(path).unwrap(), "broken");

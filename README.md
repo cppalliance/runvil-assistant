@@ -55,6 +55,10 @@ A project starts with five chats visible. **Show more** reveals the next ten.
 it reveals its row in the project.
 **New chat** starts outside the project. The app keeps folder paths in
 its local draft file. Adding a project sends nothing to a provider.
+Choose a folder with a name that can appear in tool approvals. Names
+in right-to-left languages work. The app rejects new names containing
+control characters or explicit text direction marks. Previously saved
+projects can still be removed.
 An approved **Read** can share text from a project file with the model.
 
 To remove a project, right-click the folder or open its **•••** menu and

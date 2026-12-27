@@ -139,6 +139,10 @@ async fn exercise_session() {
 async fn project_server(root: &std::path::Path) -> Server {
     let project = root.join("Runvil");
     let other = root.join("second").join("Runvil");
+    let unsafe_name = root.join("demo\u{202e}");
+    let multilingual = root.join("مشروع-שלום");
+    std::fs::create_dir(&unsafe_name).unwrap();
+    std::fs::create_dir(&multilingual).unwrap();
     std::fs::create_dir(&project).unwrap();
     std::fs::create_dir_all(&other).unwrap();
     let picks = std::sync::Mutex::new(
@@ -148,6 +152,8 @@ async fn project_server(root: &std::path::Path) -> Server {
             Some(project.clone()),
             Some(project),
             Some(other),
+            Some(unsafe_name),
+            Some(multilingual),
         ]
         .into_iter(),
     );
@@ -204,7 +210,7 @@ async fn authenticated_window(address: &str, origin: &str, token: &str) -> Socke
 
 async fn exercise_picker(socket: &mut Socket) {
     let mut picked = Vec::new();
-    for _ in 0..5 {
+    for _ in 0..7 {
         socket
             .send(Message::text(r#"{"kind":"addProject"}"#))
             .await
@@ -222,4 +228,8 @@ async fn exercise_picker(socket: &mut Socket) {
     assert_eq!(picked[2], picked[3]);
     assert_eq!(picked[4]["project"]["name"], "Runvil (2)");
     assert_ne!(picked[4]["project"]["id"], picked[2]["project"]["id"]);
+    assert_eq!(picked[5]["failed"], true);
+    assert!(picked[5]["project"].is_null());
+    assert_eq!(picked[6]["project"]["name"], "مشروع-שלום");
+    assert_eq!(picked[6]["failed"], false);
 }

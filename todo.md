@@ -14,9 +14,10 @@ and UI checks. No live provider calls. Use `ui/test/<suite>.test.mjs`.
 
 ## Current story
 
-B/H. When adding a project, reject folder names that would make
-every approval impossible. Keep existing saved projects removable.
-Verify ordinary multilingual labels still work and removal is safe to retry.
+E. On successful catalog refresh, drop old model inspections and remove
+stale reasoning levels from the composer immediately. Keep the last
+choice visible but disabled until confirmed. Failed listings keep the
+previous working choices.
 
 ## Verified state
 
@@ -26,6 +27,8 @@ runvil-client. Run tools/build-portable.ps1 for an extracted ZIP test.
 All 38 desktop scenarios passed on the extracted ZIP 1e73054 in 281s.
 Profile tests prove relative overrides never open default drafts, keep
 changes in memory and preserve the absolute profile across relaunch.
+The picker and tool approvals share Project::supports_label. New labels
+must be safe to display. Existing folders remain removable on retry.
 See project-attachment for /project collisions. Keep all paths for the
 permission check. Read reaches the temporary file, content searches
 require a narrower path. No SearchAttachment without a searchable file.
@@ -58,7 +61,7 @@ See recovery and reconnect suites for interruptions and offline edits.
 Drafts, registered projects and appearance persist locally. Completed
 chats, attachments and quotes stay in memory.
 
-GitHub Actions green through 1e73054. Check HEAD (project-attachment).
+GitHub Actions green through 1e73054. Check 638edf4 and HEAD (project labels).
 No PR at last check.
 Never wait for CI. Check pushed SHAs and PRs between local changes.
 
@@ -66,9 +69,7 @@ Never wait for CI. Check pushed SHAs and PRs between local changes.
 
 Ran cargo vibelight at fd16e28 (offset 100 from 7c15d22). Four outlines
 complete plus architectural pass and challenge. Next at offset 150.
-F, D/G, A/I and C addressed. Next B/H validate new project labels using the shared predicate and document
-idempotent removal. E drop old effort inspections and clear stale choices
-on successful catalog update. Reproduce slow storage before startup changes.
+F, D/G, A/I, C and B/H addressed. Next E for effort refresh. Reproduce slow storage before startup changes.
 
 ## Runvil gaps for the owner
 

@@ -19,8 +19,16 @@ impl Project {
         Self { name, root }
     }
 
+    /// Whether a folder name can identify the project in a tool approval.
+    /// Natural right-to-left text is allowed. Control characters and
+    /// explicit direction overrides can hide or reorder the approval.
+    #[must_use]
+    pub fn supports_label(name: &str) -> bool {
+        !name.trim().is_empty() && crate::operation::visible(name)
+    }
+
     pub(super) fn review_label(&self) -> Option<String> {
-        crate::operation::visible(&self.name).then(|| self.name.clone())
+        Self::supports_label(&self.name).then(|| self.name.clone())
     }
 
     pub(super) fn grant(&self, scope: Scope) -> Grant {
