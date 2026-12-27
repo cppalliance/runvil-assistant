@@ -1,0 +1,118 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { loadSource } from "./load-source.mjs";
+
+const { FollowUps } = await loadSource("follow-ups.ts");
+const { FollowUpSync, sendTurn } = await loadSource("follow-up-sync.ts");
+const key = { thread: "chat", id: "turn" };
+const message = prompt => ({ prompt, files: [], quotes: [] });
+const input = { ...key, model: "test", ...message("Manual") };
+
+function startWith(transmit) {
+  return submission => {
+    const { prompt, quotes, files } = submission.message;
+    return sendTurn({ ...input, prompt, quotes, files: files.map(file => file.payload) }, submission, transmit);
+  };
+}
+
+test("a paused manual send preserves every row and Resume removes only the selected copy", () => {
+  const queue = new FollowUps();
+  const sent = [];
+  const transmit = command => { sent.push(command); return true; };
+  const start = startWith(transmit);
+  assert.ok(queue.submit(message("Manual"), start));
+  assert.deepEqual(sent.shift(), { kind: "ask", ...input });
+  for (const prompt of ["Same", "Same", "Last"]) queue.add(message(prompt));
+  const rows = queue.snapshot("").queue;
+  queue.pause(true);
+  assert.ok(queue.submit(message("Manual"), start));
+  assert.deepEqual(sent.shift(), { kind: "askQueued", input, remaining: { text: "", queue: rows } });
+  queue.advance("  Draft\n", false, start);
+  assert.equal(sent.length, 0);
+  queue.advance("  Draft\n", true, start);
+  assert.equal(sent[0].input.id, key.id);
+  assert.deepEqual(sent[0].remaining, { text: "  Draft\n", queue: rows.slice(1) });
+  assert.deepEqual(queue.snapshot("").queue, rows.slice(1));
+  queue.advance("", false, () => "unavailable");
+  assert.ok(queue.paused);
+  assert.deepEqual(queue.snapshot("").queue, rows.slice(1));
+});
+
+test("reload keeps only committed plain text and replay never resurrects a consumed edit", () => {
+  const queue = new FollowUps();
+  queue.add(message("First"));
+  queue.add(message("Edit this"));
+  queue.add({ ...message("With file"), files: [{}] });
+  queue.add({ ...message("With quote"), quotes: ["text"] });
+  const original = queue.messages[1];
+  const draft = message("Independent");
+  queue.steer(original, () => true);
+  queue.rejectSteering("stale", "wrong turn");
+  assert.equal(queue.beginEdit(original, draft), false);
+  queue.reconcileSteering(null);
+  assert.ok(queue.beginEdit(original, draft));
+  queue.advance("Incomplete edit", false, ({ remaining }) => {
+    assert.deepEqual(remaining, { text: draft.prompt, queue: [{ id: original.id, text: original.prompt }] });
+    return "sent";
+  });
+  queue.consume(original.id, original.prompt);
+  assert.deepEqual(queue.snapshot("Incomplete edit"), { text: draft.prompt, queue: [] });
+  assert.equal(queue.finishEdit(true), draft);
+  assert.equal(queue.messages.length, 2);
+});
+
+test("removing the neighbor of an edited tail keeps earlier messages first through handoff", () => {
+  const queue = new FollowUps();
+  for (const text of ["One", "Two", "Drop", "Last"]) queue.add(message(text));
+  const [, , drop, last] = queue.messages;
+  assert.ok(queue.beginEdit(last, message("Draft")));
+  queue.remove(drop);
+  queue.advance("Unfinished", false, ({ remaining }) => {
+    assert.equal(remaining.text, "Draft");
+    assert.deepEqual(remaining.queue.map(row => row.text), ["Two", "Last"]);
+    return "sent";
+  });
+  queue.finishEdit(true);
+  assert.deepEqual(queue.messages.map(row => row.prompt), ["Two", "Last"]);
+});
+
+test("a new socket reasserts the full snapshot and a failed write leaves it dirty", () => {
+  const initial = { text: "", queue: [{ id: "q", text: "Still queued" }] };
+  const sync = new FollowUpSync(key, initial);
+  const frames = [];
+  const save = (text, retry = false) => sync.remember({ ...initial, text }, command => {
+    frames.push(command);
+    return frames.length > 1;
+  }, retry);
+  save("");
+  save("Changed");
+  save("Changed");
+  save("Changed");
+  assert.equal(frames.length, 2);
+  assert.equal(frames[0].queue, null);
+  sync.disconnected();
+  save("Retry copy", true);
+  assert.deepEqual(frames[2], { kind: "rememberFollowUp", key, ...initial });
+});
+
+test("a large escaped submission pauses before writing and can be edited and retried", () => {
+  const queue = new FollowUps();
+  const text = "\u0001".repeat(65536);
+  const large = { ...message(text), quotes: [text], files: [
+    { payload: { kind: "toolFile", name: "full.txt", text: text.repeat(16) } },
+    { payload: { kind: "image", data: "data:image/png;base64," + "A".repeat(Math.ceil(4194304 / 3) * 4) } },
+  ] };
+  const start = startWith(assert.fail);
+  queue.add(large);
+  for (let i = 0; i < 7; i++) queue.add(message(text));
+  const rows = queue.messages;
+  queue.advance(text, false, start);
+  assert.match(queue.paused, /Shorten/);
+  assert.equal(queue.messages, rows);
+  assert.equal(queue.submit(large, start), false);
+  assert.equal(queue.messages, rows);
+  assert.ok(queue.beginEdit(rows[0], message(text)));
+  queue.finishEdit(false, message("Shorter"));
+  queue.advance(text, true, () => "sent");
+  assert.equal(queue.messages.length, 7);
+});

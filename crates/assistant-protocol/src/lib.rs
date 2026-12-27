@@ -211,6 +211,17 @@ pub struct QueuedText {
     pub text: String,
 }
 
+/// Unsent text that stays with the window, separate from the model request.
+#[derive(Default, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub struct PendingMessages {
+    /// Unsent composer text.
+    pub text: String,
+    /// Remaining plain-text messages in display order.
+    pub queue: Vec<QueuedText>,
+}
+
 /// Rebuild a turn on the original server without submitting it again.
 #[derive(Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -310,6 +321,13 @@ pub enum Command {
     },
     /// Submit a fresh turn.
     Ask(TurnInput),
+    /// Submit one message while retaining the rest of the queue and draft.
+    AskQueued {
+        /// The only message to submit.
+        input: TurnInput,
+        /// In-memory recovery state, excluded from model input and history.
+        remaining: PendingMessages,
+    },
     /// Replace the unsent text for recovery without submitting or steering.
     RememberFollowUp {
         /// Active thread and turn that own this draft.
@@ -715,6 +733,7 @@ mod tests {
             Instructions::decl(),
             TurnInput::decl(),
             QueuedText::decl(),
+            PendingMessages::decl(),
             RestoredTurn::decl(),
             Command::decl(),
             Resume::decl(),

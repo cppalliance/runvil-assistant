@@ -4,7 +4,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use assistant_chat::{Catalog, Question};
-use assistant_protocol::{Attachment, Command, Hello, ServerEvent as Event, TurnEvent, TurnInput};
+use assistant_protocol::{
+    Attachment, Command, Hello, PendingMessages, ServerEvent as Event, TurnEvent, TurnInput,
+};
 use assistant_threads::{FollowUpWriter, Subscription, Threads};
 use axum::extract::ws::{Message, WebSocket};
 use tokio::sync::{Mutex, watch};
@@ -102,6 +104,7 @@ async fn admit(
     chats: &Histories,
     inbox: &Inbox,
     input: TurnInput,
+    remaining: PendingMessages,
 ) -> Result<(Subscription, FollowUpWriter), &'static str> {
     // Prepare the potentially large copies outside the admission lock.
     // Keep the submitted input intact for reload.
@@ -135,7 +138,7 @@ async fn admit(
             .ok_or("Project unavailable. Reopen the folder and try again.")?;
         question = question.with_project(folder);
     }
-    threads.start(input, model, question).map(join)
+    threads.start(input, model, question, remaining).map(join)
 }
 
 async fn reject(socket: &mut WebSocket, id: String, message: &str) -> Option<()> {
@@ -209,8 +212,10 @@ async fn session(
             send(socket, &Event::Deletion { thread, removed }).await?;
             continue;
         }
-        let Command::Ask(input) = next else {
-            continue;
+        let (input, remaining) = match next {
+            Command::Ask(input) => (input, PendingMessages::default()),
+            Command::AskQueued { input, remaining } => (input, remaining),
+            _ => continue,
         };
         if input.id.is_empty()
             || input.id.len() > 64
@@ -224,7 +229,7 @@ async fn session(
             continue;
         }
         let id = input.id.clone();
-        match admit(&chats, &inbox, input).await {
+        match admit(&chats, &inbox, input, remaining).await {
             Ok((turn, editor)) => {
                 writer = Some(editor);
                 active = Some(turn);
@@ -313,6 +318,22 @@ mod tests {
     use std::task::{Context, Waker};
 
     #[test]
+    fn queued_submissions_keep_recovery_data_out_of_the_input() {
+        let mut command = serde_json::json!({
+            "kind":"askQueued",
+            "input":{"thread":"chat","id":"turn","model":"test","prompt":"Hello"},
+            "remaining":{"text":"Later","queue":[]}
+        });
+        for (target, field) in [("input", "remaining"), ("remaining", "prompt")] {
+            command[target][field] = "extra".into();
+            assert!(serde_json::from_value::<Command>(command.clone()).is_err());
+            command[target].as_object_mut().unwrap().remove(field);
+        }
+        command["prompt"] = "extra".into();
+        assert!(serde_json::from_value::<Command>(command).is_err());
+    }
+
+    #[test]
     fn turn_controls_require_one_unambiguous_key() {
         for fields in [
             r#""kind":"stop""#,
@@ -369,7 +390,9 @@ mod tests {
             id: "unrelated".into(),
             ..TurnInput::default()
         };
-        let (mut active, _) = admit(&chats, &inbox, input).await.unwrap();
+        let (mut active, _) = admit(&chats, &inbox, input, PendingMessages::default())
+            .await
+            .unwrap();
         // No yield on this single-thread runtime until after the retry. The
         // new turn is busy, then its empty question fails without a provider.
         assert!(chats.try_lock().unwrap().busy());
@@ -427,7 +450,7 @@ mod tests {
         // A second socket owns the removal lock. Poll the incoming Ask up
         // to its first wait, then complete removal before admitting it.
         let guard = chats.lock().await;
-        let mut ask = std::pin::pin!(admit(&chats, &inbox, input));
+        let mut ask = std::pin::pin!(admit(&chats, &inbox, input, PendingMessages::default()));
         assert!(
             ask.as_mut()
                 .poll(&mut Context::from_waker(Waker::noop()))

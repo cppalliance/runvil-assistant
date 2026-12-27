@@ -182,18 +182,35 @@ mod tests {
         // independently of the image decoder and chat validation.
         let text = "\u{1}".repeat(64 * 1024);
         let encoded = "A".repeat((4_usize * 1024 * 1024).div_ceil(3) * 4);
-        let command = serde_json::json!({
-            "kind": "ask", "thread": "thread", "id": "turn", "model": "model",
+        let input = serde_json::json!({
+            "thread": "thread", "id": "turn", "model": "model",
             "prompt": text, "quotes": [text],
             "files": [
                 {"kind": "text", "name": "Pasted text.txt", "text": text},
                 {"kind": "toolFile", "name": "large.txt", "text": text.repeat(15)},
                 {"kind": "image", "data": format!("data:image/png;base64,{encoded}")}
             ]
-        })
-        .to_string();
+        });
+        let mut ask = input.clone();
+        ask["kind"] = "ask".into();
+        let command = ask.to_string();
         assert!(command.len() <= MAX_COMMAND);
         serde_json::from_str::<assistant_protocol::Command>(&command).unwrap();
+
+        // A full queue still fits alongside the largest submission with
+        // ordinary text. Escaped controls require a pause before sending.
+        let queued = |line: &str| {
+            let queue: Vec<_> = (1..8)
+                .map(|id| serde_json::json!({"id":id.to_string(),"text":line}))
+                .collect();
+            serde_json::json!({"kind":"askQueued", "input":input,
+                "remaining":{"text":line,"queue":queue}})
+            .to_string()
+        };
+        let command = queued(&"x".repeat(64 * 1024));
+        assert!(command.len() <= MAX_COMMAND);
+        serde_json::from_str::<assistant_protocol::Command>(&command).unwrap();
+        assert!(queued(&text).len() > MAX_COMMAND);
     }
 
     #[tokio::test]

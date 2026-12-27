@@ -12,6 +12,7 @@ for (const scenario of ["pending approval", "two lost writes", "completed reply"
     const late = scenario === "completed reply";
     const stale = scenario === "stale turn";
     const twice = scenario === "two lost writes";
+    const reloadManual = scenario === "pending approval";
     const asks = [], stops = [], decisions = [], started = [], recoveries = [], resumes = [];
     let withheld = false;
     await page.routeWebSocket("**/socket", client => {
@@ -29,6 +30,9 @@ for (const scenario of ["pending approval", "two lost writes", "completed reply"
           }
         }
         if (command.kind === "ask") asks.push({ thread: command.thread, id: command.id });
+        if (command.kind === "askQueued") asks.push({ thread: command.input.thread, id: command.input.id });
+        // Only the manual submission can carry the existing paused row.
+        if (reloadManual && asks.length === 2 && command.kind === "rememberFollowUp") return;
         if (command.kind === "decide") decisions.push(command);
         if (command.kind === "stop") {
           stops.push(command.key);
@@ -114,6 +118,15 @@ for (const scenario of ["pending approval", "two lost writes", "completed reply"
       assert.equal(asks.length, 2);
       assert.notEqual(asks[1].id, asks[0].id);
       assert.deepEqual(stops, expected);
+      if (reloadManual) {
+        await page.reload();
+        await card.getByText("echo next-turn", { exact: true }).waitFor();
+        await queue.getByText("Queue paused", { exact: true }).waitFor();
+        assert.deepEqual(await queue.locator("li > span").allTextContents(), ["Still queued"]);
+        assert.equal(await prompt.inputValue(), "");
+        assert.deepEqual(recoveries, asks);
+        assert.doesNotMatch(JSON.stringify(fixture.exchanges[1].messages), /Still queued/);
+      }
       await stop.click();
       await page.locator("article").last().getByText("Stopped", { exact: true }).waitFor();
       assert.deepEqual(stops, [...expected, asks[1]]);

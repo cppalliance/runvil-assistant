@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use assistant_chat::{Activity, Answer, Conversation, ModelSettings, Question, Steering};
 use assistant_protocol::{
-    Decision, QueuedText, RestoredTurn, Resume, TurnEvent, TurnInput, TurnKey,
+    Decision, PendingMessages, QueuedText, RestoredTurn, Resume, TurnEvent, TurnInput, TurnKey,
 };
 use tokio::sync::{Mutex, mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
@@ -85,22 +85,24 @@ impl Threads {
             .is_some_and(|turn| !turn.feed.borrow().finished() && !turn.task.is_finished())
     }
 
-    /// Start one turn and retain its original input for a window reload.
+    /// Start one turn and retain its input and remaining drafts for a window reload.
     /// The server keeps the task alive across socket changes.
     ///
     /// # Errors
     /// Returns a user-facing explanation if the window already has a running
-    /// turn or the same chat has previously accepted this turn id. Retry a
-    /// failed or stopped request with a fresh id.
+    /// turn, the same chat has previously accepted this turn id or the remaining
+    /// drafts are invalid. Retry a failed or stopped request with a fresh id.
     pub fn start(
         &mut self,
         input: TurnInput,
         settings: ModelSettings,
         question: Question,
+        remaining: PendingMessages,
     ) -> Result<Subscription, &'static str> {
         if self.busy() {
             return Err("Wait for this reply or stop it first.");
         }
+        let follow_up = FollowUp::new(remaining)?;
         let history = self.entries.entry(input.thread.clone()).or_default();
         if !history.submitted.insert(input.id.clone()) {
             return Err("This request has already been submitted.");
@@ -119,7 +121,7 @@ impl Threads {
         });
         let turn = Turn {
             input: Arc::new(input),
-            follow_up: Arc::new(watch::Sender::new(FollowUp::default())),
+            follow_up: Arc::new(watch::Sender::new(follow_up)),
             started,
             feed,
             control,

@@ -32,6 +32,10 @@ for (const [scenario, steer, lost, readOnly] of [
       client.onMessage(frame => {
         const command = JSON.parse(frame);
         if (command.kind === "ask") asks.push(command);
+        if (command.kind === "askQueued") asks.push(command.input);
+        // Withhold any subsequent write for this queued turn. Restoration must
+        // work even when only its submission reached Rust before the reload.
+        if (!steer && asks.length === 2 && command.kind === "rememberFollowUp") return;
         if (["decide", "steer", "stop"].includes(command.kind)) commands.push(command);
         if (command.restore) recovered.push(command.recover);
         if (command.kind === "stop" && withhold === "stop") {
@@ -178,7 +182,16 @@ for (const [scenario, steer, lost, readOnly] of [
     assert.deepEqual(await rows(), [second]);
     assert.deepEqual(markers(1), [first]);
     await checkDraft();
+    if (!steer) {
+      await page.reload();
+      await live.waitFor();
+      await queue.getByText("Queue paused", { exact: true }).waitFor();
+      assert.deepEqual(await rows(), [second]);
+      await checkDraft();
+      assert.equal(fixture.exchanges.length, 2);
+    }
     fixture.finish(" first done");
+    if (!steer) await resume.click();
     await page.locator(".question").getByText(second, { exact: true }).waitFor();
     await live.waitFor();
     assert.ok(await queue.isHidden());

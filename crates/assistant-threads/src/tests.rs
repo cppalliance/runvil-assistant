@@ -32,6 +32,7 @@ fn start(threads: &mut Threads, key: TurnKey) -> Result<Subscription, &'static s
         },
         Catalog::default().settings(String::new(), None),
         Question::new(String::new()),
+        PendingMessages::default(),
     )
 }
 

@@ -190,6 +190,55 @@ async fn rejoin(address: &str, origin: &str, hello: Value) -> (Socket, Value) {
 }
 
 #[tokio::test]
+async fn queued_submission_alone_preserves_the_remaining_draft_and_order() {
+    time::timeout(Duration::from_secs(10), async {
+        let server = Server::bind().await.unwrap();
+        let origin = server.origin();
+        let token = server.window_token();
+        let address = origin.strip_prefix("http://").unwrap();
+        let (stop, stopped) = oneshot::channel();
+        let task = tokio::spawn(server.serve(async move { stopped.await.unwrap() }));
+        let mut socket = authenticated_window(address, &origin, &token).await;
+        let key = json!({"thread":"chat","id":"queued"});
+        let input = json!({"thread":"chat","id":"queued","prompt":"Repeat","model":" "});
+        let queue = json!([{"id":"second","text":"Repeat"},{"id":"third","text":"  Last\n"}]);
+        let mut ask = json!({"kind":"askQueued","input":input,
+            "remaining":{"text":"  Unsent\n","queue":queue}});
+
+        // Reject a corrupt queue before accepting the turn ID.
+        ask["remaining"]["queue"][1]["id"] = "second".into();
+        let rejected = round_trip(&mut socket, ask.clone()).await;
+        assert_eq!(rejected["kind"], "failed");
+        assert!(!rejected.to_string().contains("Unsent"));
+        ask["remaining"]["queue"] = queue.clone();
+        // Blank selector fails locally. The submission is the only write
+        // before disconnect, so no later draft update can repair the state.
+        let result = round_trip(&mut socket, ask).await;
+        assert_eq!(result["kind"], "failed");
+        socket.close(None).await.unwrap();
+        let (mut socket, ready) = rejoin(
+            address,
+            &origin,
+            json!({
+                "token":token,"recover":key,"seen":0,"restore":true
+            }),
+        )
+        .await;
+        let restored = &ready["restore"];
+        assert_eq!(restored["input"]["prompt"], "Repeat");
+        assert!(!restored["input"].to_string().contains("Unsent"));
+        assert_eq!(restored["followUp"], "  Unsent\n");
+        assert_eq!(restored["queue"], queue);
+        assert_eq!(restored["steering"], Value::Null);
+        assert_eq!(frame(&mut socket).await, result);
+        stop.send(()).unwrap();
+        task.await.unwrap().unwrap();
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
 async fn browsing_project_files_is_local_and_preserves_the_last_turn() {
     time::timeout(Duration::from_secs(12), async {
         let temp = tempfile::tempdir().unwrap();

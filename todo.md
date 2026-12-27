@@ -3,11 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — keep every remaining message across a queued submission
+## Next story — split the application shell and protect drafts during Delete
 
-Integrate -1 target/queue-transition. AskQueued carries one input and
-an independent recovery snapshot. Test automatic and manual submissions
-during dropped writes and page reload. Keep recovery data out of inference.
+Extract feature ownership from app.ts. One action policy for click,
+keyboard and rendering. Pending deletion must block editing even from
+attachment and queue controls. Tests and modules in -1/-2/-3 target/app-refactor.
 
 ## Architecture checkpoint
 
@@ -28,28 +28,26 @@ contracts, integration, desktop/live tests, commits and rolling CI.
 
 ## Queue after architectural prerequisites
 
-User requested the entire TS refactor now, following three rulebooks.
-Keep app.ts as composition root. Separate queue and turn transitions,
-draft persistence, model controls, sidebar and shortcuts. Derive actions
-from state. Extract tool review presentation with MCP labels. Lower size
-allowances to zero exceptions. Fast isolated tests plus full suite once
-after integration. Earlier history deferred.
-
-Two loop outcomes due after Files. Next queued sends (-1
-target/queue-transition). After refactor restore project label guidance
-(-3 target/legacy-hint), passage grants and Copy path. SPA crash cleanup
-and VibeLight 200 direct steering validation still open.
+Complete the user-requested TS refactor. App composition root, turn and
+draft ownership, models, sidebar, shortcuts. Then split activity and
+label MCP identities clearly (-2 target/mcp-discovery-review and -3
+target/activity-cleanup), lower remaining size exceptions to zero.
+Use fast isolated tests then full desktop suite on the final ZIP.
+Two loop outcomes since Files. UI next. Afterward project rename hint,
+passage grants and Copy path. SPA crash cleanup and VibeLight 200 direct
+steering validation still open. Earlier history deferred.
 
 ## Verified state
 
+- AskQueued saves the remaining draft and text rows outside the input.
+  Test queue-reload, queue-effort, queue-edit, queue, queued-text,
+  stop-reconnect, steer-reconnect. Live probe ui/test/live-queue.mjs.
 - Stop after three automatic reconnects without progress. Verify
   reconnect, recovery, reload, steer-reconnect and stop-reconnect.
   Run npm run test:unit --prefix ui for fast tests without a desktop.
 - Files owns the view after Back or Reveal. Removing the original draft
   mention keeps later previews open. Test draft-mentions, file-reveal,
   file-filter, file-mentions, tree-to-chat, file-viewer and project-files.
-- Keep blank U+0085 out of queue snapshots so valid rows survive reload.
-  Test queue-reload, queue-edit, queued-text and steer (13 passed).
 - README.md indexes features and suites. Compare the Codex screenshot in
   Temp, `codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png`.
   At 1121 × 758 CSS pixels, sidebar 250 px, header 34 px, conversation
@@ -61,14 +59,15 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Gemma BF16 turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/gemma-4-26B-A4B-it-GGUF
-checked an approved and a denied file Read across a reload. Use
---select. Local release is 2cd17ef. MCP dispatch uses fixtures.
+on the debug build restored both approvals across reload, kept the
+unsent queue and draft, approved one Read and denied the second.
+Local release 2cd17ef. MCP dispatch uses fixtures. Use --select.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `7e9059b`. Check bounded reconnects commit.
+Push CI passed through `0e28857`. Check atomic queue handoff commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `e6e39f0` (200), all seven outlines.

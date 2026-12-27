@@ -6,7 +6,7 @@ const root = fileURLToPath(new URL("../src/", import.meta.url));
 // Lower these allowances as existing modules split. Generated Rust types
 // have no independent TypeScript responsibilities.
 const allowances = new Map([
-  ["app.ts", 1548],
+  ["app.ts", 1512],
   ["activity.ts", 571],
 ]);
 

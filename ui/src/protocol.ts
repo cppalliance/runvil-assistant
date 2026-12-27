@@ -218,6 +218,15 @@ id: string,
  * Committed message without attachments or quoted passages.
  */
 text: string, };
+export type PendingMessages = {
+/**
+ * Unsent composer text.
+ */
+text: string,
+/**
+ * Remaining plain-text messages in display order.
+ */
+queue: Array<QueuedText>, };
 export type RestoredTurn = {
 /**
  * Original settings and user input, without provider credentials.
@@ -311,7 +320,15 @@ drafts: Drafts, } | { "kind": "delete",
 /**
  * Stable ID shared by the draft and its conversation.
  */
-thread: string, } | { "kind": "ask" } & TurnInput | { "kind": "rememberFollowUp",
+thread: string, } | { "kind": "ask" } & TurnInput | { "kind": "askQueued",
+/**
+ * The only message to submit.
+ */
+input: TurnInput,
+/**
+ * In-memory recovery state, excluded from model input and history.
+ */
+remaining: PendingMessages, } | { "kind": "rememberFollowUp",
 /**
  * Active thread and turn that own this draft.
  */

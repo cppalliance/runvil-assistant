@@ -400,6 +400,11 @@ The same reload restores up to eight queued text messages in order, paused
 and separate from your draft. An unfinished edit restores the last saved
 version of that row. A steering request stays locked until the turn uses it
 or ends. After the turn ends, check the answer and choose **Resume**.
+When a queued message starts, the app saves the remaining text rows and
+your unsent draft in the same step. Sending a separate message while
+the queue is paused preserves those rows too. Only the submitted message
+goes to the model. If the combined message and recovery data are too large,
+the queue stays paused so you can shorten the draft or remove an attachment.
 Once the reloaded window rejoins the turn, delayed saves from the old
 connection cannot overwrite your draft or restore a removed message.
 
@@ -995,8 +1000,13 @@ without changing the global default.
 npm run test:live --prefix ui -- unsloth/unsloth/gemma-4-26B-A4B-it-GGUF --select
 ```
 
-This separate command uses real Runvil settings. Check your provider
-before running it, since a remote model could incur charges. It refuses
+For two turns covering queue recovery, use
+`node ui/test/live-queue.mjs unsloth/unsloth/gemma-4-26B-A4B-it-GGUF --select`.
+This reloads during each approval and checks that the unsent draft
+and remaining queue stay out of the submitted prompt.
+
+These separate commands use real Runvil settings. Check your provider
+before running it, since a remote model could incur charges. Each refuses
 to run in CI or send a prompt when the displayed model differs.
 Without `--select`, the desktop default must already match.
 Ordinary tests always use fixtures. During a long live check, the runner

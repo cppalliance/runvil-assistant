@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::sync::{Arc, Weak};
 
-use assistant_protocol::{QueuedText, TurnKey};
+use assistant_protocol::{PendingMessages, QueuedText, TurnKey};
 use tokio::sync::watch;
 
 use super::{Subscription, TEXT_LIMIT, validate_message};
@@ -13,6 +13,30 @@ pub(super) struct FollowUp {
     writer: Arc<()>,
     pub(super) text: String,
     pub(super) queue: Vec<QueuedText>,
+}
+
+fn valid(text: &str, queue: &[QueuedText]) -> bool {
+    let mut ids = HashSet::new();
+    text.len() <= TEXT_LIMIT
+        && queue.len() <= 8
+        && queue
+            .iter()
+            .all(|item| validate_message(&item.id, &item.text).is_ok() && ids.insert(&item.id))
+}
+
+impl FollowUp {
+    pub(super) fn new(
+        PendingMessages { text, queue }: PendingMessages,
+    ) -> Result<Self, &'static str> {
+        if !valid(&text, &queue) {
+            return Err("Could not save the remaining messages. Check the queue before retrying.");
+        }
+        Ok(Self {
+            writer: Arc::default(),
+            text,
+            queue,
+        })
+    }
 }
 
 /// One window's permission to save drafts. A terminal frame can be in transit,
@@ -28,18 +52,8 @@ impl FollowUpWriter {
     /// `None` keeps the queue. An empty list clears it. Ignore the entire update
     /// for a different turn, oversized text or an invalid queue.
     pub fn remember(&self, key: &TurnKey, text: String, queue: Option<Vec<QueuedText>>) {
-        if key != &self.key || text.len() > TEXT_LIMIT {
+        if key != &self.key || !valid(&text, queue.as_deref().unwrap_or_default()) {
             return;
-        }
-        if let Some(items) = &queue {
-            let mut ids = HashSet::new();
-            if items.len() > 8
-                || items.iter().any(|item| {
-                    validate_message(&item.id, &item.text).is_err() || !ids.insert(&item.id)
-                })
-            {
-                return;
-            }
         }
         let Some(follow_up) = self.follow_up.upgrade() else {
             return;

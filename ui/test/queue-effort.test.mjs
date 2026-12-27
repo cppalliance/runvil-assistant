@@ -17,6 +17,7 @@ test("a withdrawn reasoning effort allows Stop but blocks Resume until Default i
     socket.onMessage(frame => {
       const command = JSON.parse(frame);
       if (command.kind === "ask") asks.push([command.prompt, command.effort]);
+      if (command.kind === "askQueued") asks.push([command.input.prompt, command.input.effort]);
       server.send(frame);
     });
     server.onMessage(frame => {
