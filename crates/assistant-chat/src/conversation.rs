@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use crate::{Activity, ModelSettings, Question, activity};
-use assistant_plugins::Shell;
+use assistant_plugins::Tools;
 use runvil_keys::KeyStore;
 use runvil_types::{InferenceStopReason, Message, StreamDelta};
 use tokio::sync::mpsc;
@@ -60,8 +60,7 @@ impl Conversation {
 
         let mut messages = self.history.clone();
         messages.push(message);
-        let shell = Shell::open(&snapshot).await?;
-        let offers = [shell.offer().clone()];
+        let tools = Tools::open(&snapshot).await?;
         let mut step = 0;
         loop {
             let events = progress.clone();
@@ -69,7 +68,7 @@ impl Conversation {
             let request = model
                 .infer(&messages)
                 .options(options.clone())
-                .tools(&offers)
+                .tools(tools.offers())
                 .on_event(Arc::new(move |event| {
                     // Stop sending previews on overflow. The authoritative response
                     // replaces them, and tool decisions always use a reliable send.
@@ -91,10 +90,10 @@ impl Conversation {
             let mut replies = Vec::with_capacity(calls.len());
             for call in calls {
                 if step == 12 {
-                    return Err("Command limit reached. Try a smaller task.");
+                    return Err("Tool limit reached. Try a smaller task.");
                 }
                 step += 1;
-                replies.push(activity::review(&progress, &shell, call, step).await?);
+                replies.push(activity::review(&progress, &tools, call, step).await?);
             }
             let finished = replies.is_empty();
             messages.extend(

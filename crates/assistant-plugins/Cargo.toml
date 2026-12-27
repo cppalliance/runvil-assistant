@@ -9,6 +9,7 @@ publish = false
 [dependencies]
 harness-plugin-loader.workspace = true
 plugin-bashkit.workspace = true
+plugin-std.workspace = true
 runvil-plugin.workspace = true
 runvil-plugin-sdk.workspace = true
 runvil-types.workspace = true

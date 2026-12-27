@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use assistant_chat::{Activity, Conversation, ModelSettings, Question};
+use assistant_chat::{Activity, Conversation, ModelSettings, Operation, Question};
 use axum::extract::ws::{Message, WebSocket};
 use tokio::sync::{Mutex, mpsc, oneshot, watch};
 use tokio::time;
@@ -206,16 +206,28 @@ async fn forward(
         Activity::Preview(text) => Event::Preview { id, text },
         Activity::Review {
             step,
-            command,
-            directory,
+            operation,
             decision,
         } => {
             *review = Some((step, decision));
-            Event::Review {
-                id,
-                step,
-                command,
-                directory,
+            match operation {
+                Operation::Shell { command, directory } => Event::Review {
+                    id,
+                    step,
+                    command,
+                    directory,
+                },
+                Operation::Read {
+                    path,
+                    offset,
+                    limit,
+                } => Event::Read {
+                    id,
+                    step,
+                    path,
+                    offset,
+                    limit,
+                },
             }
         }
         Activity::Output {

@@ -6,11 +6,12 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Inspect a file in the current turn's private workspace via the real
-Runvil standard plugin. Expect an approval for Read with the exact
-path and range, disclosure under Worked for, and a denied read that
-reveals no contents. Share the same isolated runvil-vfs copies as Bashkit.
-First verify the pinned standard plugin builds with this SDK and CI.
+Prioritize the user's real Codex screenshot (2242 × 1515, dark desktop).
+Match the warm sidebar, separate inset conversation surface, active title,
+typography, composer and muted activity. Compare at the reference proportions.
+Keep controls functional. Follow with window menus, project grouping and
+the timeline. Use codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png
+in the user's Temp folder as the visual reference.
 
 ## Where to resume
 
@@ -38,7 +39,8 @@ answers support Markdown, tables, copying and wrapping code. Copy message
 preserves the original prompt without attachments. Links and images in
 provider Markdown stay inert. Tests use a local HTTP provider via the Runvil
 client. No live provider calls. Shell is the actual linked Runvil Bashkit
-plugin, with runvil-plugin and the standalone harness-plugin-loader library.
+plugin. Read comes from the standard plugin, limited to the same private
+files. Both use runvil-plugin and the standalone harness-plugin-loader.
 No engine or orchestration runner. Each approved call can use the turn's
 private runvil-vfs memory files. The approval shows the attachment copy's
 virtual path. The desktop test verifies the copy disappears on the next
@@ -54,8 +56,8 @@ Delete via the sidebar or Ctrl+Shift+Delete with confirmation. The Rust
 server acknowledges removal, then the UI updates draft storage.
 Use tools/build-portable.ps1 to build and exercise the Windows ZIP from
 an isolated directory. Last verified with app features through 12aa185.
-Check Actions and PR feedback after each commit. Green through e30ea82.
-Check the context limit and Copy message commits.
+Check Actions and PR feedback after each commit. Green through 023446e.
+Check the Copy message and Read commits.
 The real WebView2 test uses a temporary standard
 user on disposable GitHub runners, with its own profile. Verify each push.
 

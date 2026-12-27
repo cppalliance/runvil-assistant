@@ -124,6 +124,7 @@ version = "0.1.0"
 dependencies = [
  "harness-plugin-loader",
  "plugin-bashkit",
+ "plugin-std",
  "runvil-plugin",
  "runvil-plugin-sdk",
  "runvil-types",
@@ -3176,6 +3177,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "pdfmd"
+version = "0.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "17859279b05a8e2b117a3ed599be6d1d5314a28029d9fdf959a14062efc4c0dd"
+
+[[package]]
 name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3280,6 +3287,18 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+]
+
+[[package]]
+name = "plugin-std"
+version = "0.1.0"
+source = "git+https://github.com/cppalliance/runvil-plugin-std?rev=c3826b4566ae4148898f1d56881dd2eaa15acb4a#c3826b4566ae4148898f1d56881dd2eaa15acb4a"
+dependencies = [
+ "pdfmd",
+ "regex",
+ "runvil-plugin-sdk",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -91,16 +91,20 @@ limit and the provider reported token counts for the last completed answer.
 It uses the last request in a turn, including the prompt and completion.
 Intermediate shell requests are excluded from this measurement.
 
-## Inspect a command
+## Inspect a tool call
 
 When a model requests **Shell**, review the command and its working directory.
 If you're in another chat, **Ctrl+Alt+A** jumps to the waiting command
 without submitting or discarding your current draft.
 **Allow once** applies to that request. **Deny** returns the refusal to the
 model. **Stop** ends the turn, including any outstanding approval. Each turn
-can request up to 12 commands.
+can request up to 12 tool calls.
 
-The linked Runvil Bashkit plugin uses an in-memory filesystem for that turn.
+The linked Runvil Bashkit and standard plugins share an in-memory filesystem
+for that turn. The standard plugin exposes only **Read**. Its approval
+shows the path plus any requested line offset and limit. Under **Worked
+for …**, open **Read a file** to inspect the call and its output. Declined
+reads return a refusal to the model.
 Files can pass between commands in one turn. They disappear at the end.
 The plugin has no workspace mount or network access. Each attached text file
 gets its own copy at `/filename`. The approval card shows all virtual paths.

@@ -92,7 +92,9 @@ async function provider(t) {
     if (commands.length) {
       const tool_calls = commands.map((command, index) => ({
         index, id: "call" + index, type: "function",
-        function: { name: "Shell", arguments: JSON.stringify({ command }) },
+        function: typeof command === "string"
+          ? { name: "Shell", arguments: JSON.stringify({ command }) }
+          : { name: "Read", arguments: JSON.stringify(command) },
       }));
       commands = [];
       const end = { choices: [{ index: 0, delta: { tool_calls }, finish_reason: "tool_calls" }] };
@@ -348,7 +350,8 @@ async function checkShell(page, prompt, fixture) {
   }
   await row.getByText(/Worked for/).click();
   assert.ok(await row.getByText("Ran a command", { exact: true }).isHidden());
-  fixture.requestCommands("printf pear > /note", "cat /note; cat /report.txt");
+  fixture.requestCommands("printf pear > /note", "cat /note; cat /report.txt",
+    { path: "/note", offset: 1, limit: 1 }, { path: "/tail.txt" });
   await prompt.fill("Use a scratch file");
   await prompt.press("Enter");
   await approval.getByText("printf pear > /note").waitFor();
@@ -356,8 +359,19 @@ async function checkShell(page, prompt, fixture) {
   await approval.getByText("cat /note; cat /report.txt").waitFor();
   assert.doesNotMatch(await approval.textContent(), /File copy/);
   await approval.getByRole("button", { name: "Allow once" }).click();
+  await approval.getByText("Allow Runvil to read this file?").waitFor();
+  await approval.getByText("/note", { exact: true }).waitFor();
+  await approval.getByText(/Offset 1 · Limit 1/).waitFor();
+  await approval.getByRole("button", { name: "Allow once" }).click();
+  await approval.getByText("/tail.txt", { exact: true }).waitFor();
+  await approval.getByRole("button", { name: "Deny" }).click();
   await answer.getByText("Hello", { exact: true }).waitFor();
-  const result = fixture.exchanges.at(-1).messages.at(-1);
+  const followup = fixture.exchanges.at(-1);
+  assert.deepEqual(followup.tools.map(t => t.function.name), ["Shell", "Read"]);
+  const result = followup.messages.at(-3);
+  assert.match(JSON.stringify(followup.messages.at(-2)), /pear/);
+  assert.match(JSON.stringify(followup.messages.at(-1)), /declined this file read/);
+  assert.doesNotMatch(JSON.stringify(followup.messages.at(-1)), /Another line/);
   assert.equal(fixture.exchanges.at(-1).reasoning?.effort, undefined);
   assert.equal(result.role, "tool");
   assert.match(JSON.stringify(result), /pear/);
@@ -368,12 +382,18 @@ async function checkShell(page, prompt, fixture) {
   await tooltip.getByText("64% full").waitFor();
   await row.getByText(/Worked for/).click();
   await row.getByText("Ran 2 commands", { exact: true }).click();
-  assert.equal(await row.locator("details details details").count(), 2);
+  assert.equal(await row.locator("details details details").count(), 3);
   await row.getByText("Shell · printf pear > /note", { exact: true }).click();
   await row.getByText("No output", { exact: true }).waitFor();
   assert.equal(await row.getByRole("button", { name: "Copy output" }).count(), 0);
   await row.getByText("Shell · cat /note; cat /report.txt", { exact: true }).click();
   await row.getByText(/^Exit code [1-9]/).waitFor();
+  await row.getByText("Read a file", { exact: true }).click();
+  await row.getByText("Read · /note", { exact: true }).press("Enter");
+  await row.getByText("Offset 1 · Limit 1", { exact: true }).waitFor();
+  await row.locator(".output code").filter({ hasText: /^pear\s*$/ }).waitFor();
+  await row.getByText("Declined · /tail.txt", { exact: true }).click();
+  await row.getByText("The user declined this file read.").waitFor();
   fixture.requestCommands("printf canceled");
   await source.setInputFiles(files);
   await selected.getByText("tail.txt", { exact: true }).waitFor();

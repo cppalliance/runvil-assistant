@@ -98,6 +98,13 @@ pub(super) enum Event {
         command: String,
         directory: String,
     },
+    Read {
+        id: String,
+        step: u32,
+        path: String,
+        offset: Option<i32>,
+        limit: Option<u32>,
+    },
     Output {
         id: String,
         step: u32,

@@ -1,8 +1,18 @@
 import { copyButton } from "./clipboard";
 import type { Event } from "./protocol";
 
-type Review = Extract<Event, { kind: "review" }>;
+type Review = Extract<Event, { kind: "review" | "read" }>;
 type Output = Extract<Event, { kind: "output" }>;
+
+function describe(event: Review) {
+  if (event.kind === "review") {
+    return { tool: "Shell", target: event.command, detail: "Working directory " + event.directory };
+  }
+  const range = [];
+  if (event.offset !== null) range.push("Offset " + event.offset.toString());
+  if (event.limit !== null) range.push("Limit " + event.limit.toString());
+  return { tool: "Read", target: event.path, detail: range.join(" · ") || "Whole file" };
+}
 
 function block(text: string) {
   const pre = document.createElement("pre");
@@ -70,56 +80,74 @@ export function activity(filenames: string[]): {
   status.className = "activity";
   const history = details("");
   const commands = details("");
+  const reads = details("");
   history.group.className = "history";
   commands.group.hidden = true;
-  history.group.append(commands.group);
   element.append(status);
   let approved = 0;
-  let pending: { step: number; card: HTMLElement; command: string; directory: string } | undefined;
+  const paths = new Set<string>();
+  let pending: { event: Review; card: HTMLElement } | undefined;
 
   function review(event: Review, decide: (allow: boolean) => boolean) {
-    const { step, command, directory } = event;
+    const { tool, target, detail } = describe(event);
+    const read = event.kind === "read";
     const card = document.createElement("section");
     card.className = "approval";
     card.tabIndex = -1;
-    card.setAttribute("aria-label", "Command approval");
+    card.setAttribute("aria-label", read ? "File read approval" : "Command approval");
     const heading = document.createElement("h2");
-    heading.textContent = "Allow Runvil to run this command?";
+    heading.textContent = read ? "Allow Runvil to read this file?" : "Allow Runvil to run this command?";
     const note = document.createElement("p");
-    note.textContent = "Shell · In-memory files only · Working directory " + directory;
-    for (const filename of filenames) note.append(" · File copy /" + filename);
+    note.textContent = tool + " · In-memory files only · " + detail;
+    if (!read) for (const filename of filenames) note.append(" · File copy /" + filename);
     const actions = document.createElement("div");
     actions.className = "dialog-actions";
     function respond(allow: boolean) {
       if (!decide(allow)) return;
       actions.replaceChildren();
-      heading.textContent = allow ? "Running command…" : "Declined";
+      heading.textContent = allow ? (read ? "Reading file…" : "Running command…") : "Declined";
     }
     const allow = action("Allow once", () => { respond(true); });
     allow.className = "allow";
     actions.append(action("Deny", () => { respond(false); }), allow);
-    card.append(heading, block(command), note, actions);
-    pending = { step, card, command, directory };
+    card.append(heading, block(target), note, actions);
+    pending = { event, card };
     status.textContent = "Waiting for approval";
     element.append(card);
     return card;
   }
 
   function output(event: Output) {
-    if (!pending || pending.step !== event.step) return;
-    const { card, command, directory } = pending;
+    if (!pending || pending.event.step !== event.step) return;
+    const { card, event: request } = pending;
+    const { tool, target, detail } = describe(request);
     pending = undefined;
     card.remove();
     status.textContent = "Working…";
-    const item = details((event.approved ? "Shell" : "Declined") + " · " + command);
+    const item = details((event.approved ? tool : "Declined") + " · " + target);
     const location = document.createElement("p");
-    location.textContent = "Working directory " + directory;
-    item.group.append(location, shellResult(command, event));
+    location.textContent = detail;
+    item.group.append(location);
+    if (request.kind === "read") {
+      const result = document.createElement("div");
+      result.className = "shell-result";
+      result.append(shellLine(event.text, false));
+      item.group.append(result);
+    } else {
+      item.group.append(shellResult(target, event));
+    }
     if (event.approved) {
-      approved++;
-      commands.summary.textContent = approved === 1 ? "Ran a command" : "Ran " + approved.toString() + " commands";
-      commands.group.hidden = false;
-      commands.group.append(item.group);
+      const group = request.kind === "read" ? reads : commands;
+      if (request.kind === "read") {
+        paths.add(request.path);
+        reads.summary.textContent = paths.size === 1 ? "Read a file" : "Read " + paths.size.toString() + " files";
+      } else {
+        approved++;
+        commands.summary.textContent = approved === 1 ? "Ran a command" : "Ran " + approved.toString() + " commands";
+      }
+      if (!group.group.parentElement) history.group.append(group.group);
+      group.group.hidden = false;
+      group.group.append(item.group);
     } else {
       history.group.append(item.group);
     }

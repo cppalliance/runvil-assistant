@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use assistant_plugins::Shell;
+use assistant_plugins::{Operation, Tools};
 use runvil_types::{ToolCall, ToolReply};
 use tokio::sync::{mpsc, oneshot};
 
@@ -12,16 +12,14 @@ pub enum Activity {
     Preview(String),
     /// The caller must display these details before permitting one call.
     Review {
-        /// One-based command index in this turn.
+        /// One-based tool call index in this turn.
         step: u32,
-        /// Exact script to run.
-        command: String,
-        /// Working directory inside the virtual filesystem.
-        directory: String,
+        /// Exact operation awaiting approval.
+        operation: Operation,
         /// Dropping this handle never authorizes execution.
         decision: oneshot::Sender<bool>,
     },
-    /// An approved command reached a terminal state, or permission was denied.
+    /// A tool reached a terminal state, or permission was denied.
     Output {
         /// The index assigned in the review.
         step: u32,
@@ -36,36 +34,32 @@ pub enum Activity {
 
 pub(super) async fn review(
     progress: &mpsc::Sender<Activity>,
-    shell: &Shell,
+    tools: &Tools,
     call: &ToolCall,
     step: u32,
 ) -> Result<ToolReply, &'static str> {
-    let command = shell
-        .command(call)
-        .ok_or("The model requested an unavailable tool.")?;
-    let directory = call
-        .arguments
-        .get("working_directory")
-        .and_then(|v| v.as_str())
-        .unwrap_or("/");
+    let operation = Operation::describe(call).ok_or("The model requested an unavailable tool.")?;
+    let declined = match operation {
+        Operation::Shell { .. } => "The user declined this command.",
+        Operation::Read { .. } => "The user declined this file read.",
+    };
     let (decision, wait) = oneshot::channel();
     progress
         .send(Activity::Review {
             step,
-            command: command.into(),
-            directory: directory.into(),
+            operation,
             decision,
         })
         .await
         .map_err(|_| "Approval unavailable.")?;
     let approved = tokio::time::timeout(Duration::from_secs(300), wait)
         .await
-        .map_err(|_| "Command approval timed out.")?
+        .map_err(|_| "Tool approval timed out.")?
         .map_err(|_| "Approval canceled.")?;
     let result = if approved {
-        shell.run(call).await
+        tools.run(call).await
     } else {
-        Err("The user declined this command.")
+        Err(declined)
     };
     let (text, exit, reply) = match result {
         Ok(result) => (result.output, result.exit_code, result.reply),
@@ -79,6 +73,6 @@ pub(super) async fn review(
             text,
         })
         .await
-        .map_err(|_| "Command result could not be displayed.")?;
+        .map_err(|_| "Tool result could not be displayed.")?;
     Ok(reply)
 }

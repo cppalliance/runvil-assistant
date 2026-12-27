@@ -1,4 +1,4 @@
-//! Linked Runvil Bashkit plugin. Each turn owns its own in-memory filesystem.
+//! Linked Runvil plugins. Each turn owns its own in-memory filesystem.
 //! No shell process, host directory, network service or credential is exposed.
 
 use std::sync::Arc;
@@ -6,9 +6,12 @@ use std::time::Duration;
 
 use harness_plugin_loader::{HostResources, insert_plugin};
 use runvil_plugin::{Pack, PackRegistry, ToolCallOrigin, ToolContext, ToolFiles};
-use runvil_types::{BoxFuture, ToolCall, ToolCaller, ToolExecutor, ToolId, ToolOffer, ToolReply};
+use runvil_types::{BoxFuture, ToolCall, ToolCaller, ToolId, ToolOffer, ToolReply};
 use runvil_vfs::{Access, MemoryBackend, Origin, VfsError, VfsOp, VfsOutcome, VfsRef};
 use tokio::sync::{mpsc, oneshot};
+
+mod operation;
+pub use operation::Operation;
 
 struct Files(Access);
 
@@ -36,6 +39,13 @@ pub struct Execution {
 
 fn execution(call: &ToolCall, text: String) -> Execution {
     let reply = ToolReply::text(call, &text);
+    if call.name != "Shell" {
+        return Execution {
+            reply,
+            output: text,
+            exit_code: None,
+        };
+    }
     let fields = text
         .strip_prefix("Exit code: ")
         .and_then(|text| text.split_once("\n\nCommand output:\n\n```\n"));
@@ -108,63 +118,52 @@ impl Snapshot {
     }
 }
 
-/// One isolated shell workspace for a single turn. Release it by dropping
-/// the handle. Every call starts a new interpreter over the same memory files.
-pub struct Shell {
-    offer: ToolOffer,
+/// One turn's approved tool set over a shared, isolated memory filesystem.
+/// Dropping the handle ends the worker and releases the files.
+pub struct Tools {
+    offers: Vec<ToolOffer>,
     requests: mpsc::Sender<Request>,
 }
 
-impl Shell {
-    /// Load the linked plugin and publish the schema it advertises.
+impl Tools {
+    /// Load the linked plugins and publish only supported tool schemas.
     ///
     /// # Errors
-    /// Fails if the linked plugin cannot initialize or offer the shell tool.
+    /// Fails if either plugin cannot initialize or supply its expected tool.
     pub async fn open(snapshot: &Snapshot) -> Result<Self, &'static str> {
         let vfs = VfsRef::new(MemoryBackend::new());
         for (name, contents) in snapshot.files() {
             vfs.acquire(Origin::new("attachment"))
                 .and_then(|access| access.write(&format!("/{name}"), contents.as_bytes()))
-                .map_err(|_| "Could not copy the attachment into the shell.")?;
+                .map_err(|_| "Could not copy the attachment into the workspace.")?;
         }
         let (ready, opened) = oneshot::channel();
         let (tx, rx) = mpsc::channel(1);
         // Bashkit owns a Tokio runtime. Loading and finally dropping its
         // registry must both happen outside an async task.
         tokio::task::spawn_blocking(move || worker(ready, rx, &vfs));
-        let offer = opened.await.map_err(|_| "Shell plugin unavailable.")?;
+        let offers = opened.await.map_err(|_| "Runvil plugins unavailable.")?;
         Ok(Self {
-            offer,
+            offers,
             requests: tx,
         })
     }
 
-    /// Give this exact schema to the inference client.
+    /// Give these exact schemas to the inference client.
     #[must_use]
-    pub fn offer(&self) -> &ToolOffer {
-        &self.offer
-    }
-
-    /// Extract the executable command for review. Unknown tools, provider
-    /// calls and blank commands are never executable here.
-    #[must_use]
-    pub fn command<'a>(&self, call: &'a ToolCall) -> Option<&'a str> {
-        if call.executor != ToolExecutor::Client || call.name != self.offer.name {
-            return None;
-        }
-        let text = call.arguments.get("command")?.as_str()?;
-        (!text.trim().is_empty() && text.len() <= 16 * 1024).then_some(text)
+    pub fn offers(&self) -> &[ToolOffer] {
+        &self.offers
     }
 
     /// Run a reviewed request. The caller owns the approval decision.
     /// Dropping this future cancels the call. Earlier effects remain in the
-    /// turn's virtual files until the shell is dropped.
+    /// turn's virtual files until the workspace is dropped.
     ///
     /// # Errors
     /// Reports unsupported calls, plugin failures and timeouts. Nonzero
     /// shell exit status is part of the plugin's normal text response.
     pub async fn run(&self, call: &ToolCall) -> Result<Execution, &'static str> {
-        self.command(call).ok_or("Unsupported shell request.")?;
+        Operation::describe(call).ok_or("Unsupported tool request.")?;
         let (result, response) = oneshot::channel();
         let request = Request {
             call: call.clone(),
@@ -173,67 +172,90 @@ impl Shell {
         self.requests
             .send(request)
             .await
-            .map_err(|_| "Shell closed.")?;
-        let text = response.await.map_err(|_| "Shell closed.")??;
+            .map_err(|_| "Workspace closed.")?;
+        let text = response.await.map_err(|_| "Workspace closed.")??;
         Ok(execution(call, text))
     }
 }
 
-fn worker(ready: oneshot::Sender<ToolOffer>, mut requests: mpsc::Receiver<Request>, vfs: &VfsRef) {
+struct Handler {
+    pack: Arc<dyn Pack>,
+    id: ToolId,
+    offer: ToolOffer,
+}
+
+fn load_tools(runtime: &tokio::runtime::Handle) -> Option<Vec<Handler>> {
     let mut registry = PackRegistry::new();
-    let report = insert_plugin(
-        &mut registry,
+    for entry in [
         runvil_plugin_sdk::entry::<plugin_bashkit::Bashkit>,
-        &HostResources::new(),
-    );
-    if !report.failures().is_empty() {
-        return;
+        runvil_plugin_sdk::entry::<plugin_std::Std>,
+    ] {
+        if !insert_plugin(&mut registry, entry, &HostResources::new())
+            .failures()
+            .is_empty()
+        {
+            return None;
+        }
     }
-    let Some((_, id, Ok(factory))) = registry.into_entries().next() else {
-        return;
-    };
-    let Ok(pack) = factory.new_pack(&id) else {
-        return;
-    };
+    let mut handlers = Vec::new();
+    for (_, id, factory) in registry.into_entries() {
+        let pack = factory.ok()?.new_pack(&id).ok()?;
+        runtime.block_on(pack.ready()).ok()?;
+        for tool in pack.tools() {
+            // Linking std must never grant the model its write or delete tools.
+            if matches!(tool.qualified_name().as_ref(), "bash/shell" | "std/read") {
+                handlers.push(Handler {
+                    pack: Arc::clone(&pack),
+                    id: ToolId::from_tool_info(&tool).ok()?,
+                    offer: ToolOffer::from(&tool),
+                });
+            }
+        }
+    }
+    handlers.sort_by_key(|handler| handler.offer.name != "Shell");
+    let names = handlers.iter().map(|handler| handler.offer.name.as_str());
+    names.eq(["Shell", "Read"]).then_some(handlers)
+}
+
+fn worker(
+    ready: oneshot::Sender<Vec<ToolOffer>>,
+    mut requests: mpsc::Receiver<Request>,
+    vfs: &VfsRef,
+) {
     let runtime = tokio::runtime::Handle::current();
-    if runtime.block_on(pack.ready()).is_err() {
-        return;
-    }
-    let Some(tool) = pack
-        .tools()
-        .into_iter()
-        .find(|tool| tool.qualified_name() == "bash/shell")
-    else {
+    let Some(handlers) = load_tools(&runtime) else {
         return;
     };
-    let Ok(tool_id) = ToolId::from_tool_info(&tool) else {
-        return;
-    };
-    if ready.send(ToolOffer::from(&tool)).is_err() {
+    if ready
+        .send(handlers.iter().map(|h| h.offer.clone()).collect())
+        .is_err()
+    {
         return;
     }
     while let Some(request) = requests.blocking_recv() {
-        runtime.block_on(execute(request, &pack, &tool_id, vfs));
+        if let Some(handler) = handlers.iter().find(|h| h.offer.name == request.call.name) {
+            runtime.block_on(execute(request, handler, vfs));
+        }
     }
 }
 
-async fn execute(request: Request, pack: &Arc<dyn Pack>, id: &ToolId, vfs: &VfsRef) {
+async fn execute(request: Request, handler: &Handler, vfs: &VfsRef) {
     let Request { call, mut result } = request;
-    let Ok(access) = vfs.acquire(Origin::new("shell")) else {
-        let _ = result.send(Err("Shell files unavailable."));
+    let Ok(access) = vfs.acquire(Origin::new(call.name.clone())) else {
+        let _ = result.send(Err("Workspace files unavailable."));
         return;
     };
     let files = Files(access);
     let origin = ToolCallOrigin::new("chat", ToolCaller::Model);
-    let context = ToolContext::new(id, &origin, &files);
-    let task = pack.call(context, call.arguments.into());
+    let context = ToolContext::new(&handler.id, &origin, &files);
+    let task = handler.pack.call(context, call.arguments.into());
     let answer = tokio::select! {
         biased;
         () = result.closed() => return,
         output = tokio::time::timeout(Duration::from_secs(30), task) => match output {
             Ok(Ok(output)) => Ok(output.text().to_owned()),
-            Ok(Err(_)) => Err("The shell plugin rejected the call."),
-            Err(_) => Err("Shell command timed out."),
+            Ok(Err(_)) => Err("The plugin rejected the call."),
+            Err(_) => Err("Tool timed out."),
         },
     };
     let _ = result.send(answer);
@@ -268,12 +290,14 @@ mod tests {
             ("end".into(), " tail".into()),
         ])
         .unwrap();
-        let shell = Shell::open(&files).await.unwrap();
+        let shell = Tools::open(&files).await.unwrap();
         let read = shell.run(&call("cat /note /end")).await.unwrap();
         assert_eq!(read.exit_code, Some(0));
         assert_eq!(read.output, "original tail\n");
-        assert_eq!(shell.offer().name, "Shell");
-        assert!(shell.command(&call(" ")).is_none());
+        assert_eq!(shell.offers().len(), 2);
+        assert_eq!(shell.offers()[0].name, "Shell");
+        assert_eq!(shell.offers()[1].name, "Read");
+        assert!(Operation::describe(&call(" ")).is_none());
         let mut unsupported = call("echo no");
         unsupported.name = "Unknown".into();
         assert!(shell.run(&unsupported).await.is_err());
@@ -282,6 +306,10 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(output.output, "apple\n");
+        let read = ToolCall::from_parts("r", "Read", json!({"path":"/note"})).unwrap();
+        let result = shell.run(&read).await.unwrap();
+        assert!(result.output.contains("apple"));
+        assert_eq!(result.exit_code, None);
         assert!(
             shell
                 .run(&call("cat /note"))
@@ -292,7 +320,7 @@ mod tests {
         );
         drop(shell);
         assert_eq!(files.files().next(), Some(("note", "original")));
-        let another = Shell::open(&Snapshot::default()).await.unwrap();
+        let another = Tools::open(&Snapshot::default()).await.unwrap();
         assert!(
             !another
                 .run(&call("cat /note"))
