@@ -2,12 +2,16 @@ import { renderAnswer } from "./markdown";
 import { copyButton } from "./clipboard";
 import type { Event } from "./protocol";
 
-type Review = Extract<Event, { kind: "review" | "read" | "listDir" }>;
+type Review = Extract<Event, { kind: "review" | "read" | "listDir" | "glob" }>;
 type Output = Extract<Event, { kind: "output" }>;
 
 function describe(event: Review) {
   if (event.kind === "review") {
     return { tool: "Shell", target: event.command, detail: "Working directory " + event.directory };
+  }
+  if (event.kind === "glob") {
+    const detail = "Project " + event.project + " · " + event.path + " · Include subfolders";
+    return { tool: "Glob", target: event.pattern, detail };
   }
   if (event.kind === "listDir") {
     const filters = event.ignore.length ? " · Exclude " + event.ignore.join(", ") : "";
@@ -75,7 +79,9 @@ function toolGroup(first: Review) {
   icon.setAttribute("viewBox", "0 0 20 20");
   icon.classList.add("tool-icon");
   icon.setAttribute("aria-hidden", "true");
-  path.setAttribute("d", first.kind === "listDir"
+  path.setAttribute("d", first.kind === "glob"
+    ? "M15 8.8a6.2 6.2 0 1 1-12.4 0 6.2 6.2 0 1 1 12.4 0Zm-1.8 4.4 4.3 4.3"
+    : first.kind === "listDir"
     ? "M2 5a2 2 0 0 1 2-2h3l3 3h6a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2ZM2 8h16"
     : first.kind === "read"
     ? "M6 2h6l4 4v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2ZM11 2v5h5M7 10h6M7 13h4"
@@ -95,6 +101,7 @@ function toolGroup(first: Review) {
       switch (kind) {
         case "read": text = total === 1 ? "Read a file" : "Read " + count + " files"; break;
         case "listDir": text = total === 1 ? "Listed files" : "Listed files " + count + " times"; break;
+        case "glob": text = total === 1 ? "Searched files" : "Searched files " + count + " times"; break;
         case "review": text = total === 1 ? "Ran a command" : "Ran " + count + " commands"; break;
       }
       return index ? text.toLowerCase() : text;
@@ -153,6 +160,7 @@ export function activity(filenames: string[]): {
       review: ["Command approval", "Allow Runvil to run this command?", "Running command…"],
       read: ["File read approval", "Allow Runvil to read this file?", "Reading file…"],
       listDir: ["Directory listing approval", "Allow Runvil to list this directory?", "Listing files…"],
+      glob: ["File search approval", "Allow Runvil to search file names?", "Searching files…"],
     } as const;
     const [label, question, running] = copy[event.kind];
     const card = document.createElement("section");
@@ -162,7 +170,9 @@ export function activity(filenames: string[]): {
     const heading = document.createElement("h2");
     heading.textContent = question;
     const note = document.createElement("p");
-    if (event.kind === "listDir") {
+    if (event.kind === "glob") {
+      note.textContent = "Glob · " + detail + ". Matching file paths will be sent to the model.";
+    } else if (event.kind === "listDir") {
       note.textContent = "ListDir · " + detail + ". File and folder names will be sent to the model.";
     } else if (event.kind === "read" && event.project !== null) {
       note.textContent = "Read · " + detail + ". The result will be sent to the model.";

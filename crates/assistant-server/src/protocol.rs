@@ -144,6 +144,13 @@ pub(super) enum Event {
         command: String,
         directory: String,
     },
+    Glob {
+        id: String,
+        step: u32,
+        project: String,
+        path: String,
+        pattern: String,
+    },
     ListDir {
         id: String,
         step: u32,

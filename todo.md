@@ -6,13 +6,15 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Ask which Rust files are under src. Authorize one Glob pattern in one
-project directory. See matching paths, never contents, via plugin-std.
-Deny a second call and test invalid input, traversal and absent projects.
-Use Scope::Listing, check std/glob and sidebar activity wording.
+Keep the Show sections submenu visible on the first frame after a resize.
+c2e2aa1 failed on the runner at 390 px. Move positioning from delayed
+toggle events to CSS and test a resize while both menus are open.
 
 ## Where to resume
 
+Project chats now offer Glob, approved for one directory subtree and
+pattern. Only Stat and List can run. Tested exclusions, denied calls,
+malformed patterns, empty results and nested paths. See target/glob.png.
 Select text in a rendered reply → Add to chat. Inspect or remove
 the selection group. Selected passages travel only on Send and never
 become Shell files. See target/quotes.png. Test cancellation, switching,
@@ -63,7 +65,7 @@ the log. 18bc306 checks the listener deadline separately. 3d2b164
 timed out waiting for a draft deletion on disk. Retry both older runs
 only when newer CI is idle (concurrency cancels). 18bc306 is green.
 71a1c58, 7423546 green. 6a3042d green. c2e2aa1 CI caught the submenu beyond the right edge
-on opening at 390 wide. Fix stale coordinates with CSS. Check 60e6d61 and quotes.
+on opening at 390 wide. Fix stale coordinates with CSS. Check 60e6d61, 3a35aff and Glob.
 A local reader denying delete sharing for 60 ms reproduced stale drafts
 on Windows. Atomic replacement now retries for 300 ms total in the
 blocking writer. Permanent failures still warn and keep earlier data.

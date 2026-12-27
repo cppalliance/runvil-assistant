@@ -696,6 +696,7 @@ function receive(event: Event) {
   const follow = pending.chat === active && atBottom() && !find.hasMatch();
   const { view, started } = pending;
   switch (event.kind) {
+    case "glob":
     case "listDir":
     case "read":
     case "review":

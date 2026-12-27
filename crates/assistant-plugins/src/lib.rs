@@ -167,7 +167,7 @@ impl Tools {
         if project.is_some() {
             describe_project_tools(&mut offers);
         } else {
-            offers.retain(|offer| offer.name != "ListDir");
+            offers.retain(|offer| matches!(offer.name.as_str(), "Shell" | "Read"));
         }
         Ok(Self {
             offers,
@@ -203,7 +203,9 @@ impl Tools {
                 project: Some(_),
                 ..
             } => Some(project::Scope::File(path)),
-            Operation::ListDir { path, .. } => Some(project::Scope::Listing(path)),
+            Operation::ListDir { path, .. } | Operation::Glob { path, .. } => {
+                Some(project::Scope::Listing(path))
+            }
             _ => None,
         };
         let project = match scope {
@@ -242,6 +244,9 @@ fn describe_project_tools(offers: &mut [ToolOffer]) {
             "ListDir" => offer.description.push_str(
                 " Use /project for the current project or /project/subdirectory for a smaller listing. Requires approval. Only project directories are available.",
             ),
+            "Glob" => offer.description.push_str(
+                " Always set target_directory to /project or a subdirectory such as /project/src. Searches file names only and requires approval.",
+            ),
             _ => {}
         }
     }
@@ -274,7 +279,7 @@ fn load_tools(runtime: &tokio::runtime::Handle) -> Option<Vec<Handler>> {
             // Linking std must never grant the model its write or delete tools.
             if matches!(
                 tool.qualified_name().as_ref(),
-                "bash/shell" | "std/read" | "std/dir"
+                "bash/shell" | "std/read" | "std/dir" | "std/glob"
             ) {
                 handlers.push(Handler {
                     pack: Arc::clone(&pack),
@@ -287,10 +292,13 @@ fn load_tools(runtime: &tokio::runtime::Handle) -> Option<Vec<Handler>> {
     handlers.sort_by_key(|handler| match handler.offer.name.as_str() {
         "Shell" => 0,
         "Read" => 1,
-        _ => 2,
+        "ListDir" => 2,
+        _ => 3,
     });
     let names = handlers.iter().map(|handler| handler.offer.name.as_str());
-    names.eq(["Shell", "Read", "ListDir"]).then_some(handlers)
+    names
+        .eq(["Shell", "Read", "ListDir", "Glob"])
+        .then_some(handlers)
 }
 
 fn worker(
@@ -351,6 +359,9 @@ async fn execute(request: Request, handler: &Handler, vfs: &VfsRef) {
             Ok(Ok(_)) if call.name == "Read" && !files.read.load(Ordering::Relaxed) => {
                 Err("Could not read this file. Check the path and file type.")
             }
+            Ok(Ok(_)) if call.name == "Glob" && !files.listed.load(Ordering::Relaxed) => {
+                Err("Could not search file names. Check the pattern and directory.")
+            }
             Ok(Ok(_)) if call.name == "ListDir" && !files.listed.load(Ordering::Relaxed) => {
                 Err("Could not list this directory. Check the project and path.")
             }
@@ -382,6 +393,54 @@ mod tests {
         let result = execution(&call, warning.clone());
         assert_eq!(result.exit_code, None);
         assert_eq!(result.output, warning);
+    }
+
+    #[tokio::test]
+    async fn glob_needs_a_project_and_returns_only_matching_paths_under_the_approved_root() {
+        let request = |root: &str, pattern: &str| {
+            ToolCall::from_parts(
+                "g",
+                "Glob",
+                json!({"target_directory":root, "glob_pattern":pattern}),
+            )
+            .unwrap()
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        std::fs::create_dir_all(root.join("src/nested")).unwrap();
+        std::fs::create_dir(root.join("src/.git")).unwrap();
+        for path in ["src/nested/a.rs", "src/.git/b.rs", "out.rs", "src/note.md"] {
+            std::fs::write(root.join(path), b"private text").unwrap();
+        }
+        let call = request("/project/src", "*.rs");
+        assert!(Operation::describe(&call, None).is_none());
+        let project = Project::new("Chosen".into(), root);
+        let tools = Tools::open(&Snapshot::default(), Some(project))
+            .await
+            .unwrap();
+        for (path, pattern) in [
+            ("/", "*"),
+            ("/project/src/../", "*"),
+            ("/project/src/.git", "*"),
+            ("/project", "\n*"),
+            ("/project", " "),
+        ] {
+            assert!(tools.describe(&request(path, pattern)).is_none());
+        }
+        assert_eq!(
+            tools.run(&call).await.unwrap().output,
+            "/project/src/nested/a.rs"
+        );
+        assert!(tools.run(&request("/project/src", "a***")).await.is_err());
+        assert!(tools.run(&request("/project/missing", "*")).await.is_err());
+        assert_eq!(
+            tools
+                .run(&request("/project/src", "*.cpp"))
+                .await
+                .unwrap()
+                .output,
+            "No files matched."
+        );
     }
 
     #[tokio::test]

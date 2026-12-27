@@ -99,7 +99,8 @@ async function provider(t) {
         index, id: "call" + index, type: "function",
         function: typeof command === "string"
           ? { name: "Shell", arguments: JSON.stringify({ command }) }
-          : { name: "target_directory" in command ? "ListDir" : "Read", arguments: JSON.stringify(command) },
+          : { name: "glob_pattern" in command ? "Glob" : "target_directory" in command ? "ListDir" : "Read",
+              arguments: JSON.stringify(command) },
       }));
       commands = [];
       if (progress) {
@@ -1314,6 +1315,7 @@ test("group project drafts and reopen the selected chat", { skip: process.platfo
   await second.page.getByRole("menuitem", { name: "Unpin" }).click();
   await group.getByText("runvil-assistant").waitFor();
   await checkListing(second.page, fixture, project);
+  await checkGlob(second.page, fixture, project);
   await group.getByRole("button", { name: "Project options" }).click();
   await second.page.getByRole("menuitem", { name: "Remove project" }).click();
   const dialog = second.page.getByRole("dialog", { name: "Remove Runvil?" });
@@ -1545,7 +1547,7 @@ async function checkListing(page, fixture, project) {
   await card.getByText(/Project Runvil · Include subfolders · Exclude \*\.txt/).waitFor();
   await card.getByText(/File and folder names will be sent to the model/).waitFor();
   const offered = fixture.exchanges.at(-1).tools.map(t => t.function.name);
-  assert.deepEqual(offered, ["Shell", "Read", "ListDir"]);
+  assert.deepEqual(offered, ["Shell", "Read", "ListDir", "Glob"]);
   if (process.env.ASSISTANT_SCREENSHOT) {
     await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../listing.png"), scale: "css" });
   }
@@ -1564,4 +1566,37 @@ async function checkListing(page, fixture, project) {
   await row.getByText("Listed files", { exact: true }).press("Enter");
   await row.getByText("ListDir · /project", { exact: true }).click();
   await row.locator(".output").getByText(/example\.rs/).waitFor();
+}
+
+async function checkGlob(page, fixture, project) {
+  await writeFile(join(project.path, "outside.rs"), "outside program");
+  await writeFile(join(project.path, "src", "notes.md"), "other private text");
+  fixture.requestCommands(
+    { target_directory: "/project/src", glob_pattern: "*.rs" },
+    { target_directory: "/project", glob_pattern: "*.md" },
+  );
+  await page.locator("#prompt").fill("Which Rust files are under src?");
+  await page.locator("#prompt").press("Enter");
+  const card = page.getByRole("region", { name: "File search approval" });
+  await card.getByText("*.rs", { exact: true }).waitFor();
+  await card.getByText(/Glob · Project Runvil · \/project\/src · Include subfolders/).waitFor();
+  await card.getByText(/Matching file paths will be sent to the model/).waitFor();
+  if (process.env.ASSISTANT_SCREENSHOT) {
+    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../glob.png"), scale: "css" });
+  }
+  await card.getByRole("button", { name: "Allow once" }).click();
+  await card.getByText("*.md", { exact: true }).waitFor();
+  await card.getByRole("button", { name: "Deny" }).press("Enter");
+  const row = page.locator("article").last();
+  await row.locator(".answer").getByText("Hello", { exact: true }).waitFor();
+  const messages = fixture.exchanges.at(-1).messages;
+  const paths = JSON.stringify(messages.at(-2));
+  assert.match(paths, /\/project\/src\/example\.rs/);
+  assert.doesNotMatch(paths, /outside|private|notes|\.git/);
+  assert.match(JSON.stringify(messages.at(-1)), /declined this file search/);
+  fixture.finish(" from the file search.");
+  await row.getByText(/Worked for/).click();
+  await row.getByText("Searched files", { exact: true }).press("Enter");
+  await row.getByText("Glob · *.rs", { exact: true }).click();
+  await row.locator(".output").getByText("/project/src/example.rs", { exact: true }).waitFor();
 }

@@ -252,6 +252,17 @@ async fn forward(
                     command,
                     directory,
                 },
+                Operation::Glob {
+                    project,
+                    path,
+                    pattern,
+                } => Event::Glob {
+                    id,
+                    step,
+                    project,
+                    path,
+                    pattern,
+                },
                 Operation::ListDir {
                     project,
                     path,

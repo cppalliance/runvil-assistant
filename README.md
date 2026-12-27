@@ -162,6 +162,11 @@ The standard plugin skips `.git` entries and lists links without following
 them. Expand **Listed files** to inspect the result. A listing gives no
 permission to read the files.
 
+To narrow the results, ask “Which Rust files are under src?” A **Glob**
+approval shows a pattern such as `*.rs` and a directory such as
+`/project/src`. The plugin searches names in that directory and below it.
+Only matching paths go back to the model. Expand **Searched files** to see them.
+
 In a project chat, try “Read line two of note.txt”. For a request such as
 `/project/note.txt`, check the project name, virtual path and line range.
 **Allow once** lets Runvil's standard **Read** plugin read that file and send

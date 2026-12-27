@@ -18,6 +18,15 @@ pub enum Operation {
         /// Patterns the plugin should skip.
         ignore: Vec<String>,
     },
+    /// Find file paths matching one pattern in a project directory.
+    Glob {
+        /// Project shown in the approval card.
+        project: String,
+        /// Virtual root of the search.
+        path: String,
+        /// Exact plugin pattern.
+        pattern: String,
+    },
     /// Read a text file or line range from that workspace.
     Read {
         /// Local project label. Absent for an in-memory file.
@@ -50,6 +59,26 @@ impl Operation {
                 (!command.trim().is_empty() && command.len() <= 16 * 1024).then(|| Self::Shell {
                     command: command.into(),
                     directory: directory.into(),
+                })
+            }
+            "Glob" => {
+                let project = project?;
+                let path = args.get("target_directory")?.as_str()?;
+                let pattern = args.get("glob_pattern")?.as_str()?;
+                if !crate::project::directory(path)
+                    || pattern.trim().is_empty()
+                    || pattern.len() > 1024
+                    || pattern.chars().any(|c| {
+                        c.is_control()
+                            || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+                    })
+                {
+                    return None;
+                }
+                Some(Self::Glob {
+                    project: project.name.clone(),
+                    path: path.into(),
+                    pattern: pattern.into(),
                 })
             }
             "ListDir" => {
