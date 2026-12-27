@@ -186,7 +186,8 @@ open so you can try again.
 If a batch fails, the earlier selections stay in place. Use **×** to remove one.
 
 Use **Ctrl+V** or **Edit → Paste** with 5,000 characters or more to attach the text as
-**Pasted text.txt**. Add a message to send it. **Show in text field**
+**Pasted text.txt**. Click the preview line to read the full paste
+before or after sending. Add a message to send it. **Show in text field**
 inserts the full text at the caret or replaces your selection. If the
 attachment would exceed the file count or byte limit, the paste goes
 straight into the text field. Text in a first-message draft can be saved

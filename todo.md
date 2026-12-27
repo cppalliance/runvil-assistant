@@ -18,17 +18,17 @@ and portable ZIP. On this machine ~3s smoke, ~7s smoke plus paste,
 
 ## Current story
 
-Open a long paste by clicking the preview on a Pasted text card. Read
-the full text locally, including after sending it. Keep Show in text
-field as a separate action for drafts. Codex 196114 opens isPastedText
-in the side panel. Test keyboard, caret and disposal on restore.
+Only present reviewable commands and paths for approval. Reject direction
+controls in Shell and Read as we already do for Grep. Preserve multilingual
+scripts, tabs, LF and CRLF. Check the blocked event, correction and actual
+approval of the corrected command. Keep invalid arguments out of the UI.
 
 ## Verified state
 
 README.md lists features, shortcuts and suites. Windows desktop tests
 redirect RUNVIL_ASSISTANT_DATA_DIR and use a local provider through
 runvil-client. Run tools/build-portable.ps1 for an extracted ZIP test.
-All 18 passed on the extracted ZIP a6979f5, including /model (174s).
+All 23 passed on the extracted ZIP 41f2cd5, including file options (197s).
 One 8s smoke readiness timeout in full desktop testing. Five immediate
 repeats passed. Test readiness now uses timer polling with safe diagnostics
 instead of waiting on paint. Root cause unconfirmed. All 21 passed on rerun.
@@ -39,6 +39,8 @@ text, Escape, disposal, same draft and narrow layout. See target/text-viewer.png
 File viewer options offers Word wrap and Copy file contents (417083).
 The file-options suite checks keyboard, Escape, clipboard failure, retry,
 and unmodified CRLF at 390px. See target/file-options.png.
+Click a Pasted text preview in the draft or sent message to inspect the
+full snapshot. Show in text field only appears on drafts (196114).
 Ctrl+Shift+M opens Select model. Alt+M recalls confirmed model/effort
 pairs in this window with three numbered choices. See target/recent-models.png.
 The recent-models and model-keys tests cover draft selection, dismissal,
@@ -70,9 +72,8 @@ See recovery and reconnect suites for interruptions and offline edits.
 Drafts, registered projects and appearance persist locally. Completed
 chats, attachments and quotes stay in memory.
 
-GitHub Actions green through 48cc470. Check 1d93b8e, f4e707f and HEAD
-(file options) and open PRs between changes. No PR at last check. Never
-wait for CI.
+GitHub Actions green through 41f2cd5. Check HEAD (paste preview) and open
+PRs between changes. No PR at last check. Never wait for CI.
 
 ## VibeLight
 
@@ -101,5 +102,6 @@ codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png. At 1121 × 758
 CSS pixels, sidebar 250 px, header 34 px, conversation 708 px wide,
 composer 14 px from bottom. Compare both 1121 and 390 wide. Either
 installed Codex bundle works. Check exact icons and fonts. Runvil branding.
-Re-rank after each delivery. Prioritize tools, model and
-effort controls and practical project context. Leave GitHub login until late.
+Re-rank after each delivery. Next check Rich preview for Markdown
+(417083, source and preview), text selection and search in file viewer,
+and practical project context. Leave GitHub login until late.

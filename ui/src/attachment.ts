@@ -164,11 +164,11 @@ function onRequest(): HTMLElement {
   return badge;
 }
 
-function pasteChip(text: string, limited: boolean, restore?: () => void): HTMLElement {
+function pasteChip(file: Exclude<Attachment, { kind: "image" }>, restore?: () => void): HTMLElement {
   const chip = document.createElement("span");
   chip.className = "file paste";
-  const normalized = text.trim().replace(/\s+/gu, " ") || "Pasted text";
-  const preview = document.createElement("span");
+  const normalized = file.text.trim().replace(/\s+/gu, " ") || "Pasted text";
+  const preview = openFileButton(file);
   preview.textContent = normalized.length > 80 ? normalized.slice(0, 79).replace(/[\uD800-\uDBFF]$/, "") + "…" : normalized;
   const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   icon.setAttribute("viewBox", "0 0 20 20");
@@ -179,7 +179,7 @@ function pasteChip(text: string, limited: boolean, restore?: () => void): HTMLEl
   const caption = document.createElement("span");
   caption.className = "paste-caption";
   caption.append(preview);
-  if (limited) caption.append(onRequest());
+  if (file.kind === "toolFile") caption.append(onRequest());
   if (restore) {
     const button = document.createElement("button");
     button.className = "restore-paste";
@@ -200,7 +200,7 @@ export function fileChip(file: Picked | string, restore?: () => void): HTMLEleme
   const label = typeof file === "string" ? file : file.name;
   const payload = typeof file === "string" ? undefined : file.payload;
   if (typeof file !== "string" && file.pasted && payload && payload.kind !== "image") {
-    return pasteChip(payload.text, payload.kind === "toolFile", restore);
+    return pasteChip(payload, restore);
   }
   const chip = document.createElement("span");
   if (payload?.kind === "image") {
@@ -217,7 +217,7 @@ export function fileChip(file: Picked | string, restore?: () => void): HTMLEleme
     chip.append(open);
   } else {
     chip.className = "file";
-    if (payload) chip.append(openFileButton(label, payload.text));
+    if (payload) chip.append(openFileButton(payload));
     else chip.append(label);
     if (payload?.kind === "toolFile") chip.append(onRequest());
   }

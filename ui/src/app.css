@@ -752,6 +752,12 @@
     overflow-wrap: anywhere;
   }
 
+  .paste-caption .open-file {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .file .open-file:hover { text-decoration: underline; }
 
   #file-viewer {
@@ -856,11 +862,6 @@
     flex: 1;
     padding-block: 4px;
     font-size: 13px;
-  }
-
-  .paste > span > span {
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .paste > span > :last-child {

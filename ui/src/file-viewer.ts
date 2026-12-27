@@ -2,18 +2,19 @@ import { copyNotice } from "./clipboard";
 
 // A text attachment always opens the exact snapshot shown on its chip.
 // Never resolve the provider-facing path against the local machine.
-const snapshots = new WeakMap<HTMLButtonElement, string>();
+type Snapshot = { name: string; text: string };
+const snapshots = new WeakMap<HTMLButtonElement, Snapshot>();
 
-export function openFileButton(name: string, text: string): HTMLButtonElement {
+export function openFileButton(file: Snapshot): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "open-file";
   button.title = "Open file";
-  button.textContent = name;
-  button.setAttribute("aria-label", "Open file " + name);
+  button.textContent = file.name;
+  button.setAttribute("aria-label", "Open file " + file.name);
   button.setAttribute("aria-controls", "file-viewer");
   button.setAttribute("aria-expanded", "false");
-  snapshots.set(button, text);
+  snapshots.set(button, file);
   return button;
 }
 
@@ -54,15 +55,15 @@ export function fileViewer(panel: HTMLElement): () => void {
   document.addEventListener("click", event => {
     const button = event.target;
     if (!(button instanceof HTMLButtonElement)) return;
-    const text = snapshots.get(button);
-    if (text === undefined) return;
+    const file = snapshots.get(button);
+    if (!file) return;
     if (owner !== button) {
       resetOptions();
       owner?.setAttribute("aria-expanded", "false");
       owner = button;
       owner.setAttribute("aria-expanded", "true");
-      title.textContent = button.textContent;
-      source.textContent = text;
+      title.textContent = file.name;
+      source.textContent = file.text;
       panel.hidden = false;
       source.scrollTo(0, 0);
       layout();
