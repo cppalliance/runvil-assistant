@@ -9,6 +9,8 @@ declare global {
 
 const message = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("ready"), models: z.record(z.string(), z.string()) }),
+  z.object({ kind: z.literal("review"), id: z.string(), step: z.int().positive(), command: z.string(), directory: z.string() }),
+  z.object({ kind: z.literal("output"), id: z.string(), step: z.int().positive(), approved: z.boolean(), text: z.string() }),
   z.object({ kind: z.literal("preview"), id: z.string(), text: z.string() }),
   z.object({ kind: z.literal("answer"), id: z.string(), text: z.string(), partial: z.boolean() }),
   z.object({ kind: z.literal("failed"), id: z.string(), message: z.string() }),

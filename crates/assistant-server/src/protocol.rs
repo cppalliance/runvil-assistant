@@ -22,6 +22,11 @@ pub(super) enum Command {
         prompt: String,
         file: Option<Attachment>,
     },
+    Decide {
+        id: String,
+        step: u32,
+        allow: bool,
+    },
     Stop {
         id: String,
     },
@@ -33,6 +38,18 @@ pub(super) enum Command {
 pub(super) enum Event {
     Ready {
         models: std::collections::BTreeMap<String, String>,
+    },
+    Review {
+        id: String,
+        step: u32,
+        command: String,
+        directory: String,
+    },
+    Output {
+        id: String,
+        step: u32,
+        approved: bool,
+        text: String,
     },
     Preview {
         id: String,

@@ -2,12 +2,11 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use assistant_chat::{Conversation, Question};
+use assistant_chat::{Activity, Conversation, Question};
 use axum::extract::ws::{Message, WebSocket};
-use tokio::sync::{Mutex, mpsc, watch};
+use tokio::sync::{Mutex, mpsc, oneshot, watch};
 use tokio::time;
 
 use crate::protocol::{Command, Event};
@@ -112,29 +111,70 @@ async fn turn(
     question: Question,
 ) -> Option<Event> {
     let (tx, mut rx) = mpsc::channel(128);
-    let saturated = AtomicBool::new(false);
-    let answer = chat.ask(model, question, move |piece| {
-        // A slow webview must not block inference. On overflow, pause previews
-        // until the authoritative answer arrives rather than showing fragments.
-        if !saturated.load(Ordering::Relaxed) && tx.try_send(piece).is_err() {
-            saturated.store(true, Ordering::Relaxed);
-        }
-    });
+    let mut review = None;
+    let answer = chat.ask(model, question, tx);
     tokio::pin!(answer);
     loop {
         tokio::select! {
-            result = &mut answer => return Some(match result {
-                Ok(reply) => Event::Answer { id, text: reply.text, partial: reply.partial },
-                Err(message) => Event::Failed { id, message: message.into() },
-            }),
-            Some(text) = rx.recv() => {
-                send(socket, &Event::Preview { id: id.clone(), text }).await?;
+            result = &mut answer => {
+                while let Ok(update) = rx.try_recv() {
+                    if matches!(update, Activity::Output { .. }) {
+                        forward(socket, &id, update, &mut review).await?;
+                    }
+                }
+                return Some(match result {
+                    Ok(reply) => Event::Answer { id, text: reply.text, partial: reply.partial },
+                    Err(message) => Event::Failed { id, message: message.into() },
+                });
             }
+            Some(update) = rx.recv() => forward(socket, &id, update, &mut review).await?,
             command = receive(socket) => match command? {
                 Command::Stop { id: target } if target == id => return Some(Event::Stopped { id }),
-                Command::Stop { .. } => (),
+                Command::Decide { id: target, step, allow } if target == id => {
+                    if let Some((_, respond)) = review.take_if(|(pending, _)| *pending == step) {
+                        let _ = respond.send(allow);
+                    }
+                }
+                Command::Stop { .. } | Command::Decide { .. } => (),
                 Command::Ask { id: extra, .. } => send(socket, &Event::Failed { id: extra, message: "Wait for this reply or stop it first.".into() }).await?,
             },
         }
     }
+}
+
+async fn forward(
+    socket: &mut WebSocket,
+    id: &str,
+    update: Activity,
+    review: &mut Option<(u32, oneshot::Sender<bool>)>,
+) -> Option<()> {
+    let id = id.to_owned();
+    let event = match update {
+        Activity::Preview(text) => Event::Preview { id, text },
+        Activity::Review {
+            step,
+            command,
+            directory,
+            decision,
+        } => {
+            *review = Some((step, decision));
+            Event::Review {
+                id,
+                step,
+                command,
+                directory,
+            }
+        }
+        Activity::Output {
+            step,
+            approved,
+            text,
+        } => Event::Output {
+            id,
+            step,
+            approved,
+            text,
+        },
+    };
+    send(socket, &event).await
 }

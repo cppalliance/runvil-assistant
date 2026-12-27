@@ -1,9 +1,12 @@
+import { activity } from "./activity";
+
 // A chat owns its transcript nodes. Switching away detaches them, so
 // ongoing replies cannot overwrite the selected chat or move its scroll.
 export function turn(prompt: string, model: string, filename?: string): {
   row: HTMLElement;
   answer: HTMLElement;
   status: HTMLElement;
+  activity: ReturnType<typeof activity>;
 } {
   const row = document.createElement("article");
   const question = document.createElement("p");
@@ -15,14 +18,14 @@ export function turn(prompt: string, model: string, filename?: string): {
     question.append(file);
   }
   question.append(prompt);
-  const status = document.createElement("p");
-  status.className = "activity";
+  const progress = activity();
+  const status = progress.status;
   status.title = model;
   status.textContent = "Working…";
   const answer = document.createElement("div");
   answer.className = "answer";
-  row.append(question, status, answer);
-  return { row, status, answer };
+  row.append(question, progress.element, answer);
+  return { row, status, answer, activity: progress };
 }
 
 export function duration(started: number): string {

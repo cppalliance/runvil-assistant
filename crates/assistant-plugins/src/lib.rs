@@ -1,0 +1,190 @@
+//! Linked Runvil Bashkit plugin. Each turn owns its own in-memory filesystem.
+//! No shell process, host directory, network service or credential is exposed.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use harness_plugin_loader::{HostResources, insert_plugin};
+use runvil_plugin::{Pack, PackRegistry, ToolCallOrigin, ToolContext, ToolFiles};
+use runvil_types::{BoxFuture, ToolCall, ToolCaller, ToolExecutor, ToolId, ToolOffer};
+use runvil_vfs::{Access, MemoryBackend, Origin, VfsError, VfsOp, VfsOutcome, VfsRef};
+use tokio::sync::{mpsc, oneshot};
+
+struct Files(Access);
+
+impl ToolFiles for Files {
+    fn request(&self, op: VfsOp) -> BoxFuture<'_, Result<VfsOutcome, VfsError>> {
+        Box::pin(async move { self.0.perform(&op) })
+    }
+}
+
+struct Request {
+    call: ToolCall,
+    result: oneshot::Sender<Result<String, &'static str>>,
+}
+
+/// One isolated shell workspace for a single turn. Release it by dropping
+/// the handle. Every call starts a new interpreter over the same memory files.
+pub struct Shell {
+    offer: ToolOffer,
+    requests: mpsc::Sender<Request>,
+}
+
+impl Shell {
+    /// Load the linked plugin and publish the schema it advertises.
+    ///
+    /// # Errors
+    /// Fails if the linked plugin cannot initialize or offer the shell tool.
+    pub async fn open() -> Result<Self, &'static str> {
+        let (ready, opened) = oneshot::channel();
+        let (tx, rx) = mpsc::channel(1);
+        // Bashkit owns a Tokio runtime. Loading and finally dropping its
+        // registry must both happen outside an async task.
+        tokio::task::spawn_blocking(move || worker(ready, rx));
+        let offer = opened.await.map_err(|_| "Shell plugin unavailable.")?;
+        Ok(Self {
+            offer,
+            requests: tx,
+        })
+    }
+
+    /// Give this exact schema to the inference client.
+    #[must_use]
+    pub fn offer(&self) -> &ToolOffer {
+        &self.offer
+    }
+
+    /// Extract the executable command for review. Unknown tools, provider
+    /// calls and blank commands are never executable here.
+    #[must_use]
+    pub fn command<'a>(&self, call: &'a ToolCall) -> Option<&'a str> {
+        if call.executor != ToolExecutor::Client || call.name != self.offer.name {
+            return None;
+        }
+        let text = call.arguments.get("command")?.as_str()?;
+        (!text.trim().is_empty() && text.len() <= 16 * 1024).then_some(text)
+    }
+
+    /// Run a reviewed request. The caller owns the approval decision.
+    /// Dropping this future cancels the call. Earlier effects remain in the
+    /// turn's virtual files until the shell is dropped.
+    ///
+    /// # Errors
+    /// Reports unsupported calls, plugin failures and timeouts. Nonzero
+    /// shell exit status is part of the plugin's normal text response.
+    pub async fn run(&self, call: &ToolCall) -> Result<String, &'static str> {
+        self.command(call).ok_or("Unsupported shell request.")?;
+        let (result, response) = oneshot::channel();
+        let request = Request {
+            call: call.clone(),
+            result,
+        };
+        self.requests
+            .send(request)
+            .await
+            .map_err(|_| "Shell closed.")?;
+        response.await.map_err(|_| "Shell closed.")?
+    }
+}
+
+fn worker(ready: oneshot::Sender<ToolOffer>, mut requests: mpsc::Receiver<Request>) {
+    let mut registry = PackRegistry::new();
+    let report = insert_plugin(
+        &mut registry,
+        runvil_plugin_sdk::entry::<plugin_bashkit::Bashkit>,
+        &HostResources::new(),
+    );
+    if !report.failures().is_empty() {
+        return;
+    }
+    let Some((_, id, Ok(factory))) = registry.into_entries().next() else {
+        return;
+    };
+    let Ok(pack) = factory.new_pack(&id) else {
+        return;
+    };
+    let runtime = tokio::runtime::Handle::current();
+    if runtime.block_on(pack.ready()).is_err() {
+        return;
+    }
+    let Some(tool) = pack
+        .tools()
+        .into_iter()
+        .find(|tool| tool.qualified_name() == "bash/shell")
+    else {
+        return;
+    };
+    let Ok(tool_id) = ToolId::from_tool_info(&tool) else {
+        return;
+    };
+    let vfs = VfsRef::new(MemoryBackend::new());
+    if ready.send(ToolOffer::from(&tool)).is_err() {
+        return;
+    }
+    while let Some(request) = requests.blocking_recv() {
+        runtime.block_on(execute(request, &pack, &tool_id, &vfs));
+    }
+}
+
+async fn execute(request: Request, pack: &Arc<dyn Pack>, id: &ToolId, vfs: &VfsRef) {
+    let Request { call, mut result } = request;
+    let Ok(access) = vfs.acquire(Origin::new("shell")) else {
+        let _ = result.send(Err("Shell files unavailable."));
+        return;
+    };
+    let files = Files(access);
+    let origin = ToolCallOrigin::new("chat", ToolCaller::Model);
+    let context = ToolContext::new(id, &origin, &files);
+    let task = pack.call(context, call.arguments.into());
+    let answer = tokio::select! {
+        biased;
+        () = result.closed() => return,
+        output = tokio::time::timeout(Duration::from_secs(30), task) => match output {
+            Ok(Ok(output)) => Ok(output.text().to_owned()),
+            Ok(Err(_)) => Err("The shell plugin rejected the call."),
+            Err(_) => Err("Shell command timed out."),
+        },
+    };
+    let _ = result.send(answer);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn call(command: &str) -> ToolCall {
+        ToolCall::from_parts("id", "Shell", json!({ "command": command })).unwrap()
+    }
+
+    #[tokio::test]
+    async fn only_run_the_offered_plugin_in_ephemeral_files() {
+        let shell = Shell::open().await.unwrap();
+        assert_eq!(shell.offer().name, "Shell");
+        assert!(shell.command(&call(" ")).is_none());
+        let mut unsupported = call("echo no");
+        unsupported.name = "Unknown".into();
+        assert!(shell.run(&unsupported).await.is_err());
+        let output = shell
+            .run(&call("printf apple > /note && cat /note"))
+            .await
+            .unwrap();
+        assert!(output.contains("apple"), "{output}");
+        assert!(
+            shell
+                .run(&call("cat /note"))
+                .await
+                .unwrap()
+                .contains("apple")
+        );
+        drop(shell);
+        let another = Shell::open().await.unwrap();
+        assert!(
+            !another
+                .run(&call("cat /note"))
+                .await
+                .unwrap()
+                .contains("apple")
+        );
+    }
+}

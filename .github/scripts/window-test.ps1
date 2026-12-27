@@ -22,9 +22,12 @@ $run = [guid]::NewGuid().ToString('N')
 $log = "target/window-test-$run"
 # The script path on the GitHub-hosted runner contains no spaces.
 if ($PSCommandPath -match '\s') { throw "Expected a hosted runner workspace path without spaces" }
-$argsList = '/trustlevel:0x20000', '/env', ('"powershell.exe -NoProfile -NonInteractive -File ' + $PSCommandPath + ' -Run ' + $run + '"')
-$launcher = Start-Process -FilePath runas.exe -ArgumentList $argsList -Wait -PassThru -WindowStyle Hidden
-if ($launcher.ExitCode -ne 0) { throw "Could not start basic-user test process ($($launcher.ExitCode))" }
+$argsList = '/trustlevel:0x20000', ('"powershell.exe -NoProfile -NonInteractive -File ' + $PSCommandPath + ' -Run ' + $run + '"')
+$launcher = Start-Process -FilePath runas.exe -ArgumentList $argsList -Wait -PassThru -WindowStyle Hidden -RedirectStandardOutput "$log.out" -RedirectStandardError "$log.err"
+if ($launcher.ExitCode -ne 0) {
+    Get-Content -LiteralPath "$log.out", "$log.err"
+    throw "Could not start basic-user test process ($($launcher.ExitCode))"
+}
 
 $deadline = [DateTime]::UtcNow.AddSeconds(100)
 while (-not (Test-Path -LiteralPath "$log.exit") -and [DateTime]::UtcNow -lt $deadline) {

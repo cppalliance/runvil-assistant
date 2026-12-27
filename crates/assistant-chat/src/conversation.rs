@@ -2,12 +2,15 @@
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use crate::Question;
+use crate::{Activity, Question, activity};
+use assistant_plugins::Shell;
 use runvil_client::Model;
 use runvil_keys::KeyStore;
 use runvil_types::{InferenceStopReason, Message, StreamDelta};
+use tokio::sync::mpsc;
 
 /// Saved role names and model selectors. Reading the settings does not
 /// contact providers or load their API keys. Empty settings leave manual
@@ -37,7 +40,7 @@ pub struct Answer {
 
 impl Conversation {
     /// Ask a configured Runvil model, with the preceding successful exchanges.
-    /// The callback receives visible fragments in order. Dropping this future
+    /// The receiver presents updates and authorizes each call. Dropping this future
     /// cancels the local request but cannot undo provider usage.
     ///
     /// # Errors
@@ -47,7 +50,7 @@ impl Conversation {
         &mut self,
         selector: String,
         question: Question,
-        preview: impl Fn(String) + Send + Sync + 'static,
+        progress: mpsc::Sender<Activity>,
     ) -> Result<Answer, &'static str> {
         let message = question.message()?;
         if selector.trim().is_empty() {
@@ -66,29 +69,57 @@ impl Conversation {
 
         let mut messages = self.history.clone();
         messages.push(message);
-        let request = model.infer(&messages).on_event(Arc::new(move |event| {
-            if let Some(StreamDelta::Text(text)) = event.into_delta()
-                && !text.is_empty()
-            {
-                preview(text);
+        let shell = Shell::open().await?;
+        let offers = [shell.offer().clone()];
+        let mut step = 0;
+        loop {
+            let events = progress.clone();
+            let saturated = AtomicBool::new(false);
+            let request = model
+                .infer(&messages)
+                .tools(&offers)
+                .on_event(Arc::new(move |event| {
+                    // Stop sending previews on overflow. The authoritative response
+                    // replaces them, and tool decisions always use a reliable send.
+                    if let Some(StreamDelta::Text(text)) = event.into_delta()
+                        && !text.is_empty()
+                        && !saturated.load(Ordering::Relaxed)
+                        && events.try_send(Activity::Preview(text)).is_err()
+                    {
+                        saturated.store(true, Ordering::Relaxed);
+                    }
+                }));
+            let response = tokio::time::timeout(Duration::from_secs(300), request)
+                .await
+                .map_err(|_| "The model timed out. The provider may have processed the request.")?
+                .map_err(
+                    |_| "The model request failed. Check your connection and model settings.",
+                )?;
+            let calls = response.pending_calls();
+            let mut replies = Vec::with_capacity(calls.len());
+            for call in calls {
+                if step == 12 {
+                    return Err("Command limit reached. Try a smaller task.");
+                }
+                step += 1;
+                replies.push(activity::review(&progress, &shell, call, step).await?);
             }
-        }));
-        let response = tokio::time::timeout(Duration::from_secs(300), request)
-            .await
-            .map_err(|_| "The model timed out. The provider may have processed the request.")?
-            .map_err(|_| "The model request failed. Check your connection and model settings.")?;
-        let text = response.visible_text();
-        if text.trim().is_empty() {
-            return Err("The model returned no visible answer.");
+            let finished = replies.is_empty();
+            messages.extend(
+                response
+                    .exchange(replies)
+                    .map_err(|_| "The model returned an invalid tool request.")?,
+            );
+            if finished {
+                let text = response.visible_text();
+                if text.trim().is_empty() {
+                    return Err("The model returned no visible answer.");
+                }
+                let partial = !matches!(response.stop_reason(), InferenceStopReason::Stop);
+                self.history = messages;
+                return Ok(Answer { text, partial });
+            }
         }
-        let partial = !matches!(response.stop_reason(), InferenceStopReason::Stop);
-        messages.extend(
-            response
-                .exchange(Vec::new())
-                .map_err(|_| "The model requested an unavailable tool.")?,
-        );
-        self.history = messages;
-        Ok(Answer { text, partial })
     }
 }
 
@@ -101,9 +132,13 @@ mod tests {
         let mut chat = Conversation::default();
         for (model, text) in [(" ", "Hello"), ("openai/model", " ")] {
             assert!(
-                chat.ask(model.to_owned(), Question::new(text.to_owned()), |_| {})
-                    .await
-                    .is_err()
+                chat.ask(
+                    model.to_owned(),
+                    Question::new(text.to_owned()),
+                    mpsc::channel(1).0
+                )
+                .await
+                .is_err()
             );
         }
         assert_eq!(chat.history.len(), 0);

@@ -6,16 +6,11 @@ missing capabilities here for the owner.
 
 ## Current story
 
-See exactly what a shell plugin does. Use the existing Bashkit plugin in
-an isolated virtual filesystem with no host access. Show a command for
-approval before running it and allow denial or Stop. Display the real
-command and output, with a dim expandable “Ran 1 command” group. Inspect
-Codex first. Never use the system shell as a replacement.
-
-Investigate the standalone plugin loader and runvil-plugin contract.
-runvil-plugin-bashkit HEAD e4c3ed6 is on GitHub. Verify the dependency graph
-before use. No runner or engine. If blocked, note the precise gap and do
-an independent story.
+Return to a draft after closing the app. Preserve the selected chat, text
+and model using the Assistant's own UI state. Store only explicit draft
+text and model metadata, never file contents, credentials or hidden model
+state. Avoid replaying any work on startup. Isolate the desktop test's data
+directory and cover closing, relaunch, deletion and malformed state.
 
 ## Where to resume
 
@@ -25,11 +20,17 @@ picker lists saved Runvil roles and recent choices as well as manual entry.
 The composer accepts one explicit UTF-8 file up to 64 KB. Completed
 answers support Markdown, tables and code with copy and wrapping. Links
 and images stay inert. Tests use a local HTTP provider via the Runvil
-client. No live provider calls. See README.md for commands.
+client. No live provider calls. Shell is the actual linked Runvil Bashkit
+plugin, with runvil-plugin and the standalone harness-plugin-loader library.
+No engine or orchestration runner. Each approved call can use the turn's
+private runvil-vfs memory files. No host mounts. Expanding Worked for, Ran
+a command, then Shell shows the output. Each decision is scoped to both
+turn and step. See README.md for commands.
 Check Actions and PR feedback after each commit. The first hosted runs passed
 Rust but WebView2 did not open its debugger on the elevated runner.
-Check the basic-user test launcher on the model selector push. Keep full
-desktop coverage. The same real window test passes locally.
+The first basic-user launcher failed before starting the test. The corrected
+runas invocation passed locally. Follow the shell plugin push on Actions.
+Keep full desktop coverage.
 
 VibeLight reviewed both outlines at 7c15d22. Next run at 50 commits after
 7c15d22 (commit 51), then every 50. The wire protocol now generates TS
@@ -54,8 +55,8 @@ and transitions in the running app.
 
 ## Candidates
 
-- Resume a conversation and recover drafts after relaunch.
-- Improve per-turn activity, copy answers and inspect model usage.
+- Resume a full conversation and recover after a broken socket.
+- Copy answers, explain model usage and make pending approvals easy to find.
 - Leave GitHub login and other expensive optional integrations until late.
 
 Re-rank after each delivery and remove completed items.

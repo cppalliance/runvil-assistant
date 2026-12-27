@@ -42,6 +42,7 @@ async function attach(profile, app, port) {
 // Keep each response open until the test observes the partial answer or cancels.
 async function provider(t) {
   const exchanges = [];
+  let commands = [];
   const server = createServer(async (req, res) => {
     const body = [];
     for await (const chunk of req) body.push(chunk);
@@ -51,6 +52,16 @@ async function provider(t) {
       return;
     }
     res.writeHead(200, { "Content-Type": "text/event-stream" });
+    if (commands.length) {
+      const tool_calls = commands.map((command, index) => ({
+        index, id: "call" + index, type: "function",
+        function: { name: "Shell", arguments: JSON.stringify({ command }) },
+      }));
+      commands = [];
+      const end = { choices: [{ index: 0, delta: { tool_calls }, finish_reason: "tool_calls" }] };
+      res.end("data: " + JSON.stringify(end) + "\n\ndata: [DONE]\n\n");
+      return;
+    }
     res.write('data: {"choices":[{"index":0,"delta":{"content":"Hello"},"finish_reason":null}]}\n\n');
   });
   const port = await listen(server);
@@ -58,11 +69,77 @@ async function provider(t) {
   return {
     url: "http://127.0.0.1:" + port + "/v1",
     exchanges,
+    requestCommands(...scripts) { commands = scripts; },
     finish(content = " <world>") {
       const end = { choices: [{ index: 0, delta: { content }, finish_reason: "stop" }] };
       exchanges.at(-1).res.end("data: " + JSON.stringify(end) + "\n\ndata: [DONE]\n\n");
     },
   };
+}
+
+async function checkShell(page, prompt, fixture) {
+  const question = "Calculate using a shell";
+  fixture.requestCommands("printf 42", "printf denied");
+  await prompt.fill(question);
+  await prompt.press("Enter");
+  const approval = page.locator(".approval");
+  await approval.getByText("printf 42").waitFor();
+  const first = fixture.exchanges.length;
+  assert.equal(fixture.exchanges.at(-1).tools[0].function.name, "Shell");
+  if (process.env.ASSISTANT_SCREENSHOT) {
+    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../approval.png"), scale: "css" });
+  }
+  await approval.getByRole("button", { name: "Allow once" }).click();
+  await approval.getByText("printf denied").waitFor();
+  assert.equal(fixture.exchanges.length, first);
+  await approval.getByRole("button", { name: "Deny" }).click();
+  const answer = page.locator(".answer").last();
+  await answer.getByText("Hello", { exact: true }).waitFor();
+  assert.equal(fixture.exchanges.length, first + 1);
+  const replies = fixture.exchanges.at(-1).messages.filter(m => m.role === "tool");
+  assert.equal(replies.length, 2);
+  assert.match(JSON.stringify(replies[0]), /42/);
+  assert.match(JSON.stringify(replies[1]), /declined/);
+  fixture.finish(" again");
+  const row = page.locator("article").last();
+  await row.getByText(/Worked for/).click();
+  await row.getByText("Ran a command", { exact: true }).press("Enter");
+  await row.getByText("Shell · printf 42", { exact: true }).click();
+  await row.locator("pre").filter({ hasText: "42" }).last().waitFor();
+  assert.match(await row.locator("pre").last().textContent(), /declined/);
+  const output = row.locator("pre").nth(1);
+  assert.match(await output.textContent(), /42/);
+  await page.waitForFunction(node => node.getBoundingClientRect().bottom <=
+    node.closest(".transcript").getBoundingClientRect().bottom, await output.elementHandle());
+  if (process.env.ASSISTANT_SCREENSHOT) {
+    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../activity.png"), scale: "css" });
+  }
+  await row.getByText(/Worked for/).click();
+  assert.ok(await row.getByText("Ran a command", { exact: true }).isHidden());
+  fixture.requestCommands("printf pear > /note", "cat /note");
+  await prompt.fill("Use a scratch file");
+  await prompt.press("Enter");
+  await approval.getByText("printf pear > /note").waitFor();
+  await approval.getByRole("button", { name: "Allow once" }).click();
+  await approval.getByText("cat /note").waitFor();
+  await approval.getByRole("button", { name: "Allow once" }).click();
+  await answer.getByText("Hello", { exact: true }).waitFor();
+  const result = fixture.exchanges.at(-1).messages.at(-1);
+  assert.equal(result.role, "tool");
+  assert.match(JSON.stringify(result), /pear/);
+  fixture.finish(" again");
+  await row.getByText(/Worked for/).click();
+  await row.getByText("Ran 2 commands", { exact: true }).click();
+  assert.equal(await row.locator("details details details").count(), 2);
+  fixture.requestCommands("printf canceled");
+  await prompt.fill("Stop before execution");
+  await prompt.press("Enter");
+  await approval.getByText("printf canceled").waitFor();
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await page.locator("article").last().getByText("Stopped", { exact: true }).waitFor();
+  assert.equal(await prompt.inputValue(), "Stop before execution");
+  assert.equal(await approval.count(), 0);
+  assert.equal(fixture.exchanges.length, first + 4);
 }
 
 async function checkAttachment(page, fixture) {
@@ -245,6 +322,7 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   await checkFormattedReply(page, prompt, fixture);
   assert.ok(await page.locator("#selected").isHidden());
   assert.equal(await page.locator(".question .file").count(), 2);
+  await checkShell(page, prompt, fixture);
   await page.getByRole("button", { name: "New chat" }).click();
   await page.getByTitle("Select model").click();
   await page.getByRole("button", { name: /vendor\/fixture.*Recent/i }).click();

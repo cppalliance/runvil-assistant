@@ -9,6 +9,12 @@ rust-version = "1.95"
 repository = "https://github.com/cppalliance/runvil-assistant"
 
 [workspace.dependencies]
+assistant-plugins = { path = "crates/assistant-plugins", version = "0.1.0" }
+harness-plugin-loader = { git = "https://github.com/cppalliance/runvil-core", rev = "c239685d65fa2c477ee145dda90193a7b2886047", version = "0.3.0" }
+runvil-plugin = { git = "https://github.com/cppalliance/runvil-core", rev = "c239685d65fa2c477ee145dda90193a7b2886047", version = "0.3.0" }
+runvil-vfs = { git = "https://github.com/cppalliance/runvil-core", rev = "c239685d65fa2c477ee145dda90193a7b2886047", version = "0.3.0" }
+runvil-plugin-sdk = { git = "https://github.com/cppalliance/runvil-plugin-api", rev = "71ec7c01a1301587c0e1ae07197a781739fe290a", version = "0.14.0" }
+plugin-bashkit = { git = "https://github.com/cppalliance/runvil-plugin-bashkit", rev = "e4c3ed6cf3ee7bca61b2981908ddc973463b8fe2", version = "0.1.0", default-features = false }
 assistant-chat = { path = "crates/assistant-chat", version = "0.1.0" }
 runvil-client = { git = "https://github.com/cppalliance/runvil-core", rev = "c239685d65fa2c477ee145dda90193a7b2886047", version = "0.3.0" }
 runvil-keys = { git = "https://github.com/cppalliance/runvil-core", rev = "c239685d65fa2c477ee145dda90193a7b2886047", version = "0.3.0" }

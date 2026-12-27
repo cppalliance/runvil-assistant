@@ -30,6 +30,22 @@ lines. Links and images are displayed as text.
 Only one turn runs at a time. You can move between chats and keep drafting
 while it runs. Chats and drafts are held in memory for this session.
 
+## Inspect a command
+
+When a model requests **Shell**, review the command and its working directory.
+**Allow once** applies to that request. **Deny** returns the refusal to the
+model. **Stop** ends the turn, including any outstanding approval. Each turn
+can request up to 12 commands.
+
+The linked Runvil Bashkit plugin uses an in-memory filesystem for that turn.
+Files can pass between commands in one turn. They disappear at the end.
+The plugin has no workspace mount or network access. The model sees an
+attached text snapshot in the prompt. It isn't mounted as a shell file.
+
+Open **Worked for …**, then **Ran a command** and the **Shell** row to see
+the script and result. Denials appear separately. Closing a disclosure
+doesn't change anything that ran.
+
 ## Run on Windows
 
 Install stable Rust with the MSVC toolchain, Visual Studio C++ build tools,

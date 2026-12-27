@@ -269,6 +269,7 @@ function finish(label: string, restore: boolean) {
   if (!pending) return;
   const { view, chat } = pending;
   view.status.textContent = label;
+  view.activity.end();
   if (restore && !chat.text && !chat.selection) {
     chat.text = pending.prompt;
     if (pending.file) chat.selection = { kind: "ready", file: pending.file };
@@ -290,6 +291,17 @@ function receive(event: Event) {
   const follow = pending.chat === active && atBottom();
   const { view, started } = pending;
   switch (event.kind) {
+    case "review":
+      view.activity.review(event, allow => {
+        if (!pending || pending.id !== event.id || pending.stopping) return false;
+        const ok = transmit({ kind: "decide", id: event.id, step: event.step, allow });
+        if (ok) prompt.focus();
+        return ok;
+      });
+      break;
+    case "output":
+      view.activity.output(event);
+      break;
     case "preview":
       view.answer.append(event.text);
       break;
