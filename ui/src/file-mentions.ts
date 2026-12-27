@@ -3,6 +3,18 @@ import type { ShowMatches } from "./composer-menu";
 import type { Command } from "./protocol";
 import { projectReference } from "./project-reference";
 
+export function insertProjectMention(prompt: HTMLTextAreaElement, path: string): void {
+  prompt.focus();
+  const { value, selectionStart, selectionEnd } = prompt;
+  const before = /\S/u.test(value.charAt(selectionStart - 1)) ? " " : "";
+  const after = /\s/u.test(value.charAt(selectionEnd)) ? "" : " ";
+  const text = before + projectReference(path).markdown + after;
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- Keep the insertion in WebView2's native undo history.
+  if (document.execCommand("insertText", false, text)) return;
+  prompt.setRangeText(text, selectionStart, selectionEnd, "end");
+  prompt.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
 function suggestion(template: HTMLTemplateElement, path: string) {
   const node = template.content.cloneNode(true);
   if (!(node instanceof DocumentFragment)) throw new Error("Missing file suggestion");

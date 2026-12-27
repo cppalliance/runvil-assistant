@@ -14,6 +14,7 @@ type Snapshot = { name: string; text: string };
 type ProjectPanel = {
   files: ReturnType<typeof projectFiles>;
   project: () => string | null;
+  addToChat: (path: string) => void;
   canShare: () => boolean;
   share: (instructions: Instructions) => void;
 };
@@ -54,13 +55,14 @@ export function fileViewer(
   const trigger = document.getElementById("toggle-panel");
   if (!title || !close || !source || !preview || !main || !sidebar || !trigger) throw new Error("Missing file viewer");
   const clearView = () => {
+    panel.querySelector<HTMLElement>("#project-files :popover-open")?.hidePopover();
     find.releaseFile();
     clearSelection();
   };
-  const { project, files } = workspace;
+  const { project } = workspace;
   const showFile = fileOptions(panel, source, preview, chat, clearView, workspace);
   const content = () => source.hidden ? preview : source;
-  const browser = projectBrowser(panel, title, files, showFile, content);
+  const browser = projectBrowser(panel, title, workspace, showFile, content);
   const focusFile = () => { (browser.control() ?? content()).focus({ preventScroll: true }); };
   // Opening the Edit menu temporarily moves focus out of either pane.
   let focused = false;
@@ -274,9 +276,10 @@ function fileOptions(
 }
 
 function projectBrowser(
-  panel: HTMLElement, title: HTMLElement, files: ReturnType<typeof projectFiles>,
+  panel: HTMLElement, title: HTMLElement, workspace: ProjectPanel,
   showFile: (file?: Snapshot, path?: string) => void, content: () => HTMLElement,
 ) {
+  const { files } = workspace;
   const back = panel.querySelector<HTMLButtonElement>("#back-to-files");
   const tree = panel.querySelector<HTMLElement>("#project-files");
   const status = panel.querySelector<HTMLElement>("#file-loading");
@@ -303,7 +306,12 @@ function projectBrowser(
     tree.hidden = false;
     // Opening a sent reference needs only the chosen file. List the root
     // when the user asks to browse, retaining any expanded folders.
-    dispose ??= projectTree(tree, path => files.list(id, path), path => { void open(id, path); });
+    dispose ??= projectTree(
+      tree, path => files.list(id, path), path => { void open(id, path); },
+      path => {
+        if (!panel.hidden && !tree.hidden && id === workspace.project()) workspace.addToChat(path);
+      },
+    );
   };
   back.onclick = () => {
     if (!project) return;

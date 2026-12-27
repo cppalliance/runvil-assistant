@@ -3,15 +3,14 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — add a file to the draft from the Files tree
+## Next story — keep large tool results from crowding out the reply
 
-Right-click a file or use Shift+F10. Add to chat inserts the same link
-as @ and focuses the draft, without preview, read, send or approval.
-Escape keeps the draft and returns to the file. Check narrow overlays
-and switching chats. Codex bundle 178391 workspaceBrowser.addToChat
-dispatches add-context-file for files only. In -1 file-mentions.ts, -2
-tree-to-chat.test.mjs and -3 project-tree.ts are ready. Wire app.ts and
-file-viewer.ts. Test tree-to-chat, project-files and file-mentions.
+Run a Shell command with large output on a small context model. Preserve
+the plugin's original display result. Bound the model's copy with an
+explicit omission notice, preserving call identity and trust. First
+check Runvil's limits, runvil-lua context_admission and estimate_tokens,
+and Codex core/src/context_manager/history.rs:807. Avoid duplicating
+compaction. Test provider payloads, UTF-8, exit codes and disclosure.
 
 ## Architecture checkpoint
 
@@ -37,14 +36,16 @@ stage stale snapshots, commit in a worktree or create branches.
 
 ## Queue after architectural prerequisites
 
-Cycle complete (effort UI, exact reads and workspace context). Plugin
-lifetime was a prerequisite. Next UI, then two loops. Revisit context budget and tool
-recovery. Defer automatic chat titles (509236 n1 uses preview fallback).
+Plugin lifetime was a prerequisite. Files UI complete. Two loops next,
+context budget and tool recovery. Defer automatic chat titles (509236
+n1 uses preview fallback).
 Revisit public dynamic tool discovery when available.
 See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
 
 ## Verified state
 
+- Files > Add to chat uses the @ link without reading the file. Test
+  tree-to-chat and file-mentions. Bundle 178391 workspaceBrowser.addToChat.
 - Workspace and reviewed instructions are ephemeral. Runvil groups user
   messages on the fixture wire. See model_visible_layout.rs:268.
 - Send and Resume hold unconfirmed efforts. Test effort-refresh, queue-effort.
@@ -87,7 +88,7 @@ provider calls. Full desktop suite for shared test infrastructure or
 unclear scope, PRs, nightly, manual runs and portable ZIP. All 55 scenarios
 passed on ZIP `c649b1d` in 405s. See `tools/build-portable.ps1`.
 
-Push CI passed through `1275800`. Check plugin lifetime next.
+Push CI passed through `1275800`. Check `77a96db` and Files UI next.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight ran at `fd16e28` (offset 100 from `7c15d22`). Next due at 150. Recount with `git rev-list --count 7c15d22..HEAD`.

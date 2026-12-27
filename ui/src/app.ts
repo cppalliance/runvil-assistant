@@ -4,7 +4,7 @@ import { fileViewer } from "./file-viewer";
 import { projectFiles } from "./project-files";
 import { projectInstructions } from "./project-instructions";
 import { mcpPicker } from "./mcp";
-import { fileMentions } from "./file-mentions";
+import { fileMentions, insertProjectMention } from "./file-mentions";
 import { disableReferences } from "./project-reference";
 import { FollowUps, queueView } from "./follow-ups";
 import type { Outgoing } from "./follow-ups";
@@ -194,6 +194,10 @@ const showInstructions = projectInstructions(() => {
 const viewer = fileViewer(panel, () => active, find, clearSelection, {
   files: filesPanel,
   project: () => activeProject,
+  addToChat(path) {
+    viewer.revealChat();
+    insertProjectMention(prompt, path);
+  },
   canShare: () => !!activeProject && !pending && !active?.queue.editing,
   share(instructions) {
     active ??= addChat();

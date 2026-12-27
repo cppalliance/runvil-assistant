@@ -100,6 +100,11 @@ Browsing stays local. It adds nothing to the prompt and grants no model
 access. Each folder can contain up to 1,000 entries. The viewer accepts
 UTF-8 text up to 1 MiB and formats Markdown up to 64 KiB.
 
+Right-click a file in the tree or focus it and press **Shift+F10**.
+**Add to chat** inserts the same link as an **@** mention at the cursor.
+You can undo the insertion with **Ctrl+Z**. This leaves the file unopened
+and the message unsent. Press **Escape** to dismiss the menu.
+
 To share project instructions, open the root `AGENTS.md` or
 `AGENTS.override.md` in Files. Turn off **Rich preview**, check the source,
 then open the file menu again and choose **Use for this turn**. Remove
@@ -682,6 +687,7 @@ checks long clipboard text, `files` checks on-request sharing,
 `sidebar` covers collapsed sections, `chat-numbers` checks Alt shortcuts
 in pinned, paginated and folded groups, `unread`
 checks background replies,
+`tree-to-chat` checks adding a file reference without opening the file,
 `projects` covers folders and project tools, `project-files` checks local
 navigation, previews and late replies after switching chats, `file-mentions` checks local
 filename search, cancellation and separate Read approval, `project-preview` checks
