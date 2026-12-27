@@ -11,10 +11,30 @@ use tokio::time;
 
 use crate::drafts::Updates;
 use crate::inbox::{Inbox, Incoming};
-use crate::protocol::{Attachment, Command, Event, Outcome};
+use crate::protocol::{Attachment, Command, Event, Hello, Outcome, Reply, TurnKey};
 
 const WRITE_LIMIT: Duration = Duration::from_secs(1);
-type Histories = Arc<Mutex<HashMap<String, Conversation>>>;
+type Histories = Arc<Mutex<Window>>;
+
+// One window can have only one turn in flight. Keep its last committed
+// reply across the gap between updating chat history and delivery.
+#[derive(Default)]
+pub(super) struct Window {
+    conversations: HashMap<String, Conversation>,
+    last: Option<(String, Reply)>,
+}
+
+impl Window {
+    fn recover(&self, key: &TurnKey) -> Option<Reply> {
+        let (thread, reply) = self.last.as_ref()?;
+        (thread == &key.thread && reply.id == key.id).then(|| reply.clone())
+    }
+
+    fn forget(&mut self, thread: &str) {
+        self.conversations.remove(thread);
+        self.last.take_if(|(owner, _)| owner == thread);
+    }
+}
 
 pub(super) async fn connected(
     mut socket: WebSocket,
@@ -38,16 +58,38 @@ async fn send(socket: &mut WebSocket, event: &Event) -> Option<()> {
         .ok()
 }
 
-async fn handshake(socket: &mut WebSocket, token: &str, updates: &mut Updates) -> Option<()> {
+async fn handshake(
+    socket: &mut WebSocket,
+    token: &str,
+    updates: &mut Updates,
+    chats: &Histories,
+) -> Option<()> {
     // Host and Origin protect the browser boundary. Only the window started
     // by this process receives the credential to use this user's models.
     let hello = time::timeout(Duration::from_secs(3), socket.recv())
         .await
         .ok()??
         .ok()?;
-    if !matches!(hello, Message::Text(value) if value.as_str() == token) {
+    let Message::Text(value) = hello else {
+        return None;
+    };
+    if value.len() > 2048 {
         return None;
     }
+    let hello: Hello = serde_json::from_str(&value).ok()?;
+    if hello.token != token {
+        return None;
+    }
+    let recovered = if let Some(key) = hello.recover {
+        // The old connection may still be dropping the turn. A busy
+        // server is not evidence that the answer was lost.
+        time::timeout(Duration::from_secs(1), chats.lock())
+            .await
+            .ok()?
+            .recover(&key)
+    } else {
+        None
+    };
     let (models, providers) = time::timeout(Duration::from_secs(3), async {
         tokio::join!(assistant_chat::saved_models(), assistant_chat::providers())
     })
@@ -58,6 +100,7 @@ async fn handshake(socket: &mut WebSocket, token: &str, updates: &mut Updates) -
     send(
         socket,
         &Event::Ready {
+            recovered,
             models,
             providers,
             drafts,
@@ -74,7 +117,7 @@ async fn session(
     token: String,
     mut updates: Updates,
 ) -> Option<()> {
-    handshake(socket, &token, &mut updates).await?;
+    handshake(socket, &token, &mut updates, &chats).await?;
     let mut inbox = Inbox::new(updates);
     loop {
         let next = match inbox.next(socket).await? {
@@ -98,7 +141,7 @@ async fn session(
             // A draft can have no conversation yet. A repeated request
             // after a lost acknowledgement must also be safe.
             let removed = if let Ok(mut histories) = chats.try_lock() {
-                histories.remove(&thread);
+                histories.forget(&thread);
                 true
             } else {
                 false
@@ -161,8 +204,8 @@ async fn session(
             };
             turn(
                 socket,
-                histories.entry(thread).or_default(),
-                id,
+                &mut histories,
+                TurnKey { thread, id },
                 inbox.catalog.settings(model, effort),
                 question,
                 &mut inbox,
@@ -177,8 +220,8 @@ async fn session(
 
 async fn turn(
     socket: &mut WebSocket,
-    chat: &mut Conversation,
-    id: String,
+    window: &mut Window,
+    TurnKey { thread, id }: TurnKey,
     model: ModelSettings,
     question: Question,
     inbox: &mut Inbox,
@@ -186,6 +229,7 @@ async fn turn(
     let (tx, mut rx) = mpsc::channel(128);
     let mut review = None;
     let result = {
+        let chat = window.conversations.entry(thread.clone()).or_default();
         let answer = chat.ask(model, question, tx);
         tokio::pin!(answer);
         loop {
@@ -218,7 +262,11 @@ async fn turn(
             }
         }
     };
-    Some(finish(id, result, rx))
+    let closing = finish(id, result, rx);
+    if let Some(Event::Answer(reply)) = closing.last() {
+        window.last = Some((thread, reply.clone()));
+    }
+    Some(closing)
 }
 
 // Inference has stopped. A result may have been queued just before Stop
@@ -236,13 +284,13 @@ fn finish(
         }
     }
     events.push(match result {
-        Some(Ok(reply)) => Event::Answer {
+        Some(Ok(reply)) => Event::Answer(Reply {
             id,
             text: reply.text,
             partial: reply.partial,
             tokens: reply.tokens,
             window: reply.window,
-        },
+        }),
         Some(Err(message)) => Event::Failed {
             id,
             message: message.into(),
@@ -349,6 +397,35 @@ fn progress(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn delivery_matches_both_ids_and_ends_with_the_chat() {
+        let mut window = Window::default();
+        let mut key = TurnKey {
+            thread: "a".into(),
+            id: "1".into(),
+        };
+        let reply = Reply {
+            id: "1".into(),
+            text: "kept once".into(),
+            partial: true,
+            tokens: Some(123),
+            window: Some(1000),
+        };
+        assert!(window.recover(&key).is_none());
+        window.last = Some(("a".into(), reply));
+        key.thread = "b".into();
+        assert!(window.recover(&key).is_none());
+        key.thread = "a".into();
+        key.id = "2".into();
+        assert!(window.recover(&key).is_none());
+        key.id = "1".into();
+        window.forget("b");
+        assert_eq!(window.recover(&key).unwrap().text, "kept once");
+        assert!(window.recover(&key).unwrap().partial);
+        window.forget("a");
+        assert!(window.recover(&key).is_none());
+    }
 
     #[test]
     fn stop_preserves_queued_results_and_discards_new_reviews() {

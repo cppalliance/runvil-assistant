@@ -20,7 +20,7 @@ import { sidebarOptions } from "./sections";
 import { windowAppearance } from "./appearance";
 import { chatMenu, markUnread, renameDialog, sectionActivity, sidebarRow } from "./sidebar";
 import type { ChatActions } from "./sidebar";
-import type { Event } from "./protocol";
+import type { Event, Reply } from "./protocol";
 import { duration, turn } from "./transcript";
 import { contextMeter } from "./context";
 import type { Usage } from "./context";
@@ -173,6 +173,7 @@ type Chat = {
 
 type Pending = {
   quotes: string[];
+  model: string;
   id: string;
   chat: Chat;
   prompt: string;
@@ -195,6 +196,7 @@ function openFolder() {
 }
 addProject.onclick = openFolder;
 let pending: Pending | undefined;
+let interrupted: { turn: Pending; elapsed: string; restored: boolean } | undefined;
 let online = false;
 let offlineLabel = "Connecting…";
 let defaultModel = "";
@@ -502,6 +504,7 @@ function addChat(draft?: Draft): Chat {
 
 prompt.oninput = () => {
   prompt.setCustomValidity("");
+  if (interrupted && interrupted.turn.chat === active) interrupted.restored = false;
   if (!active && prompt.value.trim()) active = addChat();
   if (active) {
     active.text = prompt.value;
@@ -647,7 +650,10 @@ function submit() {
   showQuotes();
   active.model = selector;
   const view = turn(text, selector, files, passages);
-  pending = { id, chat: active, prompt: text, files, quotes: passages, started: performance.now(), view, stopping: false };
+  pending = {
+    id, chat: active, model: selector, prompt: text, files, quotes: passages,
+    started: performance.now(), view, stopping: false,
+  };
   active.body.append(view.row);
   transcript.hidden = false;
   messages.append(view.row);
@@ -658,11 +664,20 @@ function submit() {
   prompt.focus();
 }
 
-function finish(label: string, restore: boolean, explanation?: string) {
+function releaseTurn() {
   if (!pending) return;
+  markApproval(pending.chat, null);
+  pending.chat.button.classList.remove("running");
+  pending = undefined;
+  refresh();
+}
+
+function interrupt(label: string) {
+  if (!pending) return false;
   const { view, chat } = pending;
-  view.activity.end(label, explanation);
-  if (restore && !chat.text && !chat.selection && !chat.quotes.length) {
+  view.activity.end(label);
+  const restored = !chat.text && !chat.selection && !chat.quotes.length;
+  if (restored) {
     chat.text = pending.prompt;
     chat.quotes = pending.quotes;
     if (pending.files.length) chat.selection = { kind: "ready", files: pending.files };
@@ -671,10 +686,49 @@ function finish(label: string, restore: boolean, explanation?: string) {
       showQuotes();
     }
   }
-  markApproval(chat, null);
-  chat.button.classList.remove("running");
-  pending = undefined;
-  refresh();
+  releaseTurn();
+  return restored;
+}
+
+function showReply(turn: Pending, event: Reply, elapsed: string) {
+  const { chat, view } = turn;
+  if (event.window !== null && event.tokens !== null) {
+    chat.usage = { model: turn.model, used: event.tokens, limit: event.window };
+  } else {
+    delete chat.usage;
+  }
+  renderAnswer(view.answer, event.text);
+  view.row.append(answerActions(event.text));
+  view.activity.end(
+    "Worked for " + elapsed + (event.partial ? " · Incomplete" : ""),
+    event.partial ? "This reply ended early. It’s included in follow-ups, so you can ask the model to continue." : undefined,
+  );
+  if (chat !== active) markUnread(chat.button, true);
+}
+
+function recoverReply(reply: Reply | null) {
+  const lost = interrupted;
+  interrupted = undefined;
+  if (!lost || lost.turn.id !== reply?.id) return;
+  const { turn, elapsed, restored } = lost;
+  const { chat } = turn;
+  const follow = chat === active && atBottom() && !find.hasMatch();
+  // Only retract our untouched retry draft. A new edit, quote or selection
+  // while offline belongs to the user, even if the text happens to match.
+  const sameFiles = turn.files.length
+    ? chat.selection?.kind === "ready" && chat.selection.files === turn.files
+    : !chat.selection;
+  if (restored && sameFiles && chat.quotes === turn.quotes && chat.text === turn.prompt) {
+    chat.text = "";
+    chat.quotes = [];
+    delete chat.selection;
+    if (chat === active) {
+      prompt.value = "";
+      showQuotes();
+    }
+  }
+  showReply(turn, reply, elapsed);
+  if (follow) transcript.scrollTop = transcript.scrollHeight;
 }
 
 function receive(event: Event) {
@@ -713,6 +767,7 @@ function receive(event: Event) {
   if (event.kind === "ready") {
     online = true;
     retry.hidden = true;
+    recoverReply(event.recovered);
     catalog.configure(event.providers);
     unsaved = event.unsaved;
     saved = event.models;
@@ -756,28 +811,15 @@ function receive(event: Event) {
     case "preview":
       view.answer.append(event.text);
       break;
-    case "answer": {
-      const chat = pending.chat;
-      if (event.window !== null && event.tokens !== null) {
-        chat.usage = { model: chat.model, used: event.tokens, limit: event.window };
-      } else {
-        delete chat.usage;
-      }
-      renderAnswer(view.answer, event.text);
-      view.row.append(answerActions(event.text));
-      finish(
-        "Worked for " + duration(started) + (event.partial ? " · Incomplete" : ""),
-        false,
-        event.partial ? "This reply ended early. It’s included in follow-ups, so you can ask the model to continue." : undefined,
-      );
-      if (chat !== active) markUnread(chat.button, true);
+    case "answer":
+      showReply(pending, event, duration(started));
+      releaseTurn();
       break;
-    }
     case "stopped":
-      finish("Stopped", true);
+      interrupt("Stopped");
       break;
     case "failed":
-      finish(event.message, true);
+      interrupt(event.message);
       break;
   }
   if (follow) transcript.scrollTop = transcript.scrollHeight;
@@ -793,12 +835,19 @@ function disconnected(state: Offline) {
     catalog.configure([]);
     deletion.disconnected();
     removeProject.disconnected();
-    finish("Connection lost. The request may have completed.", true);
+    if (pending) {
+      const turn = pending;
+      const elapsed = duration(turn.started);
+      const restored = interrupt("Connection lost. The request may have completed.");
+      interrupted = { turn, elapsed, restored };
+    }
   }
   refresh();
 }
 
-const { transmit, reconnect } = connect(receive, disconnected);
+const { transmit, reconnect } = connect(receive, disconnected, () => interrupted
+  ? { thread: interrupted.turn.chat.id, id: interrupted.turn.id }
+  : null);
 retry.onclick = () => {
   reconnect();
   prompt.focus();

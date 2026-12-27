@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Command, Event } from "./protocol";
+import type { Command, Event, Hello, Reply, TurnKey } from "./protocol";
 
 declare global {
   interface Window {
@@ -8,10 +8,15 @@ declare global {
 }
 
 const project = z.object({ id: z.string(), name: z.string() });
+const reply = z.object({
+  id: z.string(), text: z.string(), partial: z.boolean(),
+  tokens: z.uint32().nullable(), window: z.uint32().positive().nullable(),
+}) satisfies z.ZodType<Reply>;
 
 const message = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("ready"),
+    recovered: reply.nullable(),
     projects: z.array(project),
     unsaved: z.boolean(),
     providers: z.array(z.string()),
@@ -57,10 +62,7 @@ const message = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal("update"), id: z.string(), text: z.string() }),
   z.object({ kind: z.literal("preview"), id: z.string(), text: z.string() }),
-  z.object({
-    kind: z.literal("answer"), id: z.string(), text: z.string(), partial: z.boolean(),
-    tokens: z.uint32().nullable(), window: z.uint32().positive().nullable(),
-  }),
+  reply.extend({ kind: z.literal("answer") }),
   z.object({ kind: z.literal("failed"), id: z.string(), message: z.string() }),
   z.object({ kind: z.literal("stopped"), id: z.string() }),
 ]) satisfies z.ZodType<Event>;
@@ -72,6 +74,7 @@ export type Offline = "waiting" | "connecting" | "disconnected";
 export function connect(
   onEvent: (event: Event) => void,
   onOffline: (state: Offline) => void,
+  recover: () => TurnKey | null,
 ): { transmit: Send; reconnect: () => void } {
   const delays = [600, 1200, 2400];
   let timer: number | undefined;
@@ -101,23 +104,28 @@ export function connect(
     if (send) return;
     clearTimeout(timer);
     onOffline("connecting");
-    send = openSocket(receive, closed);
+    send = openSocket(receive, closed, recover());
   }
 
-  send = openSocket(receive, closed);
+  send = openSocket(receive, closed, null);
   return { transmit: command => send?.(command) ?? false, reconnect };
 }
 
 function openSocket(
   onEvent: (event: Event) => void,
   onDisconnect: () => void,
+  recover: TurnKey | null,
 ): Send {
   const socket = new WebSocket(new URL("/socket", location.href));
   let ready = false;
   const timeout = window.setTimeout(() => { socket.close(); }, 6000);
   socket.onopen = () => {
-    if (window.assistantToken) socket.send(window.assistantToken);
-    else socket.close();
+    const token = window.assistantToken;
+    if (!token) {
+      socket.close();
+      return;
+    }
+    socket.send(JSON.stringify({ token, recover } satisfies Hello));
   };
   socket.onmessage = (frame: MessageEvent<unknown>) => {
     let raw: unknown;

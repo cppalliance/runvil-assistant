@@ -94,31 +94,7 @@ async fn exercise_session() {
         );
     }
 
-    let url = format!("ws://{address}/socket");
-    for bad in [None, Some("http://example.org"), Some("http://127.0.0.1:0")] {
-        let mut request = url.as_str().into_client_request().unwrap();
-        if let Some(bad) = bad {
-            request.headers_mut().insert("origin", bad.parse().unwrap());
-        }
-        let result = tokio_tungstenite::connect_async(request).await;
-        assert!(matches!(result, Err(Error::Http(response)) if response.status() == 403));
-    }
-
-    let mut request = url.as_str().into_client_request().unwrap();
-    request
-        .headers_mut()
-        .insert("origin", origin.parse().unwrap());
-    let (mut other, _) = tokio_tungstenite::connect_async(request.clone())
-        .await
-        .unwrap();
-    other.send(Message::text("wrong token")).await.unwrap();
-    assert!(matches!(other.next().await, Some(Ok(Message::Close(_)))));
-    let (mut socket, _) = tokio_tungstenite::connect_async(request).await.unwrap();
-    socket.send(Message::text(token)).await.unwrap();
-    let ready = socket.next().await.unwrap().unwrap().into_text().unwrap();
-    let event: serde_json::Value = serde_json::from_str(&ready).unwrap();
-    assert_eq!(event["kind"], "ready");
-    assert_eq!(event["projects"], serde_json::json!([]));
+    let mut socket = authenticated_window(address, &origin, &token).await;
     exercise_picker(&mut socket).await;
 
     for command in [
@@ -181,9 +157,52 @@ async fn project_server(root: &std::path::Path) -> Server {
         .with_project_picker(move || picks.lock().unwrap().next().unwrap())
 }
 
-async fn exercise_picker(
-    socket: &mut tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<TcpStream>>,
-) {
+type Socket = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<TcpStream>>;
+
+async fn authenticated_window(address: &str, origin: &str, token: &str) -> Socket {
+    let url = format!("ws://{address}/socket");
+    for bad in [None, Some("http://example.org"), Some("http://127.0.0.1:0")] {
+        let mut request = url.as_str().into_client_request().unwrap();
+        if let Some(bad) = bad {
+            request.headers_mut().insert("origin", bad.parse().unwrap());
+        }
+        let result = tokio_tungstenite::connect_async(request).await;
+        assert!(matches!(result, Err(Error::Http(response)) if response.status() == 403));
+    }
+
+    let mut request = url.as_str().into_client_request().unwrap();
+    request
+        .headers_mut()
+        .insert("origin", origin.parse().unwrap());
+    let (mut other, _) = tokio_tungstenite::connect_async(request.clone())
+        .await
+        .unwrap();
+    other
+        .send(Message::text(
+            r#"{"token":"wrong token","recover":{"thread":"a","id":"1"}}"#,
+        ))
+        .await
+        .unwrap();
+    assert!(matches!(other.next().await, Some(Ok(Message::Close(_)))));
+    let (mut socket, _) = tokio_tungstenite::connect_async(request).await.unwrap();
+    socket
+        .send(Message::text(
+            serde_json::json!({
+                "token": token, "recover": {"thread": "thread", "id": "unknown"}
+            })
+            .to_string(),
+        ))
+        .await
+        .unwrap();
+    let ready = socket.next().await.unwrap().unwrap().into_text().unwrap();
+    let event: serde_json::Value = serde_json::from_str(&ready).unwrap();
+    assert_eq!(event["kind"], "ready");
+    assert!(event["recovered"].is_null());
+    assert_eq!(event["projects"], serde_json::json!([]));
+    socket
+}
+
+async fn exercise_picker(socket: &mut Socket) {
     let mut picked = Vec::new();
     for _ in 0..5 {
         socket

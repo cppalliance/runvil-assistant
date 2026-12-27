@@ -2,6 +2,32 @@
 
 use serde::{Deserialize, Serialize};
 
+#[derive(Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub(super) struct Hello {
+    pub(super) token: String,
+    pub(super) recover: Option<TurnKey>,
+}
+
+#[derive(Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub(super) struct TurnKey {
+    pub(super) thread: String,
+    pub(super) id: String,
+}
+
+#[derive(Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub(super) struct Reply {
+    pub(super) id: String,
+    pub(super) text: String,
+    pub(super) partial: bool,
+    pub(super) tokens: Option<u32>,
+    pub(super) window: Option<u32>,
+}
+
 #[derive(Clone, Deserialize, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
@@ -121,6 +147,7 @@ pub(super) enum Event {
         removed: bool,
     },
     Ready {
+        recovered: Option<Reply>,
         projects: Vec<Project>,
         drafts: Option<Drafts>,
         unsaved: bool,
@@ -189,13 +216,7 @@ pub(super) enum Event {
         id: String,
         text: String,
     },
-    Answer {
-        id: String,
-        text: String,
-        partial: bool,
-        tokens: Option<u32>,
-        window: Option<u32>,
-    },
+    Answer(Reply),
     Failed {
         id: String,
         message: String,
@@ -215,6 +236,9 @@ mod tests {
     fn frontend_contract_is_current() {
         let mut source = String::from("// Generated from assistant-server/src/protocol.rs.\n");
         for declaration in [
+            TurnKey::decl(),
+            Hello::decl(),
+            Reply::decl(),
             Outcome::decl(),
             Project::decl(),
             Appearance::decl(),

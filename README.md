@@ -127,6 +127,13 @@ press **Reconnect** to try immediately. If the first launch fails or automatic
 retries run out, use **Reconnect**. Reconnecting never resends a prompt or
 repeats a tool decision.
 
+If the server finished but the final reply never reached the window,
+reconnection can recover it. The server keeps one last reply in memory
+and checks both the chat and turn before returning it. Recovery replaces
+the preview and clears an untouched retry draft. It keeps edits made while
+offline. Deleting the chat drops the saved reply. Closing the app ends
+recovery.
+
 Use **+**, drop files on the chat, or paste files into the composer.
 Select up to eight files together or in batches. Text files must use UTF-8,
 have distinct names and total at most 64 KB. PNG and JPEG images can
