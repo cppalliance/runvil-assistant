@@ -101,6 +101,14 @@ override the model for a chat, click the model name below the message
 or press **Ctrl+Shift+M**. Use Escape to cancel without changing your
 selection in the draft. Finish or stop a reply before switching models
 in that chat.
+
+Press **Alt+M** for up to three recent choices in this window. Completed
+turns come first, including the reasoning level each used. The menu fills
+any remaining space with the current model and other known choices. Press
+**1**, **2** or **3**, click a row or use the arrow keys and Enter.
+Escape leaves the draft and model unchanged. A catalog refresh clears
+unconfirmed reasoning levels from this menu.
+
 Choose a saved or recent model, or enter a Runvil selector such as
 `openrouter/vendor/model`. For a configured provider, **Load models**
 requests its catalog. Filter by name and use the arrow keys and Enter to

@@ -1,4 +1,4 @@
-function label(level: string) {
+export function effortLabel(level: string): string {
   if (level === "xhigh") return "Extra high";
   return level.charAt(0).toUpperCase() + level.slice(1);
 }
@@ -12,6 +12,7 @@ export function effortPicker(
 ): {
   show: (model: string, effort: string | null, busy: boolean) => void;
   receive: (model: string, levels: string[]) => void;
+  supports: (model: string, level: string) => boolean;
   reload: () => void;
   clear: () => void;
 } {
@@ -23,9 +24,9 @@ export function effortPicker(
   let choices: string[] = [];
   function render() {
     picker.hidden = !selector || (!choices.length && !selected);
-    const options = choices.map(level => new Option(label(level), level));
+    const options = choices.map(level => new Option(effortLabel(level), level));
     if (selected && !choices.includes(selected)) {
-      const stored = new Option(label(selected), selected);
+      const stored = new Option(effortLabel(selected), selected);
       stored.disabled = true;
       options.push(stored);
     }
@@ -34,6 +35,7 @@ export function effortPicker(
   }
   picker.onchange = () => { change(picker.value || null); };
   return {
+    supports: (model, level) => known.get(model)?.includes(level) ?? false,
     clear() {
       known.clear();
     },

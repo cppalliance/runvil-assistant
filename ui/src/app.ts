@@ -10,6 +10,7 @@ import type { Offline } from "./connection";
 import { removalDialog } from "./removal";
 import { modelCatalog } from "./model-catalog";
 import { effortPicker } from "./effort";
+import { recentModels } from "./recent-models";
 import { answerActions, chatClipboard } from "./clipboard";
 import { conversationMarkdown } from "./conversation-copy";
 import { renderAnswer } from "./markdown";
@@ -175,6 +176,7 @@ type Chat = {
 type Pending = {
   quotes: string[];
   model: string;
+  effort: string | null;
   id: string;
   chat: Chat;
   prompt: string;
@@ -561,9 +563,12 @@ function addFiles(files: File[]) {
   });
 }
 
-function useModel(selector: string) {
+const quickModels = recentModels(element("recent-models", HTMLElement), effort.supports, useModel);
+
+function useModel(selector: string, level?: string | null) {
   active ??= addChat();
-  if ((active.model || defaultModel) !== selector) active.effort = null;
+  if (level !== undefined) active.effort = level;
+  else if ((active.model || defaultModel) !== selector) active.effort = null;
   active.model = selector;
   recent.delete(selector);
   recent.add(selector);
@@ -662,7 +667,7 @@ function submit() {
   active.model = selector;
   const view = turn(text, selector, files, passages);
   pending = {
-    id, chat: active, model: selector, prompt: text, files, quotes: passages,
+    id, chat: active, model: selector, effort: active.effort, prompt: text, files, quotes: passages,
     started: performance.now(), view, stopping: false,
   };
   active.body.append(view.row);
@@ -704,6 +709,7 @@ function interrupt(label: string) {
 
 function showReply(turn: Pending, event: Reply, elapsed: string) {
   const { chat, view } = turn;
+  quickModels.used(turn.model, turn.effort);
   if (event.window !== null && event.tokens !== null) {
     chat.usage = { model: turn.model, used: event.tokens, limit: event.window };
   } else {
@@ -914,6 +920,14 @@ function moveInSidebar(previous: boolean) {
 document.addEventListener("keydown", event => {
   if (document.querySelector("dialog[open], :popover-open") || event.isComposing) return;
   const primary = event.ctrlKey || event.metaKey;
+  if (event.altKey && !primary && !event.shiftKey && event.code === "KeyM") {
+    event.preventDefault();
+    if (!event.repeat && !choose.disabled) {
+      quickModels.open(active?.model || defaultModel, active?.effort ?? null,
+        [...recent].reverse().concat(Object.values(saved).filter((s): s is string => !!s)));
+    }
+    return;
+  }
   if (event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey && event.code === "KeyM") {
     event.preventDefault();
     if (!event.repeat && !choose.disabled) openPicker();

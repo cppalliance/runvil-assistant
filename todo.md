@@ -18,69 +18,40 @@ and portable ZIP. On this machine ~3s smoke, ~7s smoke plus paste,
 
 ## Current story
 
-Use Alt+M for recent model configurations. Codex modules 774610 and
-j3CJ give up to three recent model/effort choices and number hints.
-Verify ordering, keyboard selection and dismissal without changing a
-draft. Skip stale effort values after catalog changes.
+Type /model in the composer to open the same choices as Alt+M.
+Codex 774610 registers model with requiresEmptyComposer false, title
+Recent models, up to three items without a query and Matching models
+with a query. Verify selection and Escape never submit a command,
+and the rest of the draft and attachments survive.
 
 ## Verified state
 
-See README.md for how to run the app and full features. Desktop tests
-redirect RUNVIL_ASSISTANT_DATA_DIR and use a local provider fixture
-through runvil-client. No live provider calls. Run tools/build-portable.ps1
-for an extracted ZIP test. All 11 passed after the unread fix and provider
-guidance at 8490d29, before bookmarks. Runvil typed errors now distinguish context
-limits, credential rejection, quota and other failures. The failures suite
-checks a shorter request preserves earlier exchanges and attachments.
-See target/limit.png. Ctrl+Shift+M opens the model picker from the
-editor. The model-keys suite verifies cancel, switch, selected text,
-no catalog lookup and no switching while the current turn runs.
-An invalid tool request yields a safe reason and can be corrected.
-tool-errors verifies one blocked read, a denial, approval of a corrected
-path, and the 12-call limit with no approvals or loop for invalid paths.
-Copy as Markdown in the chat menu uses the original message text,
-public activity and commands, excluding raw tool output and file bodies.
-The markdown suite checks M, clipboard failure and inactive chat copy.
-The files suite proves that the first provider request receives only
-metadata for On request files. Only approved line 2 reached the provider.
-Denied Read and Shell, sticky privacy after removal and large pastes passed.
-Grep searches a specific attachment with a read-only Runvil policy.
-The files suite checks an approved match, a denied search and reopening
-the result. See target/file-search.png. Names colliding with /project
-cannot be searched at that path when a project is active.
-Text limit 1 MiB, direct sharing up to 64 KiB. See target/large-files.png.
-A window keeps one committed reply for reconnect by chat and turn ID.
-Recovery preserves offline edits. Three bounded socket retries never
-replay prompts, approvals or tool calls. A failed first launch stays manual.
-Unread tests include the screen reader description after tool review.
-Edit → Paste now uses the Ctrl+V long-text card. The paste test verifies
-undo, retry and stale permission results when switching identical drafts.
-See README and focused suites for copy, sidebar, unread and paste.
-At four messages with 48px left margin, hover, click or drag message
-marks. ArrowRight focuses Bookmark turn. Escape returns to the mark.
-The dot follows the end of the line as it grows. See target/bookmark.png.
-Alt+Up/Down works at narrow widths. See projects and bookmarks tests.
-Stop now retains completed public results queued before cancellation.
-Exercise with two Shell requests. Allow the first, stop at the second,
-then expand Stopped → Ran a command → Shell to see the first result.
-The Rust test injects the queued events. No approval is replayed.
-Ctrl+Alt+A jumps to a review card from another chat. Sidebar tooltips
-identify the requested action. Ctrl+F searches visible messages including
-streamed replies. Scroll to bottom resumes following.
-See target/timeline.png for public updates between dimmed tool groups.
-Thinking sweeps for a second every three seconds after 600 ms. Follow
-thinkingShimmer.default and BWlx. The thread header's 28px fade clears
-at scroll top and under forced colors. Find keeps matches clear of it.
-Project folders group five chats with ten more per click. Pinned chats keep
-project access. Shell receives private runvil-vfs copies of attached text
-only. Read, ListDir, Glob and Grep use the Runvil standard plugin with
-approval of the exact operation and scope. No host mounts in Shell.
-See target/grep.png and target/project-read.png. Use real public events
-for all controls and activity. Attachments, quoted passages and completed
-exchanges stay in memory. First message drafts, theme, sidebar sections
-and registered projects persist locally.
-Never wait for GHA. Track exact SHAs while continuing development.
-Green through f60410d, no PR. Check ea47d53 and HEAD (model picker).
+README.md lists features, shortcuts and suites. Windows desktop tests
+redirect RUNVIL_ASSISTANT_DATA_DIR and use a local provider through
+runvil-client. Run tools/build-portable.ps1 for an extracted ZIP test.
+All 11 passed at 8490d29. Rebuild after the next story.
+
+Ctrl+Shift+M opens Select model. Alt+M recalls confirmed model/effort
+pairs in this window with three numbered choices. See target/recent-models.png.
+The recent-models and model-keys tests cover draft selection, dismissal,
+keyboard, mouse, repeat uses, stale levels and blocking during live turns.
+Codex j3CJ retains 30 configurations. Skip unsupported service tiers.
+
+See tool-errors for blocked requests, correction after denial and the
+12-call cap. See files for approved Grep and Read on attachments.
+Up to 1 MiB text, share up to 64 KiB directly. On request files share
+only metadata until approved. Shell uses private runvil-vfs copies only.
+Read, ListDir, Glob and Grep use runvil-plugin-std with exact approval.
+Never mount host folders in Shell. Ctrl+Alt+A jumps to an approval.
+See target/timeline.png and target/file-search.png. Stop preserves
+completed public activity. Never replay approvals, prompts or tools on
+reconnect. Server keeps one completed reply per connection recovery.
+See recovery and reconnect suites for interruptions and offline edits.
+Drafts, registered projects and appearance persist locally. Completed
+chats, attachments and quotes stay in memory.
+
+GitHub Actions green through 79598c0. Check HEAD (Alt+M) and open
+PRs between changes. No PR at last check. Never wait for CI.
 
 ## VibeLight
 
