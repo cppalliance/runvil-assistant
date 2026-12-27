@@ -21,8 +21,8 @@ To group chats under a folder, choose **+** beside **Projects**, use
 a draft there. Click the folder to collapse or expand it. Hover or tab
 to the compose icon on its right to start another chat under it.
 **New chat** starts outside the project. The app keeps folder paths in
-its local draft file. Adding a project does not send its path or contents
-to the model or give plugins access to the folder.
+its local draft file. Adding a project sends nothing to a provider.
+An approved **Read** can share text from a project file with the model.
 
 To delete a chat, open **•••** or right-click its title and choose **Delete**.
 **Ctrl+Shift+Delete** opens the confirmation for the current chat.
@@ -124,13 +124,21 @@ without submitting or discarding your current draft.
 model. **Stop** ends the turn, including any outstanding approval. Each turn
 can request up to 12 tool calls.
 
-The linked Runvil Bashkit and standard plugins share an in-memory filesystem
-for that turn. The standard plugin exposes only **Read**. Its approval
+In a project chat, try “Read line two of note.txt”. For a request such as
+`/project/note.txt`, check the project name, virtual path and line range.
+**Allow once** lets Runvil's standard **Read** plugin read that file and send
+the result to the model. The app uses a read-only Runvil filesystem scoped
+to this call and file. **Deny** returns a refusal. Blocked filesystem reads
+stay separate from completed reads. A plugin message after a successful
+disk read can still describe a problem such as an out-of-range offset.
+
+For temporary files, the linked Runvil Bashkit and standard plugins share an
+in-memory filesystem for that turn. The standard plugin exposes only **Read**. Its approval
 shows the path plus any requested line offset and limit. Under **Worked
 for …**, open **Read a file** to inspect the call and its output. Declined
 reads return a refusal to the model.
 Files can pass between commands in one turn. They disappear at the end.
-The plugin has no workspace mount or network access. Each attached text file
+Shell has no project mount or network access. Each attached text file
 gets its own copy at `/filename`. The approval card shows all virtual paths.
 Images are outside the shell filesystem.
 Commands can edit the copies. The originals stay untouched.

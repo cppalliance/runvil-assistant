@@ -487,7 +487,7 @@ function submit() {
     return;
   }
   if (!transmit({
-    kind: "ask", thread: active.id, id, model: selector, effort: active.effort,
+    kind: "ask", thread: active.id, project: active.project, id, model: selector, effort: active.effort,
     prompt: text, files: files.map(file => file.payload),
   })) return;
   delete active.selection;

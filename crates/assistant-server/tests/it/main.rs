@@ -131,6 +131,15 @@ async fn exercise_session() {
     let event: serde_json::Value = serde_json::from_str(&failure).unwrap();
     assert_eq!(event["kind"], "failed");
     assert_eq!(event["id"], "test");
+    socket.send(Message::text(
+        r#"{"kind":"ask","thread":"thread","id":"unknown","project":"C:/unregistered","prompt":"hello","model":" "}"#
+    )).await.unwrap();
+    let refusal = socket.next().await.unwrap().unwrap().into_text().unwrap();
+    let event: serde_json::Value = serde_json::from_str(&refusal).unwrap();
+    assert_eq!(event["id"], "unknown");
+    assert_eq!(event["kind"], "failed");
+    assert!(refusal.contains("Project unavailable"));
+    assert!(!refusal.contains("unregistered"));
     for _ in 0..2 {
         socket
             .send(Message::text(r#"{"kind":"delete","thread":"thread"}"#))

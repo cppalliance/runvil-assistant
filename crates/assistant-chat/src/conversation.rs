@@ -52,15 +52,20 @@ impl Conversation {
     pub async fn ask(
         &mut self,
         settings: ModelSettings,
-        question: Question,
+        mut question: Question,
         progress: mpsc::Sender<Activity>,
     ) -> Result<Answer, &'static str> {
+        let project = question.project.take();
         let (message, snapshot) = question.prepare()?;
         let (model, options) = settings.open().await?;
 
         let mut messages = self.history.clone();
         messages.push(message);
         let tools = Tools::open(&snapshot).await?;
+        let tools = match project {
+            Some(project) => tools.with_project(project),
+            None => tools,
+        };
         let mut step = 0;
         loop {
             let events = progress.clone();

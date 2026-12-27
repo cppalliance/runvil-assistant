@@ -108,6 +108,19 @@ pub(super) struct Updates {
 }
 
 impl Updates {
+    pub(super) fn project(&self, id: &str) -> Option<assistant_chat::Project> {
+        let state = self.snapshots.borrow();
+        let folder = state
+            .as_ref()?
+            .projects
+            .iter()
+            .find(|folder| folder.id == id)?;
+        Some(assistant_chat::Project::new(
+            folder.name.clone(),
+            folder.path.clone(),
+        ))
+    }
+
     pub(super) fn initial(&self) -> (Option<Drafts>, Vec<Project>) {
         let snapshot = self.snapshots.borrow();
         let Some(state) = snapshot.as_ref() else {

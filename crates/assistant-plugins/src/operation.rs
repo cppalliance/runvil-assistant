@@ -11,6 +11,8 @@ pub enum Operation {
     },
     /// Read a text file or line range from that workspace.
     Read {
+        /// Local project label. Absent for an in-memory file.
+        project: Option<String>,
         /// Absolute virtual path.
         path: String,
         /// First line, counting negative values from the end.
@@ -24,7 +26,7 @@ impl Operation {
     /// Describe exactly the operation being reviewed. A provider-side
     /// call, unrecognized tool or invalid range cannot be approved.
     #[must_use]
-    pub fn describe(call: &ToolCall) -> Option<Self> {
+    pub(super) fn describe(call: &ToolCall, project: Option<&crate::Project>) -> Option<Self> {
         if call.executor != ToolExecutor::Client {
             return None;
         }
@@ -55,7 +57,12 @@ impl Operation {
                     None => None,
                     Some(n) => Some(u32::try_from(n.as_u64()?).ok()?),
                 };
+                let project = project.filter(|_| path.starts_with("/project/"));
+                if project.is_some() && !crate::project::valid(path) {
+                    return None;
+                }
                 Some(Self::Read {
+                    project: project.map(|p| p.name.clone()),
                     path: path.into(),
                     offset,
                     limit,

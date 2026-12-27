@@ -10,9 +10,11 @@ function describe(event: Review) {
     return { tool: "Shell", target: event.command, detail: "Working directory " + event.directory };
   }
   const range = [];
+  if (event.project !== null) range.push("Project " + event.project, "Read-only");
   if (event.offset !== null) range.push("Offset " + event.offset.toString());
   if (event.limit !== null) range.push("Limit " + event.limit.toString());
-  return { tool: "Read", target: event.path, detail: range.join(" · ") || "Whole file" };
+  if (event.offset === null && event.limit === null) range.push("Whole file");
+  return { tool: "Read", target: event.path, detail: range.join(" · ") };
 }
 
 function block(text: string) {
@@ -144,7 +146,9 @@ export function activity(filenames: string[]): {
     const heading = document.createElement("h2");
     heading.textContent = read ? "Allow Runvil to read this file?" : "Allow Runvil to run this command?";
     const note = document.createElement("p");
-    note.textContent = tool + " · In-memory files only · " + detail;
+    if (event.kind === "read" && event.project !== null) {
+      note.textContent = "Read · " + detail + ". The result will be sent to the model.";
+    } else note.textContent = tool + " · In-memory files only · " + detail;
     if (!read) for (const filename of filenames) note.append(" · File copy /" + filename);
     const actions = document.createElement("div");
     actions.className = "dialog-actions";
@@ -170,7 +174,8 @@ export function activity(filenames: string[]): {
     pending = undefined;
     card.remove();
     status.textContent = "Thinking";
-    const item = details((event.approved ? tool : "Declined") + " · " + target);
+    const outcome = { completed: tool, failed: tool + " failed", declined: "Declined" };
+    const item = details(outcome[event.outcome] + " · " + target);
     const location = document.createElement("p");
     location.textContent = detail;
     item.group.append(location);
@@ -182,7 +187,7 @@ export function activity(filenames: string[]): {
     } else {
       item.group.append(shellResult(target, event));
     }
-    if (event.approved) {
+    if (event.outcome === "completed") {
       if (!batch) {
         batch = toolGroup(request);
         append(batch.group);

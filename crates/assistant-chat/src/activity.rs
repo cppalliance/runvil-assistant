@@ -28,6 +28,8 @@ pub enum Activity {
         step: u32,
         /// Whether permission was granted.
         approved: bool,
+        /// Permission was granted but the plugin could not complete the call.
+        failed: bool,
         /// Shell status when the plugin supplied one.
         exit: Option<i32>,
         /// The plugin output or a safe description of the failure.
@@ -41,7 +43,9 @@ pub(super) async fn review(
     call: &ToolCall,
     step: u32,
 ) -> Result<ToolReply, &'static str> {
-    let operation = Operation::describe(call).ok_or("The model requested an unavailable tool.")?;
+    let operation = tools
+        .describe(call)
+        .ok_or("The model requested an unavailable tool.")?;
     let declined = match operation {
         Operation::Shell { .. } => "The user declined this command.",
         Operation::Read { .. } => "The user declined this file read.",
@@ -72,6 +76,7 @@ pub(super) async fn review(
         .send(Activity::Output {
             step,
             approved,
+            failed: approved && reply.is_error,
             exit,
             text,
         })

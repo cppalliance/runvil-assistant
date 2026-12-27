@@ -31,6 +31,10 @@ impl Inbox {
         }
     }
 
+    pub(super) fn project(&self, id: &str) -> Option<assistant_chat::Project> {
+        self.updates.project(id)
+    }
+
     pub(super) async fn next(&mut self, socket: &mut WebSocket) -> Option<Incoming> {
         loop {
             let frame = tokio::select! {

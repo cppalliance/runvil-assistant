@@ -6,7 +6,7 @@ mod conversation;
 mod question;
 
 pub use activity::Activity;
-pub use assistant_plugins::Operation;
+pub use assistant_plugins::{Operation, Project};
 pub use catalog::{Catalog, ModelSettings, ProviderModels, list_models, providers};
 pub use conversation::{Answer, Conversation, saved_models};
 pub use question::Question;

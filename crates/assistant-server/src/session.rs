@@ -11,7 +11,7 @@ use tokio::time;
 
 use crate::drafts::Updates;
 use crate::inbox::{Inbox, Incoming};
-use crate::protocol::{Attachment, Command, Event};
+use crate::protocol::{Attachment, Command, Event, Outcome};
 
 const WRITE_LIMIT: Duration = Duration::from_secs(1);
 type Histories = Arc<Mutex<HashMap<String, Conversation>>>;
@@ -38,12 +38,7 @@ async fn send(socket: &mut WebSocket, event: &Event) -> Option<()> {
         .ok()
 }
 
-async fn session(
-    socket: &mut WebSocket,
-    chats: Histories,
-    token: String,
-    mut updates: Updates,
-) -> Option<()> {
+async fn handshake(socket: &mut WebSocket, token: &str, updates: &mut Updates) -> Option<()> {
     // Host and Origin protect the browser boundary. Only the window started
     // by this process receives the credential to use this user's models.
     let hello = time::timeout(Duration::from_secs(3), socket.recv())
@@ -70,7 +65,16 @@ async fn session(
             unsaved,
         },
     )
-    .await?;
+    .await
+}
+
+async fn session(
+    socket: &mut WebSocket,
+    chats: Histories,
+    token: String,
+    mut updates: Updates,
+) -> Option<()> {
+    handshake(socket, &token, &mut updates).await?;
     let mut inbox = Inbox::new(updates);
     loop {
         let next = match inbox.next(socket).await? {
@@ -98,6 +102,7 @@ async fn session(
         // A stop can arrive just after its answer. It must never affect the next turn.
         let Command::Ask {
             thread,
+            project,
             id,
             model,
             effort,
@@ -111,6 +116,20 @@ async fn session(
             return None;
         }
         let mut question = Question::new(prompt);
+        if let Some(project) = project {
+            let Some(folder) = inbox.project(&project) else {
+                send(
+                    socket,
+                    &Event::Failed {
+                        id,
+                        message: "Project unavailable. Reopen the folder and try again.".into(),
+                    },
+                )
+                .await?;
+                continue;
+            };
+            question = question.with_project(folder);
+        }
         for file in files {
             question = match file {
                 Attachment::Text { name, text } => question.with_file(name, text),
@@ -220,12 +239,14 @@ async fn forward(
                     directory,
                 },
                 Operation::Read {
+                    project,
                     path,
                     offset,
                     limit,
                 } => Event::Read {
                     id,
                     step,
+                    project,
                     path,
                     offset,
                     limit,
@@ -235,12 +256,19 @@ async fn forward(
         Activity::Output {
             step,
             approved,
+            failed,
             exit,
             text,
         } => Event::Output {
             id,
             step,
-            approved,
+            outcome: if !approved {
+                Outcome::Declined
+            } else if failed {
+                Outcome::Failed
+            } else {
+                Outcome::Completed
+            },
             exit,
             text,
         },

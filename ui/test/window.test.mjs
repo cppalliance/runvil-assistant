@@ -5,9 +5,9 @@ import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { createConnection } from "node:net";
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, rmdir, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, rmdir, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, toNamespacedPath } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
@@ -65,6 +65,7 @@ async function provider(t) {
   let commands = [];
   let progress;
   let pauseNext = false;
+  let failNext = false;
   const server = createServer(async (req, res) => {
     if (req.method === "GET" && req.url === "/v1/models") {
       listings.push(res);
@@ -87,7 +88,8 @@ async function provider(t) {
     const body = [];
     for await (const chunk of req) body.push(chunk);
     exchanges.push({ path: req.url, ...JSON.parse(Buffer.concat(body)), res });
-    if (exchanges.length === 4) {
+    if (failNext) {
+      failNext = false;
       res.writeHead(400).end("sensitive test error: should never appear");
       return;
     }
@@ -124,6 +126,7 @@ async function provider(t) {
     requestCommands(...scripts) { commands = scripts; },
     announce(message, ...scripts) { progress = message; commands = scripts; },
     pause() { pauseNext = true; },
+    fail() { failNext = true; },
     preview(content) {
       const chunk = { choices: [{ index: 0, delta: { content }, finish_reason: null }] };
       exchanges.at(-1).res.write("data: " + JSON.stringify(chunk) + "\n\n");
@@ -940,6 +943,7 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   }
   await checkAttachment(page, fixture, profile);
   const image = await checkImages(page);
+  fixture.fail();
   await prompt.press("Enter");
   await activity.getByText(/model request failed/i).waitFor();
   assert.equal(await prompt.inputValue(), "Already writing");
@@ -1086,7 +1090,7 @@ test("group project drafts and reopen the selected chat", { skip: process.platfo
   });
   const fixture = await provider(t);
   const binary = await executable(profile);
-  const project = { name: "Runvil", id: "local", path: join(profile, "Runvil") };
+  const project = { name: "Runvil", id: "local", path: toNamespacedPath(join(profile, "Runvil")) };
   await mkdir(project.path);
   await mkdir(join(profile, "state"));
   const state = join(profile, "state", "drafts.json");
@@ -1128,6 +1132,7 @@ test("group project drafts and reopen the selected chat", { skip: process.platfo
   const group = second.page.getByRole("group", { name: "Runvil", exact: true });
   assert.equal(await group.locator("[aria-current]").textContent(), "runvil-assistant");
   await checkTimeline(second.page, fixture);
+  await checkProjectRead(second.page, fixture, project, profile);
   await group.getByText("Teachpad").click();
   assert.equal(await second.page.locator("#prompt").inputValue(), "Teachpad");
   await second.page.keyboard.press("Control+n");
@@ -1178,4 +1183,59 @@ async function checkTimeline(page, fixture) {
   await worked.press("Enter");
   assert.ok(await row.locator(".output").last().isVisible());
   assert.equal(await events.count(), 4);
+}
+
+async function checkProjectRead(page, fixture, project, profile) {
+  const text = "other line\napproved content\nlast line";
+  await writeFile(join(project.path, "note.txt"), text);
+  await writeFile(join(project.path, "skip.txt"), "not shared");
+  const outside = join(profile, "outside");
+  await mkdir(outside);
+  await writeFile(join(outside, "other.txt"), "outside file");
+  await symlink(outside, join(project.path, "linked"), "junction");
+  fixture.requestCommands(
+    { path: "/project/linked/other.txt" },
+    { path: "/project/note.txt", offset: 2, limit: 1 },
+    { path: "/project/skip.txt" },
+    "cat /project/note.txt",
+  );
+  const prompt = page.locator("#prompt");
+  await prompt.fill("Check line two in note.txt");
+  await prompt.press("Enter");
+  const card = page.getByRole("region", { name: "File read approval" });
+  await card.getByText("/project/linked/other.txt", { exact: true }).waitFor();
+  await card.getByRole("button", { name: "Allow once" }).click();
+  await card.getByText("/project/note.txt", { exact: true }).waitFor();
+  await card.getByText(/Project Runvil · Read-only · Offset 2 · Limit 1/).waitFor();
+  await card.getByText(/result will be sent to the model/).waitFor();
+  const request = fixture.exchanges.at(-1);
+  assert.match(request.tools.find(tool => tool.function.name === "Read").function.description, /\/project\//);
+  assert.doesNotMatch(JSON.stringify(request.messages), /approved content|not shared/);
+  if (process.env.ASSISTANT_SCREENSHOT) {
+    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../project-read.png"), scale: "css" });
+  }
+  await card.getByRole("button", { name: "Allow once" }).click();
+  await card.getByText("/project/skip.txt", { exact: true }).waitFor();
+  await card.getByRole("button", { name: "Deny" }).click();
+  const shell = page.getByRole("region", { name: "Command approval" });
+  await shell.getByText(/In-memory files only/).waitFor();
+  await shell.getByRole("button", { name: "Allow once" }).click();
+  const row = page.locator("article").last();
+  await row.locator(".answer").getByText("Hello", { exact: true }).waitFor();
+  const sent = fixture.exchanges.at(-1).messages;
+  assert.equal(sent.at(-4).role, "tool");
+  assert.match(JSON.stringify(sent.at(-4)), /Could not read this file/);
+  assert.doesNotMatch(JSON.stringify(sent), /outside file/);
+  assert.match(JSON.stringify(sent.at(-3)), /approved content/);
+  assert.match(JSON.stringify(sent.at(-2)), /declined/);
+  assert.doesNotMatch(JSON.stringify(sent.at(-1)), /approved content/);
+  assert.doesNotMatch(JSON.stringify(sent), /other line|last line|not shared/);
+  assert.ok(!JSON.stringify(sent).includes(profile.split("\\").at(-1)));
+  fixture.finish(" from the approved line.");
+  await row.getByText(/Worked for/).click();
+  await row.getByText("Read failed · /project/linked/other.txt", { exact: true }).waitFor();
+  await row.getByText("Read a file", { exact: true }).click();
+  await row.getByText("Read · /project/note.txt", { exact: true }).click();
+  await row.locator(".output").getByText("approved content").waitFor();
+  assert.equal(await readFile(join(project.path, "note.txt"), "utf8"), text);
 }

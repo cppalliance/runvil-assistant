@@ -59,6 +59,7 @@ pub(super) enum Command {
     },
     Ask {
         thread: String,
+        project: Option<String>,
         id: String,
         model: String,
         effort: Option<String>,
@@ -74,6 +75,15 @@ pub(super) enum Command {
     Stop {
         id: String,
     },
+}
+
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub(super) enum Outcome {
+    Completed,
+    Failed,
+    Declined,
 }
 
 #[derive(Serialize)]
@@ -115,6 +125,7 @@ pub(super) enum Event {
     Read {
         id: String,
         step: u32,
+        project: Option<String>,
         path: String,
         offset: Option<i32>,
         limit: Option<u32>,
@@ -122,7 +133,7 @@ pub(super) enum Event {
     Output {
         id: String,
         step: u32,
-        approved: bool,
+        outcome: Outcome,
         exit: Option<i32>,
         text: String,
     },
@@ -159,7 +170,8 @@ mod tests {
     #[test]
     fn frontend_contract_is_current() {
         let source = format!(
-            "// Generated from assistant-server/src/protocol.rs.\nexport {}\nexport {}\nexport {}\nexport {}\nexport {}\nexport {}\n",
+            "// Generated from assistant-server/src/protocol.rs.\nexport {}\nexport {}\nexport {}\nexport {}\nexport {}\nexport {}\nexport {}\n",
+            Outcome::decl(),
             Project::decl(),
             Draft::decl(),
             Drafts::decl(),

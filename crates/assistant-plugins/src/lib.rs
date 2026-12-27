@@ -1,7 +1,8 @@
 //! Linked Runvil plugins. Each turn owns its own in-memory filesystem.
-//! No shell process, host directory, network service or credential is exposed.
+//! Only an approved project Read can see a file on disk.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use harness_plugin_loader::{HostResources, insert_plugin};
@@ -11,18 +12,33 @@ use runvil_vfs::{Access, MemoryBackend, Origin, VfsError, VfsOp, VfsOutcome, Vfs
 use tokio::sync::{mpsc, oneshot};
 
 mod operation;
+mod project;
 pub use operation::Operation;
+pub use project::Project;
 
-struct Files(Access);
+struct Files {
+    access: Access,
+    read: AtomicBool,
+}
 
 impl ToolFiles for Files {
     fn request(&self, op: VfsOp) -> BoxFuture<'_, Result<VfsOutcome, VfsError>> {
-        Box::pin(async move { self.0.perform(&op) })
+        Box::pin(async move {
+            let result = self.access.perform(&op);
+            // std/Read returns ordinary model text for some failures.
+            // Observe the actual range read instead of guessing from text
+            // that could itself be the contents of the requested file.
+            if result.is_err() || matches!(op, VfsOp::ReadRange { .. }) {
+                self.read.store(result.is_ok(), Ordering::Relaxed);
+            }
+            result
+        })
     }
 }
 
 struct Request {
     call: ToolCall,
+    project: Option<project::ProjectRead>,
     result: oneshot::Sender<Result<String, &'static str>>,
 }
 
@@ -123,6 +139,7 @@ impl Snapshot {
 pub struct Tools {
     offers: Vec<ToolOffer>,
     requests: mpsc::Sender<Request>,
+    project: Option<Project>,
 }
 
 impl Tools {
@@ -146,7 +163,33 @@ impl Tools {
         Ok(Self {
             offers,
             requests: tx,
+            project: None,
         })
+    }
+
+    /// Let Read request a project file under a virtual prefix. No file is
+    /// opened until the reviewed call runs. Shell keeps its memory files.
+    #[must_use]
+    pub fn with_project(mut self, project: Project) -> Self {
+        for offer in &mut self.offers {
+            match offer.name.as_str() {
+                "Read" => offer.description.push_str(
+                    " For files in the current project use /project/ followed by the relative path. Each project read requires approval. Other paths refer to temporary files.",
+                ),
+                "Shell" => offer.description.push_str(
+                    " Shell can only use temporary files. Use Read for project files.",
+                ),
+                _ => {}
+            }
+        }
+        self.project = Some(project);
+        self
+    }
+
+    /// Identify the exact workspace, file or command for the approval card.
+    #[must_use]
+    pub fn describe(&self, call: &ToolCall) -> Option<Operation> {
+        Operation::describe(call, self.project.as_ref())
     }
 
     /// Give these exact schemas to the inference client.
@@ -163,10 +206,24 @@ impl Tools {
     /// Reports unsupported calls, plugin failures and timeouts. Nonzero
     /// shell exit status is part of the plugin's normal text response.
     pub async fn run(&self, call: &ToolCall) -> Result<Execution, &'static str> {
-        Operation::describe(call).ok_or("Unsupported tool request.")?;
+        let operation = self.describe(call).ok_or("Unsupported tool request.")?;
+        let project = match operation {
+            Operation::Read {
+                path,
+                project: Some(_),
+                ..
+            } => Some(
+                self.project
+                    .as_ref()
+                    .ok_or("Project unavailable.")?
+                    .read(path),
+            ),
+            _ => None,
+        };
         let (result, response) = oneshot::channel();
         let request = Request {
             call: call.clone(),
+            project,
             result,
         };
         self.requests
@@ -240,12 +297,30 @@ fn worker(
 }
 
 async fn execute(request: Request, handler: &Handler, vfs: &VfsRef) {
-    let Request { call, mut result } = request;
+    let Request {
+        call,
+        mut result,
+        project,
+    } = request;
+    if result.is_closed() {
+        return;
+    }
+    let approved = match project.map(project::ProjectRead::open).transpose() {
+        Ok(files) => files,
+        Err(message) => {
+            let _ = result.send(Err(message));
+            return;
+        }
+    };
+    let vfs = approved.as_ref().unwrap_or(vfs);
     let Ok(access) = vfs.acquire(Origin::new(call.name.clone())) else {
         let _ = result.send(Err("Workspace files unavailable."));
         return;
     };
-    let files = Files(access);
+    let files = Files {
+        access,
+        read: AtomicBool::new(false),
+    };
     let origin = ToolCallOrigin::new("chat", ToolCaller::Model);
     let context = ToolContext::new(&handler.id, &origin, &files);
     let task = handler.pack.call(context, call.arguments.into());
@@ -253,6 +328,9 @@ async fn execute(request: Request, handler: &Handler, vfs: &VfsRef) {
         biased;
         () = result.closed() => return,
         output = tokio::time::timeout(Duration::from_secs(30), task) => match output {
+            Ok(Ok(_)) if call.name == "Read" && !files.read.load(Ordering::Relaxed) => {
+                Err("Could not read this file. Check the path and file type.")
+            }
             Ok(Ok(output)) => Ok(output.text().to_owned()),
             Ok(Err(_)) => Err("The plugin rejected the call."),
             Err(_) => Err("Tool timed out."),
@@ -297,7 +375,7 @@ mod tests {
         assert_eq!(shell.offers().len(), 2);
         assert_eq!(shell.offers()[0].name, "Shell");
         assert_eq!(shell.offers()[1].name, "Read");
-        assert!(Operation::describe(&call(" ")).is_none());
+        assert!(shell.describe(&call(" ")).is_none());
         let mut unsupported = call("echo no");
         unsupported.name = "Unknown".into();
         assert!(shell.run(&unsupported).await.is_err());

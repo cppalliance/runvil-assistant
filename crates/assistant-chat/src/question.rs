@@ -34,6 +34,7 @@ fn image_size(url: &str, remaining: usize) -> Result<usize, &'static str> {
 /// question never opens a path on the machine.
 pub struct Question {
     text: String,
+    pub(super) project: Option<crate::Project>,
     files: Vec<(String, String)>,
     images: Vec<String>,
 }
@@ -44,9 +45,17 @@ impl Question {
     pub fn new(text: String) -> Self {
         Self {
             text,
+            project: None,
             files: Vec::new(),
             images: Vec::new(),
         }
+    }
+
+    /// Scope requests for project files to the folder selected in the desktop.
+    #[must_use]
+    pub fn with_project(mut self, project: crate::Project) -> Self {
+        self.project = Some(project);
+        self
     }
 
     /// Append a named text file to the selected attachments.
