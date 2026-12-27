@@ -2,6 +2,7 @@ import { activity } from "./activity";
 import { fileChip } from "./attachment";
 import type { Picked } from "./attachment";
 import { copyButton } from "./clipboard";
+import { turnSource } from "./conversation-copy";
 import { quoteChip } from "./quotes";
 
 // A chat owns its transcript nodes. Switching away detaches them, so
@@ -9,6 +10,7 @@ import { quoteChip } from "./quotes";
 export function turn(prompt: string, model: string, files: Picked[], quotes: string[]): {
   row: HTMLElement;
   answer: HTMLElement;
+  finish: (text: string) => void;
   activity: ReturnType<typeof activity>;
 } {
   const row = document.createElement("article");
@@ -30,11 +32,12 @@ export function turn(prompt: string, model: string, files: Picked[], quotes: str
   controls.className = "question-actions";
   controls.append(copyButton(prompt, "Copy message"));
   message.append(question, controls);
-  const progress = activity(model, filenames);
+  const source = turnSource(row, prompt, files, quotes);
+  const progress = activity(model, filenames, source);
   const answer = document.createElement("div");
   answer.className = "answer";
   row.append(message, progress.element, answer);
-  return { row, answer, activity: progress };
+  return { row, answer, activity: progress, finish: source.finish };
 }
 
 export function duration(started: number): string {

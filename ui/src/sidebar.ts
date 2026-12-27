@@ -60,6 +60,8 @@ export type ChatActions = {
   togglePin: () => void;
   unread: () => boolean | undefined;
   toggleUnread: () => void;
+  canCopy: () => boolean;
+  copyMarkdown: () => void;
 };
 
 export function sidebarRow(button: HTMLButtonElement, actions: ChatActions): HTMLLIElement {
@@ -84,6 +86,7 @@ export function chatMenu(options: HTMLButtonElement, actions: ChatActions): HTML
   return menuFor(options, "Chat options", [
     { label: "Rename", shortcut: "R", select: actions.rename },
     { label: () => actions.pinned() ? "Unpin" : "Pin", shortcut: "P", select: actions.togglePin },
+    { label: () => actions.canCopy() ? "Copy as Markdown" : null, shortcut: "M", select: actions.copyMarkdown },
     {
       label: () => {
         const unread = actions.unread();

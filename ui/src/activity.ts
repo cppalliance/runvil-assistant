@@ -1,5 +1,6 @@
 import { renderAnswer } from "./markdown";
 import { copyButton } from "./clipboard";
+import type { TurnSource } from "./conversation-copy";
 import type { Event } from "./protocol";
 
 type Review = Extract<Event, { kind: "review" | "read" | "listDir" | "glob" | "grep" }>;
@@ -163,7 +164,7 @@ function indicator(model: string) {
   return { status, show, finish, stop };
 }
 
-export function activity(model: string, filenames: string[]): {
+export function activity(model: string, filenames: string[], source: TurnSource): {
   element: HTMLElement;
   stop: () => void;
   update: (text: string) => void;
@@ -187,6 +188,7 @@ export function activity(model: string, filenames: string[]): {
 
   function update(text: string) {
     if (!text.trim()) return;
+    source.progress(text);
     batch = undefined;
     const message = document.createElement("div");
     message.className = "progress-message";
@@ -250,6 +252,7 @@ export function activity(model: string, filenames: string[]): {
     if (!pending || pending.event.step !== event.step) return;
     const { card, event: request } = pending;
     const { tool, target, detail } = describe(request);
+    source.tool(tool, target, event.outcome, event.exit);
     pending = undefined;
     card.remove();
     show();

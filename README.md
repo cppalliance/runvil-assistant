@@ -184,6 +184,13 @@ shortcut preserves your draft selection. It leaves the clipboard alone
 when the chat has no code blocks.
 Use **Enable word wrap** to read long lines. Links and images appear as text.
 
+After a turn ends, open the chat menu and choose **Copy as Markdown**
+or press **M** in that menu. Right-click another chat to copy it without
+switching. The copy includes sent messages, quoted passages, attachment
+names, public progress, tool commands and final answers. It omits unsent
+drafts, attachment bodies and raw tool results. Review the text before
+sharing it, since commands and answers may include sensitive information.
+
 Only one turn runs at a time. You can move between chats and keep drafting
 while it runs. Relaunching never starts a model request.
 

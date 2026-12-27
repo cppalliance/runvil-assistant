@@ -11,32 +11,37 @@ async function write(value: string): Promise<boolean> {
   }
 }
 
-// Only completed assistant answers have rendered snippets. Ignore commands,
-// inline code, attachments, and previews that may still be incomplete.
-export function lastCodeBlock(transcript: HTMLElement, notice: HTMLElement): {
-  copy: () => Promise<void>;
+export function chatClipboard(transcript: HTMLElement, notice: HTMLElement): {
+  lastCode: () => Promise<void>;
+  markdown: (text: string) => Promise<void>;
   clear: () => void;
 } {
   let timer: number | undefined;
-  let writing = false;
+  let generation = 0;
   function clear() {
+    generation++;
     clearTimeout(timer);
     notice.textContent = "";
   }
-  async function copy() {
-    if (writing) return;
-    const blocks = transcript.querySelectorAll(".answer .snippet pre code");
-    const last = blocks[blocks.length - 1];
-    if (!last) return;
-    writing = true;
+  async function copy(text: string, success: string, failure: string) {
     clear();
-    const copied = await write(last.textContent);
-    writing = false;
-    if (!transcript.contains(last)) return;
-    notice.textContent = copied ? "Copied code block to clipboard" : "Copy failed";
+    const request = generation;
+    const copied = await write(text);
+    if (generation !== request) return;
+    notice.textContent = copied ? success : failure;
     timer = window.setTimeout(clear, 2000);
   }
-  return { copy, clear };
+  return {
+    clear,
+    async lastCode() {
+      // Only completed answers have rendered snippets. Ignore commands,
+      // inline code, attachments and previews that may still be incomplete.
+      const blocks = transcript.querySelectorAll(".answer .snippet pre code");
+      const last = blocks[blocks.length - 1];
+      if (last) await copy(last.textContent, "Copied code block to clipboard", "Copy failed");
+    },
+    markdown: text => copy(text, "Copied conversation as Markdown", "Failed to copy conversation as Markdown"),
+  };
 }
 
 export function copyButton(value: string, label: string): HTMLButtonElement {

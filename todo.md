@@ -18,10 +18,10 @@ and portable ZIP. On this machine ~3s smoke, ~7s smoke plus paste,
 
 ## Current story
 
-Copy a conversation as Markdown from its chat menu. Check Codex modules
-dJ44 and ChIU for title, prompt, activity and answer formatting, and M
-inside the menu. Exclude unsent drafts, attachment bodies and private
-reasoning. Test inactive chat, clipboard refusal and current selection.
+Let the model locate relevant lines of a large On request attachment
+with Runvil Grep. Require a single named virtual file, explicit pattern
+and reviewed options. Verify denial, exact scope, mixed project chats
+and that actual results alone reach the model.
 
 ## Verified state
 
@@ -33,6 +33,9 @@ guidance at 8490d29, before bookmarks. Runvil typed errors now distinguish conte
 limits, credential rejection, quota and other failures. The failures suite
 checks a shorter request preserves earlier exchanges and attachments.
 See target/limit.png.
+Copy as Markdown in the chat menu uses the original message text,
+public activity and commands, excluding raw tool output and file bodies.
+The markdown suite checks M, clipboard failure and inactive chat copy.
 The files suite proves that the first provider request receives only
 metadata for On request files. Only approved line 2 reached the provider.
 Denied Read and Shell, sticky privacy after removal and large pastes passed.
@@ -68,7 +71,7 @@ for all controls and activity. Attachments, quoted passages and completed
 exchanges stay in memory. First message drafts, theme, sidebar sections
 and registered projects persist locally.
 Never wait for GHA. Track exact SHAs while continuing development.
-Green through 732cd09, no PR. Check HEAD (chat keys).
+Green through 17f3001, no PR. Check HEAD (copy conversation).
 
 ## VibeLight
 
@@ -97,5 +100,5 @@ codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png. At 1121 × 758
 CSS pixels, sidebar 250 px, header 34 px, conversation 708 px wide,
 composer 14 px from bottom. Compare both 1121 and 390 wide. Either
 installed Codex bundle works. Check exact icons and fonts. Runvil branding.
-Re-rank after each delivery. Prioritize sharing a transcript, model and
+Re-rank after each delivery. Prioritize tools, model and
 effort controls and practical project context. Leave GitHub login until late.

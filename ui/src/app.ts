@@ -10,7 +10,8 @@ import type { Offline } from "./connection";
 import { removalDialog } from "./removal";
 import { modelCatalog } from "./model-catalog";
 import { effortPicker } from "./effort";
-import { answerActions, lastCodeBlock } from "./clipboard";
+import { answerActions, chatClipboard } from "./clipboard";
+import { conversationMarkdown } from "./conversation-copy";
 import { renderAnswer } from "./markdown";
 import { chatSearch } from "./search";
 import { findInChat } from "./find";
@@ -99,7 +100,7 @@ previousChat.onclick = () => { moveInSidebar(true); };
 nextChat.onclick = () => { moveInSidebar(false); };
 
 const transcript = element("transcript", HTMLElement);
-const latestCode = lastCodeBlock(transcript, element("copy-notice", HTMLElement));
+const clipboard = chatClipboard(transcript, element("copy-notice", HTMLElement));
 const messages = messageNavigation(transcript, element("message-nav", HTMLElement));
 const find = findInChat(element("find", HTMLElement), transcript, prompt);
 function openFind() {
@@ -333,7 +334,7 @@ latest.onclick = () => {
 };
 
 function select(chat?: Chat, project = chat?.project ?? null) {
-  latestCode.clear();
+  clipboard.clear();
   clearSelection();
   if (chat !== active) find.reset();
   if (active) {
@@ -450,7 +451,7 @@ function togglePin(chat: Chat) {
 function chatActions(get: () => Chat | undefined): ChatActions {
   function readable() {
     const chat = get();
-    return chat?.body.childElementCount && pending?.chat !== chat ? chat.button : undefined;
+    return chat?.body.childElementCount && pending?.chat !== chat ? chat : undefined;
   }
   return {
     rename() {
@@ -466,9 +467,14 @@ function chatActions(get: () => Chat | undefined): ChatActions {
       const chat = get();
       if (chat) togglePin(chat);
     },
-    unread: () => readable()?.classList.contains("unread"),
+    unread: () => readable()?.button.classList.contains("unread"),
+    canCopy: () => readable() !== undefined,
+    copyMarkdown() {
+      const chat = readable();
+      if (chat) void clipboard.markdown(conversationMarkdown(chat.button.textContent, chat.body));
+    },
     toggleUnread() {
-      const button = readable();
+      const button = readable()?.button;
       if (button) markUnread(button, !button.classList.contains("unread"));
     },
   };
@@ -681,6 +687,7 @@ function interrupt(label: string) {
   if (!pending) return false;
   const { view, chat } = pending;
   view.activity.end(label);
+  view.finish(label);
   const restored = !chat.text && !chat.selection && !chat.quotes.length;
   if (restored) {
     chat.text = pending.prompt;
@@ -703,6 +710,7 @@ function showReply(turn: Pending, event: Reply, elapsed: string) {
     delete chat.usage;
   }
   renderAnswer(view.answer, event.text);
+  view.finish(event.text);
   view.row.append(answerActions(event.text));
   view.activity.end(
     "Worked for " + elapsed + (event.partial ? " · Incomplete" : ""),
@@ -905,7 +913,7 @@ document.addEventListener("keydown", event => {
   const primary = event.ctrlKey || event.metaKey;
   if (primary && event.shiftKey && !event.altKey && event.code === "Semicolon") {
     event.preventDefault();
-    if (!event.repeat) void latestCode.copy();
+    if (!event.repeat) void clipboard.lastCode();
     return;
   }
   if (primary && event.shiftKey && !event.altKey && event.code === "KeyU") {
