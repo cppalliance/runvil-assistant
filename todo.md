@@ -18,17 +18,17 @@ and portable ZIP. On this machine ~3s smoke, ~7s smoke plus paste,
 
 ## Current story
 
-See the last lines of a long Shell result immediately when expanding a
-command. Codex 509236 codex.shell.copyOutput uses a reverse flex column
-with 9rem max height. Check keyboard scrolling up, horizontal overflow,
-reopening, copy order, short output, and ordinary file reads from the top.
+Open a Shell call in history and expand a wrapped command with a click
+or Enter. Codex 509236 LnGo limits to two lines until expanded. Verify
+approval still shows the entire command, Copy command still copies every
+line, and resizing changes which commands are expandable.
 
 ## Verified state
 
 README.md lists features, shortcuts and suites. Windows desktop tests
 redirect RUNVIL_ASSISTANT_DATA_DIR and use a local provider through
 runvil-client. Run tools/build-portable.ps1 for an extracted ZIP test.
-All 11 passed at 8490d29. Rebuild at the /model commit and check all desktop suites.
+All 18 passed on the extracted ZIP a6979f5, including /model (174s).
 
 Ctrl+Shift+M opens Select model. Alt+M recalls confirmed model/effort
 pairs in this window with three numbered choices. See target/recent-models.png.
@@ -39,6 +39,9 @@ The model-command suite checks /model and the filtered submenu in Codex
 774610, including commands inside a draft. Escape retains literal text.
 Search includes previously loaded provider models. See target/model-command.png.
 
+Shell output starts at the end, with the reference 2rem scroll fade.
+See target/shell-tail.png. The shell-output suite checks Home, End,
+reopen, copy, Ctrl+F, short results and Read starting at the first line.
 See tool-errors for blocked requests, correction after denial and the
 12-call cap. See files for approved Grep and Read on attachments.
 Up to 1 MiB text, share up to 64 KiB directly. On request files share
@@ -52,7 +55,7 @@ See recovery and reconnect suites for interruptions and offline edits.
 Drafts, registered projects and appearance persist locally. Completed
 chats, attachments and quotes stay in memory.
 
-GitHub Actions green through 2ac48fb. Check HEAD (/model) and open
+GitHub Actions green through a6979f5. Check HEAD (Shell output) and open
 PRs between changes. No PR at last check. Never wait for CI.
 
 ## VibeLight

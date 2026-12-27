@@ -1322,6 +1322,47 @@
 
   .script pre { white-space: pre-wrap; }
 
+  /* A single code block stays in source order. Starting the scroll at
+     its bottom shows the final lines even inside a closed disclosure. */
+  :where(.script) + .output pre {
+    display: flex;
+    flex-direction: column-reverse;
+  }
+
+  :where(.script + .output) code {
+    flex: none;
+    min-width: max-content;
+  }
+
+  @property --output-top {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0;
+  }
+
+  @property --output-bottom {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0;
+  }
+
+  @supports (animation-timeline: scroll(self)) {
+    @media (forced-colors: none) and (prefers-reduced-motion: no-preference) {
+      :where(.script) + .output pre {
+        mask-image: linear-gradient(transparent, black var(--output-top),
+          black calc(100% - var(--output-bottom)), transparent);
+        animation: output-edges linear reverse both;
+        animation-timeline: scroll(self block);
+      }
+
+      @keyframes output-edges {
+        0%, 1% { --output-bottom: 2rem; }
+
+        99%, 100% { --output-top: 2rem; }
+      }
+    }
+  }
+
   .script pre::before {
     content: "$ ";
     color: var(--secondary);

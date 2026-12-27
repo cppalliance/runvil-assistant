@@ -250,6 +250,11 @@ group might say **Ran 2 commands, read a file**. An open result stays open
 when the answer arrives. Reopen the timeline with **Worked for …**.
 Only public model text and actual tool activity appear here.
 
+Expand a **Shell** call to see the end of its output and the exit code.
+Scroll up inside the output to see earlier lines. **Copy output** takes the
+entire result shown by Assistant, in its original order. Results from
+**Read** and searches open at the beginning.
+
 When a model requests **Shell**, review the command and its working directory.
 If you're in another chat, the composer and sidebar tooltip identify
 the pending request, such as **File read approval** or **Command approval**.
