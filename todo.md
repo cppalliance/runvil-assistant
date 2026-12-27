@@ -3,15 +3,15 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — restore a pending approval on webview reload
+## Next story — show MCP configuration problems before selecting a server
 
-Submit two commands. Approve the first and reload the webview during
-the second review. Today the new window forgets the key while the server
-waits up to five minutes. Reproduce with page.reload() in a new desktop
-case based on reconnect.test.mjs. Rebuild this turn from the same server
-with the same thread, turn and step. Only the second decision is live.
-Stop and follow-up must work. Count provider requests and executions.
-See Codex thread_resume.rs:6429. Distinguish reload from process restart.
+Open the MCP picker with two enabled servers, one with a missing environment
+variable. Mark that entry unavailable with a generic local settings hint.
+Enter selects the usable server and skips disabled rows. No live checks,
+secret hints, target details or raw errors. A valid selection still needs
+approval for each call. Use Runvil KeyStore.mcp_servers target_error only.
+Warnings and saved_for_other_target alone allow use. See Codex v2/mcp.rs:88
+and mcp_server_status.rs. Test an isolated mcp-fixture and the MCP suite.
 
 ## Architecture checkpoint
 
@@ -31,21 +31,24 @@ a time. A full reload or process restart differs from socket recovery.
 Main owns master, shared contracts, desktop tests and pushes. Agent 1 owns
 threads in runvil-assistant-1, Agent 2 the loop in -2, Agent 3 UI in -3.
 Use the three agents in parallel. Reuse threads, agent_loop and desktop
-on their detached worktrees. Agree on interfaces first. For reload,
-1 handles the replay cursor, 2 the turn display data, 3 the webview case.
-Main owns shared protocol, integration and user updates. Coordinate
+on their detached worktrees. Agree on interfaces first. Main owns shared protocol, integration and user updates. Coordinate
 before crossing scopes. Sync all three after each tested commit. Never
 stage stale snapshots, commit in a worktree or create branches.
 
 ## Queue after architectural prerequisites
 
-Cycle 1 loop (tool budget), 1 UI (queued draft isolation). Next 1 loop
-for reload. Retain only the latest bounded display state in Rust. Avoid
-putting tokens, prompts, files or decisions in browser storage.
-Then revisit provider capabilities and public dynamic tool discovery.
+Cycle complete (loop budget and reload, UI queued draft isolation). Next
+cycle starts with MCP picker UI. Then verify switchable model defaults
+against Runvil WithoutThinking for tool support, and revisit public dynamic
+tool discovery. Preserve a draft when a selected effort level disappears.
 See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
 
 ## Verified state
+
+- Reload uses only two UUIDs in sessionStorage. Rust restores the exact
+  input and activity of the latest pending turn, including a missed answer.
+  No prior rows, queued drafts or process restart. Check reload and reconnect.
+  Tested both commands once via private copy markers, Stop and follow-up.
 
 - Editing queued text hides the manual draft's MCP and instructions
   choices. Stop leaves them intact. Check mcp and project-instructions.
@@ -85,8 +88,7 @@ provider calls. Full desktop suite for shared test infrastructure or
 unclear scope, PRs, nightly, manual runs and portable ZIP. All 55 scenarios
 passed on ZIP `c649b1d` in 405s. See `tools/build-portable.ps1`.
 
-Push CI passed through `0eaa5f4`. Check `7eb85fe` and queued drafts. No open PR
-at last check. Monitor each push and PR feedback. Never wait for CI.
+Push CI passed through `8f7f0ff`. Check reload next. No open PR at last check. Monitor each push and PR feedback. Never wait for CI.
 
 VibeLight ran at `fd16e28` (offset 100 from `7c15d22`). Next due at 150. Recount with `git rev-list --count 7c15d22..HEAD`.
 Reproduce slow storage before changing startup.

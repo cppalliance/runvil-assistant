@@ -257,6 +257,16 @@ Queued messages stay paused and edits made offline stay in the composer.
 The server checks both the chat and turn before returning activity. It keeps
 the latest turn in memory until the next request, deletion or app shutdown.
 
+If the webview reloads while a turn is pending, it can recover that turn
+from the running app. The window keeps only two random IDs in session
+storage for this purpose. The server supplies the original prompt, submitted
+copies and activity. You can inspect earlier commands and answer the current
+approval or press **Stop**. A reply completed during the reload also returns.
+The model keeps the same chat history for follow-ups. The reloaded page
+shows only the recovered turn. Earlier transcript rows, queued messages and
+unsaved edits in that chat do not survive a page reload. Closing the app
+ends the session.
+
 Use **+**, drop files on the chat, or paste files into the composer.
 Select up to eight files together or in batches. Text files must use UTF-8,
 have distinct names and total at most 1 MB. PNG and JPEG images can
@@ -597,6 +607,7 @@ npm test --prefix ui -- paste
 
 Choose the desktop suites that cover the change. For example, `paste`
 checks long clipboard text, `files` checks on-request sharing,
+`reload` covers webview recovery between two tool reviews and during completion,
 `live-context` checks the context ring through approvals, reconnect and Stop,
 `tool-budget` checks the last tool result and the next turn,
 `steer` checks in-turn instructions, approval order, Stop and replay,

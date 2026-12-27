@@ -9,9 +9,10 @@ mod tests;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use std::time::Instant;
 
 use assistant_chat::{Activity, Answer, Conversation, ModelSettings, Question, Steering};
-use assistant_protocol::{Resume, TurnEvent, TurnKey};
+use assistant_protocol::{RestoredTurn, Resume, TurnEvent, TurnInput, TurnKey};
 use tokio::sync::{Mutex, mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 
@@ -34,7 +35,8 @@ struct History {
 }
 
 struct Run {
-    key: TurnKey,
+    input: Arc<TurnInput>,
+    started: Instant,
     feed: watch::Receiver<Timeline>,
     control: mpsc::Sender<Control>,
     task: JoinHandle<()>,
@@ -54,9 +56,14 @@ enum Control {
 
 /// A window's view of one specific turn. Safe to drop and resume.
 pub struct Subscription {
-    key: TurnKey,
+    input: Arc<TurnInput>,
+    started: Instant,
     cursor: Cursor,
     control: mpsc::Sender<Control>,
+}
+
+fn matches_turn(input: &TurnInput, key: &TurnKey) -> bool {
+    input.thread == key.thread && input.id == key.id
 }
 
 impl Threads {
@@ -68,7 +75,8 @@ impl Threads {
             .is_some_and(|run| !run.feed.borrow().finished() && !run.task.is_finished())
     }
 
-    /// Start one turn. The server keeps the task alive across socket changes.
+    /// Start one turn and retain its original input for a window reload.
+    /// The server keeps the task alive across socket changes.
     ///
     /// # Errors
     /// Returns a user-facing explanation if the window already has a running
@@ -76,21 +84,22 @@ impl Threads {
     /// failed or stopped request with a fresh id.
     pub fn start(
         &mut self,
-        key: TurnKey,
+        input: TurnInput,
         settings: ModelSettings,
         question: Question,
     ) -> Result<Subscription, &'static str> {
         if self.busy() {
             return Err("Wait for this reply or stop it first.");
         }
-        let history = self.histories.entry(key.thread.clone()).or_default();
-        if !history.submitted.insert(key.id.clone()) {
+        let history = self.histories.entry(input.thread.clone()).or_default();
+        if !history.submitted.insert(input.id.clone()) {
             return Err("This request has already been submitted.");
         }
         let conversation = Arc::clone(&history.conversation);
         let (control, commands) = mpsc::channel(8);
         let (publish, feed) = watch::channel(Timeline::default());
-        let id = key.id.clone();
+        let id = input.id.clone();
+        let started = Instant::now();
         let task = tokio::spawn(async move {
             let mut chat = conversation.lock().await;
             let (tx, rx) = mpsc::channel(128);
@@ -99,7 +108,8 @@ impl Threads {
             run_turn(id, answer, rx, commands, steering, publish).await;
         });
         let run = Run {
-            key,
+            input: Arc::new(input),
+            started,
             feed,
             control,
             task,
@@ -115,7 +125,7 @@ impl Threads {
     pub fn resume(&self, key: &TurnKey, seen: u32) -> Option<Subscription> {
         self.latest
             .as_ref()
-            .filter(|run| &run.key == key)?
+            .filter(|run| matches_turn(&run.input, key))?
             .subscribe(seen as usize)
     }
 
@@ -125,7 +135,7 @@ impl Threads {
             return false;
         }
         self.histories.remove(thread);
-        self.latest.take_if(|run| run.key.thread == thread);
+        self.latest.take_if(|run| run.input.thread == thread);
         true
     }
 
@@ -156,7 +166,8 @@ impl Run {
             return None;
         }
         Some(Subscription {
-            key: self.key.clone(),
+            input: Arc::clone(&self.input),
+            started: self.started,
             cursor: Cursor::open(&self.feed, seen)?,
             control: self.control.clone(),
         })
@@ -164,23 +175,30 @@ impl Run {
 }
 
 impl Subscription {
-    /// Describe an outstanding decision without granting or denying it.
+    /// Report the replay boundary and any unanswered review at that boundary.
     #[must_use]
     pub fn status(&self) -> Resume {
-        Resume {
-            id: self.key.id.clone(),
-            approval: self.cursor.approval(),
-        }
+        self.cursor.status(&self.input.id)
+    }
+
+    /// Copy this turn's original input for a reloaded window. The replay
+    /// cursor stays in place and the model receives no new request.
+    #[must_use]
+    pub fn restore(&self) -> Box<RestoredTurn> {
+        Box::new(RestoredTurn {
+            input: self.input.as_ref().clone(),
+            elapsed_ms: u32::try_from(self.started.elapsed().as_millis()).unwrap_or(u32::MAX),
+        })
     }
 
     /// Get the next public item or preview. Safe to cancel while waiting.
     pub async fn next(&mut self) -> Option<Arc<TurnEvent>> {
-        self.cursor.next(&self.key.id).await
+        self.cursor.next(&self.input.id).await
     }
 
     /// Only an explicit stop for this turn can interrupt its work.
     pub async fn stop(&self, id: &str) {
-        if id == self.key.id {
+        if id == self.input.id {
             let _ = self.control.send(Control::Stop).await;
         }
     }
@@ -188,7 +206,7 @@ impl Subscription {
     /// Answer a specific outstanding request. Duplicate and stale decisions
     /// are ignored and a decision is never buffered for a later tool.
     pub async fn decide(&self, id: &str, step: u32, allow: bool) {
-        if id == self.key.id && self.cursor.can_decide(step) {
+        if id == self.input.id && self.cursor.can_decide(step) {
             let _ = self.control.send(Control::Decide { step, allow }).await;
         }
     }
@@ -206,7 +224,7 @@ impl Subscription {
         request: String,
         text: String,
     ) -> Result<(), &'static str> {
-        if key != &self.key {
+        if !matches_turn(&self.input, key) {
             return Err(TURN_ENDED);
         }
         if request.len() > 64 || request.trim().is_empty() {

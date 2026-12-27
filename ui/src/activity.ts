@@ -4,6 +4,7 @@ import type { TurnSource } from "./conversation-copy";
 import type { Event } from "./protocol";
 
 type Review = Extract<Event, { kind: "mcp" | "review" | "read" | "listDir" | "glob" | "grep" | "passages" }>;
+type Decide = (allow: boolean) => boolean;
 type Output = Extract<Event, { kind: "output" }>;
 
 function describe(event: Review) {
@@ -237,7 +238,7 @@ export function activity(model: string, filenames: string[], source: TurnSource)
   update: (text: string) => void;
   instruction: (message: HTMLElement) => void;
   blocked: (reason: string) => void;
-  review: (event: Review, decide: (allow: boolean) => boolean) => void;
+  review: (event: Review, decide: Decide | undefined) => void;
   started: (step: number) => void;
   output: (event: Output) => void;
   end: (label: string, explanation?: string) => void;
@@ -285,7 +286,7 @@ export function activity(model: string, filenames: string[], source: TurnSource)
   let pending: {
     event: Review;
     card: HTMLElement;
-    decide: (allow: boolean) => boolean;
+    decide: Decide | undefined;
     running: boolean;
     showRunning: () => void;
   } | undefined;
@@ -325,7 +326,7 @@ export function activity(model: string, filenames: string[], source: TurnSource)
     source.progress(item.summary.textContent + ". " + reason);
   }
 
-  function review(event: Review, decide: (allow: boolean) => boolean) {
+  function review(event: Review, decide: Decide | undefined) {
     dismiss();
     const { tool, target, detail } = describe(event);
     const copy = {
@@ -371,7 +372,7 @@ export function activity(model: string, filenames: string[], source: TurnSource)
     const actions = document.createElement("div");
     actions.className = "dialog-actions";
     function respond(allow: boolean) {
-      if (approval !== card) return;
+      if (!decide || approval !== card) return;
       approval = undefined;
       if (!decide(allow)) {
         approval = card;
@@ -381,9 +382,6 @@ export function activity(model: string, filenames: string[], source: TurnSource)
       heading.textContent = allow ? "Sending approval…" : "Declined";
       show();
     }
-    const allow = action("Allow once", () => { respond(true); });
-    allow.className = "allow";
-    actions.append(action("Deny", () => { respond(false); }), allow);
     card.append(heading, block(target), note, actions);
     pending = {
       event, card, decide, running: false,
@@ -393,6 +391,12 @@ export function activity(model: string, filenames: string[], source: TurnSource)
         if (!card.parentElement) element.append(card);
       },
     };
+    // A past review still supplies the command and scope for its output.
+    // Never attach a decision control for it, even between replay frames.
+    if (!decide) return;
+    const allow = action("Allow once", () => { respond(true); });
+    allow.className = "allow";
+    actions.append(action("Deny", () => { respond(false); }), allow);
     approval = card;
     show("Waiting for approval");
     element.append(card);

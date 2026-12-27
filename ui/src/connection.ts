@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { restoredTurn } from "./turn-recovery";
 import type { Command, Event, Hello, Reply } from "./protocol";
 
 declare global {
@@ -17,7 +18,8 @@ const reply = update.extend({ partial: z.boolean() }) satisfies z.ZodType<Reply>
 const message = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("ready"),
-    resume: z.object({ id: z.string(), approval: z.uint32().positive().nullable() }).nullable(),
+    resume: z.object({ id: z.string(), approval: z.uint32().positive().nullable(), through: z.uint32() }).nullable(),
+    restore: restoredTurn.nullable(),
     projects: z.array(project),
     unsaved: z.boolean(),
     providers: z.array(z.string()),
@@ -92,7 +94,7 @@ const message = z.discriminatedUnion("kind", [
 ]) satisfies z.ZodType<Event>;
 
 type Send = (command: Command) => boolean;
-type Recovery = Pick<Hello, "recover" | "seen">;
+type Recovery = Omit<Hello, "token">;
 export type Offline = "waiting" | "connecting" | "disconnected";
 
 // Retry only the local handshake. Never buffer commands for a later socket.
@@ -132,7 +134,7 @@ export function connect(
     send = openSocket(receive, closed, recover());
   }
 
-  send = openSocket(receive, closed, { recover: null, seen: 0 });
+  send = openSocket(receive, closed, recover());
   return { transmit: command => send?.(command) ?? false, reconnect };
 }
 
@@ -164,6 +166,16 @@ function openSocket(
     if (!result.success || ready === (result.data.kind === "ready")) {
       socket.close();
       return;
+    }
+    if (result.data.kind === "ready") {
+      const { resume, restore } = result.data;
+      const key = recovery.recover;
+      if ((resume && (resume.id !== key?.id || resume.through < recovery.seen))
+          || (!!restore !== (recovery.restore && !!resume))
+          || (restore && (restore.input.id !== key?.id || restore.input.thread !== key.thread))) {
+        socket.close();
+        return;
+      }
     }
     clearTimeout(timeout);
     ready = true;

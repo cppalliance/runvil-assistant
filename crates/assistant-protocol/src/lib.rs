@@ -14,6 +14,9 @@ pub struct Hello {
     #[serde(default)]
     /// Number of non-preview turn events already applied by this window.
     pub seen: u32,
+    /// Request the submitted input when rejoining from an empty transcript.
+    #[serde(default)]
+    pub restore: bool,
 }
 
 /// Identity of a turn within a conversation.
@@ -113,7 +116,7 @@ pub struct ProjectEntry {
 }
 
 /// An explicit in-memory copy sent with a prompt.
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -140,7 +143,7 @@ pub enum Attachment {
 }
 
 /// A user-selected copy of the project instructions for a single turn.
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
 pub struct Instructions {
@@ -148,6 +151,47 @@ pub struct Instructions {
     pub path: String,
     /// Exact reviewed text. The server never reopens the path on submission.
     pub text: String,
+}
+
+/// The submitted user message and its explicit context. The server keeps
+/// the latest copy in memory for a window that loses its transcript.
+#[derive(Clone, Default, Deserialize, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub struct TurnInput {
+    /// Conversation identifier.
+    pub thread: String,
+    /// Project scope for this operation.
+    pub project: Option<String>,
+    /// Identifier of the corresponding request or resource.
+    pub id: String,
+    /// Runvil model selector.
+    pub model: String,
+    /// Requested reasoning level.
+    pub effort: Option<String>,
+    /// Enabled Runvil MCP server chosen explicitly for this turn.
+    pub mcp: Option<String>,
+    /// Explicit context for this turn only.
+    pub instructions: Option<Instructions>,
+    /// User message.
+    pub prompt: String,
+    #[serde(default)]
+    /// Quoted excerpts.
+    pub quotes: Vec<String>,
+    #[serde(default)]
+    /// Explicit input copies.
+    pub files: Vec<Attachment>,
+}
+
+/// Rebuild a turn on the original server without submitting it again.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct RestoredTurn {
+    /// Original settings and user input, without provider credentials.
+    pub input: TurnInput,
+    /// Time since submission, including any disconnected interval.
+    pub elapsed_ms: u32,
 }
 
 /// Requests from the UI after the authenticated handshake.
@@ -231,30 +275,7 @@ pub enum Command {
         thread: String,
     },
     /// Submit a fresh turn.
-    Ask {
-        /// Conversation identifier.
-        thread: String,
-        /// Project scope for this operation.
-        project: Option<String>,
-        /// Identifier of the corresponding request or resource.
-        id: String,
-        /// Runvil model selector.
-        model: String,
-        /// Requested reasoning level.
-        effort: Option<String>,
-        /// Enabled Runvil MCP server chosen explicitly for this turn.
-        mcp: Option<String>,
-        /// Explicit context for this turn only.
-        instructions: Option<Instructions>,
-        /// User message.
-        prompt: String,
-        #[serde(default)]
-        /// Quoted excerpts.
-        quotes: Vec<String>,
-        #[serde(default)]
-        /// Explicit input copies.
-        files: Vec<Attachment>,
-    },
+    Ask(TurnInput),
     /// Answer a single outstanding approval.
     Decide {
         /// Identifier of the corresponding request or resource.
@@ -360,6 +381,8 @@ pub enum ServerEvent {
     Ready {
         /// Matching turn available for continued delivery.
         resume: Option<Resume>,
+        /// Original input only for an explicit reload of the matching turn.
+        restore: Option<Box<RestoredTurn>>,
         /// Registered workspace labels.
         projects: Vec<Project>,
         /// Saved editor state.
@@ -409,6 +432,8 @@ pub struct Resume {
     pub id: String,
     /// An unanswered tool request. A decision never needs to be resent.
     pub approval: Option<u32>,
+    /// Number of non-preview events already recorded at this approval snapshot.
+    pub through: u32,
 }
 
 /// Ordered public events for one turn. Preview text is provisional.
@@ -618,6 +643,8 @@ mod tests {
             Drafts::decl(),
             Attachment::decl(),
             Instructions::decl(),
+            TurnInput::decl(),
+            RestoredTurn::decl(),
             Command::decl(),
             Resume::decl(),
             ServerEvent::decl(),

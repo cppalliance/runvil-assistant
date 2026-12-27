@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use assistant_chat::{Catalog, Question};
-use assistant_protocol::{Attachment, Command, Hello, ServerEvent as Event, TurnEvent, TurnKey};
+use assistant_protocol::{Attachment, Command, Hello, ServerEvent as Event, TurnEvent, TurnInput};
 use assistant_threads::{Subscription, Threads};
 use axum::extract::ws::{Message, WebSocket};
 use tokio::sync::{Mutex, watch};
@@ -63,6 +63,7 @@ async fn ready(
     socket: &mut WebSocket,
     updates: &mut Updates,
     active: Option<&Subscription>,
+    restore: bool,
 ) -> Option<()> {
     let (models, providers) = time::timeout(Duration::from_secs(3), async {
         tokio::join!(assistant_chat::saved_models(), assistant_chat::providers())
@@ -75,6 +76,7 @@ async fn ready(
         socket,
         &Event::Ready {
             resume: active.map(Subscription::status),
+            restore: active.filter(|_| restore).map(Subscription::restore),
             models,
             providers,
             drafts,
@@ -83,6 +85,41 @@ async fn ready(
         },
     )
     .await
+}
+
+// Keep the submitted input intact for reload. The host path belongs only to
+// the question's project grant and must never enter the replay data.
+fn build_question(input: &TurnInput, updates: &Updates) -> Result<Question, &'static str> {
+    let project = input
+        .project
+        .as_deref()
+        .map(|id| {
+            updates
+                .project(id)
+                .ok_or("Project unavailable. Reopen the folder and try again.")
+        })
+        .transpose()?;
+    let mut question = Question::new(input.prompt.clone());
+    if let Some(folder) = project {
+        question = question.with_project(folder);
+    }
+    if let Some(file) = &input.instructions {
+        question = question.with_project_instructions(file.path.clone(), file.text.clone());
+    }
+    if let Some(server) = &input.mcp {
+        question = question.with_mcp_server(server.clone());
+    }
+    for text in &input.quotes {
+        question = question.with_quote(text.clone());
+    }
+    for file in input.files.iter().cloned() {
+        question = match file {
+            Attachment::Text { name, text } => question.with_file(name, text),
+            Attachment::ToolFile { name, text } => question.with_tool_file(name, text),
+            Attachment::Image { data } => question.with_image(data),
+        };
+    }
+    Ok(question)
 }
 
 async fn reject(socket: &mut WebSocket, id: String, message: &str) -> Option<()> {
@@ -109,7 +146,13 @@ async fn session(
     } else {
         None
     };
-    ready(socket, &mut updates, active.as_ref()).await?;
+    ready(
+        socket,
+        &mut updates,
+        active.as_ref(),
+        hello.restore && hello.seen == 0,
+    )
+    .await?;
     let mut inbox = Inbox::new(updates, catalog);
     loop {
         let next = next_command(socket, &mut inbox, &mut active).await?;
@@ -140,63 +183,32 @@ async fn session(
             send(socket, &Event::Deletion { thread, removed }).await?;
             continue;
         }
-        let Command::Ask {
-            thread,
-            project,
-            id,
-            model,
-            effort,
-            mcp,
-            instructions,
-            prompt,
-            quotes,
-            files,
-        } = next
-        else {
+        let Command::Ask(input) = next else {
             continue;
         };
-        if id.is_empty() || id.len() > 64 || thread.is_empty() || thread.len() > 64 {
+        if input.id.is_empty()
+            || input.id.len() > 64
+            || input.thread.is_empty()
+            || input.thread.len() > 64
+        {
             return None;
         }
-        let mut question = Question::new(prompt);
-        if let Some(file) = instructions {
-            question = question.with_project_instructions(file.path, file.text);
-        }
-        if let Some(server) = mcp {
-            question = question.with_mcp_server(server);
-        }
-        for text in quotes {
-            question = question.with_quote(text);
-        }
-        if let Some(project) = project {
-            let Some(folder) = inbox.updates.project(&project) else {
-                reject(
-                    socket,
-                    id,
-                    "Project unavailable. Reopen the folder and try again.",
-                )
-                .await?;
-                continue;
-            };
-            question = question.with_project(folder);
-        }
-        for file in files {
-            question = match file {
-                Attachment::Text { name, text } => question.with_file(name, text),
-                Attachment::ToolFile { name, text } => question.with_tool_file(name, text),
-                Attachment::Image { data } => question.with_image(data),
-            };
-        }
-        if active.is_some() {
-            reject(socket, id, "Wait for this reply or stop it first.").await?;
+        if active.is_some() || chats.lock().await.busy() {
+            reject(socket, input.id, "Wait for this reply or stop it first.").await?;
             continue;
         }
-        let key = TurnKey {
-            thread,
-            id: id.clone(),
+        let question = match build_question(&input, &inbox.updates) {
+            Ok(question) => question,
+            Err(reason) => {
+                reject(socket, input.id, reason).await?;
+                continue;
+            }
         };
-        let model = inbox.catalog.settings(model, effort);
-        let result = chats.lock().await.start(key, model, question);
+        let id = input.id.clone();
+        let model = inbox
+            .catalog
+            .settings(input.model.clone(), input.effort.clone());
+        let result = chats.lock().await.start(input, model, question);
         match result {
             Ok(turn) => active = Some(turn),
             Err(reason) => reject(socket, id, reason).await?,

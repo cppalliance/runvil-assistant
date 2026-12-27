@@ -20,7 +20,11 @@ recover: TurnKey | null,
 /**
  * Number of non-preview turn events already applied by this window.
  */
-seen: number, };
+seen: number,
+/**
+ * Request the submitted input when rejoining from an empty transcript.
+ */
+restore: boolean, };
 export type Reply = {
 /**
  * Originating turn.
@@ -146,6 +150,56 @@ path: string,
  * Exact reviewed text. The server never reopens the path on submission.
  */
 text: string, };
+export type TurnInput = {
+/**
+ * Conversation identifier.
+ */
+thread: string,
+/**
+ * Project scope for this operation.
+ */
+project: string | null,
+/**
+ * Identifier of the corresponding request or resource.
+ */
+id: string,
+/**
+ * Runvil model selector.
+ */
+model: string,
+/**
+ * Requested reasoning level.
+ */
+effort: string | null,
+/**
+ * Enabled Runvil MCP server chosen explicitly for this turn.
+ */
+mcp: string | null,
+/**
+ * Explicit context for this turn only.
+ */
+instructions: Instructions | null,
+/**
+ * User message.
+ */
+prompt: string,
+/**
+ * Quoted excerpts.
+ */
+quotes: Array<string>,
+/**
+ * Explicit input copies.
+ */
+files: Array<Attachment>, };
+export type RestoredTurn = {
+/**
+ * Original settings and user input, without provider credentials.
+ */
+input: TurnInput,
+/**
+ * Time since submission, including any disconnected interval.
+ */
+elapsedMs: number, };
 export type Command = { "kind": "inspect",
 /**
  * Runvil model selector.
@@ -218,47 +272,7 @@ drafts: Drafts, } | { "kind": "delete",
 /**
  * Conversation identifier.
  */
-thread: string, } | { "kind": "ask",
-/**
- * Conversation identifier.
- */
-thread: string,
-/**
- * Project scope for this operation.
- */
-project: string | null,
-/**
- * Identifier of the corresponding request or resource.
- */
-id: string,
-/**
- * Runvil model selector.
- */
-model: string,
-/**
- * Requested reasoning level.
- */
-effort: string | null,
-/**
- * Enabled Runvil MCP server chosen explicitly for this turn.
- */
-mcp: string | null,
-/**
- * Explicit context for this turn only.
- */
-instructions: Instructions | null,
-/**
- * User message.
- */
-prompt: string,
-/**
- * Quoted excerpts.
- */
-quotes: Array<string>,
-/**
- * Explicit input copies.
- */
-files: Array<Attachment>, } | { "kind": "decide",
+thread: string, } | { "kind": "ask" } & TurnInput | { "kind": "decide",
 /**
  * Identifier of the corresponding request or resource.
  */
@@ -295,7 +309,11 @@ id: string,
 /**
  * An unanswered tool request. A decision never needs to be resent.
  */
-approval: number | null, };
+approval: number | null,
+/**
+ * Number of non-preview events already recorded at this approval snapshot.
+ */
+through: number, };
 export type ServerEvent = { "kind": "folder",
 /**
  * Request identifier.
@@ -369,6 +387,10 @@ removed: boolean, } | { "kind": "ready",
  * Matching turn available for continued delivery.
  */
 resume: Resume | null,
+/**
+ * Original input only for an explicit reload of the matching turn.
+ */
+restore: RestoredTurn | null,
 /**
  * Registered workspace labels.
  */

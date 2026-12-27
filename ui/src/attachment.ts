@@ -13,6 +13,18 @@ const inlineBytes = 64 * 1024;
 const maxBytes = 1024 * 1024;
 const maxImages = 4 * 1024 * 1024;
 
+// Reuse the exact submitted payload and access mode. Image filenames never
+// cross the socket, so label them by format on a fresh page.
+export function restoredFile(payload: Attachment): Picked {
+  if (payload.kind !== "image") {
+    return { name: payload.name, size: new TextEncoder().encode(payload.text).length, payload };
+  }
+  const name = payload.data.startsWith("data:image/png;") ? "image.png" : "image.jpeg";
+  const encoded = payload.data.slice(payload.data.indexOf(",") + 1);
+  const padding = encoded.endsWith("==") ? 2 : encoded.endsWith("=") ? 1 : 0;
+  return { name, size: encoded.length * 3 / 4 - padding, payload };
+}
+
 function isImage(file: Pick<File, "type">): boolean {
   return file.type === "image/png" || file.type === "image/jpeg";
 }

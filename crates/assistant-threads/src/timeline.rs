@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use assistant_protocol::TurnEvent;
+use assistant_protocol::{Resume, TurnEvent};
 use tokio::sync::watch;
 
 const PREVIEW_LIMIT: usize = 1024 * 1024;
@@ -62,8 +62,13 @@ impl Cursor {
         })
     }
 
-    pub(super) fn approval(&self) -> Option<u32> {
-        self.feed.borrow().approval
+    pub(super) fn status(&self, id: &str) -> Resume {
+        let snapshot = self.feed.borrow();
+        Resume {
+            id: id.to_owned(),
+            approval: snapshot.approval,
+            through: u32::try_from(snapshot.items.len()).unwrap_or(u32::MAX),
+        }
     }
 
     pub(super) fn can_decide(&self, step: u32) -> bool {
@@ -149,7 +154,7 @@ mod tests {
             assert!(reader.can_decide(1));
         }
         tx.send_modify(|state| state.push(TurnEvent::Stopped { id: "t".into() }));
-        assert_eq!(resumed.approval(), None);
+        assert_eq!(resumed.status("t").approval, None);
         assert!(matches!(
             &*resumed.next("t").await.unwrap(),
             TurnEvent::Stopped { .. }
@@ -162,6 +167,7 @@ mod tests {
         let (tx, feed) = watch::channel(Timeline::default());
         let mut live = Cursor::open(&feed, 0).unwrap();
         tx.send_modify(|state| state.push(preview("α")));
+        assert_eq!(live.status("t").through, 0);
         assert!(
             matches!(&*live.next("t").await.unwrap(), TurnEvent::Preview { text, .. } if text == "α")
         );
@@ -176,6 +182,7 @@ mod tests {
             state.push(preview(" things"));
         });
         assert!(Cursor::open(&feed, 2).is_none());
+        assert_eq!(live.status("t").through, 1);
         assert!(matches!(
             &*live.next("t").await.unwrap(),
             TurnEvent::Update { .. }

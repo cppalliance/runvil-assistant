@@ -1,4 +1,4 @@
-import { fileList, fileTransfers, pastedText, read } from "./attachment";
+import { fileList, fileTransfers, pastedText, read, restoredFile } from "./attachment";
 import { imagePreview } from "./image-preview";
 import { fileViewer } from "./file-viewer";
 import { projectFiles } from "./project-files";
@@ -15,7 +15,8 @@ import { projectPreview } from "./project-preview";
 import { desktopMenus } from "./menus";
 import { titlebar } from "./titlebar";
 import type { Selection } from "./attachment";
-import type { Draft, Drafts, Instructions } from "./protocol";
+import type { Draft, Drafts, Instructions, RestoredTurn, TurnInput } from "./protocol";
+import { interruptedTurn, rememberTurn } from "./turn-recovery";
 import { connect } from "./connection";
 import type { Offline } from "./connection";
 import { removalDialog } from "./removal";
@@ -251,6 +252,7 @@ type Pending = Outgoing & {
   steeringRequest?: string;
   stopping: boolean;
   seen: number;
+  replay?: Resume;
 };
 
 let active: Chat | undefined;
@@ -325,7 +327,7 @@ function remember() {
   if (!oversized) transmit({ kind: "remember", drafts: snapshot });
 }
 
-function restore(savedDrafts: Drafts | null) {
+function restore(savedDrafts: Drafts | null, reloaded?: Chat) {
   writable = savedDrafts !== null;
   draftWarning();
   if (!restored && savedDrafts) {
@@ -336,8 +338,8 @@ function restore(savedDrafts: Drafts | null) {
     const recovered = savedDrafts.items.map(item => addChat(item));
     for (const id of projects.ids()) projects.find(id)?.refresh();
     const selection = savedDrafts.selected;
-    select(current ?? (selection === null ? undefined : recovered[selection]));
-  }
+    select(current ?? reloaded ?? (selection === null ? undefined : recovered[selection]));
+  } else if (!active && reloaded) select(reloaded);
   restored = true;
   remember();
 }
@@ -905,23 +907,40 @@ function startTurn(
   if (pending || !online || !model) return false;
   const id = crypto.randomUUID();
   const { prompt: text, files, quotes } = message;
-  if (!transmit({
-    kind: "ask", thread: chat.id, project: chat.project, id, model, effort: chat.effort,
+  const input: TurnInput = {
+    thread: chat.id, project: chat.project, id, model, effort: chat.effort,
     ...context, prompt: text, quotes, files: files.map(file => file.payload),
-  })) return false;
+  };
+  if (!transmit({ kind: "ask", ...input })) return false;
+  rememberTurn(input);
+  displayTurn(chat, message, input);
+  return true;
+}
+
+// Sharing the rendering path must never imply sharing the send action.
+function displayTurn(chat: Chat, message: Outgoing, input: TurnInput, elapsedMs = 0) {
+  const { id, model, instructions } = input;
   if (chat === active) markUnread(chat.button, false);
-  chat.history.record(text);
+  chat.history.record(message.prompt);
   chat.model = model;
-  const view = turn(message, { model, inProject: chat.project !== null, instructions: context.instructions });
+  const view = turn(message, { model, inProject: chat.project !== null, instructions });
   pending = {
-    ...message, id, chat, model, usage: chat.usage, effort: chat.effort, started: performance.now(), view, stopping: false, seen: 0,
+    ...message, id, chat, model, usage: chat.usage, effort: chat.effort, started: performance.now() - elapsedMs, view, stopping: false, seen: 0,
   };
   chat.body.append(view.row);
   if (chat === active) {
     transcript.hidden = false;
     messages.append(view.row);
   }
-  return true;
+}
+
+function rebuildTurn({ input, elapsedMs }: RestoredTurn): Chat {
+  const { thread, prompt, quotes, model, effort, project } = input;
+  const chat = addChat({ text: prompt, model, effort, project, pinned: false, title: null });
+  chat.id = thread;
+  chat.text = "";
+  displayTurn(chat, { prompt, quotes, files: input.files.map(restoredFile) }, input, elapsedMs);
+  return chat;
 }
 
 function releaseTurn() {
@@ -934,6 +953,7 @@ function releaseTurn() {
   markApproval(pending.chat, null);
   pending.chat.button.classList.remove("running");
   pending = undefined;
+  rememberTurn(null);
   refresh();
 }
 
@@ -1014,6 +1034,7 @@ function resumeTurn(resume: Resume | null) {
   // completed activity nodes and their disclosure state intact.
   view.answer.replaceChildren();
   pending.stopping = false;
+  pending.replay = resume;
   view.activity.resume(resume.approval);
   if (follow) transcript.scrollTop = transcript.scrollHeight;
 }
@@ -1073,7 +1094,6 @@ function receive(event: Event) {
   if (event.kind === "ready") {
     online = true;
     retry.hidden = true;
-    resumeTurn(event.resume);
     catalog.configure(event.providers);
     unsaved = event.unsaved;
     saved = event.models;
@@ -1082,7 +1102,10 @@ function receive(event: Event) {
     for (const id of projects.ids()) {
       if (!event.projects.some(project => project.id === id)) detachProject(id);
     }
-    restore(event.drafts);
+    const reloaded = event.restore ? rebuildTurn(event.restore) : undefined;
+    if (!event.resume) rememberTurn(null);
+    resumeTurn(event.resume);
+    restore(event.drafts, reloaded);
     refresh();
     return;
   }
@@ -1098,6 +1121,7 @@ function receive(event: Event) {
     return;
   }
   if (event.kind !== "preview") pending.seen++;
+  if (pending.replay && pending.seen > pending.replay.through) delete pending.replay;
   const follow = pending.chat === active && atBottom() && !find.hasMatch();
   const { view, started } = pending;
   switch (event.kind) {
@@ -1108,7 +1132,7 @@ function receive(event: Event) {
     case "listDir":
     case "read":
     case "review":
-      view.activity.review(event, allow => {
+      view.activity.review(event, pending.replay && pending.replay.approval !== event.step ? undefined : allow => {
         if (!pending || pending.id !== event.id || pending.stopping || !online) return false;
         const ok = transmit({ kind: "decide", id: event.id, step: event.step, allow });
         if (ok) {
@@ -1134,7 +1158,7 @@ function receive(event: Event) {
       break;
     }
     case "toolStarted":
-      view.activity.started(event.step);
+      if (!pending.replay || pending.seen === pending.replay.through) view.activity.started(event.step);
       if (pending.stopping) view.activity.stop();
       refresh();
       break;
@@ -1194,10 +1218,11 @@ function disconnected(state: Offline) {
   refresh();
 }
 
-const { transmit, reconnect } = connect(receive, disconnected, () => ({
-  recover: pending ? { thread: pending.chat.id, id: pending.id } : null,
-  seen: pending?.seen ?? 0,
-}));
+const { transmit, reconnect } = connect(receive, disconnected, () => {
+  if (pending) return { recover: { thread: pending.chat.id, id: pending.id }, seen: pending.seen, restore: false };
+  const recover = restored ? null : interruptedTurn();
+  return { recover, seen: 0, restore: recover !== null };
+});
 retry.onclick = () => {
   reconnect();
   prompt.focus();

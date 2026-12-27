@@ -2,6 +2,7 @@ use std::future::pending;
 use std::time::Duration;
 
 use assistant_chat::{Catalog, Operation};
+use assistant_protocol::Attachment;
 use tokio::sync::oneshot;
 use tokio::time::timeout;
 
@@ -17,7 +18,11 @@ fn key(thread: &str, id: &str) -> TurnKey {
 // Invalid input completes locally without opening a provider.
 fn start(threads: &mut Threads, key: TurnKey) -> Result<Subscription, &'static str> {
     threads.start(
-        key,
+        TurnInput {
+            thread: key.thread,
+            id: key.id,
+            ..TurnInput::default()
+        },
         Catalog::default().settings(String::new(), None),
         Question::new(String::new()),
     )
@@ -37,7 +42,11 @@ async fn only_the_latest_turn_replays_but_each_chat_remembers_all_submitted_ids(
             TurnEvent::Failed { id, .. } if *id == turn.id
         ));
         assert!(subscription.next().await.is_none());
-        assert!(threads.resume(turn, 0).is_some());
+        let replay = threads.resume(turn, 0).unwrap();
+        assert_eq!(replay.status().through, 1);
+        let input = replay.restore().input;
+        assert_eq!(input.thread, turn.thread);
+        assert_eq!(input.id, turn.id);
         assert!(threads.resume(turn, 1).is_none());
         assert!(start(&mut threads, first.clone()).is_err());
     }
@@ -56,9 +65,18 @@ fn running() -> (Threads, mpsc::Sender<Activity>, mpsc::Receiver<Steering>) {
     let (control, commands) = mpsc::channel(8);
     let (steering, input) = mpsc::channel(Steering::LIMIT);
     let (publish, feed) = watch::channel(Timeline::default());
-    let key = key("chat", "turn");
+    let request = TurnInput {
+        thread: "chat".into(),
+        id: "turn".into(),
+        prompt: "Inspect my copy".into(),
+        files: vec![Attachment::ToolFile {
+            name: "notes.txt".into(),
+            text: "original copy".into(),
+        }],
+        ..TurnInput::default()
+    };
     let task = tokio::spawn(run_turn(
-        key.id.clone(),
+        request.id.clone(),
         pending(),
         rx,
         commands,
@@ -67,7 +85,8 @@ fn running() -> (Threads, mpsc::Sender<Activity>, mpsc::Receiver<Steering>) {
     ));
     let mut threads = Threads::default();
     threads.latest = Some(Run {
-        key,
+        input: Arc::new(request),
+        started: Instant::now(),
         feed,
         control,
         task,
@@ -166,6 +185,7 @@ async fn reconnect_replays_a_running_tool_without_reopening_its_review() {
         drop(window);
         let mut resumed = threads.resume(&turn, 1).unwrap();
         assert_eq!(resumed.status().approval, None);
+        assert_eq!(resumed.status().through, 2);
         assert!(matches!(
             &*resumed.next().await.unwrap(),
             TurnEvent::ToolStarted { id, step: 1 } if id == "turn"
@@ -178,6 +198,57 @@ async fn reconnect_replays_a_running_tool_without_reopening_its_review() {
             TurnEvent::Stopped { .. }
         ));
         assert!(resumed.next().await.is_none());
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn reload_rebuilds_the_original_input_and_only_the_second_review_is_live() {
+    timeout(Duration::from_secs(2), async {
+        let (mut threads, tx, _) = running();
+        let turn = key("chat", "turn");
+        let mut window = threads.resume(&turn, 0).unwrap();
+        let first = review(&tx, 1);
+        window.next().await.unwrap();
+        window.decide("turn", 1, true).await;
+        assert!(first.await.unwrap());
+        tx.try_send(Activity::Started { step: 1 }).unwrap();
+        tx.try_send(Activity::Output {
+            step: 1,
+            approved: true,
+            failed: false,
+            exit: Some(0),
+            duration_ms: Some(12),
+            text: "/".into(),
+        })
+        .unwrap();
+        window.next().await.unwrap();
+        window.next().await.unwrap();
+        let second = review(&tx, 2);
+        window.next().await.unwrap();
+        drop(window);
+
+        let mut restored = threads.resume(&turn, 0).unwrap();
+        let status = restored.status();
+        assert_eq!((status.through, status.approval), (4, Some(2)));
+        let snapshot = restored.restore();
+        assert_eq!(snapshot.input.prompt, "Inspect my copy");
+        assert!(matches!(snapshot.input.files.as_slice(), [
+            Attachment::ToolFile { name, text }
+        ] if name == "notes.txt" && text == "original copy"));
+
+        for _ in 0..status.through {
+            assert!(!restored.cursor.can_decide(1));
+            assert!(!restored.cursor.can_decide(2));
+            restored.next().await.unwrap();
+        }
+        restored.decide("turn", 1, true).await;
+        restored.decide("turn", 2, false).await;
+        assert!(!second.await.unwrap());
+        let status = restored.status();
+        assert_eq!((status.through, status.approval), (4, None));
+        threads.shutdown().await;
     })
     .await
     .unwrap();

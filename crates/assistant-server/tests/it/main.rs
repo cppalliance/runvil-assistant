@@ -212,28 +212,50 @@ async fn browsing_project_files_is_local_and_preserves_the_last_turn() {
         let picked = round_trip(&mut socket, json!({"kind":"addProject"})).await;
         let project = picked["project"]["id"].as_str().unwrap();
 
-        // A local validation failure marks the last turn without contacting a provider.
-        let original = round_trip(
-            &mut socket,
-            json!({
-                "kind":"ask", "thread":"chat", "id":"before", "prompt":"", "model":" ",
-            }),
-        )
-        .await;
+        // A blank selector fails locally before any provider or MCP connection.
+        let input = json!({
+            "thread":"chat", "id":"before", "project":project, "model":" ",
+            "effort":"low", "mcp":"example", "prompt":"Private prompt",
+            "instructions":{"path":"/project/AGENTS.md", "text":"Reviewed copy\n"},
+            "quotes":["Quoted passage"],
+            "files":[
+                {"kind":"text", "name":"inline.txt", "text":"Private text"},
+                {"kind":"toolFile", "name":"notes.txt", "text":"Private attachment"},
+                {"kind":"image", "data":"data:image/jpeg;base64,/9j/4A=="}
+            ]
+        });
+        let mut ask = input.clone();
+        ask["kind"] = "ask".into();
+        let original = round_trip(&mut socket, ask).await;
         assert_eq!(original["kind"], "failed");
         exercise_project_panel(&mut socket, project).await;
         socket.close(None).await.unwrap();
 
         // Neither listing names nor viewing a file may submit a new turn.
-        let (mut socket, ready) = rejoin(
-            address,
-            &origin,
-            json!({
-                "token": token, "recover": {"thread":"chat", "id":"before"}, "seen":0,
-            }),
-        )
-        .await;
+        let mut hello = json!({
+            "token": token, "recover": {"thread":"chat", "id":"before"}, "seen":0,
+        });
+        let (mut socket, ready) = rejoin(address, &origin, hello.clone()).await;
         assert_eq!(ready["resume"]["id"], "before");
+        assert_eq!(ready.get("restore"), Some(&Value::Null));
+        assert!(!ready.to_string().contains("Private attachment"));
+        assert_eq!(frame(&mut socket).await, original);
+        socket.close(None).await.unwrap();
+
+        // Only the explicitly reloading window needs the user message.
+        hello["restore"] = true.into();
+        let (mut socket, ready) = rejoin(address, &origin, hello).await;
+        assert!(!ready.to_string().contains(&token));
+        assert!(
+            !ready
+                .to_string()
+                .contains(temp.path().file_name().unwrap().to_str().unwrap())
+        );
+        let elapsed = ready["restore"]["elapsedMs"].as_u64().unwrap();
+        assert_eq!(
+            ready["restore"],
+            json!({"input": input, "elapsedMs": elapsed})
+        );
         assert_eq!(frame(&mut socket).await, original);
         socket.close(None).await.unwrap();
         stop.send(()).unwrap();
@@ -347,6 +369,7 @@ async fn reconnect_only_returns_the_matching_turn_and_forget_removes_it() {
         for (thread, id, seen, expected) in [
             ("other", "a", 0, false),
             ("chat", "b", 0, false),
+            ("chat", "a", 1, false),
             ("chat", "a", 2, false),
             ("chat", "a", 0, true),
             ("chat", "a", 0, false),
@@ -356,14 +379,17 @@ async fn reconnect_only_returns_the_matching_turn_and_forget_removes_it() {
                 &origin,
                 json!({
                     "token": token, "recover": {"thread": thread, "id": id}, "seen": seen,
+                    "restore": true,
                 }),
             )
             .await;
             if expected {
                 assert_eq!(
                     ready["resume"],
-                    serde_json::json!({"id":"a", "approval":null})
+                    serde_json::json!({"id":"a", "approval":null, "through":1})
                 );
+                assert_eq!(ready["restore"]["input"]["thread"], thread);
+                assert_eq!(ready["restore"]["input"]["id"], id);
                 assert_eq!(frame(&mut socket).await, original);
                 socket
                     .send(Message::text(r#"{"kind":"delete","thread":"chat"}"#))
@@ -372,6 +398,7 @@ async fn reconnect_only_returns_the_matching_turn_and_forget_removes_it() {
                 assert_eq!(frame(&mut socket).await["removed"], true);
             } else {
                 assert!(ready["resume"].is_null());
+                assert!(ready["restore"].is_null());
             }
             socket.close(None).await.unwrap();
         }
@@ -407,7 +434,7 @@ async fn authenticated_window(address: &str, origin: &str, token: &str) -> Socke
         .unwrap();
     other
         .send(Message::text(
-            r#"{"token":"wrong token","recover":{"thread":"a","id":"1"}}"#,
+            r#"{"token":"wrong token","recover":{"thread":"a","id":"1"},"restore":true}"#,
         ))
         .await
         .unwrap();
