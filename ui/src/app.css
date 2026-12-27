@@ -278,6 +278,7 @@
 
   #selected:not([hidden]) {
     display: flex;
+    align-items: center;
     gap: 5px;
     flex-wrap: wrap;
     max-height: 22dvh;
@@ -291,6 +292,38 @@
   }
   .file button, #attach { flex: none; }
   #attach:disabled { opacity: 0.5; }
+
+  .thumbnail {
+    display: flex;
+    position: relative;
+    flex: none;
+    margin: 4px;
+  }
+
+  .thumbnail img {
+    object-fit: cover;
+    border-radius: 16px;
+    background: var(--panel);
+  }
+
+  .question .thumbnail img {
+    width: 80px;
+    height: 80px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+
+  .thumbnail .icon {
+    position: absolute;
+    inset: -4px -4px auto auto;
+    min-block-size: 24px;
+    inline-size: 24px;
+    background: var(--ink);
+    color: var(--paper);
+    border: 2px solid var(--paper);
+    border-radius: 50%;
+  }
+  .thumbnail .icon:where(:hover) { background: var(--secondary); }
 
   .draft-warning {
     padding: 4px 6px 10px;

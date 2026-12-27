@@ -6,9 +6,10 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Paste, drop or choose a screenshot. Expect a removable preview and an image
-block sent with the message to a vision model. Test invalid input, retries,
-and keeping image bytes out of the draft store and shell.
+Open an attached screenshot at readable size before and after sending.
+Expect click or Enter on a thumbnail to open a preview, previous and
+next within that message, and Escape to return focus without changing
+the draft. See imagePreviewDialog and imageAttachment in the Codex bundle.
 
 ## Where to resume
 
@@ -26,12 +27,13 @@ lookup. No inference or model discovery request at startup.
 The composer offers model-specific reasoning effort via Runvil's local
 profile. An explicit level applies to all requests in the turn. Selecting
 a different model clears it.
-Choose, drop or paste up to eight UTF-8 files, 64 KB total. Canceling
-a drag clears the overlay. Normal text paste still works. Duplicate names
-are rejected and a failed batch preserves earlier choices. Completed
+Choose, drop or paste up to eight files. UTF-8 text names must differ,
+64 KB combined. PNG and JPEG total 4 MB, sent as inline Runvil image
+blocks without filenames or shell copies. Earlier selections survive a
+bad batch. Tests verify a failure, resend and no bytes persisted. Completed
 answers support Markdown, tables, copying the original Markdown, and code
 with copy and wrapping. Links
-and images stay inert. Tests use a local HTTP provider via the Runvil
+and images in provider Markdown stay inert. Tests use a local HTTP provider via the Runvil
 client. No live provider calls. Shell is the actual linked Runvil Bashkit
 plugin, with runvil-plugin and the standalone harness-plugin-loader library.
 No engine or orchestration runner. Each approved call can use the turn's
@@ -49,8 +51,8 @@ Delete via the sidebar or Ctrl+Shift+Delete with confirmation. The Rust
 server acknowledges removal, then the UI updates draft storage.
 Use tools/build-portable.ps1 to build and exercise the Windows ZIP from
 an isolated directory. Last verified with app features through c8aff9a.
-Check Actions and PR feedback after each commit. Green through 6dd8fbb.
-Check the multiple-file and drop commits.
+Check Actions and PR feedback after each commit. Green through b4e06b6.
+Check the drop and screenshot commits.
 The real WebView2 test uses a temporary standard
 user on disposable GitHub runners, with its own profile. Verify each push.
 

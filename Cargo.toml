@@ -9,6 +9,7 @@ rust-version = "1.95"
 repository = "https://github.com/cppalliance/runvil-assistant"
 
 [workspace.dependencies]
+base64 = "0.22.1"
 assistant-plugins = { path = "crates/assistant-plugins", version = "0.1.0" }
 harness-plugin-loader = { git = "https://github.com/cppalliance/runvil-core", rev = "c239685d65fa2c477ee145dda90193a7b2886047", version = "0.3.0" }
 runvil-plugin = { git = "https://github.com/cppalliance/runvil-core", rev = "c239685d65fa2c477ee145dda90193a7b2886047", version = "0.3.0" }

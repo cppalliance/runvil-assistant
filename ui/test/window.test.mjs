@@ -423,6 +423,49 @@ async function checkTransfers(page, profile) {
   assert.equal(await prompt.inputValue(), original);
 }
 
+async function checkImages(page) {
+  const source = page.locator("#source");
+  const selected = page.locator("#selected");
+  const prompt = page.getByRole("textbox", { name: "Message" });
+  await source.setInputFiles({ name: "bad.jpg", mimeType: "image/jpeg", buffer: Buffer.from("not a jpeg") });
+  await selected.getByText("Choose a readable PNG or JPEG image.").waitFor();
+  await selected.getByRole("button", { name: "Dismiss" }).click();
+  async function paste(type) {
+    return prompt.evaluate(async (node, type) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 180;
+      canvas.height = 120;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#267a78";
+      ctx.fillRect(0, 0, 180, 120);
+      ctx.fillStyle = "white";
+      ctx.font = "20px sans-serif";
+      ctx.fillText("Example", 50, 65);
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, type));
+      const clipboardData = new DataTransfer();
+      const file = new File([blob], type === "image/png" ? "paste.png" : "photo.jpg", { type });
+      clipboardData.items.add(file);
+      node.dispatchEvent(new ClipboardEvent("paste", { clipboardData, cancelable: true }));
+      return canvas.toDataURL(type);
+    }, type);
+  }
+  await paste("image/jpeg");
+  await selected.getByRole("button", { name: "Remove photo.jpg" }).click();
+  const data = await paste("image/png");
+  const image = selected.getByRole("img", { name: "paste.png" });
+  await image.waitFor();
+  assert.equal(await image.getAttribute("src"), data);
+  assert.equal(await image.evaluate(node => node.naturalWidth), 180);
+  await source.setInputFiles({ name: "large.png", mimeType: "image/png", buffer: Buffer.alloc(4 * 1024 * 1024) });
+  await selected.getByText("Choose images totaling 4 MB or less.").waitFor();
+  await selected.getByRole("button", { name: "Dismiss" }).click();
+  assert.ok(await image.isVisible());
+  if (process.env.ASSISTANT_SCREENSHOT) {
+    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../image.png"), scale: "css" });
+  }
+  return data;
+}
+
 async function checkAttachment(page, fixture, profile) {
   async function attach(buffer) {
     const opened = page.waitForEvent("filechooser");
@@ -736,6 +779,7 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
     await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../chat.png") });
   }
   await checkAttachment(page, fixture, profile);
+  const image = await checkImages(page);
   await prompt.press("Enter");
   await activity.getByText(/model request failed/i).waitFor();
   assert.equal(await prompt.inputValue(), "Already writing");
@@ -744,8 +788,14 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   const sent = JSON.stringify(fixture.exchanges[3].messages.at(-1));
   assert.match(sent, /Attached file: example.rs/);
   assert.match(sent, /fn café/);
-  assert.doesNotMatch(sent, /wrong file|fakepath/);
+  assert.doesNotMatch(sent, /wrong file|fakepath|paste.png|photo.jpg/);
+  assert.equal(await page.locator("#selected img").getAttribute("src"), image);
+  const pictures = index => fixture.exchanges[index].messages.at(-1).content
+    .filter(item => item.type === "image_url").map(item => item.image_url.url);
+  assert.deepEqual(pictures(3), [image]);
   await checkFormattedReply(page, prompt, fixture);
+  assert.deepEqual(pictures(4), [image]);
+  assert.equal(await page.locator(".question img").count(), 2);
   assert.ok(await page.locator("#selected").isHidden());
   assert.equal(await page.locator(".question .file").count(), 2);
   await checkScrolling(page, prompt, fixture);
@@ -800,16 +850,19 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   assert.equal(await page.locator("#model-name").textContent(), "openrouter/vendor/fixture");
   await page.getByRole("button", { name: "Show sidebar" }).click();
   await page.getByRole("button", { name: "Written while offline" }).click();
-  await page.locator("#source").setInputFiles({
+  await page.locator("#source").setInputFiles([{
     name: "private.txt", mimeType: "text/plain", buffer: Buffer.from("excluded-attachment"),
-  });
+  }, {
+    name: "paste.png", mimeType: "image/png", buffer: Buffer.from(image.split(",")[1], "base64"),
+  }]);
   await page.locator("#selected").getByText("private.txt").waitFor();
+  await page.locator("#selected").getByRole("img", { name: "paste.png" }).waitFor();
   await checkRename(page, prompt);
   const count = fixture.exchanges.length;
   await desktop.close();
   const path = join(profile, "state", "drafts.json");
   const contents = await readFile(path, "utf8");
-  assert.doesNotMatch(contents, /private.txt|excluded-attachment|Hello there|printf|café|sk-or-test/);
+  assert.doesNotMatch(contents, /private.txt|excluded-attachment|Hello there|printf|café|sk-or-test|paste.png|data:image/);
   assert.match(contents, /Written while offline/);
   const second = await start(cleanup, profile, fixture, binary);
   const editor = second.page.getByRole("textbox", { name: "Message" });

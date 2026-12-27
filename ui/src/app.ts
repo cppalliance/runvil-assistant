@@ -1,6 +1,6 @@
 import { fileList, fileTransfers, read } from "./attachment";
-import type { Selection } from "./attachment";
-import type { Attachment, Drafts } from "./protocol";
+import type { Picked, Selection } from "./attachment";
+import type { Drafts } from "./protocol";
 import { connect } from "./connection";
 import { deleteChatDialog } from "./delete-chat";
 import { modelCatalog } from "./model-catalog";
@@ -78,7 +78,7 @@ type Pending = {
   id: string;
   chat: Chat;
   prompt: string;
-  files: Attachment[];
+  files: Picked[];
   started: number;
   view: ReturnType<typeof turn>;
   approval?: HTMLElement;
@@ -411,10 +411,13 @@ function submit() {
     prompt.reportValidity();
     return;
   }
-  if (!transmit({ kind: "ask", thread: active.id, id, model: selector, effort: active.effort, prompt: text, files })) return;
+  if (!transmit({
+    kind: "ask", thread: active.id, id, model: selector, effort: active.effort,
+    prompt: text, files: files.map(file => file.payload),
+  })) return;
   delete active.selection;
   active.model = selector;
-  const view = turn(text, selector, files.map(file => file.name));
+  const view = turn(text, selector, files);
   pending = { id, chat: active, prompt: text, files, started: performance.now(), view, stopping: false };
   active.body.append(view.row);
   transcript.hidden = false;

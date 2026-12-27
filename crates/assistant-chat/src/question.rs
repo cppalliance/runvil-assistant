@@ -1,13 +1,41 @@
 //! A user message and the files the user explicitly chose to include.
 
 use assistant_plugins::Snapshot;
-use runvil_types::{Message, MessageBlock, MessageRole};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+use runvil_types::{BlockContent, ImageSource, Message, MessageBlock, MessageRole};
+
+const IMAGE_LIMIT: usize = 4 * 1024 * 1024;
+const INVALID_IMAGE: &str = "Choose a readable PNG or JPEG image.";
+const LARGE_IMAGE: &str = "Choose images totaling 4 MB or less.";
+
+// The webview decodes previews. Here enforce the transport size, allow
+// only inline data, and check the file signature before calling Runvil.
+fn image_size(url: &str, remaining: usize) -> Result<usize, &'static str> {
+    let (header, data) = url.split_once(',').ok_or(INVALID_IMAGE)?;
+    let signature: &[u8] = match header {
+        "data:image/png;base64" => b"\x89PNG\r\n\x1a\n",
+        "data:image/jpeg;base64" => b"\xff\xd8\xff",
+        _ => return Err(INVALID_IMAGE),
+    };
+    if data.len() > remaining.div_ceil(3) * 4 {
+        return Err(LARGE_IMAGE);
+    }
+    let bytes = STANDARD.decode(data).map_err(|_| INVALID_IMAGE)?;
+    if bytes.len() > remaining {
+        return Err(LARGE_IMAGE);
+    }
+    if !bytes.starts_with(signature) || bytes.len() == signature.len() {
+        return Err(INVALID_IMAGE);
+    }
+    Ok(bytes.len())
+}
 
 /// Pending input. Attachments are snapshots. Constructing or sending a
 /// question never opens a path on the machine.
 pub struct Question {
     text: String,
     files: Vec<(String, String)>,
+    images: Vec<String>,
 }
 
 impl Question {
@@ -17,6 +45,7 @@ impl Question {
         Self {
             text,
             files: Vec::new(),
+            images: Vec::new(),
         }
     }
 
@@ -27,12 +56,22 @@ impl Question {
         self
     }
 
+    /// Include an inline PNG or JPEG for the model only. No shell copy.
+    #[must_use]
+    pub fn with_image(mut self, data: String) -> Self {
+        self.images.push(data);
+        self
+    }
+
     pub(crate) fn prepare(self) -> Result<(Message, Snapshot), &'static str> {
         if self.text.trim().is_empty() {
             return Err("Enter a message first.");
         }
         if self.text.len() > 64 * 1024 {
             return Err("Shorten your message to 64 KB or less.");
+        }
+        if self.files.len() + self.images.len() > 8 {
+            return Err("Choose up to 8 files.");
         }
         let snapshot = Snapshot::new(self.files)?;
         let mut blocks = vec![MessageBlock::text(self.text)];
@@ -41,6 +80,11 @@ impl Question {
                 "\n\nAttached file: {name}\nShell path for this turn: /{name}\n{contents}"
             )));
         }
+        let mut remaining = IMAGE_LIMIT;
+        for url in self.images {
+            remaining -= image_size(&url, remaining)?;
+            blocks.push(MessageBlock::new(BlockContent::Image(ImageSource { url })));
+        }
         Ok((Message::new(MessageRole::User, blocks), snapshot))
     }
 }
@@ -48,6 +92,29 @@ impl Question {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_inline_images_reach_the_model_and_never_the_shell() {
+        let jpeg = "data:image/jpeg;base64,/9j/4A==";
+        let png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+        let (message, shell) = Question::new("Explain".into())
+            .with_image(png.into())
+            .prepare()
+            .unwrap();
+        assert_eq!(message.visible_text(), "Explain");
+        assert_eq!(shell.files().count(), 0);
+        assert_eq!(image_size(jpeg, 4), Ok(4));
+        assert_eq!(image_size(jpeg, 3), Err(LARGE_IMAGE));
+        for invalid in [
+            "https://example.com/file.png",
+            "file:///private.png",
+            "data:image/png;base64,/9j/4A==",
+            "data:image/jpeg;base64,***",
+            "data:image/svg+xml;base64,/9j/4A==",
+        ] {
+            assert_eq!(image_size(invalid, IMAGE_LIMIT), Err(INVALID_IMAGE));
+        }
+    }
 
     #[test]
     fn only_send_an_explicitly_named_text_snapshot() {
@@ -78,6 +145,12 @@ mod tests {
             })
         };
         assert!(files(8).prepare().is_ok());
+        assert!(
+            files(8)
+                .with_image("data:image/jpeg;base64,/9j/4A==".into())
+                .prepare()
+                .is_err()
+        );
         assert!(
             files(8)
                 .with_file("extra".into(), String::new())

@@ -11,7 +11,7 @@ use tokio::time;
 
 use crate::drafts::Updates;
 use crate::inbox::{Inbox, Incoming};
-use crate::protocol::{Command, Event};
+use crate::protocol::{Attachment, Command, Event};
 
 const WRITE_LIMIT: Duration = Duration::from_secs(1);
 type Histories = Arc<Mutex<HashMap<String, Conversation>>>;
@@ -111,7 +111,10 @@ async fn session(
         }
         let mut question = Question::new(prompt);
         for file in files {
-            question = question.with_file(file.name, file.text);
+            question = match file {
+                Attachment::Text { name, text } => question.with_file(name, text),
+                Attachment::Image { data } => question.with_image(data),
+            };
         }
         let event = {
             let Ok(mut histories) = chats.try_lock() else {

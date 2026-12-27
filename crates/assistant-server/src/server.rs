@@ -15,8 +15,8 @@ use tokio::sync::watch;
 use crate::{assets, drafts, session};
 
 const SOCKET_PATH: &str = "/socket";
-// Two 64 KiB inputs, even with six-byte JSON escapes, fit in one frame.
-const MAX_COMMAND: usize = 1024 * 1024;
+// Two 64 KiB text inputs with JSON escapes and 4 MiB of base64-encoded images.
+const MAX_COMMAND: usize = 7 * 1024 * 1024;
 
 /// A reserved loopback address for one desktop session.
 pub struct Server {
@@ -94,7 +94,7 @@ impl Server {
                     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
                     headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
                     headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(
-                        "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+                        "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
                     ));
                     Ok(res)
                 }

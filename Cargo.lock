@@ -111,6 +111,7 @@ name = "assistant-chat"
 version = "0.1.0"
 dependencies = [
  "assistant-plugins",
+ "base64 0.22.1",
  "runvil-client",
  "runvil-keys",
  "runvil-types",

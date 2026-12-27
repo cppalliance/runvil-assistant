@@ -53,10 +53,14 @@ the app restores your prompt if you haven't started another one. A lost
 connection can leave the outcome uncertain. Reconnect does not resend.
 
 Use **+**, drop files on the chat, or paste files into the composer.
-Select up to eight UTF-8 files totaling 64 KB, together or in batches.
-Each needs a different filename. If a batch
-fails, the earlier selections stay in place. Use **×** to remove one.
-Sending includes the selected names and contents in the model context.
+Select up to eight files together or in batches. Text files must use UTF-8,
+have distinct names and total at most 64 KB. PNG and JPEG images can
+total up to 4 MB. Paste a screenshot to see its thumbnail before sending.
+If a batch fails, the earlier selections stay in place. Use **×** to remove one.
+
+For screenshots choose a vision model. Sending includes text names and
+contents plus the selected images as Runvil image blocks. Image filenames
+stay in the window. The provider may reject images on unsupported models.
 
 Completed answers support Markdown, including tables and fenced code.
 Hover over an answer or focus its actions with Tab. **Copy** preserves
@@ -87,8 +91,9 @@ can request up to 12 commands.
 
 The linked Runvil Bashkit plugin uses an in-memory filesystem for that turn.
 Files can pass between commands in one turn. They disappear at the end.
-The plugin has no workspace mount or network access. Each attached file
+The plugin has no workspace mount or network access. Each attached text file
 gets its own copy at `/filename`. The approval card shows all virtual paths.
+Images are outside the shell filesystem.
 Commands can edit the copies. The originals stay untouched.
 
 Open **Worked for …**, then **Ran a command** and the **Shell** row to see

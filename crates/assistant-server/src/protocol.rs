@@ -23,9 +23,10 @@ pub(super) struct Drafts {
 #[derive(Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
-pub(super) struct Attachment {
-    pub(super) name: String,
-    pub(super) text: String,
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(super) enum Attachment {
+    Text { name: String, text: String },
+    Image { data: String },
 }
 
 #[derive(Deserialize)]
