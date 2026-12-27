@@ -18,11 +18,11 @@ and portable ZIP. On this machine ~3s smoke, ~7s smoke plus paste,
 
 ## Current story
 
-Find relevant passages in a large attached text file without sending it
-whole. Evaluate the pinned Runvil plugin-rag lexical query, exact file and
-query approval, no write tools offered, no network or embedding assets.
-Use the Codex search activity as reference. Keep existing Grep available.
-If the plugin cannot run independently, record the specific gap below.
+Click a text file in the composer or sent message to inspect the local
+snapshot in the right panel. Codex 196114 opens workspace attachments
+in openInSidePanel, 509236 shows Open file, 417083 has File viewer options.
+Keep the draft, show literal text, never send it or open a host path on
+preview. Test narrow windows, Escape, removal and switching chats.
 
 ## Verified state
 
@@ -30,6 +30,9 @@ README.md lists features, shortcuts and suites. Windows desktop tests
 redirect RUNVIL_ASSISTANT_DATA_DIR and use a local provider through
 runvil-client. Run tools/build-portable.ps1 for an extracted ZIP test.
 All 18 passed on the extracted ZIP a6979f5, including /model (174s).
+One 8s smoke readiness timeout in full desktop testing. Five immediate
+repeats passed. Test readiness now uses timer polling with safe diagnostics
+instead of waiting on paint. Root cause unconfirmed. All 21 passed on rerun.
 
 Ctrl+Shift+M opens Select model. Alt+M recalls confirmed model/effort
 pairs in this window with three numbered choices. See target/recent-models.png.
@@ -45,6 +48,10 @@ for approval, expand, keyboard and resize at 390px. Codex 509236 LnGo.
 Shell output starts at the end, with the reference 2rem scroll fade.
 See target/shell-tail.png. The shell-output suite checks Home, End,
 reopen, copy, Ctrl+F, short results and Read starting at the first line.
+SearchAttachment uses plugin-rag 678a09a in lexical mode on one approved
+temporary copy, up to 3 × 900 characters. The passages desktop test checks
+scope, denial, no hits and provider text against visible results.
+See target/passage-approval.png. No model indexing tools or downloads.
 See tool-errors for blocked requests, correction after denial and the
 12-call cap. See files for approved Grep and Read on attachments.
 Up to 1 MiB text, share up to 64 KiB directly. On request files share
@@ -58,7 +65,7 @@ See recovery and reconnect suites for interruptions and offline edits.
 Drafts, registered projects and appearance persist locally. Completed
 chats, attachments and quotes stay in memory.
 
-GitHub Actions green through a6979f5. Check b21d3c2 and HEAD (command folding) and open
+GitHub Actions green through 48cc470. Check HEAD (passages) and open
 PRs between changes. No PR at last check. Never wait for CI.
 
 ## VibeLight

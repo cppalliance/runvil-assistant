@@ -52,6 +52,9 @@ fn correction(tools: &Tools, call: &ToolCall) -> &'static str {
         return "This tool is unavailable. Use a tool offered for this turn.";
     }
     match call.name.as_str() {
+        "SearchAttachment" => {
+            "SearchAttachment needs one exact attachment path and a short text query. No project files or other options are allowed."
+        }
         "Grep" => {
             "Grep needs an unambiguous search path, a pattern and valid options. Use an exact attachment path or an available project path."
         }
@@ -87,6 +90,7 @@ pub(super) async fn review(
         Operation::ListDir { .. } => "The user declined this directory listing.",
         Operation::Glob { .. } => "The user declined this file search.",
         Operation::Grep { .. } => "The user declined this content search.",
+        Operation::SearchAttachment { .. } => "The user declined this passage search.",
         Operation::Read { .. } => "The user declined this file read.",
     };
     let (decision, wait) = oneshot::channel();

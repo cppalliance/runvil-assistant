@@ -331,6 +331,12 @@ fn progress(
                     command,
                     directory,
                 },
+                Operation::SearchAttachment { path, query } => Event::Passages {
+                    id,
+                    step,
+                    path,
+                    query,
+                },
                 Operation::Grep {
                     project,
                     path,

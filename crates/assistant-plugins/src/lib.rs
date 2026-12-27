@@ -12,6 +12,7 @@ use runvil_vfs::{Access, MemoryBackend, Origin, VfsError, VfsOp, VfsOutcome, Vfs
 use tokio::sync::{mpsc, oneshot};
 
 mod operation;
+mod passages;
 mod project;
 pub use operation::Operation;
 pub use project::Project;
@@ -194,6 +195,9 @@ impl Tools {
             });
         }
         describe_tools(&mut offers, project.is_some(), !attachments.is_empty());
+        if !attachments.is_empty() {
+            offers.push(passages::offer());
+        }
         Ok(Self {
             offers,
             requests: tx,
@@ -248,7 +252,8 @@ impl Tools {
                 path,
                 project: None,
                 ..
-            } => Workspace::Attachment(path),
+            }
+            | Operation::SearchAttachment { path, .. } => Workspace::Attachment(path),
             Operation::Read { project: None, .. } | Operation::Shell { .. } => Workspace::Temporary,
         };
         let (result, response) = oneshot::channel();
@@ -375,13 +380,11 @@ fn worker(
         return;
     }
     while let Some(request) = requests.blocking_recv() {
-        if let Some(handler) = handlers.iter().find(|h| h.offer.name == request.call.name) {
-            runtime.block_on(execute(request, handler, vfs));
-        }
+        runtime.block_on(execute(request, &handlers, vfs));
     }
 }
 
-async fn execute(request: Request, handler: &Handler, vfs: &VfsRef) {
+async fn execute(request: Request, handlers: &[Handler], vfs: &VfsRef) {
     let Request {
         call,
         mut result,
@@ -406,31 +409,50 @@ async fn execute(request: Request, handler: &Handler, vfs: &VfsRef) {
         read: AtomicBool::new(false),
         listed: AtomicBool::new(false),
     };
-    let origin = ToolCallOrigin::new("chat", ToolCaller::Model);
-    let context = ToolContext::new(&handler.id, &origin, &files);
-    let task = handler.pack.call(context, call.arguments.into());
     let answer = tokio::select! {
         biased;
         () = result.closed() => return,
-        output = tokio::time::timeout(Duration::from_secs(30), task) => match output {
-            Ok(Ok(_)) if call.name == "Read" && !files.read.load(Ordering::Relaxed) => {
-                Err("Could not read this file. Check the path and file type.")
-            }
-            Ok(Ok(_)) if call.name == "Grep" && !files.listed.load(Ordering::Relaxed) && !files.read.load(Ordering::Relaxed) => {
-                Err("Could not search file contents. Check the path, pattern and options.")
-            }
-            Ok(Ok(_)) if call.name == "Glob" && !files.listed.load(Ordering::Relaxed) => {
-                Err("Could not search file names. Check the pattern and directory.")
-            }
-            Ok(Ok(_)) if call.name == "ListDir" && !files.listed.load(Ordering::Relaxed) => {
-                Err("Could not list this directory. Check the project and path.")
-            }
-            Ok(Ok(output)) => Ok(output.text().to_owned()),
-            Ok(Err(_)) => Err("The plugin rejected the call."),
-            Err(_) => Err("Tool timed out."),
-        },
+        output = tokio::time::timeout(Duration::from_secs(30), dispatch(handlers, call, &files)) =>
+            output.unwrap_or(Err("Tool timed out.")),
     };
     let _ = result.send(answer);
+}
+
+async fn dispatch(
+    handlers: &[Handler],
+    call: ToolCall,
+    files: &Files,
+) -> Result<String, &'static str> {
+    if call.name == passages::NAME {
+        return passages::search(&call, files).await;
+    }
+    let handler = handlers
+        .iter()
+        .find(|h| h.offer.name == call.name)
+        .ok_or("Tool unavailable.")?;
+    let origin = ToolCallOrigin::new("chat", ToolCaller::Model);
+    let context = ToolContext::new(&handler.id, &origin, files);
+    let output = handler.pack.call(context, call.arguments.into()).await;
+    match output {
+        Ok(_) if call.name == "Read" && !files.read.load(Ordering::Relaxed) => {
+            Err("Could not read this file. Check the path and file type.")
+        }
+        Ok(_)
+            if call.name == "Grep"
+                && !files.listed.load(Ordering::Relaxed)
+                && !files.read.load(Ordering::Relaxed) =>
+        {
+            Err("Could not search file contents. Check the path, pattern and options.")
+        }
+        Ok(_) if call.name == "Glob" && !files.listed.load(Ordering::Relaxed) => {
+            Err("Could not search file names. Check the pattern and directory.")
+        }
+        Ok(_) if call.name == "ListDir" && !files.listed.load(Ordering::Relaxed) => {
+            Err("Could not list this directory. Check the project and path.")
+        }
+        Ok(output) => Ok(output.text().to_owned()),
+        Err(_) => Err("The plugin rejected the call."),
+    }
 }
 
 #[cfg(test)]
@@ -669,7 +691,8 @@ mod tests {
         let read = shell.run(&call("cat /note /end")).await.unwrap();
         assert_eq!(read.exit_code, Some(0));
         assert_eq!(read.output, "original tail\n");
-        assert_eq!(shell.offers().len(), 3);
+        assert_eq!(shell.offers().len(), 4);
+        assert_eq!(shell.offers()[3].name, "SearchAttachment");
         assert_eq!(shell.offers()[2].name, "Grep");
         assert_eq!(shell.offers()[0].name, "Shell");
         assert_eq!(shell.offers()[1].name, "Read");

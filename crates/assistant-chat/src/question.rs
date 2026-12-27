@@ -72,8 +72,8 @@ impl Question {
     }
 
     /// Provide a private copy for approved tools. Initially the model
-    /// receives only its name, virtual path and size. Approving a Read, Grep or
-    /// Shell request can send any part of this file to the model.
+    /// receives only its name, virtual path and size. Approving a read,
+    /// search or Shell request can send parts of this file to the model.
     #[must_use]
     pub fn with_tool_file(mut self, name: String, contents: String) -> Self {
         self.on_request.insert(name.clone());
@@ -123,7 +123,7 @@ impl Question {
             if self.on_request.contains(name) {
                 blocks.push(MessageBlock::text(format!(
                     "\n\nAttached file: {name} ({} bytes)\nAvailable this turn at /{name}. \
-                     Use Grep to find matches or Read with offset and limit for specific lines. Tools require approval.",
+                     Use SearchAttachment to rank passages by keywords, Grep to find matches or Read with offset and limit for specific lines. Tools require approval.",
                     contents.len()
                 )));
                 continue;

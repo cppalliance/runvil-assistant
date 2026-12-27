@@ -172,6 +172,12 @@ pub(super) enum Event {
         command: String,
         directory: String,
     },
+    Passages {
+        id: String,
+        step: u32,
+        path: String,
+        query: String,
+    },
     Grep {
         id: String,
         step: u32,

@@ -9,6 +9,13 @@ pub enum Operation {
         /// Virtual working directory.
         directory: String,
     },
+    /// Rank passages from one approved temporary attachment.
+    SearchAttachment {
+        /// Exact path of this turn's copy.
+        path: String,
+        /// Terms used for lexical ranking.
+        query: String,
+    },
     /// Inspect the names below one project directory.
     ListDir {
         /// Project shown in the approval card.
@@ -57,6 +64,10 @@ fn visible(value: &str) -> bool {
         .any(|c| c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
 }
 
+fn unambiguous(path: &str, project: bool) -> bool {
+    visible(path) && !(project && path == "/project")
+}
+
 fn grep(
     call: &ToolCall,
     project: Option<&crate::Project>,
@@ -68,7 +79,7 @@ fn grep(
     // A file literally named "project" can collide with the project
     // root. Never interpret a request for that copy as a disk search.
     let project = if attachments.iter().any(|file| file == path) {
-        if !visible(path) || (project.is_some() && path == "/project") {
+        if !unambiguous(path, project.is_some()) {
             return None;
         }
         None
@@ -140,6 +151,23 @@ impl Operation {
                 (!command.trim().is_empty() && command.len() <= 16 * 1024).then(|| Self::Shell {
                     command: command.into(),
                     directory: directory.into(),
+                })
+            }
+            crate::passages::NAME => {
+                let path = args.get("path")?.as_str()?;
+                let query = args.get("query")?.as_str()?;
+                if args.len() != 2
+                    || !unambiguous(path, project.is_some())
+                    || !attachments.iter().any(|file| file == path)
+                    || query.trim().is_empty()
+                    || query.len() > 4096
+                    || !visible(query)
+                {
+                    return None;
+                }
+                Some(Self::SearchAttachment {
+                    path: path.into(),
+                    query: query.into(),
                 })
             }
             "Grep" => grep(call, project, attachments),

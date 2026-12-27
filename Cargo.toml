@@ -9,6 +9,7 @@ rust-version = "1.95"
 repository = "https://github.com/cppalliance/runvil-assistant"
 
 [workspace.dependencies]
+plugin-rag = { git = "https://github.com/cppalliance/runvil-plugin-rag", rev = "678a09a5327e31215625460232cb4ef20318999c", version = "0.1.0", default-features = false }
 plugin-std = { git = "https://github.com/cppalliance/runvil-plugin-std", rev = "c3826b4566ae4148898f1d56881dd2eaa15acb4a", version = "0.1.0", default-features = false }
 base64 = "0.22.1"
 assistant-plugins = { path = "crates/assistant-plugins", version = "0.1.0" }

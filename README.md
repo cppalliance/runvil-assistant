@@ -284,6 +284,17 @@ approval shows a pattern such as `*.rs` and a directory such as
 `/project/src`. The plugin searches names in that directory and below it.
 Only matching paths go back to the model. Expand **Searched files** to see them.
 
+For a large attachment, try “Find the passages about migration in notes.txt”.
+The model can request **SearchAttachment**. Check the file and search
+terms before choosing **Allow once**. Runvil’s RAG plugin ranks passages
+by keyword (BM25) in a temporary index of that one copy. It needs no
+embedding model or remote search service. Up to three passages of 900
+characters each, including nearby text, can go to the model. A short file
+may fit in a single passage. **Deny** shares no passages. Under
+**Searched files**, expand **SearchAttachment** to inspect what was sent
+with its character positions. Each search uses the current temporary copy,
+including any earlier approved Shell edits. For exact matches use **Grep**.
+
 To find a definition, ask “Find render in the Rust files under src”.
 **Grep** searches contents and needs its own approval. Check the project,
 path, search pattern and options. A directory search includes subfolders

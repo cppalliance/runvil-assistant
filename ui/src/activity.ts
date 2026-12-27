@@ -3,12 +3,15 @@ import { copyButton } from "./clipboard";
 import type { TurnSource } from "./conversation-copy";
 import type { Event } from "./protocol";
 
-type Review = Extract<Event, { kind: "review" | "read" | "listDir" | "glob" | "grep" }>;
+type Review = Extract<Event, { kind: "review" | "read" | "listDir" | "glob" | "grep" | "passages" }>;
 type Output = Extract<Event, { kind: "output" }>;
 
 function describe(event: Review) {
   if (event.kind === "review") {
     return { tool: "Shell", target: event.command, detail: "Working directory " + event.directory };
+  }
+  if (event.kind === "passages") {
+    return { tool: "SearchAttachment", target: event.query, detail: "In-memory file only · " + event.path };
   }
   if (event.kind === "grep") {
     const scope = event.project === null ? "In-memory file only" : "Project " + event.project;
@@ -125,7 +128,7 @@ function toolGroup(first: Review) {
   icon.setAttribute("viewBox", "0 0 20 20");
   icon.classList.add("tool-icon");
   icon.setAttribute("aria-hidden", "true");
-  path.setAttribute("d", first.kind === "glob" || first.kind === "grep"
+  path.setAttribute("d", first.kind === "glob" || first.kind === "grep" || first.kind === "passages"
     ? "M15 8.8a6.2 6.2 0 1 1-12.4 0 6.2 6.2 0 1 1 12.4 0Zm-1.8 4.4 4.3 4.3"
     : first.kind === "listDir"
     ? "M2 5a2 2 0 0 1 2-2h3l3 3h6a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2ZM2 8h16"
@@ -136,11 +139,11 @@ function toolGroup(first: Review) {
   const label = document.createTextNode("");
   summary.append(icon, label);
   const paths = new Set<string>();
-  const counts = new Map<Exclude<Review["kind"], "grep">, number>();
+  const counts = new Map<Exclude<Review["kind"], "grep" | "passages">, number>();
 
   function append(request: Review, item: HTMLDetailsElement) {
     if (request.kind === "read") paths.add(request.path);
-    const category = request.kind === "grep" ? "glob" : request.kind;
+    const category = request.kind === "grep" || request.kind === "passages" ? "glob" : request.kind;
     counts.set(category, category === "read" ? paths.size : (counts.get(category) ?? 0) + 1);
     const parts = Array.from(counts, ([kind, total], index) => {
       const count = total.toString();
@@ -258,6 +261,7 @@ export function activity(model: string, filenames: string[], source: TurnSource)
       listDir: ["Directory listing approval", "Allow Runvil to list this directory?", "Listing files…"],
       glob: ["File search approval", "Allow Runvil to search file names?", "Searching files…"],
       grep: ["Content search approval", "Allow Runvil to search file contents?", "Searching file contents…"],
+      passages: ["Passage search approval", "Allow Runvil to find relevant passages?", "Searching file contents…"],
     } as const;
     const [label, question, running] = copy[event.kind];
     const card = document.createElement("section");
@@ -267,7 +271,10 @@ export function activity(model: string, filenames: string[], source: TurnSource)
     const heading = document.createElement("h2");
     heading.textContent = question;
     const note = document.createElement("p");
-    if (event.kind === "grep" && event.project === null) {
+    if (event.kind === "passages") {
+      note.textContent = tool + " · " + detail
+        + ". Runvil will rank passages by keyword in this copy. Up to 3 passages of 900 characters each, including surrounding text, will be sent to the model.";
+    } else if (event.kind === "grep" && event.project === null) {
       note.textContent = "Grep · " + detail + ". Only this temporary file will be searched. Results sent to the model can include matching lines and surrounding text.";
     } else if (event.kind === "grep") {
       note.textContent = "Grep · " + detail
@@ -318,6 +325,7 @@ export function activity(model: string, filenames: string[], source: TurnSource)
     if (request.kind !== "review") {
       const result = document.createElement("div");
       result.className = "shell-result";
+      if (request.kind === "passages") result.classList.add("passages");
       result.append(shellLine(event.text, false));
       item.group.append(result);
     } else {

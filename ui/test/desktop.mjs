@@ -98,7 +98,7 @@ async function provider(t) {
         index, id: "call" + index, type: "function",
         function: typeof command === "string"
           ? { name: "Shell", arguments: JSON.stringify({ command }) }
-          : { name: "pattern" in command ? "Grep" : "glob_pattern" in command ? "Glob" : "target_directory" in command ? "ListDir" : "Read",
+          : { name: "query" in command ? "SearchAttachment" : "pattern" in command ? "Grep" : "glob_pattern" in command ? "Glob" : "target_directory" in command ? "ListDir" : "Read",
               arguments: JSON.stringify(command) },
       }));
       commands = [];
@@ -169,7 +169,23 @@ async function start(cleanup, profile, fixture, binary) {
   page.setDefaultTimeout(8000);
   await page.waitForURL("http://127.0.0.1:*/");
   const origin = page.url();
-  await page.waitForFunction(() => document.getElementById("connection")?.textContent === "");
+  // WebView2 can suspend animation frames while the window is covered.
+  // The connection is independent of paint. Keep the same deadline and
+  // report only startup state on failure, never credentials or user text.
+  try {
+    await page.waitForFunction(() => document.getElementById("connection")?.textContent === "",
+      undefined, { polling: 100 });
+  } catch (cause) {
+    const state = await page.evaluate(() => {
+      const status = document.getElementById("connection")?.textContent;
+      return {
+        ready: document.readyState, visibility: document.visibilityState,
+        connected: status === "", missing: status === undefined,
+        disconnected: status === "Disconnected",
+      };
+    }).catch(() => "window unavailable");
+    throw new Error("Desktop did not connect: " + JSON.stringify(state), { cause });
+  }
   return { page, async close(useTitlebar = false) {
     if (useTitlebar) {
       await page.getByRole("button", { name: "Close window" }).click();
