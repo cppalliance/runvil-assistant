@@ -57,7 +57,11 @@ pub(super) enum Command {
 pub(super) enum Event {
     Ready {
         drafts: Option<Drafts>,
+        unsaved: bool,
         models: std::collections::BTreeMap<String, String>,
+    },
+    Storage {
+        unsaved: bool,
     },
     Review {
         id: String,

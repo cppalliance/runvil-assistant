@@ -83,8 +83,15 @@ const allChats: Chat[] = [];
 const warning = element("draft-warning", HTMLElement);
 let restored = false;
 let writable = false;
+let oversized = false;
+let unsaved = false;
 
-function warn(message: string) {
+function draftWarning() {
+  let message = "";
+  if (!writable) message = "Drafts unavailable. This window will keep changes in memory.";
+  else if (oversized) message = "Drafts are too large to save. Shorten or clear a draft.";
+  else if (unsaved) message = "Couldn’t save drafts. Keep this window open. Your next edit will retry.";
+  if (warning.textContent === message) return;
   warning.hidden = !message;
   warning.textContent = message;
 }
@@ -97,17 +104,14 @@ function remember() {
     items: open.map(({ text, model }) => ({ text, model })),
     selected: selected === -1 ? null : selected,
   };
-  if (new TextEncoder().encode(JSON.stringify(snapshot)).length > 760 * 1024) {
-    warn("Drafts are too large to save. Shorten or clear a draft.");
-    return;
-  }
-  warn("");
-  transmit({ kind: "remember", drafts: snapshot });
+  oversized = new TextEncoder().encode(JSON.stringify(snapshot)).length > 760 * 1024;
+  draftWarning();
+  if (!oversized) transmit({ kind: "remember", drafts: snapshot });
 }
 
 function restore(savedDrafts: Drafts | null) {
   writable = savedDrafts !== null;
-  if (!writable) warn("Drafts unavailable. This window will keep changes in memory.");
+  draftWarning();
   if (!restored && savedDrafts) {
     // Preserve text already entered while waiting for the first handshake.
     const current = active;
@@ -382,8 +386,14 @@ function finish(label: string, restore: boolean) {
 }
 
 function receive(event: Event) {
+  if (event.kind === "storage") {
+    unsaved = event.unsaved;
+    draftWarning();
+    return;
+  }
   if (event.kind === "ready") {
     online = true;
+    unsaved = event.unsaved;
     saved = event.models;
     defaultModel = saved.default ?? "";
     restore(event.drafts);

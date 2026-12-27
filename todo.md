@@ -6,10 +6,10 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Make it clear when local draft storage fails after launch. Keep text in
-memory, retain the writer lease, and try the latest snapshot on the next
-edit. Clear the warning only after a confirmed recovery. Reproduce the
-failure in an isolated temporary profile and verify recovery on disk.
+Rename a chat from the sidebar or with Ctrl+Alt+R. Follow the installed
+sidebarElectron.renameThread dialog. Escape cancels, Save updates search
+and the sidebar without changing the prompt. A named draft keeps its title
+across edits and desktop relaunch. Preserve old draft data.
 
 ## Where to resume
 
@@ -18,7 +18,8 @@ completed exchanges in memory and recover the composer on errors.
 The context ring uses the last response's total token count and the Runvil
 model profile's limit. It hides when either is missing or the model changes.
 Unsent first messages persist under the app's local data folder. Select a
-draft, edit it, close and relaunch. No attachment bytes or history saved.
+draft, edit it, close and relaunch. A failed write keeps the lease and
+warns until a later edit saves. No attachment bytes or history saved.
 The test redirects RUNVIL_ASSISTANT_DATA_DIR into a temporary profile. The
 picker lists saved Runvil roles and recent choices as well as manual entry.
 The composer accepts one explicit UTF-8 file up to 64 KB. Completed
@@ -37,7 +38,7 @@ Ctrl+K searches chat titles and draft text. The desktop supports Ctrl+B,
 Ctrl+Shift+S, Ctrl+Alt+Left and Right, bracket
 equivalents and Ctrl+Alt+A for the next chat waiting for approval.
 Long replies can be read while streaming. Scroll to bottom resumes following.
-Check Actions and PR feedback after each commit. Green through 9f1c05b.
+Check Actions and PR feedback after each commit. Green through 63e43a9.
 The real WebView2 test uses a temporary standard
 user on disposable GitHub runners, with its own profile. Verify each push.
 
@@ -66,7 +67,7 @@ and transitions in the running app.
 
 - Resume a full conversation and recover after a broken socket.
 - Let the user find models through the Runvil client, where supported.
-- Explicitly discard a draft without selecting and clearing its text.
+- Delete a chat with confirmation. Look for sidebarElectron.deleteThreadDialog.
 - Leave GitHub login and other expensive optional integrations until late.
 
 Re-rank after each delivery and remove completed items.

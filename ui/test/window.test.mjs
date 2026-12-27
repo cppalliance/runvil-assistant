@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:http";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, rmdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -360,6 +360,29 @@ async function checkFormattedReply(page, prompt, fixture) {
   }
 }
 
+async function checkDraftFailure(page, editor, path) {
+  // Wait until the preceding edit is on disk. Block replacement in this
+  // disposable profile without relying on administrator or ACL behavior.
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (!(await readFile(path, "utf8")).includes("Written while offline")) break;
+    await delay(50);
+  }
+  assert.doesNotMatch(await readFile(path, "utf8"), /Written while offline/);
+  const previous = path + ".before";
+  await rename(path, previous);
+  await mkdir(path);
+  await editor.fill("Still here");
+  const warning = page.getByRole("alert");
+  await warning.getByText(/Couldn’t save drafts/).waitFor();
+  assert.equal(await editor.inputValue(), "Still here");
+  assert.match(await readFile(previous, "utf8"), /First draft/);
+  await rmdir(path);
+  await rename(previous, path);
+  await editor.fill("Still here after recovery");
+  await warning.waitFor({ state: "hidden" });
+  assert.match(await readFile(path, "utf8"), /Still here after recovery/);
+}
+
 async function start(cleanup, profile, fixture) {
   const webview = await mkdtemp(join(profile, "browser-"));
   const reservation = createServer();
@@ -583,6 +606,7 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   assert.equal(await second.page.getByRole("button", { name: "Written while offline" }).count(), 0);
   await second.page.getByRole("button", { name: "First draft" }).click();
   assert.equal(await editor.inputValue(), "First draft\nline two");
+  await checkDraftFailure(second.page, editor, path);
   await second.close();
   assert.doesNotMatch(await readFile(path, "utf8"), /Written while offline/);
 });

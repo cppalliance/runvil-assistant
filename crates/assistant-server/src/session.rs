@@ -9,7 +9,7 @@ use axum::extract::ws::{Message, WebSocket};
 use tokio::sync::{Mutex, mpsc, oneshot, watch};
 use tokio::time;
 
-use crate::drafts::Updates;
+use crate::drafts::{Snapshots, Updates};
 use crate::protocol::{Command, Event};
 
 const WRITE_LIMIT: Duration = Duration::from_secs(1);
@@ -37,7 +37,7 @@ async fn send(socket: &mut WebSocket, event: &Event) -> Option<()> {
         .ok()
 }
 
-async fn receive(socket: &mut WebSocket, updates: &Updates) -> Option<Command> {
+async fn receive(socket: &mut WebSocket, updates: &Snapshots) -> Option<Command> {
     loop {
         match socket.recv().await?.ok()? {
             Message::Text(text) => match serde_json::from_str(&text).ok()? {
@@ -58,7 +58,7 @@ async fn session(
     socket: &mut WebSocket,
     chats: Histories,
     token: String,
-    updates: Updates,
+    mut updates: Updates,
 ) -> Option<()> {
     // Host and Origin protect the browser boundary. Only the window started
     // by this process receives the credential to use this user's models.
@@ -72,9 +72,26 @@ async fn session(
     let models = time::timeout(Duration::from_secs(3), assistant_chat::saved_models())
         .await
         .unwrap_or_default();
-    let drafts = updates.borrow().clone();
-    send(socket, &Event::Ready { models, drafts }).await?;
+    let drafts = updates.snapshots.borrow().clone();
+    let unsaved = *updates.failure.borrow_and_update();
+    send(
+        socket,
+        &Event::Ready {
+            models,
+            drafts,
+            unsaved,
+        },
+    )
+    .await?;
     loop {
+        let next = tokio::select! {
+            Ok(()) = updates.failure.changed() => {
+                let unsaved = *updates.failure.borrow_and_update();
+                send(socket, &Event::Storage { unsaved }).await?;
+                continue;
+            }
+            command = receive(socket, &updates.snapshots) => command?,
+        };
         // A stop can arrive just after its answer. It must never affect the next turn.
         let Command::Ask {
             thread,
@@ -82,7 +99,7 @@ async fn session(
             model,
             prompt,
             file,
-        } = receive(socket, &updates).await?
+        } = next
         else {
             continue;
         };
@@ -111,7 +128,7 @@ async fn session(
                 id,
                 model,
                 question,
-                &updates,
+                &mut updates,
             )
             .await?
         };
@@ -125,7 +142,7 @@ async fn turn(
     id: String,
     model: String,
     question: Question,
-    updates: &Updates,
+    updates: &mut Updates,
 ) -> Option<Event> {
     let (tx, mut rx) = mpsc::channel(128);
     let mut review = None;
@@ -151,7 +168,11 @@ async fn turn(
                 });
             }
             Some(update) = rx.recv() => forward(socket, &id, update, &mut review).await?,
-            command = receive(socket, updates) => match command? {
+            Ok(()) = updates.failure.changed() => {
+                let unsaved = *updates.failure.borrow_and_update();
+                send(socket, &Event::Storage { unsaved }).await?;
+            }
+            command = receive(socket, &updates.snapshots) => match command? {
                 Command::Stop { id: target } if target == id => return Some(Event::Stopped { id }),
                 Command::Decide { id: target, step, allow } if target == id => {
                     if let Some((_, respond)) = review.take_if(|(pending, _)| *pending == step) {
