@@ -142,10 +142,15 @@ function indicator(model: string) {
   observer.observe(status);
   document.addEventListener("visibilitychange", refresh);
 
-  function show(label = "Thinking") {
-    status.textContent = label;
-    thinking = label === "Thinking";
+  let stopping = false;
+  function show(label?: string) {
+    status.textContent = stopping ? "Stopping…" : label ?? "Thinking";
+    thinking = !stopping && label === undefined;
     refresh();
+  }
+  function stop() {
+    stopping = true;
+    show();
   }
   function finish(label: string) {
     observer.disconnect();
@@ -155,7 +160,7 @@ function indicator(model: string) {
     status.textContent = label;
   }
   show();
-  return { status, show, finish };
+  return { status, show, finish, stop };
 }
 
 export function activity(model: string, filenames: string[]): {
@@ -167,7 +172,7 @@ export function activity(model: string, filenames: string[]): {
   end: (label: string) => void;
 } {
   const element = document.createElement("div");
-  const { status, show, finish } = indicator(model);
+  const { status, show, finish, stop } = indicator(model);
   const history = details("");
   history.group.className = "history";
   history.group.open = true;
@@ -285,5 +290,5 @@ export function activity(model: string, filenames: string[]): {
     }
   }
 
-  return { element, stop: () => { show("Stopping…"); }, update, review, output, end };
+  return { element, stop, update, review, output, end };
 }

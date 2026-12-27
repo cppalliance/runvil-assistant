@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use assistant_chat::{Activity, Conversation, ModelSettings, Operation, Question};
+use assistant_chat::{Activity, Answer, Conversation, ModelSettings, Operation, Question};
 use axum::extract::ws::{Message, WebSocket};
 use tokio::sync::{Mutex, mpsc, oneshot, watch};
 use tokio::time;
@@ -147,7 +147,7 @@ async fn session(
                 Attachment::Image { data } => question.with_image(data),
             };
         }
-        let event = {
+        let closing = {
             let Ok(mut histories) = chats.try_lock() else {
                 send(
                     socket,
@@ -169,7 +169,9 @@ async fn session(
             )
             .await?
         };
-        send(socket, &event).await?;
+        for event in closing {
+            send(socket, &event).await?;
+        }
     }
 }
 
@@ -180,63 +182,83 @@ async fn turn(
     model: ModelSettings,
     question: Question,
     inbox: &mut Inbox,
-) -> Option<Event> {
+) -> Option<Vec<Event>> {
     let (tx, mut rx) = mpsc::channel(128);
     let mut review = None;
-    let answer = chat.ask(model, question, tx);
-    tokio::pin!(answer);
-    loop {
-        tokio::select! {
-            result = &mut answer => {
-                while let Ok(update) = rx.try_recv() {
-                    if matches!(update, Activity::Output { .. } | Activity::Update(_)) {
-                        forward(socket, &id, update, &mut review).await?;
-                    }
+    let result = {
+        let answer = chat.ask(model, question, tx);
+        tokio::pin!(answer);
+        loop {
+            tokio::select! {
+                result = &mut answer => break Some(result),
+                Some(update) = rx.recv() => {
+                    let event = progress(&id, update, &mut review);
+                    send(socket, &event).await?;
                 }
-                return Some(match result {
-                    Ok(reply) => Event::Answer {
-                        id,
-                        text: reply.text,
-                        partial: reply.partial,
-                        tokens: reply.tokens,
-                        window: reply.window,
-                    },
-                    Err(message) => Event::Failed { id, message: message.into() },
-                });
+                incoming = inbox.next(socket) => match incoming? {
+                    Incoming::Notify(event) => send(socket, &event).await?,
+                    Incoming::Command(command) => match command {
+                        Command::Stop { id: target } if target == id => break None,
+                        Command::Decide { id: target, step, allow } if target == id => {
+                            if let Some((_, respond)) = review.take_if(|(pending, _)| *pending == step) {
+                                let _ = respond.send(allow);
+                            }
+                        }
+                        Command::RemoveProject { id } => {
+                            send(socket, &Event::ProjectRemoved { id, removed: false }).await?;
+                        }
+                        Command::Delete { thread } => {
+                            send(socket, &Event::Deletion { thread, removed: false }).await?;
+                        }
+                        Command::AddProject | Command::Remember { .. } | Command::Browse { .. } | Command::Inspect { .. } | Command::CancelBrowse
+                            | Command::Stop { .. } | Command::Decide { .. } => (),
+                        Command::Ask { id: extra, .. } => send(socket, &Event::Failed { id: extra, message: "Wait for this reply or stop it first.".into() }).await?,
+                    }
+                },
             }
-            Some(update) = rx.recv() => forward(socket, &id, update, &mut review).await?,
-            incoming = inbox.next(socket) => match incoming? {
-                Incoming::Notify(event) => send(socket, &event).await?,
-                Incoming::Command(command) => match command {
-                Command::Stop { id: target } if target == id => return Some(Event::Stopped { id }),
-                Command::Decide { id: target, step, allow } if target == id => {
-                    if let Some((_, respond)) = review.take_if(|(pending, _)| *pending == step) {
-                        let _ = respond.send(allow);
-                    }
-                }
-                Command::RemoveProject { id } => {
-                    send(socket, &Event::ProjectRemoved { id, removed: false }).await?;
-                }
-                Command::Delete { thread } => {
-                    send(socket, &Event::Deletion { thread, removed: false }).await?;
-                }
-                Command::AddProject | Command::Remember { .. } | Command::Browse { .. } | Command::Inspect { .. } | Command::CancelBrowse
-                    | Command::Stop { .. } | Command::Decide { .. } => (),
-                Command::Ask { id: extra, .. } => send(socket, &Event::Failed { id: extra, message: "Wait for this reply or stop it first.".into() }).await?,
-                }
-            },
         }
-    }
+    };
+    Some(finish(id, result, rx))
 }
 
-async fn forward(
-    socket: &mut WebSocket,
+// Inference has stopped. A result may have been queued just before Stop
+// won the select. Keep those records in order, without waiting for a
+// sender, presenting another approval or replaying stale preview text.
+fn finish(
+    id: String,
+    result: Option<Result<Answer, &'static str>>,
+    mut rx: mpsc::Receiver<Activity>,
+) -> Vec<Event> {
+    let mut events = Vec::new();
+    while let Ok(update) = rx.try_recv() {
+        if matches!(update, Activity::Output { .. } | Activity::Update(_)) {
+            events.push(progress(&id, update, &mut None));
+        }
+    }
+    events.push(match result {
+        Some(Ok(reply)) => Event::Answer {
+            id,
+            text: reply.text,
+            partial: reply.partial,
+            tokens: reply.tokens,
+            window: reply.window,
+        },
+        Some(Err(message)) => Event::Failed {
+            id,
+            message: message.into(),
+        },
+        None => Event::Stopped { id },
+    });
+    events
+}
+
+fn progress(
     id: &str,
     update: Activity,
     review: &mut Option<(u32, oneshot::Sender<bool>)>,
-) -> Option<()> {
+) -> Event {
     let id = id.to_owned();
-    let event = match update {
+    match update {
         Activity::Preview(text) => Event::Preview { id, text },
         Activity::Update(text) => Event::Update { id, text },
         Activity::Review {
@@ -321,6 +343,46 @@ async fn forward(
             exit,
             text,
         },
-    };
-    send(socket, &event).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stop_preserves_queued_results_and_discards_new_reviews() {
+        let (tx, rx) = mpsc::channel(4);
+        let (decision, mut pending) = oneshot::channel();
+        tx.try_send(Activity::Output {
+            step: 1,
+            approved: true,
+            failed: false,
+            exit: Some(0),
+            text: "done".into(),
+        })
+        .unwrap();
+        tx.try_send(Activity::Preview("partial".into())).unwrap();
+        tx.try_send(Activity::Update("Second step".into())).unwrap();
+        tx.try_send(Activity::Review {
+            step: 2,
+            operation: Operation::Shell {
+                command: "pwd".into(),
+                directory: "/".into(),
+            },
+            decision,
+        })
+        .unwrap();
+
+        let events = finish("turn".into(), None, rx);
+        assert!(matches!(events.as_slice(), [
+            Event::Output { step: 1, outcome: Outcome::Completed, text, .. },
+            Event::Update { .. },
+            Event::Stopped { id },
+        ] if text == "done" && id == "turn"));
+        assert_eq!(
+            pending.try_recv(),
+            Err(oneshot::error::TryRecvError::Closed)
+        );
+    }
 }

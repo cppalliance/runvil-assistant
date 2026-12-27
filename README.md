@@ -153,8 +153,10 @@ If you're in another chat, the composer and sidebar tooltip identify
 the pending request, such as **File read approval** or **Command approval**.
 Press **Ctrl+Alt+A** to focus it without submitting or discarding your draft.
 **Allow once** applies to that request. **Deny** returns the refusal to the
-model. **Stop** ends the turn, including any outstanding approval. Each turn
-can request up to 12 tool calls.
+model. **Stop** ends the turn, including any outstanding approval.
+Expand **Stopped** to see completed results and public updates. If a tool
+was still running, a missing result leaves its outcome uncertain.
+Each turn can request up to 12 tool calls.
 
 Ask “What files are in this project?” to let the model request **ListDir**.
 Its approval shows the directory, whether subfolders are included and
