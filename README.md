@@ -224,9 +224,11 @@ effort choice is never silently replaced.
 
 Switching back to a model immediately restores
 its known options. After reconnecting or successfully loading a catalog,
-the app disables the saved choice until the model confirms it. If the
-level is no longer supported, choose **Default** or another available
-level. A failed catalog refresh keeps the previous options.
+the app rechecks your saved choice. While it is unconfirmed, **Send** and
+**Resume** stay disabled. Your message, files and queued follow-ups stay
+in place. You can still stop an active turn. If the level is unavailable,
+choose **Default** or another listed level. A failed catalog refresh
+keeps the previous options.
 A selection applies to each request in the turn,
 including tool follow-ups. Switching models resets the override.
 
@@ -636,7 +638,8 @@ checks long clipboard text, `files` checks on-request sharing,
 `diff-preview` checks numbered changes, literal fallback, Find and source copy,
 `model-tools` checks compatible defaults during a tool call and its follow-up,
 `catalog-reconnect` checks deployment limits and effort after a dropped socket,
-`effort-refresh` checks reasoning choices during provider updates,
+`effort-refresh` checks drafts and reasoning choices during provider updates,
+`queue-effort` checks Stop and Resume when a level disappears,
 `image-copy` checks the clipboard at different zoom levels,
 `escape-stop` checks cancellation and controls that handle Escape first,
 `bookmarks` checks message navigation, `failures` checks provider errors,

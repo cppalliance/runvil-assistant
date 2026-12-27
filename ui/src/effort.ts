@@ -7,12 +7,13 @@ export function effortLabel(level: string): string {
 // an omitted override, even when an advertised level has a similar name.
 export function effortPicker(
   picker: HTMLSelectElement,
-  inspect: (model: string) => void,
+  inspect: (model: string) => boolean,
   change: (level: string | null) => void,
 ): {
   show: (model: string, effort: string | null, busy: boolean) => void;
   receive: (model: string, levels: string[]) => void;
   supports: (model: string, level: string) => boolean;
+  problem: (model: string, level: string | null) => string;
   reload: () => void;
   clear: () => void;
 } {
@@ -21,6 +22,14 @@ export function effortPicker(
   const known = new Map<string, string[]>();
   let selector = "";
   let selected: string | null = null;
+  let inspecting: string | undefined;
+  function supports(model: string, level: string) {
+    return known.get(model)?.includes(level) ?? false;
+  }
+  function checkSelection() {
+    inspecting = selector && !known.has(selector) ? selector : undefined;
+    if (inspecting && !inspect(inspecting)) inspecting = undefined;
+  }
   function render() {
     const choices = known.get(selector) ?? [];
     picker.hidden = !selector || (!choices.length && !selected);
@@ -34,29 +43,35 @@ export function effortPicker(
     picker.value = selected ?? "";
   }
   function clear() {
+    inspecting = undefined;
     known.clear();
     render();
   }
   picker.onchange = () => { change(picker.value || null); };
   return {
-    supports: (model, level) => known.get(model)?.includes(level) ?? false,
+    supports,
+    problem(model, level) {
+      if (level === null || supports(model, level)) return "";
+      return model === inspecting ? "Checking reasoning effort…" : "Choose an available reasoning effort or Default.";
+    },
     clear,
     reload() {
       clear();
-      if (selector) inspect(selector);
+      checkSelection();
     },
     show(model, effort, busy) {
       picker.disabled = busy;
       if (model === selector && effort === selected) return;
       if (selector !== model) {
         selector = model;
-        if (model && !known.has(model)) inspect(model);
+        checkSelection();
       }
       selected = effort;
       render();
     },
     receive(model, levels) {
-      if (model !== selector) return;
+      if (model !== inspecting) return;
+      inspecting = undefined;
       if (levels.length) {
         if (known.size >= 32) {
           const first = known.keys().next();

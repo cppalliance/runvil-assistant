@@ -238,6 +238,7 @@
           </template>
           <p id="draft-warning" class="draft-warning" role="alert" hidden></p>
           <p id="project-warning" class="draft-warning" role="alert" hidden></p>
+          <p id="effort-notice" class="draft-warning" role="status" hidden></p>
           <p id="edit-notice" role="status"></p>
           <div id="project-instructions" class="file" role="group" aria-label="Project instructions for this turn" hidden>
             <small>This turn</small>
@@ -270,7 +271,7 @@
               <span id="model-name">Choose model</span>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4"/></svg>
             </button>
-            <select id="effort" hidden aria-label="Reasoning effort" title="Reasoning effort"></select>
+            <select id="effort" hidden aria-label="Reasoning effort" aria-describedby="effort-notice" title="Reasoning effort"></select>
             <span id="context" class="context" hidden>
               <span class="gauge" role="img" tabindex="0" aria-describedby="context-tip">
                 <svg viewBox="0 0 12 12" aria-hidden="true">

@@ -360,9 +360,8 @@ function markApproval(chat: Chat, approval: string | null) {
   }
 }
 
-const effort = effortPicker(element("effort", HTMLSelectElement), model => {
-  transmit({ kind: "inspect", model });
-}, level => {
+const effortNotice = element("effort-notice", HTMLElement);
+const effort = effortPicker(element("effort", HTMLSelectElement), model => transmit({ kind: "inspect", model }), level => {
   active ??= addChat();
   active.effort = level;
   remember();
@@ -400,14 +399,21 @@ function refresh() {
   queue.hidden = !editing && (!running || stopping || !prompt.value.trim() || !!active?.queue.paused);
   queue.disabled = (!editing && !online) || !!blocked || !prompt.value.trim();
   send.hidden = editing && !running;
-  showQueue(active?.queue, online && !pending, online && running && !stopping);
-  send.disabled = !online || (pending ? !running || stopping : !!blocked || !prompt.value.trim());
   choose.disabled = running;
   mcp.sync(editing ? null : active?.mcp ?? null, online && !pending && !editing);
   showInstructions(editing ? null : active?.instructions?.path ?? null);
   const selector = active?.model || defaultModel;
   modelName.textContent = selector || "Choose model";
   effort.show(online ? selector : "", active?.effort ?? null, running);
+  // A new turn needs a confirmed choice. An in-flight turn keeps the
+  // settings it started with, including while steering or stopping it.
+  const problem = online && !running ? effort.problem(selector, active?.effort ?? null) : "";
+  if (effortNotice.textContent !== problem) {
+    effortNotice.textContent = problem;
+    effortNotice.hidden = !problem;
+  }
+  showQueue(active?.queue, online && !pending && !problem, online && running && !stopping);
+  send.disabled = !online || (pending ? !running || stopping : !!blocked || !!problem || !prompt.value.trim());
   const usage = running ? pending?.usage : active?.usage;
   showContext(usage?.model === selector ? usage : undefined);
   const approval = pending?.view.activity.approval?.ariaLabel ?? null;
@@ -904,7 +910,7 @@ function startTurn(
   context: { mcp: string | null; instructions: Instructions | null } = { mcp: null, instructions: null },
 ): boolean {
   const model = chat.model || defaultModel;
-  if (pending || !online || !model) return false;
+  if (pending || !online || !model || effort.problem(model, chat.effort)) return false;
   const id = crypto.randomUUID();
   const { prompt: text, files, quotes } = message;
   const input: TurnInput = {
@@ -1054,11 +1060,15 @@ function receive(event: Event) {
   }
   if (event.kind === "levels") {
     effort.receive(event.model, event.levels);
+    refresh();
     return;
   }
   if (event.kind === "catalog") {
     catalog.receive(event.id, event.models);
-    if (event.models) effort.reload();
+    if (event.models) {
+      effort.reload();
+      refresh();
+    }
     return;
   }
   if (event.kind === "deletion") {

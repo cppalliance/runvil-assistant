@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { session } from "./desktop.mjs";
 
-test("withdraw old reasoning levels while the new deployment is being inspected", {
+test("keep the draft until the refreshed deployment confirms High or the user chooses Default", {
   skip: process.platform !== "win32", timeout: 45000,
 }, async t => {
   const { fixture, launch } = await session(t);
@@ -12,10 +13,12 @@ test("withdraw old reasoning levels while the new deployment is being inspected"
   let hold = false;
   let release;
   const inspections = [];
+  const asks = [];
   await page.routeWebSocket("**/socket", socket => {
     const server = socket.connectToServer();
     socket.onMessage(frame => {
       const command = JSON.parse(frame);
+      if (command.kind === "ask") asks.push(command);
       if (command.kind === "inspect") {
         inspections.push(command.model);
         if (hold) {
@@ -35,7 +38,30 @@ test("withdraw old reasoning levels while the new deployment is being inspected"
   const picker = page.getByRole("combobox", { name: "Reasoning effort" });
   const options = picker.locator("option:enabled");
   const prompt = page.getByRole("textbox", { name: "Message" });
-  await prompt.fill("Continue here");
+  const send = page.getByRole("button", { name: "Send", exact: true });
+  const checking = page.getByText("Checking reasoning effort…", { exact: true });
+  const unavailable = page.getByText("Choose an available reasoning effort or Default.", { exact: true });
+  const draft = "Continue here";
+  const file = { kind: "text", name: "notes.txt", text: "Keep these notes" };
+  const chip = page.locator("#selected").getByText(file.name, { exact: true });
+  const blocked = async hint => {
+    await hint.waitFor();
+    assert.equal(await picker.inputValue(), "high");
+    assert.deepEqual(await options.allTextContents(), ["Default"]);
+    assert.ok(await picker.locator("option:checked").isDisabled());
+    assert.ok(await send.isDisabled());
+    await prompt.press("Enter");
+    assert.equal(await prompt.inputValue(), draft);
+    assert.ok(await chip.isVisible());
+    assert.equal(await page.locator("article").count(), 0);
+    assert.equal(asks.length, 0);
+    assert.equal(fixture.exchanges.length, 0);
+  };
+  await prompt.fill(draft);
+  await page.locator("#source").setInputFiles({
+    name: file.name, mimeType: "text/plain", buffer: Buffer.from(file.text),
+  });
+  await chip.waitFor();
   await select.click();
   await model.fill("openrouter/openai/gpt-5.4-mini");
   await model.press("Enter");
@@ -70,9 +96,7 @@ test("withdraw old reasoning levels while the new deployment is being inspected"
   await search.waitFor();
   await search.press("Escape");
   await picker.waitFor();
-  assert.equal(await picker.inputValue(), "high");
-  assert.deepEqual(await options.allTextContents(), ["Default"]);
-  assert.ok(await picker.locator("option:checked").isDisabled());
+  await blocked(checking);
   for (let i = 0; i < 100 && !release; i++) await delay(30);
   assert.equal(inspections.at(-1), "openrouter/vendor/fixture");
   assert.ok(release);
@@ -81,6 +105,8 @@ test("withdraw old reasoning levels while the new deployment is being inspected"
   await picker.locator("option[value=low]:enabled").waitFor({ state: "attached" });
   assert.equal(await picker.inputValue(), "high");
   assert.deepEqual(await options.allTextContents(), ["Default", "Low", "High"]);
+  assert.ok(await checking.isHidden());
+  assert.ok(await send.isEnabled());
 
   // The fourth listing removes all overrides. Preserve the explicit
   // selection until the user chooses Default. Never silently change it.
@@ -89,10 +115,26 @@ test("withdraw old reasoning levels while the new deployment is being inspected"
   await search.waitFor();
   await search.press("Escape");
   await picker.waitFor();
-  assert.deepEqual(await options.allTextContents(), ["Default"]);
+  await page.setViewportSize({ width: 390, height: 758 });
+  await blocked(unavailable);
+  if (process.env.ASSISTANT_SCREENSHOT) {
+    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../effort-unavailable.png"), scale: "css" });
+  }
   await picker.selectOption("");
   await picker.waitFor({ state: "hidden" });
-  assert.equal(await prompt.inputValue(), "Continue here");
-  assert.equal(fixture.exchanges.length, 0);
+  assert.ok(await unavailable.isHidden());
+  assert.ok(await send.isEnabled());
+  await prompt.press("Enter");
+  await page.locator(".answer").getByText("Hello", { exact: true }).waitFor();
+  assert.equal(asks.length, 1);
+  assert.equal(asks[0].prompt, draft);
+  assert.deepEqual(asks[0].files, [file]);
+  assert.equal(asks[0].effort, null);
+  assert.equal(fixture.exchanges.length, 1);
+  assert.equal(fixture.exchanges[0].reasoning?.effort, undefined);
+  const stop = page.getByRole("button", { name: "Stop", exact: true });
+  await stop.click();
+  await page.getByText("Stopped", { exact: true }).waitFor();
+  assert.equal(asks.length, 1);
   await desktop.close(true);
 });
