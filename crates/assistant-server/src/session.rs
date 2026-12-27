@@ -72,11 +72,15 @@ async fn ready(
     .unwrap_or_default();
     let (drafts, projects) = updates.initial();
     let unsaved = *updates.failure.borrow_and_update();
+    let (resume, restore) = active
+        .filter(|_| restore)
+        .map(Subscription::restore_with_status)
+        .unzip();
     send(
         socket,
         &Event::Ready {
-            resume: active.map(Subscription::status),
-            restore: active.filter(|_| restore).map(Subscription::restore),
+            resume: resume.or_else(|| active.map(Subscription::status)),
+            restore,
             models,
             providers,
             drafts,

@@ -198,17 +198,32 @@ impl Subscription {
     /// The replay cursor stays in place and the model receives no new request.
     #[must_use]
     pub fn restore(&self) -> Box<RestoredTurn> {
+        self.restore_with_status().1
+    }
+
+    /// Restore the composer and its replay boundary at the same instant.
+    /// Use this pair when a window needs both parts of a reload.
+    #[must_use]
+    pub fn restore_with_status(&self) -> (Resume, Box<RestoredTurn>) {
+        // Copy immutable attachments outside both locks. A terminal event can
+        // clear a review and steering together while this copy is in progress.
+        let input = self.input.as_ref().clone();
         let saved = self.follow_up.borrow();
-        Box::new(RestoredTurn {
-            input: self.input.as_ref().clone(),
+        let timeline = self.cursor.snapshot();
+        let status = timeline.status(&input.id);
+        let steering = timeline.restored_steering(&saved.queue);
+        let elapsed_ms = timeline
+            .finished_ms
+            .unwrap_or_else(|| elapsed_ms(self.started));
+        drop(timeline);
+        let restored = RestoredTurn {
+            input,
             follow_up: saved.text.clone(),
             queue: saved.queue.clone(),
-            steering: self.cursor.restored_steering(&saved.queue),
-            elapsed_ms: self
-                .cursor
-                .finished_ms()
-                .unwrap_or_else(|| elapsed_ms(self.started)),
-        })
+            steering,
+            elapsed_ms,
+        };
+        (status, Box::new(restored))
     }
 
     /// Get the next public item or preview. Safe to cancel while waiting.

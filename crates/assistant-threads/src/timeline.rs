@@ -44,6 +44,22 @@ impl Timeline {
     pub(super) fn finished(&self) -> bool {
         self.items.last().is_some_and(|event| event.is_terminal())
     }
+
+    pub(super) fn status(&self, id: &str) -> Resume {
+        Resume {
+            id: id.to_owned(),
+            approval: self.approval,
+            steering: self.steering.as_ref().map(|row| row.id.clone()),
+            through: u32::try_from(self.items.len()).unwrap_or(u32::MAX),
+        }
+    }
+
+    // A queue edit can reuse the original id. A reload must only lock the
+    // admitted text, even if another row carries identical words.
+    pub(super) fn restored_steering(&self, queue: &[QueuedText]) -> Option<String> {
+        let admitted = self.steering.as_ref()?;
+        queue.contains(admitted).then(|| admitted.id.clone())
+    }
 }
 
 pub(super) struct Cursor {
@@ -53,8 +69,8 @@ pub(super) struct Cursor {
 }
 
 impl Cursor {
-    pub(super) fn finished_ms(&self) -> Option<u32> {
-        self.feed.borrow().finished_ms
+    pub(super) fn snapshot(&self) -> watch::Ref<'_, Timeline> {
+        self.feed.borrow()
     }
 
     pub(super) fn open(feed: &watch::Receiver<Timeline>, seen: usize) -> Option<Self> {
@@ -70,21 +86,7 @@ impl Cursor {
     }
 
     pub(super) fn status(&self, id: &str) -> Resume {
-        let snapshot = self.feed.borrow();
-        Resume {
-            id: id.to_owned(),
-            approval: snapshot.approval,
-            steering: snapshot.steering.as_ref().map(|row| row.id.clone()),
-            through: u32::try_from(snapshot.items.len()).unwrap_or(u32::MAX),
-        }
-    }
-
-    // A queue edit can reuse the original id. A reload must only lock the
-    // admitted text, even if another row carries identical words.
-    pub(super) fn restored_steering(&self, queue: &[QueuedText]) -> Option<String> {
-        let snapshot = self.feed.borrow();
-        let admitted = snapshot.steering.as_ref()?;
-        queue.contains(admitted).then(|| admitted.id.clone())
+        self.snapshot().status(id)
     }
 
     pub(super) fn can_decide(&self, step: u32) -> bool {

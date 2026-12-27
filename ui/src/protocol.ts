@@ -358,7 +358,8 @@ id: string,
  */
 approval: number | null,
 /**
- * Last admitted steering request, if any. Never resend it on reconnect.
+ * Last admitted steering request at this snapshot. A late admission
+ * may still follow. Never resend on reconnect. Only Steered confirms use.
  */
 steering: string | null,
 /**
@@ -700,7 +701,7 @@ text: string, } | { "kind": "steered",
  */
 id: string,
 /**
- * Client identifier for removing the queued copy exactly once.
+ * Remove the queued copy once, only if both identifier and text match.
  */
 request: string,
 /**

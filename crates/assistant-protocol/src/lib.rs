@@ -461,7 +461,7 @@ pub enum ServerEvent {
         /// Whether the latest save failed.
         unsaved: bool,
     },
-    /// The queued instruction could not be delivered. The turn continues.
+    /// This instruction was rejected. The turn may already have ended.
     SteerRejected {
         /// Target turn.
         id: String,
@@ -487,7 +487,8 @@ pub struct Resume {
     pub id: String,
     /// An unanswered tool request. A decision never needs to be resent.
     pub approval: Option<u32>,
-    /// Last admitted steering request, if any. Never resend it on reconnect.
+    /// Last admitted steering request at this snapshot. A late admission
+    /// may still follow. Never resend on reconnect. Only Steered confirms use.
     pub steering: Option<String>,
     /// Number of non-preview events already recorded at this approval snapshot.
     pub through: u32,
@@ -635,7 +636,7 @@ pub enum TurnEvent {
     Steered {
         /// Originating turn.
         id: String,
-        /// Client identifier for removing the queued copy exactly once.
+        /// Remove the queued copy once, only if both identifier and text match.
         request: String,
         /// User-visible instruction.
         text: String,

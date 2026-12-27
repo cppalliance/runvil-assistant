@@ -3,11 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — restore steering and tool approvals from the same snapshot
+## Next story — start and retain a file note with the keyboard
 
-Reload during a pending review. The accepted queue row must stay locked,
-its current text intact and its approval unchanged. Recover elapsed time
-and steering in one read. Apply -1 target/registry/terminal/writer/paired.patch.
+Select text in an attachment or project preview. Ctrl+1 opens Add to chat.
+After focus returns to the same preview the comment survives. Escape,
+switching file or changing chats discards it. Use -3 target/file-note-combined.patch.
 
 ## Architecture checkpoint
 
@@ -28,14 +28,16 @@ commits and tracks CI.
 
 ## Queue after architectural prerequisites
 
-One loop feature since approval labels. After paired recovery, deliver
-file-note keyboard/focus UI from -3. Then legacy label gating and hidden
-path components, then Go to line. Keep draft IDs and deletion retry together
-(-1 target/delete-recheck and target/registry/terminal/writer/atomic.patch
-plus -3 draft-identity.patch). Normalize saved projects. Defer history.
+Two loop outcomes since approval labels. File notes next. Then limit
+project tools under invalid legacy labels, reject hidden path components
+and add Go to line. Pair draft deletion retry with stable identity (-1
+target/delete-recheck, target/registry/terminal/writer/atomic.patch and -3
+draft-identity.patch). Normalize saved project IDs. Earlier history deferred.
 
 ## Verified state
 
+- Reload pairs approval, through, steering and elapsed with the saved queue.
+  Test queue-reload, steer-reconnect, steer, reload and reconnect. See T2/T3/W1.
 - MCP escapes U+206A–F and U+1D173–1D17A in JSON and excludes them
   from names. Test mcp including a literal backslash, original dispatch,
   denial, history and the 64 KiB formatted limit. See review M1/C1.
@@ -43,9 +45,6 @@ plus -3 draft-identity.patch). Normalize saved projects. Defer history.
   uses original paths. Copied searches include their scope. Test tool-paths,
   projects, read-preview, shell-time, search-filters, search-recovery,
   project-passages and passages.
-- Direct /project/ paths work beyond 1,000 entries with no change
-  to the tree cap. Test project-prefix, file-filter, file-mentions,
-  project-files and Rust prefix_results_stay_sorted_in_oversized_folders.
 - README.md indexes features and suites. Compare the Codex screenshot in
   Temp, `codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png`.
   At 1121 × 758 CSS pixels, sidebar 250 px, header 34 px, conversation
@@ -57,15 +56,15 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-tested local tool discovery, the approved file read and a denied
-attachment read. Use --select. MCP dispatch and model switches use
-isolated fixtures, never the user's server settings. Release at b5e1ebb.
+reloaded with a pending Read, preserved a paused follow-up and draft,
+approved one line and denied the resumed request with no dispatch.
+Use --select. Release at b5e1ebb. MCP dispatch uses isolated fixtures.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `e6e39f0`. Check a343d22, MCP approval commit.
+Push CI passed through `a343d22`. Check a3712e6, paired recovery commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `e6e39f0` (200), all seven outlines.
@@ -73,6 +72,9 @@ Next due at 250. Recount with `git rev-list --count 7c15d22..HEAD`.
 See the VibeLight plan in chat for follow-ups. Reproduce against callers.
 
 ## Runvil gaps for the owner
+
+- plugin-std c3826b4 Read with limit 1 on a line ending in LF reports
+  one line not shown. Observed live. Check trailing newline semantics.
 
 - Pinned c239685 preserves private replay across model IDs. Need a
   public cross-model projection retaining public tool exchanges and

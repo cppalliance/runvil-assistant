@@ -57,8 +57,9 @@ impl FollowUpWriter {
 }
 
 impl Subscription {
-    /// Give this window exclusive editing until another one reconnects.
-    /// Reading past activity alone never takes over the composer.
+    /// Claim exclusive editing for this turn. Every call, even on the same
+    /// subscription, invalidates previous writers. Dropping the new writer
+    /// does not reinstate them. Reading a snapshot never claims the composer.
     #[must_use]
     pub fn follow_up_writer(&self) -> FollowUpWriter {
         let writer = Arc::new(());

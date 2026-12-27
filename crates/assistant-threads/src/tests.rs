@@ -226,11 +226,20 @@ fn request(
 async fn a_missed_terminal_excludes_time_spent_waiting_for_delivery() {
     for stop in [false, true] {
         let (finish, done) = oneshot::channel();
-        let (mut threads, _tx, _) = running_with(|_| async { done.await.unwrap() });
+        let (mut threads, _tx, _input) = running_with(|_| async { done.await.unwrap() });
         let turn = key("chat", "turn");
         let mut window = threads.resume(&turn, 0).unwrap();
+        let row = queued("q", "Unconsumed");
+        window
+            .follow_up_writer()
+            .remember(&turn, String::new(), Some(vec![row.clone()]));
+        window.steer(&turn, row.id, row.text).await.unwrap();
         tokio::time::advance(Duration::from_millis(345_678)).await;
-        assert_eq!(window.restore().elapsed_ms, 345_678);
+        let (status, live) = window.restore_with_status();
+        assert_eq!(status.through, 0);
+        assert_eq!(status.steering.as_deref(), Some("q"));
+        assert_eq!(live.steering, status.steering);
+        assert_eq!(live.elapsed_ms, 345_678);
         if stop {
             window.stop(&turn).await;
         } else {
@@ -248,7 +257,11 @@ async fn a_missed_terminal_excludes_time_spent_waiting_for_delivery() {
         drop(window);
         tokio::time::advance(Duration::from_secs(600)).await;
         let mut reloaded = threads.resume(&turn, 0).unwrap();
-        assert_eq!(reloaded.restore().elapsed_ms, 345_678);
+        let (status, restored) = reloaded.restore_with_status();
+        assert_eq!((status.through, status.approval), (1, None));
+        assert_eq!((status.steering, restored.steering), (None, None));
+        assert_eq!(restored.queue, live.queue);
+        assert_eq!(restored.elapsed_ms, live.elapsed_ms);
         let replay = reloaded.next().await.unwrap();
         assert!(Arc::ptr_eq(&terminal, &replay));
         if stop {
@@ -937,21 +950,26 @@ async fn late_steering_admission_survives_a_lost_queue_snapshot() {
     }
     drop(original);
     let resumed = threads.resume(&turn, 1).unwrap();
-    assert_eq!(resumed.status().steering, None);
+    let (status, saved) = resumed.restore_with_status();
+    assert_eq!((status.through, status.approval), (1, Some(1)));
+    assert_eq!((status.steering, saved.steering), (None, None));
     let accepted = timeout(Duration::from_secs(2), input.recv())
         .await
         .unwrap()
         .unwrap();
     assert_eq!(accepted.request, "b");
-    let status = resumed.status();
+    let (status, saved) = resumed.restore_with_status();
     assert_eq!(status.steering.as_deref(), Some("b"));
     assert_eq!((status.through, status.approval), (1, Some(1)));
-    assert_eq!(resumed.restore().steering, None);
+    assert_eq!(saved.steering, None);
 
     let resumed_writer = resumed.follow_up_writer();
     resumed_writer.remember(&turn, "draft".into(), Some(vec![first, second]));
     let mut reload = threads.resume(&turn, 0).unwrap();
-    assert_eq!(reload.restore().steering.as_deref(), Some("b"));
+    let (status, saved) = reload.restore_with_status();
+    assert_eq!((status.through, status.approval), (1, Some(1)));
+    assert_eq!(status.steering.as_deref(), Some("b"));
+    assert_eq!(saved.steering, status.steering);
     assert!(input.try_recv().is_err());
     reload.next().await.unwrap();
     reload.decide(&turn, 1, Decision::Deny).await;
@@ -1109,6 +1127,29 @@ async fn late_follow_up_cannot_overwrite_a_newer_socket_edit() {
         (state.follow_up.as_str(), state.queue.len()),
         ("edited after reload", 0)
     );
+    threads.shutdown().await;
+}
+
+#[tokio::test]
+async fn reading_a_snapshot_does_not_claim_the_composer() {
+    let (mut threads, _tx, mut input) = running();
+    let turn = key("chat", "turn");
+    let window = threads.resume(&turn, 0).unwrap();
+    let writer = window.follow_up_writer();
+    let observer = threads.resume(&turn, 0).unwrap();
+    let (status, saved) = observer.restore_with_status();
+    assert_eq!(status.through, 0);
+    assert_eq!(saved.follow_up, "");
+    writer.remember(&turn, "first".into(), None);
+    assert_eq!(observer.restore().follow_up, "first");
+
+    // A second claim on the original subscription still replaces the writer.
+    let replacement = window.follow_up_writer();
+    replacement.remember(&turn, "second".into(), None);
+    drop(replacement);
+    writer.remember(&turn, "late".into(), None);
+    assert_eq!(observer.restore().follow_up, "second");
+    assert!(input.try_recv().is_err());
     threads.shutdown().await;
 }
 
