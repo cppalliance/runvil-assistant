@@ -15,7 +15,8 @@ use tokio::sync::watch;
 use crate::{assets, drafts, session};
 
 const SOCKET_PATH: &str = "/socket";
-// Two 64 KiB text inputs with JSON escapes and 4 MiB of base64-encoded images.
+// Prompt, quotes and files can each use 64 KiB before JSON escaping,
+// plus 4 MiB of images before base64 encoding.
 const MAX_COMMAND: usize = 7 * 1024 * 1024;
 
 /// A reserved loopback address for one desktop session.
@@ -165,6 +166,25 @@ fn permitted(req: &Request, host: &str, origin: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn full_text_and_image_budgets_fit_in_a_single_socket_message() {
+        // These controls take six bytes apiece on the wire. Check framing
+        // independently of the image decoder and chat validation.
+        let text = "\u{1}".repeat(64 * 1024);
+        let encoded = "A".repeat((4_usize * 1024 * 1024).div_ceil(3) * 4);
+        let command = serde_json::json!({
+            "kind": "ask", "thread": "thread", "id": "turn", "model": "model",
+            "prompt": text, "quotes": [text],
+            "files": [
+                {"kind": "text", "name": "Pasted text.txt", "text": text},
+                {"kind": "image", "data": format!("data:image/png;base64,{encoded}")}
+            ]
+        })
+        .to_string();
+        assert!(command.len() <= MAX_COMMAND);
+        serde_json::from_str::<crate::protocol::Command>(&command).unwrap();
+    }
 
     #[tokio::test]
     async fn unavailable_drafts_are_distinct_from_intentional_memory_storage() {

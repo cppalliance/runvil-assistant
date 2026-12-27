@@ -6,11 +6,12 @@ runvil-engine or runvil-harness. Record gaps for the owner here.
 
 ## Current story
 
-Turn large plain-text pastes into compact attachments. Codex webview
-zi5V.KO in 446058 = 5000 JS characters. See composer.pastedTextAttachment
-in 509236 and handleShowPastedTextInTextField in 774610. Preserve
-ordinary pastes below the threshold. Let the user restore or remove the
-text, respecting existing privacy and size limits. Verify S4 together.
+Reduce repeated desktop test time. Current full local run is 55s and grows
+per feature. On each push run a bounded desktop smoke through WebView2,
+Runvil and a loopback provider. Locally exercise the changed feature before
+committing. Keep all Rust checks, TypeScript checks and lint. Run the full
+desktop suite nightly, on manual dispatch, PRs and packaged ZIP builds.
+Keep the default npm test comprehensive. Measure the difference.
 
 ## Verified state
 
@@ -18,19 +19,12 @@ See README.md for how to run the app and full features. Desktop tests
 redirect RUNVIL_ASSISTANT_DATA_DIR and use a local provider fixture
 through runvil-client. No live provider calls. Run tools/build-portable.ps1
 for an extracted ZIP test. Last verified at 4ba8186.
-Incomplete replies stay in context. The visible label has a tooltip and
-accessible explanation. Verified one partial reply in the next request and
-a one-slot concurrent activity consumer. No current change to tool budgets.
-Project searches now distinguish a missing project from an unavailable
-path. Tests cover an alias back to the root, a missing subfolder, a file
-used as a directory, retry, and removal of the project folder.
-The final draft writer error now explains unsaved changes on close.
-Verify a permanently blocked replacement and the error kind, cause and
-redaction. The composer warns to copy changes. Repair and edit to retry.
-A missing profile directory now triggers the same Drafts unavailable
-warning as failed open. Typed messages still work. Add new project is
-disabled. Temporary Server sessions remain intentional. Verify corrupt
-file protection on close and successful writes after reopening a fixed file.
+Pastes from 5000 JS characters become removable text cards. Verify Show
+in text field over a selection, fallback at 64 KiB, and exact provider
+payload. See target/paste.png. Bundle 509236 qzeD and 774610.
+Incomplete replies carry into the next message once. The draft writer
+reports unavailable storage. Missing subpaths and missing project folders
+give different recovery advice.
 Drag across user message marks to jump instantly. Pointer capture
 allows drifting to the side. The desktop test releases outside the column
 and checks that the initial marker doesn't take over. Reference ZkIU.
@@ -62,19 +56,18 @@ See target/grep.png and target/project-read.png. Use real public events
 for all controls and activity. Attachments, quoted passages and completed
 exchanges stay in memory. First message drafts, theme, sidebar sections
 and registered projects persist locally.
-Check GitHub Actions and PR replies after each push. No PR at 4ba8186.
-Green there and for 0edb135 and 3d2b164 on retry. Old c2e2aa1 through
-d13a3af failed the narrow submenu test. Verified fixed from 17f90ec.
-Green through 71b91ca. Check 75174a8, d7b9601 and incomplete replies. CI runs desktop tests as a temporary standard user.
+Check GitHub Actions and PR replies after each push. No PR at 0f7facb.
+Each of 59 commits triggered CI. The first eight failed desktop setup or
+tests. Green from a314c62 except the narrow window failure c2e2aa1 through
+d13a3af, fixed at 17f90ec. Green through 0f7facb. Check pasted text.
+CI runs desktop tests as a temporary standard user.
 
 ## VibeLight
 
 Ran cargo vibelight and reviewed all four outlines at 4ba8186, 50 commits
 after 7c15d22. Next due at offset 100 from 7c15d22, then every 50 commits.
-S1–3, D1–2, C1–2 and P1–3 addressed. Remaining items:
-- S4. Fix the server budget comment and
-  test its 7 MiB allowance with all three 64 KiB text budgets and images.
-- Reproduce slow opening of storage before changing startup.
+S1–4, D1–2, C1–2 and P1–3 addressed. Reproduce slow opening of storage
+before changing startup.
 
 ## Runvil gaps for the owner
 
@@ -93,6 +86,7 @@ codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png. At 1121 × 758
 CSS pixels, sidebar 250 px, header 34 px, conversation 708 px wide,
 composer 14 px from bottom. Compare both 1121 and 390 wide. Either
 installed Codex bundle works. Check exact icons and fonts. Runvil branding.
-Re-rank after each delivery. Prioritize the draft warning, reliable recovery
+Re-rank after each delivery. Next compare collapsed section status
+indicators in the screenshot to 116919 SEkh, T1zB. Then improve recovery
 after interrupted chats, larger attachments read on demand and easier
 navigation of long threads. Leave GitHub login until late.

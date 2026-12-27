@@ -1,4 +1,4 @@
-import { fileList, fileTransfers, read } from "./attachment";
+import { fileList, fileTransfers, pastedText, read } from "./attachment";
 import { imagePreview } from "./image-preview";
 import { projectGroups } from "./projects";
 import { desktopMenus } from "./menus";
@@ -137,7 +137,7 @@ function showQuotes() {
   }));
 }
 imagePreview(element("image-preview", HTMLDialogElement));
-const showFiles = fileList(selected, element("remove-file", HTMLTemplateElement), files => {
+const showFiles = fileList(selected, element("remove-file", HTMLTemplateElement), prompt, files => {
   if (!active) return;
   if (files.length) active.selection = { kind: "ready", files };
   else delete active.selection;
@@ -503,7 +503,16 @@ fileInput.onchange = () => {
   fileInput.value = "";
   addFiles(files);
 };
-fileTransfers(prompt, element("drop-target", HTMLElement), addFiles);
+fileTransfers(prompt, element("drop-target", HTMLElement), addFiles, text => {
+  if (active?.selection && active.selection.kind !== "ready") return false;
+  const files = active?.selection?.files ?? [];
+  const paste = pastedText(files, text);
+  if (!paste) return false;
+  active ??= addChat();
+  active.selection = { kind: "ready", files: [...files, paste] };
+  refresh();
+  return true;
+});
 
 function addFiles(files: File[]) {
   if (!files.length || attach.disabled) return;

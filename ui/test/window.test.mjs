@@ -591,16 +591,48 @@ async function checkShell(page, prompt, fixture) {
   assert.equal(fixture.exchanges.length, first + 4);
 }
 
+// Synthetic events leave the system clipboard alone. A true return means
+// the composer allowed the browser's ordinary insertion to proceed.
+function pasteText(prompt, text) {
+  return prompt.evaluate((node, value) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", value);
+    return node.dispatchEvent(new ClipboardEvent("paste", { clipboardData, cancelable: true }));
+  }, text);
+}
+
+async function checkPastedText(page, prompt, selected) {
+  const original = await prompt.inputValue();
+  await prompt.fill("Before selection after");
+  await prompt.evaluate(node => node.setSelectionRange(7, 16));
+  const text = "  Header\n\n  Body\t".padEnd(5000, "x");
+  assert.ok(await pasteText(prompt, text.slice(1)));
+  assert.ok(await selected.isHidden());
+  assert.equal(await pasteText(prompt, text), false);
+  assert.equal(await prompt.inputValue(), "Before selection after");
+  assert.equal(await selected.locator(".paste > span > span").textContent(), "Header Body ".padEnd(79, "x") + "…");
+  assert.ok(await pasteText(prompt, "é".repeat(31_000)));
+  assert.equal(await pasteText(prompt, text), false);
+  const remove = selected.getByRole("button", { name: "Remove pasted text attachment" });
+  assert.equal(await remove.count(), 2);
+  assert.equal(await remove.last().getAttribute("aria-description"), "Pasted text (2).txt");
+  await remove.last().click();
+  if (process.env.ASSISTANT_SCREENSHOT) {
+    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../paste.png"), scale: "css" });
+  }
+  await selected.getByRole("button", { name: "Show in text field" }).press("Enter");
+  assert.ok(await selected.isHidden());
+  assert.equal(await prompt.inputValue(), "Before " + text + " after");
+  assert.ok(await prompt.evaluate(node => node === document.activeElement && node.selectionStart === 5007));
+  await prompt.fill(original);
+}
+
 async function checkTransfers(page, profile) {
   const prompt = page.getByRole("textbox", { name: "Message" });
   const original = await prompt.inputValue();
   const selected = page.locator("#selected");
-  // Synthetic paste events avoid reading or replacing the user's clipboard.
-  assert.ok(await prompt.evaluate(node => {
-    const clipboardData = new DataTransfer();
-    clipboardData.setData("text/plain", "Ordinary clipboard text");
-    return node.dispatchEvent(new ClipboardEvent("paste", { clipboardData, cancelable: true }));
-  }));
+  await checkPastedText(page, prompt, selected);
+  assert.ok(await pasteText(prompt, "Ordinary clipboard text"));
   await prompt.evaluate(node => {
     const clipboardData = new DataTransfer();
     clipboardData.items.add(new File(["pasted"], "pasted.txt", { type: "text/plain" }));
@@ -1402,6 +1434,19 @@ test("group project drafts and reopen the selected chat", { skip: process.platfo
   assert.match(JSON.stringify(followup.at(-1)), /Continue please/);
   fixture.finish(" continued");
   await answer.getByText("Hello continued", { exact: true }).waitFor();
+  const pasteEditor = second.page.locator("#prompt");
+  const pasted = "Unabridged clipboard text\n".repeat(200);
+  assert.equal(await pasteText(pasteEditor, pasted), false);
+  await pasteEditor.fill("Explain this paste");
+  await pasteEditor.press("Enter");
+  await answer.getByText("Hello", { exact: true }).waitFor();
+  const request = JSON.stringify(fixture.exchanges.at(-1).messages.at(-1));
+  assert.match(request, /Attached file: Pasted text\.txt/);
+  assert.equal(request.split(JSON.stringify(pasted).slice(1, -1)).length, 2);
+  await second.page.locator(".question .paste").getByText("Pasted text", { exact: true }).waitFor();
+  assert.equal(await second.page.getByRole("button", { name: "Show in text field" }).count(), 0);
+  fixture.finish(" pasted");
+  await answer.getByText("Hello pasted", { exact: true }).waitFor();
   await recents.getByText("Teachpad").click();
   assert.equal(await second.page.locator("#prompt").inputValue(), "Teachpad");
   assert.ok(await second.page.locator("#project-name").isHidden());
@@ -1409,6 +1454,7 @@ test("group project drafts and reopen the selected chat", { skip: process.platfo
   assert.ok(await second.page.locator("#project-name").isHidden());
   await second.close(true);
   const after = JSON.parse(await readFile(state, "utf8"));
+  assert.doesNotMatch(JSON.stringify(after), /Unabridged clipboard text/);
   assert.equal(after.projects, undefined);
   assert.equal(after.items.find(item => item.text === "Teachpad").project, null);
   const third = await start(cleanup, profile, fixture, binary);

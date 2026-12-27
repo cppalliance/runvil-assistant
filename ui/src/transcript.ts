@@ -16,9 +16,9 @@ export function turn(prompt: string, model: string, files: Picked[], quotes: str
   question.className = "question";
   const filenames: string[] = [];
   if (quotes.length) question.append(quoteChip(quotes));
-  for (const { name, payload } of files) {
-    if (payload.kind === "text") filenames.push(name);
-    question.append(fileChip(name, payload));
+  for (const file of files) {
+    if (file.payload.kind === "text") filenames.push(file.name);
+    question.append(fileChip(file));
   }
   const text = document.createElement("span");
   text.className = "prompt-text";

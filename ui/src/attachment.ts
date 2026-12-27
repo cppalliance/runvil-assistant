@@ -1,7 +1,7 @@
 import type { Attachment } from "./protocol";
 
 // Only the provider payload crosses the socket. Screenshot names stay local.
-export type Picked = { name: string; size: number; payload: Attachment };
+export type Picked = { name: string; size: number; payload: Attachment; pasted?: boolean };
 export type Selection = { files: Picked[] } & (
   | { kind: "reading" }
   | { kind: "ready" }
@@ -11,7 +11,7 @@ export type Selection = { files: Picked[] } & (
 const maxBytes = 64 * 1024;
 const maxImages = 4 * 1024 * 1024;
 
-function isImage(file: File): boolean {
+function isImage(file: Pick<File, "type">): boolean {
   return file.type === "image/png" || file.type === "image/jpeg";
 }
 
@@ -34,6 +34,7 @@ export function fileTransfers(
   editor: HTMLTextAreaElement,
   overlay: HTMLElement,
   add: (files: File[]) => void,
+  paste: (text: string) => boolean,
 ): void {
   const accepts = (target: EventTarget | null) =>
     target instanceof Element && !!target.closest("main") && !document.querySelector("dialog[open]");
@@ -66,17 +67,20 @@ export function fileTransfers(
     if (accepts(event.target)) add(Array.from(event.dataTransfer.files));
   });
   editor.addEventListener("paste", event => {
-    const files = event.clipboardData?.files;
-    if (!files?.length) return;
-    event.preventDefault();
-    add(Array.from(files));
+    const data = event.clipboardData;
+    if (!data) return;
+    if (data.files.length) {
+      event.preventDefault();
+      add(Array.from(data.files));
+    } else {
+      const text = data.getData("text/plain");
+      if (text.length >= 5000 && paste(text)) event.preventDefault();
+    }
   });
 }
 
-// Reject the entire new batch on error. Files already shown stay selected.
-export async function read(files: Picked[], batch: File[]): Promise<Selection> {
-  const failed = (message: string): Selection => ({ files, kind: "failed", message });
-  if (files.length + batch.length > 8) return failed("Choose up to 8 files.");
+function checkBatch(files: Picked[], batch: Pick<File, "name" | "type" | "size">[]): string | undefined {
+  if (files.length + batch.length > 8) return "Choose up to 8 files.";
   const names = new Set<string>();
   let size = 0;
   let images = 0;
@@ -90,16 +94,36 @@ export async function read(files: Picked[], batch: File[]): Promise<Selection> {
   for (const file of batch) {
     if (isImage(file)) {
       images += file.size;
-      if (images > maxImages) return failed("Choose images totaling 4 MB or less.");
+      if (images > maxImages) return "Choose images totaling 4 MB or less.";
       continue;
     }
     const key = file.name.toLowerCase();
-    if (names.has(key)) return failed("Choose files with different names.");
+    if (names.has(key)) return "Choose files with different names.";
     names.add(key);
-    if (file.size > maxBytes) return failed("Choose a file of 64 KB or less.");
+    if (file.size > maxBytes) return "Choose a file of 64 KB or less.";
     size += file.size;
-    if (size > maxBytes) return failed("Choose files totaling 64 KB or less.");
+    if (size > maxBytes) return "Choose files totaling 64 KB or less.";
   }
+  return undefined;
+}
+
+// Fall through to the editor's normal paste unless the entire text fits.
+export function pastedText(files: Picked[], text: string): Picked | undefined {
+  if (text.length > maxBytes || text.includes("\0")) return undefined;
+  const size = new TextEncoder().encode(text).length;
+  let name = "Pasted text.txt";
+  for (let i = 2; files.some(file => file.name.toLowerCase() === name.toLowerCase()); i++) {
+    name = "Pasted text (" + i.toString() + ").txt";
+  }
+  if (checkBatch(files, [{ name, size, type: "text/plain" }])) return undefined;
+  return { name, size, pasted: true, payload: { kind: "text", name, text } };
+}
+
+// Reject the entire new batch on error. Files already shown stay selected.
+export async function read(files: Picked[], batch: File[]): Promise<Selection> {
+  const failed = (message: string): Selection => ({ files, kind: "failed", message });
+  const error = checkBatch(files, batch);
+  if (error) return failed(error);
   const result = [...files];
   for (const file of batch) {
     const { name, size } = file;
@@ -120,7 +144,41 @@ export async function read(files: Picked[], batch: File[]): Promise<Selection> {
   return { kind: "ready", files: result };
 }
 
-export function fileChip(label: string, payload?: Attachment): HTMLElement {
+function pasteChip(text: string, restore?: () => void): HTMLElement {
+  const chip = document.createElement("span");
+  chip.className = "file paste";
+  const normalized = text.trim().replace(/\s+/gu, " ") || "Pasted text";
+  const preview = document.createElement("span");
+  preview.textContent = normalized.length > 80 ? normalized.slice(0, 79).replace(/[\uD800-\uDBFF]$/, "") + "…" : normalized;
+  const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  icon.setAttribute("viewBox", "0 0 20 20");
+  icon.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(icon.namespaceURI, "path");
+  path.setAttribute("d", "M3.33 6.67Q3.33 3.33 6.67 3.33M13.33 3.33Q16.67 3.33 16.67 6.67M3.33 13.33Q3.33 16.67 6.67 16.67M13.33 16.67Q16.67 16.67 16.67 13.33M7.5 8.33h3.33M7.5 11.67h5");
+  icon.append(path);
+  const caption = document.createElement("span");
+  caption.className = "paste-caption";
+  caption.append(preview);
+  if (restore) {
+    const button = document.createElement("button");
+    button.className = "restore-paste";
+    button.type = "button";
+    button.textContent = "Show in text field";
+    button.onclick = restore;
+    caption.append(button);
+  } else {
+    const subtitle = document.createElement("span");
+    subtitle.textContent = "Pasted text";
+    caption.append(subtitle);
+  }
+  chip.append(icon, caption);
+  return chip;
+}
+
+export function fileChip(file: Picked | string, restore?: () => void): HTMLElement {
+  const label = typeof file === "string" ? file : file.name;
+  const payload = typeof file === "string" ? undefined : file.payload;
+  if (typeof file !== "string" && file.pasted && payload?.kind === "text") return pasteChip(payload.text, restore);
   const chip = document.createElement("span");
   if (payload?.kind === "image") {
     chip.className = "thumbnail";
@@ -146,6 +204,7 @@ export function fileChip(label: string, payload?: Attachment): HTMLElement {
 export function fileList(
   host: HTMLElement,
   template: HTMLTemplateElement,
+  editor: HTMLTextAreaElement,
   update: (files: Picked[]) => void,
 ): (selection?: Selection) => void {
   let displayed: Selection | undefined;
@@ -157,14 +216,21 @@ export function fileList(
     if (!selection) return;
     const files = selection.files;
     const item = (label: string, index?: number) => {
-      const payload = index === undefined ? undefined : files[index]?.payload;
-      const chip = fileChip(label, payload);
+      const file = index === undefined ? undefined : files[index];
+      const discard = () => { update(files.filter((_, i) => index !== i)); };
+      const chip = fileChip(file ?? label, () => {
+        if (file?.payload.kind !== "text") return;
+        editor.setRangeText(file.payload.text, editor.selectionStart, editor.selectionEnd, "end");
+        editor.dispatchEvent(new Event("input", { bubbles: true }));
+        discard();
+      });
       const remove = template.content.querySelector("button")?.cloneNode(true);
       if (!(remove instanceof HTMLButtonElement)) throw new Error("Missing file remove button");
-      const action = payload?.kind === "image" ? "Remove " + label : "Remove attachment";
+      const action = file?.pasted ? "Remove pasted text attachment" :
+        file?.payload.kind === "image" ? "Remove " + label : "Remove attachment";
       remove.setAttribute("aria-label", index === undefined ? "Dismiss" : action);
       remove.setAttribute("aria-description", label);
-      remove.onclick = () => { update(files.filter((_, i) => index !== i)); };
+      remove.onclick = discard;
       chip.append(remove);
       host.append(chip);
     };
