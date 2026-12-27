@@ -252,7 +252,9 @@ return the result to the model. Runvil Assistant grants the server no
 access to the chat's virtual files. A local server still runs with its own
 permissions. Stop and timeouts cannot undo external actions. Check what
 happened before trying again. The current client accepts up to 64 tools
-and 64 KiB of tool definitions. A larger catalog fails before inference.
+and 64 KiB of tool definitions. With a larger catalog, discovery can
+contact the server, but no model request or tool call goes out. Review
+the restored draft and send again without MCP, or choose another server.
 
 If the server rejects the arguments, you and the model see guidance to
 check the parameters and the previous outcome. The server's private error

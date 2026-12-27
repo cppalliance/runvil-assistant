@@ -20,7 +20,7 @@ use tokio::sync::Mutex;
 use crate::{Client, FAILED, Route, UNAVAILABLE, valid_name};
 
 const CATALOG: &str = "This MCP server has no usable tools or its catalog is invalid.";
-const LARGE: &str = "This MCP server offers too many tools or too much tool information.";
+const LARGE: &str = "This MCP catalog exceeds 64 tools or 64 KiB. Discovery may have contacted the server. No tool call or model request was sent. Send again without MCP.";
 const MAX_RESULT: u64 = 64 * 1024;
 
 struct NoFiles;

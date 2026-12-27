@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chooseModel, session } from "./desktop.mjs";
 
-async function mcpServer(t, profile, onCall) {
+async function mcpServer(t, profile, { onCall, names = ["greet"] } = {}) {
   assert.ok(!Object.hasOwn(process.env, "RUNVIL_ASSISTANT_TEST_ONLY_MCP_HOST"));
   const requests = [];
   const server = createServer(async (req, res) => {
@@ -28,11 +28,11 @@ async function mcpServer(t, profile, onCall) {
         _meta: { "io.modelcontextprotocol/serverInfo": { name: "demo", version: "1" } },
         instructions: "Private server instructions",
       },
-      "tools/list": { tools: [{
-        name: "greet", description: "Greet a name", inputSchema: {
+      "tools/list": { tools: names.map(name => ({
+        name, description: "Greet a name", inputSchema: {
           type: "object", properties: { who: { type: "string" } }, required: ["who"],
         },
-      }] },
+      })) },
       "tools/call": { content: [{ type: "text", text: "Welcome Ada" }] },
     }[message.method];
     if (!result) return res.writeHead(400).end();
@@ -46,6 +46,53 @@ async function mcpServer(t, profile, onCall) {
   execFileSync(seed, [join(profile, "vault"), String(server.address().port)], { windowsHide: true });
   return requests;
 }
+
+test("an oversized MCP catalog restores the draft for a manual retry without MCP", {
+  skip: process.platform !== "win32", timeout: 45000,
+}, async t => {
+  const { profile, fixture, launch } = await session(t);
+  const names = Array.from({ length: 65 }, (_, i) => "greet_" + i);
+  const requests = await mcpServer(t, profile, { names });
+  const desktop = await launch();
+  const { page } = desktop;
+  await chooseModel(page);
+  const prompt = page.getByRole("textbox", { name: "Message" });
+  const article = page.locator("article").last();
+  const question = "Summarize the attached note";
+  const text = "Private draft text";
+  await prompt.fill(question);
+  await page.locator("#source").setInputFiles({
+    name: "note.txt", mimeType: "text/plain", buffer: Buffer.from(text),
+  });
+  const file = page.locator("#selected").getByText("note.txt", { exact: true });
+  await file.waitFor();
+  await page.getByRole("button", { name: "MCP servers", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "demo", exact: true }).click();
+  await page.locator("#mcp-selected").waitFor();
+  await prompt.press("Enter");
+  const limit = "This MCP catalog exceeds 64 tools or 64 KiB. Discovery may have contacted the server. No tool call or model request was sent. Send again without MCP.";
+  await article.getByText(limit, { exact: true }).waitFor();
+  assert.deepEqual(requests.map(r => r.method), ["server/discover", "tools/list"]);
+  assert.doesNotMatch(JSON.stringify(requests), /Private draft text|Summarize the attached note/);
+  assert.equal(fixture.exchanges.length, 0);
+  assert.ok(await page.locator("#mcp-selected").isHidden());
+  assert.equal(await prompt.inputValue(), question);
+  await file.waitFor();
+
+  await prompt.press("Enter");
+  await article.getByText("Hello", { exact: true }).waitFor();
+  assert.equal(fixture.exchanges.length, 1);
+  const { messages, tools } = fixture.exchanges[0];
+  assert.equal(messages.length, 1);
+  assert.deepEqual(messages[0].content.split("\n\n").slice(1), [
+    question, "Attached file: note.txt\nShell path for this turn: /note.txt\n" + text,
+  ]);
+  assert.ok(tools.every(tool => !tool.function.name.startsWith("mcp_")));
+  fixture.finish(" recovered");
+  await article.getByText("Hello recovered", { exact: true }).waitFor();
+  assert.equal(requests.length, 2);
+  await desktop.close(true);
+});
 
 test("oversized MCP arguments are blocked locally and a server rejection needs fresh approval", {
   skip: process.platform !== "win32", timeout: 45000,
@@ -273,9 +320,11 @@ async function delayedGreeting(t) {
   const release = Promise.withResolvers();
   t.after(() => release.resolve());
   const { profile, fixture, launch } = await session(t);
-  const requests = await mcpServer(t, profile, () => {
-    invoked.resolve();
-    return release.promise;
+  const requests = await mcpServer(t, profile, {
+    onCall() {
+      invoked.resolve();
+      return release.promise;
+    },
   });
   return { fixture, requests, desktop: await launch(), invoked: invoked.promise, release: release.resolve };
 }

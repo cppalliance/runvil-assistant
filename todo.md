@@ -3,11 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — recover from a selected MCP server’s oversized tool catalog
+## Next story — identify the integration alongside local work in activity
 
-Explain why sending stopped before inference. Distinguish MCP discovery
-from a tool call. Keep the draft and attachments editable for a deliberate
-retry without that server. No silent catalog truncation.
+See the selected MCP server and local counts on one row. Expand it
+to inspect completed calls in order. Keep failed and declined actions
+separate. Preserve the exact configured name and check 390 px.
 
 ## Architecture checkpoint
 
@@ -28,14 +28,17 @@ runs desktop/live tests, updates contracts, commits and tracks CI.
 
 ## Queue after architectural prerequisites
 
-Steering recovery is first loop fix since approval notice UI. Next MCP
-catalog limits (-2 target/catalog-error), mixed activity (-3 mcp-mixed
-and mcp-mixed-after-catalog), invisible MCP arguments, elapsed time,
-Reveal open file UI. Delete recovery (-1 target/delete-recheck) and
-MCP alias clarity follow. Earlier history deferred.
+Steering retry and catalog guidance complete the loop pair. Next
+mixed MCP activity UI (-3 target/mcp-mixed and mcp-mixed-after-catalog
+patches), invisible arguments (-2 target/mcp-visible), elapsed time,
+Reveal open file UI (-3). Delete recovery and MCP alias clarity follow.
+Earlier history deferred.
 
 ## Verified state
 
+- MCP catalogs exceeding 64 tools or 64 KiB explain the failure and
+  allow manual retry without MCP. Fixture verifies no model request or
+  tool dispatch on failure. Test assistant-mcp, mcp and model-tools.
 - Stopped/failed turns retain accepted steering in the retry draft
   unless it would overwrite a newer draft. Test steer, steer-reconnect,
   queue-reload. Oversize retries must be shortened manually.
@@ -45,9 +48,6 @@ MCP alias clarity follow. Earlier history deferred.
 - Grep reports that no files were searched when it made no VFS
   requests. Keep existing missing-file and oversized-file handling.
   Test assistant-plugins, search-recovery, search-filters, tool-errors.
-- Reload after a lost Stop retries once only after replay of the same
-  unfinished turn. Read-only storage keeps Stop available. Test
-  queue-reload, stop-reconnect, reload and escape-stop.
 - README.md indexes features and suites. Compare the Codex screenshot in
   Temp, `codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png`.
   At 1121 × 758 CSS pixels, sidebar 250 px, header 34 px, conversation
@@ -59,15 +59,15 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-denied a private Read, steered to another file and stopped at the
-new approval. Manual retry retained both inputs and read only the
-fresh approved line. Use --select and verify nested control keys.
+declined an attachment Read and used ListDir to find a randomly
+named project file before approving one line. MCP uses isolated
+fixtures as live model settings share its vault. Use --select.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `f7c4ece`. Check 08eba94, steering retry commit.
+Push CI passed through `f7c4ece`. Check 08eba94, e36931c, MCP catalog commit. 08eba94 timed out waiting for the process after shutdown. Local smoke passed 3 more times. CLI retry started.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `ab85eb8` (150), all seven outlines.

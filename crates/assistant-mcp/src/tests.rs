@@ -518,18 +518,47 @@ async fn failures_and_oversized_results_are_private_and_never_retried() {
 }
 
 #[tokio::test]
-async fn reject_unsafe_or_oversized_catalogs_instead_of_silently_truncating() {
+async fn catalog_limits_apply_to_rendered_tools_before_dispatch() {
+    let tools = |n| (0..n).map(|i| tool(&format!("tool_{i}"))).collect();
+    let fixture = Fixture::start(tools(64)).await;
+    assert_eq!(fixture.connect("demo").await.unwrap().offers().len(), 64);
+
+    // Measure the actual serialized offer so the boundary includes its schema and alias.
     let mut large = tool("large");
-    large["inputSchema"]["description"] = Value::String("x".repeat(65536));
-    for catalog in [
-        vec![tool("bad\u{202e}name")],
-        vec![large],
-        (0..65).map(|i| tool(&format!("tool_{i}"))).collect(),
-    ] {
+    large["inputSchema"]["description"] = json!("");
+    let size = |client: Client| serde_json::to_vec(client.offers()).unwrap().len();
+    let fixture = Fixture::start(vec![large.clone()]).await;
+    let padding = 64 * 1024 - size(fixture.connect("demo").await.unwrap());
+    large["inputSchema"]["description"] = json!("x".repeat(padding));
+    let fixture = Fixture::start(vec![large.clone()]).await;
+    assert_eq!(size(fixture.connect("demo").await.unwrap()), 64 * 1024);
+
+    large["inputSchema"]["description"] = json!("x".repeat(padding + 1));
+    for catalog in [tools(65), vec![large]] {
         let fixture = Fixture::start(catalog).await;
-        assert!(fixture.connect("demo").await.is_err());
-        assert_eq!(fixture.requests.lock().unwrap().len(), 2);
+        assert_eq!(
+            fixture.connect("demo").await.err(),
+            Some(
+                "This MCP catalog exceeds 64 tools or 64 KiB. Discovery may have contacted the server. No tool call or model request was sent. Send again without MCP."
+            )
+        );
+        let requests = fixture.requests.lock().unwrap();
+        assert_eq!(requests.len(), 2);
+        assert_eq!(requests[0]["method"], "server/discover");
+        assert_eq!(requests[1]["method"], "tools/list");
     }
+}
+
+#[tokio::test]
+async fn invalid_catalogs_and_connection_failures_do_not_report_the_size_limit() {
+    let fixture = Fixture::start(vec![tool("bad\u{202e}name")]).await;
+    assert_eq!(
+        fixture.connect("demo").await.err(),
+        Some("This MCP server has no usable tools or its catalog is invalid.")
+    );
+    // A duplicate tool is refused by the plugin before the Assistant can render it.
+    let fixture = Fixture::start(vec![tool("duplicate"), tool("duplicate")]).await;
+    assert_eq!(fixture.connect("demo").await.err(), Some(UNAVAILABLE));
 }
 
 #[test]
