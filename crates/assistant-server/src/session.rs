@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use assistant_chat::Question;
+use assistant_chat::{Catalog, Question};
 use assistant_protocol::{Attachment, Command, Hello, ServerEvent as Event, TurnEvent, TurnKey};
 use assistant_threads::{Subscription, Threads};
 use axum::extract::ws::{Message, WebSocket};
@@ -22,10 +22,11 @@ pub(super) async fn connected(
     chats: Histories,
     token: String,
     drafts: Updates,
+    catalog: Catalog,
 ) {
     tokio::select! {
         _ = stopped.changed() => (),
-        _ = session(&mut socket, chats, token, drafts) => (),
+        _ = session(&mut socket, chats, token, drafts, catalog) => (),
     }
     let _ = time::timeout(WRITE_LIMIT, socket.send(Message::Close(None))).await;
 }
@@ -100,6 +101,7 @@ async fn session(
     chats: Histories,
     token: String,
     mut updates: Updates,
+    catalog: Catalog,
 ) -> Option<()> {
     let hello = authenticate(socket, &token).await?;
     let mut active = if let Some(key) = hello.recover {
@@ -108,7 +110,7 @@ async fn session(
         None
     };
     ready(socket, &mut updates, active.as_ref()).await?;
-    let mut inbox = Inbox::new(updates);
+    let mut inbox = Inbox::new(updates, catalog);
     loop {
         let next = next_command(socket, &mut inbox, &mut active).await?;
         if let Command::RenameProject { id, name } = next {

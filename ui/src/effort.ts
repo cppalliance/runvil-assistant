@@ -16,8 +16,8 @@ export function effortPicker(
   reload: () => void;
   clear: () => void;
 } {
-  // A deployment profile belongs to one server connection. Keep only
-  // confirmed choices. An empty reply can also mean a timed-out lookup.
+  // Recheck supported levels against the app's catalog on reconnect.
+  // An empty reply can also mean a timed-out lookup.
   const known = new Map<string, string[]>();
   let selector = "";
   let selected: string | null = null;

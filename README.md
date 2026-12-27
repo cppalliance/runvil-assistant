@@ -205,8 +205,10 @@ happened before trying again. The current client accepts up to 64 tools
 and 64 KiB of tool definitions. A larger catalog fails before inference.
 
 The model list shows context limits when Runvil reports them. Loading a
-provider refreshes its model details for this connection. Runvil applies
+provider refreshes its model details for this app session. Runvil applies
 the selected deployment's limits and reasoning levels to the next turn.
+Reconnecting preserves the last completed listing and **Alt+M** choices
+without another provider request. Restarting the app clears discovery.
 Other models continue to use their local profiles.
 
 When Runvil knows the model's supported reasoning levels, a **Reasoning
@@ -587,6 +589,7 @@ checks long clipboard text, `files` checks on-request sharing,
 `mcp` checks server selection, discovery and approvals with a local fixture,
 `project-instructions` checks the reviewed copy, tool isolation and follow-ups,
 `diff-preview` checks numbered changes, literal fallback, Find and source copy,
+`catalog-reconnect` checks deployment limits and effort after a dropped socket,
 `effort-refresh` checks reasoning choices during provider updates,
 `image-copy` checks the clipboard at different zoom levels,
 `escape-stop` checks cancellation and controls that handle Escape first,

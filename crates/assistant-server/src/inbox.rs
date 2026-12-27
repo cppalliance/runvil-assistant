@@ -42,10 +42,10 @@ fn preview_event(id: String, result: Result<String, &'static str>) -> Event {
 }
 
 impl Inbox {
-    pub(super) fn new(updates: Updates) -> Self {
+    pub(super) fn new(updates: Updates, catalog: assistant_chat::Catalog) -> Self {
         Self {
             updates,
-            catalog: assistant_chat::Catalog::default(),
+            catalog,
             listing: JoinSet::new(),
             inspection: JoinSet::new(),
             servers: JoinSet::new(),

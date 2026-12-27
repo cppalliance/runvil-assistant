@@ -2,6 +2,7 @@
 //! receives identifiers and context limits, never credentials or raw errors.
 
 use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use crate::inference::Runvil;
@@ -33,26 +34,30 @@ pub struct ProviderModels {
     entries: BTreeMap<String, ModelDescriptor>,
 }
 
-/// Deployment snapshots explicitly requested during one window connection.
-#[derive(Default)]
+/// Deployment snapshots requested in one app session. Clone this handle for
+/// each connection so reconnecting preserves the last completed discoveries.
+#[derive(Clone, Default)]
 pub struct Catalog {
-    entries: BTreeMap<String, ModelDescriptor>,
+    entries: Arc<Mutex<BTreeMap<String, ModelDescriptor>>>,
 }
 
 impl Catalog {
+    fn entries(&self) -> MutexGuard<'_, BTreeMap<String, ModelDescriptor>> {
+        self.entries.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// Replace just this provider's results and return the selectors and
     /// token limits safe to display in the picker.
-    pub fn update(&mut self, loaded: ProviderModels) -> BTreeMap<String, Option<u32>> {
-        self.entries
-            .retain(|_, info| info.id().server() != loaded.provider);
-        let mut windows = BTreeMap::new();
-        for (selector, info) in loaded.entries {
-            windows.insert(
-                selector.clone(),
-                info.context.map(std::num::NonZeroU32::get),
-            );
-            self.entries.insert(selector, info);
-        }
+    #[must_use]
+    pub fn update(&self, loaded: ProviderModels) -> BTreeMap<String, Option<u32>> {
+        let windows = loaded
+            .entries
+            .iter()
+            .map(|(name, info)| (name.clone(), info.context.map(std::num::NonZeroU32::get)))
+            .collect();
+        let mut entries = self.entries();
+        entries.retain(|_, info| info.id().server() != loaded.provider);
+        entries.extend(loaded.entries);
         windows
     }
 
@@ -61,7 +66,7 @@ impl Catalog {
     #[must_use]
     pub fn settings(&self, selector: String, effort: Option<String>) -> ModelSettings {
         ModelSettings {
-            profile: self.entries.get(selector.trim()).cloned(),
+            profile: self.entries().get(selector.trim()).cloned(),
             selector,
             effort,
         }
@@ -202,8 +207,42 @@ mod tests {
     use super::*;
 
     #[test]
+    fn reconnects_share_limits_and_efforts_without_changing_active_turns_or_other_apps() {
+        let app = Catalog::default();
+        let first = app.clone();
+        let load = |window, level: &str| {
+            let id = ModelId::new("example", "chat").unwrap();
+            let info = ModelDescriptor::new(id, "Example", NonZeroU32::new(window), None)
+                .with_effort_levels(vec![level.into()]);
+            ProviderModels {
+                provider: "example".into(),
+                entries: BTreeMap::from([("example/chat".into(), info)]),
+            }
+        };
+        assert_eq!(first.update(load(8192, "low"))["example/chat"], Some(8192));
+        let pending = first.settings("example/chat".into(), Some("low".into()));
+        drop(first);
+
+        let reconnected = app.clone();
+        let settings = |catalog: &Catalog| catalog.settings("example/chat".into(), None);
+        assert_eq!(settings(&reconnected).profile, pending.profile);
+        assert_eq!(
+            reconnected.update(load(16_384, "high"))["example/chat"],
+            Some(16_384)
+        );
+        let current = settings(&app).profile.unwrap();
+        assert_eq!(current.context, NonZeroU32::new(16_384));
+        assert_eq!(available(&current), ["high"]);
+        let frozen = pending.profile.unwrap();
+        assert_eq!(frozen.context, NonZeroU32::new(8192));
+        assert_eq!(available(&frozen), ["low"]);
+        assert_eq!(pending.effort.as_deref(), Some("low"));
+        assert!(settings(&Catalog::default()).profile.is_none());
+    }
+
+    #[test]
     fn refreshing_one_provider_preserves_other_providers_and_in_flight_turns() {
-        let mut catalog = Catalog::default();
+        let catalog = Catalog::default();
         for provider in ["first", "second"] {
             let name = format!("{provider}/chat");
             let id = ModelId::new(provider, "chat").unwrap();
@@ -215,10 +254,11 @@ mod tests {
             assert_eq!(result[&name], Some(8192));
         }
         let pending = catalog.settings("first/chat".into(), None);
-        catalog.update(ProviderModels {
+        let removed = catalog.update(ProviderModels {
             provider: "first".into(),
             entries: BTreeMap::new(),
         });
+        assert!(removed.is_empty());
         assert!(pending.profile.is_some());
         assert!(
             catalog

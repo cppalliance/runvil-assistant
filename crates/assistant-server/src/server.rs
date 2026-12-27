@@ -111,11 +111,16 @@ impl Server {
             assistant_threads::Threads::default(),
         ));
         let chats = Arc::clone(&threads);
+        // Axum clones the handler per request. Completed discoveries are
+        // shared across sockets, while pending requests stay in each Inbox.
+        let catalog = assistant_chat::Catalog::default();
         drafts.pick = self.pick;
         let app = assets::routes()
             .route(SOCKET_PATH, routing::get(move |ws: WebSocketUpgrade| async move {
                 ws.max_message_size(MAX_COMMAND).max_frame_size(MAX_COMMAND)
-                    .on_upgrade(move |socket| session::connected(socket, stopped, chats, token, drafts))
+                    .on_upgrade(move |socket| {
+                        session::connected(socket, stopped, chats, token, drafts, catalog)
+                    })
             }))
             .layer(middleware::from_fn(move |req: Request, next: Next| {
                 let allowed = permitted(&req, &host, &origin);

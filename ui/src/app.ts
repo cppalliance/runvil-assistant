@@ -1175,7 +1175,7 @@ function disconnected(state: Offline) {
     mentions.dismiss();
     effort.clear();
     picking = false;
-    catalog.configure([]);
+    catalog.configure(null);
     deletion.disconnected();
     removeProject.disconnected();
     if (pending) {

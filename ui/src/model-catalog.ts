@@ -6,7 +6,7 @@ export function modelCatalog(
   send: (command: Command) => boolean,
   select: (selector: string) => void,
 ): {
-  configure: (providers: string[]) => void;
+  configure: (providers: string[] | null) => void;
   selectors: () => string[];
   prefer: (selector: string) => void;
   receive: (id: string, models: Extract<Event, { kind: "catalog" }>["models"]) => void;
@@ -53,10 +53,16 @@ export function modelCatalog(
   return {
     selectors: () => Array.from(loaded.values()).flat(),
     configure(providers) {
-      loaded.clear();
       reset();
-      panel.hidden = providers.length === 0;
-      provider.replaceChildren(...providers.map(id => new Option(id, id)));
+      // Losing a socket cancels its pending listing. Completed discoveries
+      // live with the app. Drop providers absent from the next ready frame.
+      if (providers) {
+        for (const id of loaded.keys()) {
+          if (!providers.includes(id)) loaded.delete(id);
+        }
+      }
+      panel.hidden = !providers?.length;
+      provider.replaceChildren(...(providers ?? []).map(id => new Option(id, id)));
     },
     prefer(selector) {
       reset();
