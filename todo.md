@@ -3,13 +3,12 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — recover when a message exceeds the model's input limit
+## Next story — copy the path of a sent project reference
 
-Send a long message to a small deployment. Use Runvil precheck with
-ModelDescriptor::input_limit before inference. Preserve the draft, files
-and history. Try again on a larger model. Check follow-ups and unknown
-limits. Compare Codex core/src/session/context_window.rs and turn.rs:1931.
-Avoid duplicating compaction.
+Right-click a sent @ mention or use Shift+F10. Offer Open file and
+Copy path, using the /project path already shown. Copying should send
+no request and preserve the draft and approvals. Verify Escape, focus,
+clipboard failure and switching chats. Bundle 509236 markdown.fileReference.
 
 ## Architecture checkpoint
 
@@ -35,14 +34,17 @@ stage stale snapshots, commit in a worktree or create branches.
 
 ## Queue after architectural prerequisites
 
-Plugin lifetime was a prerequisite. Files UI and one loop complete.
-Input recovery next, then Files copy path. Defer automatic chat titles (509236
-n1 uses preview fallback).
+Plugin lifetime was a prerequisite. Files UI and two loops complete.
+Next cycle starts with the reference menu. Defer automatic chat titles
+(509236 n1 uses preview fallback).
 Revisit public dynamic tool discovery when available.
 See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
 
 ## Verified state
 
+- Runvil precheck guards known limits. Measurements apply to one turn
+  with unchanged offers. Test input-limit, failures, large-output, steer.
+  See Codex core/src/session/context_window.rs and turn.rs:1931.
 - Tool excerpts use Runvil's input limit and usage or token estimate.
   See Codex context_manager/history.rs:807. Test large-output, mcp,
   shell-output and tool-budget. The original plugin result stays visible.
@@ -90,7 +92,7 @@ provider calls. Full desktop suite for shared test infrastructure or
 unclear scope, PRs, nightly, manual runs and portable ZIP. All 55 scenarios
 passed on ZIP `c649b1d` in 405s. See `tools/build-portable.ps1`.
 
-Push CI passed through `5891cf5`. Check the tool excerpt commit next.
+Push CI passed through `5891cf5`. Check `4ebe90b` and input limits next.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight ran at `fd16e28` (offset 100 from `7c15d22`). Next due at 150. Recount with `git rev-list --count 7c15d22..HEAD`.

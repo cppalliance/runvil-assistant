@@ -1,6 +1,7 @@
 //! Drive one turn through model responses and ordered tool reviews.
 
 use assistant_plugins::Tools;
+use runvil_lua::UsageAnchor;
 use runvil_types::{InferenceStopReason, Message};
 use tokio::sync::mpsc;
 
@@ -30,6 +31,9 @@ pub(super) async fn run(
 ) -> Result<Answer, &'static str> {
     let mut step = 0;
     let mut remaining = Steering::LIMIT;
+    let limit = model.input_limit();
+    budget::check_input(limit, messages, None, false)?;
+    let mut anchor = None;
     loop {
         // Let the model finish with the results it has once the budget is spent.
         let offers = if step < TOOL_LIMIT {
@@ -56,7 +60,7 @@ pub(super) async fn run(
         if follow_up {
             update().await?;
         }
-        let max_bytes = budget::reply_bytes(model.input_limit(), messages, &response);
+        let max_bytes = budget::reply_bytes(limit, messages, &response);
         let mut replies = Vec::with_capacity(calls.len());
         for call in calls {
             if step >= TOOL_LIMIT {
@@ -65,6 +69,7 @@ pub(super) async fn run(
             step += 1;
             replies.push(activity::review(&progress, &tools, call, step, max_bytes).await?);
         }
+        let sent = messages.len();
         messages.extend(
             response
                 .exchange(replies)
@@ -72,18 +77,16 @@ pub(super) async fn run(
         );
         // Keep every call beside its reply. Steering never resolves a review
         // and never resets the tool budget.
+        let mut instructions = Vec::new();
         while remaining > 0
-            && let Ok(Steering { request, text }) = steering.try_recv()
+            && let Ok(input) = steering.try_recv()
         {
             if !follow_up {
                 update().await?;
                 follow_up = true;
             }
-            messages.push(Message::user(text.clone()));
-            progress
-                .send(Activity::Steered { request, text })
-                .await
-                .map_err(|_| "Progress could not be displayed.")?;
+            messages.push(Message::user(input.text.clone()));
+            instructions.push(input);
             remaining -= 1;
         }
         if !follow_up {
@@ -98,6 +101,27 @@ pub(super) async fn run(
                 tokens,
                 window,
             });
+        }
+        // A measurement includes the tool definitions. When we withdraw
+        // them, let Runvil estimate the smaller request from scratch.
+        if step == TOOL_LIMIT && !offers.is_empty() {
+            anchor = None;
+        } else if limit.is_some()
+            && let Some(usage) = response.usage().filter(|usage| usage.prompt_tokens > 0)
+        {
+            anchor = Some(UsageAnchor::new(
+                messages[..sent].to_vec(),
+                response.output(),
+                usage,
+            ));
+        }
+        budget::check_input(limit, messages, anchor.as_ref(), true)?;
+        // Until the request fits, the queue still owns each instruction.
+        for Steering { request, text } in instructions {
+            progress
+                .send(Activity::Steered { request, text })
+                .await
+                .map_err(|_| "Progress could not be displayed.")?;
         }
     }
 }

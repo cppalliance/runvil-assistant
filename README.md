@@ -494,6 +494,16 @@ request's prompt and completion. Repeated prompts aren't added together.
 Reconnecting preserves this measurement. Stopping a turn or receiving an
 error restores the last completed turn's usage.
 
+When the deployment has a known input limit, Runvil estimates whether
+the chat and your message fit before sending them. If the estimate is
+too high, shorten the message, remove a file or choose a larger model.
+Your draft and earlier conversation stay available. This estimate can
+differ from the provider's count, particularly for images.
+
+The same check runs before a follow-up with tool results or steering.
+If it fails, check the activity before retrying. Tools may already
+have run. Unsent steering stays in the paused queue.
+
 ## Inspect a tool call
 
 While a turn is running, each public update appears above the tools it
@@ -679,6 +689,7 @@ Choose the desktop suites that cover the change. For example, `paste`
 checks long clipboard text, `files` checks on-request sharing,
 `reload` covers webview recovery between two tool reviews and during completion,
 `live-context` checks the context ring through approvals, reconnect and Stop,
+`input-limit` retries an oversized message and its file on a larger model,
 `large-output` compares a complete Shell log with the excerpt in model history,
 `tool-budget` checks the last tool result and the next turn,
 `steer` checks in-turn instructions, approval order, Stop and replay,

@@ -1,8 +1,26 @@
-//! Bound each tool result before it enters model history. The activity
-//! view keeps the original result. The provider still decides what fits.
+//! Check projected requests and bound tool results in model history.
+//! The activity view keeps the original result. The provider still decides what fits.
 
-use runvil_lua::estimate_tokens;
+use runvil_lua::{UsageAnchor, estimate_tokens, precheck};
 use runvil_types::{InferenceResponse, Message};
+
+pub(super) fn check_input(
+    limit: Option<u32>,
+    messages: &[Message],
+    anchor: Option<&UsageAnchor>,
+    follow_up: bool,
+) -> Result<(), &'static str> {
+    let Some(limit) = limit else {
+        return Ok(());
+    };
+    precheck(messages, limit, anchor).map_err(|_| {
+        if follow_up {
+            "The next model request is estimated to exceed the input limit. Tools may already have run. Check the activity before retrying."
+        } else {
+            "This message is estimated to exceed the model’s input limit. Shorten it or choose a model with a larger context window."
+        }
+    })
+}
 
 pub(super) fn reply_bytes(
     input_limit: Option<u32>,
@@ -53,6 +71,37 @@ mod tests {
 
     fn usage(total: u32) -> InferenceMetrics {
         InferenceMetrics::new().with_usage(Some(TokenUsage::new(total, 0, total)))
+    }
+
+    #[test]
+    fn allow_an_exact_fit_or_unknown_limit_and_explain_an_oversized_message() {
+        let messages = [Message::user("Review this draft")];
+        let size = u32::try_from(estimate_tokens(&messages)).unwrap();
+        assert_eq!(check_input(Some(size), &messages, None, false), Ok(()));
+        assert_eq!(check_input(None, &messages, None, false), Ok(()));
+        let error = check_input(Some(size - 1), &messages, None, false).unwrap_err();
+        assert!(error.starts_with("This message is estimated to exceed"));
+        assert!(error.contains("larger context"));
+    }
+
+    #[test]
+    fn follow_up_uses_reported_usage_only_for_the_exact_served_prefix() {
+        let mut messages = vec![Message::user("Start")];
+        let response = InferenceResponse::text("test", "Ready").unwrap();
+        let usage = TokenUsage::new(80, 20, 100);
+        let anchor = UsageAnchor::new(messages.clone(), response.output(), &usage);
+        messages.extend_from_slice(response.output());
+        let steering = [Message::user("Continue")];
+        let size = 100 + u32::try_from(estimate_tokens(&steering)).unwrap();
+        messages.extend(steering);
+        let check =
+            |messages: &[Message], limit| check_input(Some(limit), messages, Some(&anchor), true);
+        assert_eq!(check(&messages, size), Ok(()));
+        let error = check(&messages, size - 1).unwrap_err();
+        assert!(error.contains("next model request"));
+        assert!(error.contains("Check the activity before retrying"));
+        messages[0] = Message::user("Changed");
+        assert_eq!(check(&messages, size - 1), Ok(()));
     }
 
     #[test]

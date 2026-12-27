@@ -180,26 +180,30 @@ mod tests {
         decision
     }
 
-    #[tokio::test]
-    async fn workspace_and_instructions_survive_reviews_and_steering_only_for_this_turn() {
-        struct Capture<'a>(&'a mut Vec<Vec<Message>>, Script);
+    struct Capture<'a>(&'a mut Vec<Vec<Message>>, Script);
 
-        impl Inference for Capture<'_> {
-            fn window(&self) -> Option<u32> {
-                self.1.window()
-            }
-
-            fn request(
-                &mut self,
-                messages: &[Message],
-                offers: &[ToolOffer],
-                progress: &mpsc::Sender<Activity>,
-            ) -> impl Future<Output = Result<InferenceResponse, &'static str>> {
-                self.0.push(messages.to_vec());
-                self.1.request(messages, offers, progress)
-            }
+    impl Inference for Capture<'_> {
+        fn window(&self) -> Option<u32> {
+            self.1.window()
         }
 
+        fn input_limit(&self) -> Option<u32> {
+            Some(4096)
+        }
+
+        fn request(
+            &mut self,
+            messages: &[Message],
+            offers: &[ToolOffer],
+            progress: &mpsc::Sender<Activity>,
+        ) -> impl Future<Output = Result<InferenceResponse, &'static str>> {
+            self.0.push(messages.to_vec());
+            self.1.request(messages, offers, progress)
+        }
+    }
+
+    #[tokio::test]
+    async fn workspace_and_instructions_survive_reviews_and_steering_only_for_this_turn() {
         let mut chat = Conversation {
             history: vec![Message::user("First"), Message::assistant("Done")],
             ..Conversation::default()
@@ -349,6 +353,70 @@ mod tests {
         assert!(decision.send(true).is_err());
         assert!(rx.try_recv().is_err());
         assert_eq!(chat.history, previous);
+    }
+
+    #[tokio::test]
+    async fn precheck_keeps_completed_output_but_stops_an_over_limit_followup() {
+        let previous = vec![Message::user("First"), Message::assistant("Done")];
+        let mut chat = Conversation {
+            history: previous.clone(),
+            ..Conversation::default()
+        };
+        let tools = chat.plugins.turn(&Snapshot::default(), None).await.unwrap();
+        let mut requests = Vec::new();
+        // The short prompt and result fit by estimate. The provider measured
+        // the entire input allowance before the tool result was appended.
+        let call = shell_request("first", "printf completed").with_metrics(usage(4096));
+        let model = Capture(&mut requests, Script([call].into()));
+        let (tx, mut rx) = mpsc::channel(2);
+        let turn = chat.run(
+            Message::user("Run it"),
+            None,
+            model,
+            tools,
+            tx,
+            mpsc::channel(1).1,
+        );
+        let approve = async { review(&mut rx, 1, Some(4096)).await.send(true).unwrap() };
+        let (result, ()) = tokio::join!(turn, approve);
+        let message = result.unwrap_err();
+        assert!(message.contains("Check") && message.contains("before retrying"));
+        assert_eq!(requests.len(), 1);
+        assert_eq!(chat.history, previous);
+        assert!(matches!(
+            rx.recv().await,
+            Some(Activity::Started { step: 1 })
+        ));
+        assert!(matches!(
+            rx.recv().await,
+            Some(Activity::Output {
+                step: 1, approved: true, failed: false, exit: Some(0), text, ..
+            }) if text.trim() == "completed"
+        ));
+        assert!(rx.recv().await.is_none());
+    }
+
+    #[tokio::test]
+    async fn rejected_steering_stays_in_the_queue_without_an_acknowledgment() {
+        let mut chat = Conversation::default();
+        let tools = chat.plugins.turn(&Snapshot::default(), None).await.unwrap();
+        let mut requests = Vec::new();
+        let response = InferenceResponse::text("test", "First").unwrap();
+        let model = Capture(&mut requests, Script([response].into()));
+        let (tx, mut rx) = mpsc::channel(3);
+        let (steer, pending) = mpsc::channel(1);
+        steer
+            .try_send(instruction("one", &"long ".repeat(4000)))
+            .unwrap();
+        let error = chat
+            .run(Message::user("Start"), None, model, tools, tx, pending)
+            .await
+            .unwrap_err();
+        assert!(error.contains("next model request"));
+        assert_eq!(requests.len(), 1);
+        assert_eq!(chat.history, [] as [Message; 0]);
+        assert!(matches!(rx.recv().await, Some(Activity::Update { .. })));
+        assert!(rx.recv().await.is_none());
     }
 
     #[tokio::test]
