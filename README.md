@@ -640,6 +640,10 @@ have changed since your first approval. Other paths, attachments,
 searches and commands get no permission from this choice.
 Expand a later Read to see **Allowed for this turn**.
 
+In activity, click a successful project **Read** path to open the current
+file in Files. This preview stays local. Expand the Read row separately
+to see the original result, even if the file has changed or disappeared.
+
 The permission survives a reconnect or window reload. **Stop** ends the
 turn, including the grant and any outstanding approval. The next message
 starts with no grant, even when queued or sent in the same chat.

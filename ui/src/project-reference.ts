@@ -12,6 +12,18 @@ export function projectReference(path: string): { name: string; icon: string; ma
 // resolve paths from a title, copied markup or other transcript text.
 const references = new WeakMap<HTMLButtonElement, string>();
 
+export function referenceButton(path: string, text = path): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "file-reference";
+  button.title = path;
+  button.ariaLabel = button.textContent = text;
+  button.setAttribute("aria-controls", "file-viewer");
+  button.ariaExpanded = "false";
+  references.set(button, path);
+  return button;
+}
+
 export function referencePath(button: HTMLButtonElement): string | undefined {
   return references.get(button);
 }
@@ -36,22 +48,16 @@ export function sentPrompt(prompt: string, inProject = false): HTMLElement {
     if (!path || path.split("/").slice(2).some(part => !part || part === "." || part === "..")) continue;
     const { name, icon, markdown } = projectReference(path);
     if (markdown !== match[0]) continue;
-    const label = document.createElement(inProject ? "button" : "span");
-    label.className = "file-reference";
-    if (label instanceof HTMLButtonElement) {
-      label.type = "button";
-      label.setAttribute("aria-controls", "file-viewer");
-      label.ariaExpanded = "false";
-      references.set(label, path);
-    } else {
+    const label = inProject ? referenceButton(path, name) : document.createElement("span");
+    if (!inProject) {
+      label.className = "file-reference";
+      label.title = path;
+      label.ariaLabel = label.textContent = name;
       label.tabIndex = 0;
       label.role = "group";
     }
-    label.ariaLabel = name;
-    label.title = path;
     const glyph = template?.content.querySelector(icon);
-    if (glyph) label.append(glyph.cloneNode(true));
-    label.append(name);
+    if (glyph) label.prepend(glyph.cloneNode(true));
     text.append(prompt.slice(start, match.index), label);
     start = match.index + match[0].length;
   }

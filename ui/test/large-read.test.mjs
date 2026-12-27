@@ -82,7 +82,7 @@ test("a failed whole-file Read needs fresh approval to recover one line", {
   await log.getByText("Read failed · " + path, { exact: true }).click();
   await log.getByText(failure, { exact: true }).waitFor();
   await log.getByText("Read a file", { exact: true }).click();
-  await log.getByText("Read · " + path, { exact: true }).click();
+  await log.getByText("Read · " + path, { exact: true }).press("Enter");
   assert.equal(await log.locator(".tool-group .output code").textContent(), selected);
   assert.deepEqual(decisions, [[1, "once"], [2, "once"]]);
   assert.deepEqual(steps, [1, 2].flatMap(step => [[step, "read"], [step, "toolStarted"], [step, "output"]]));

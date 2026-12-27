@@ -392,7 +392,7 @@ async function checkProjectRead(page, fixture, project, profile) {
   await row.getByText(/Worked for/).click();
   for (const path of unavailable) await row.getByText("Read failed · " + path, { exact: true }).waitFor();
   await row.getByText("Read a file", { exact: true }).click();
-  await row.getByText("Read · /project/note.txt", { exact: true }).click();
+  await row.getByText("Read · /project/note.txt", { exact: true }).press("Enter");
   await row.locator(".output").getByText("approved content").waitFor();
   assert.equal(await readFile(join(project.path, "note.txt"), "utf8"), text);
 }

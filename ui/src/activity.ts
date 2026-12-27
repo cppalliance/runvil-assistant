@@ -1,6 +1,7 @@
 import { renderMarkdown } from "./markdown";
 import { copyButton } from "./clipboard";
 import { menuNavigation } from "./menus";
+import { referenceButton } from "./project-reference";
 import type { TurnSource } from "./conversation-copy";
 import type { Decision, Event } from "./protocol";
 
@@ -507,6 +508,13 @@ export function activity(model: string, filenames: string[], source: TurnSource,
     if (request.kind === "review") summary = commandSummary(target, event);
     if (request.kind === "mcp") summary = event.outcome === "declined" ? "Declined · " + tool : label;
     const item = details(summary);
+    // Only a completed project Read identifies a file. Never infer a path
+    // from output text, including paths printed by Shell or an MCP tool.
+    if (request.kind === "read" && request.project !== null && event.outcome === "completed") {
+      const link = referenceButton(request.path);
+      link.role = "link";
+      item.summary.replaceChildren(label + " · ", link);
+    }
     if (searchPath) item.summary.title = summary;
     const location = document.createElement("p");
     if (request.kind === "review") {

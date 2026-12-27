@@ -137,7 +137,7 @@ test("allow Read ranges on one project file across reload, ask again next turn",
   await answer.getByText("Hello checked", { exact: true }).waitFor();
   await page.getByText(/^Worked for /).click();
   await page.getByText("Read a file", { exact: true }).first().click();
-  await page.getByText("Read · " + file, { exact: true }).nth(1).click();
+  await page.getByText("Read · " + file, { exact: true }).nth(1).press("Enter");
   await page.getByText("Project Runvil · Read-only · Offset 2 · Limit 1 · Allowed for this turn", { exact: true }).waitFor();
 
   fixture.requestCommands(range(1));

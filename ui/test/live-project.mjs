@@ -20,7 +20,7 @@ export async function projectCheck({ page, secret, send, approve, answer }) {
   const text = await answer();
   await row.locator(".history > summary.activity").click();
   await row.getByText("Read a file", { exact: true }).click();
-  await row.getByText("Read · " + path, { exact: true }).click();
+  await row.getByText("Read · " + path, { exact: true }).press("Enter");
   const output = row.locator(".output pre code");
   await output.waitFor();
   assert.ok((await output.textContent()).includes(secret), "Read did not return the fixture value");
