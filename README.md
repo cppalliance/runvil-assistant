@@ -56,6 +56,9 @@ Use **+**, drop files on the chat, or paste files into the composer.
 Select up to eight files together or in batches. Text files must use UTF-8,
 have distinct names and total at most 64 KB. PNG and JPEG images can
 total up to 4 MB. Paste a screenshot to see its thumbnail before sending.
+Click a thumbnail or press Enter on it to see the whole image. Use the
+left and right arrows to step through images in the same draft or message.
+Escape returns to the thumbnail.
 If a batch fails, the earlier selections stay in place. Use **×** to remove one.
 
 For screenshots choose a vision model. Sending includes text names and

@@ -6,10 +6,10 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Open an attached screenshot at readable size before and after sending.
-Expect click or Enter on a thumbnail to open a preview, previous and
-next within that message, and Escape to return focus without changing
-the draft. See imagePreviewDialog and imageAttachment in the Codex bundle.
+Check available context when choosing a model. Where Runvil's fetched
+catalog reports a limit, show it in the results and use it for the
+meter after a reply with usage. Test unknown and changed models. Keep
+the offline local profile fallback and never fetch at launch.
 
 ## Where to resume
 
@@ -30,7 +30,8 @@ a different model clears it.
 Choose, drop or paste up to eight files. UTF-8 text names must differ,
 64 KB combined. PNG and JPEG total 4 MB, sent as inline Runvil image
 blocks without filenames or shell copies. Earlier selections survive a
-bad batch. Tests verify a failure, resend and no bytes persisted. Completed
+bad batch. Click a thumbnail to open the image, navigate within that
+message with arrow keys, and press Escape to return to the thumbnail. Completed
 answers support Markdown, tables, copying the original Markdown, and code
 with copy and wrapping. Links
 and images in provider Markdown stay inert. Tests use a local HTTP provider via the Runvil
@@ -50,9 +51,9 @@ Long replies can be read while streaming. Scroll to bottom resumes following.
 Delete via the sidebar or Ctrl+Shift+Delete with confirmation. The Rust
 server acknowledges removal, then the UI updates draft storage.
 Use tools/build-portable.ps1 to build and exercise the Windows ZIP from
-an isolated directory. Last verified with app features through c8aff9a.
-Check Actions and PR feedback after each commit. Green through b4e06b6.
-Check the drop and screenshot commits.
+an isolated directory. Last verified with app features through 12aa185.
+Check Actions and PR feedback after each commit. Green through 0f7db50.
+Check the screenshot and preview commits.
 The real WebView2 test uses a temporary standard
 user on disposable GitHub runners, with its own profile. Verify each push.
 
@@ -80,7 +81,8 @@ and transitions in the running app.
 ## Candidates
 
 - Resume a full conversation and recover after a broken socket.
-- Use the verified context windows returned by provider catalogs when available.
+- Use Runvil plugins to inspect selected project files with explicit permission.
+- Copy a previous prompt and quote selected answer text in a follow-up.
 - Leave GitHub login and other expensive optional integrations until late.
 
 Re-rank after each delivery and remove completed items.

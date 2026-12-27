@@ -446,16 +446,40 @@ async function checkImages(page) {
       const file = new File([blob], type === "image/png" ? "paste.png" : "photo.jpg", { type });
       clipboardData.items.add(file);
       node.dispatchEvent(new ClipboardEvent("paste", { clipboardData, cancelable: true }));
-      return canvas.toDataURL(type);
+      const reader = new FileReader();
+      const loaded = new Promise(resolve => { reader.onload = () => resolve(reader.result); });
+      reader.readAsDataURL(blob);
+      return loaded;
     }, type);
   }
-  await paste("image/jpeg");
-  await selected.getByRole("button", { name: "Remove photo.jpg" }).click();
+  const jpeg = await paste("image/jpeg");
+  await selected.getByRole("button", { name: "Remove photo.jpg" }).waitFor();
   const data = await paste("image/png");
   const image = selected.getByRole("img", { name: "paste.png" });
   await image.waitFor();
   assert.equal(await image.getAttribute("src"), data);
   assert.equal(await image.evaluate(node => node.naturalWidth), 180);
+  const gallery = page.getByRole("dialog", { name: "Image preview" });
+  const trigger = selected.getByRole("button", { name: "paste.png", exact: true });
+  const previous = gallery.getByRole("button", { name: "Previous image" });
+  const next = gallery.getByRole("button", { name: "Next image" });
+  await trigger.press("Enter");
+  await gallery.getByRole("img", { name: "paste.png" }).waitFor();
+  assert.ok(await next.isHidden());
+  await previous.click();
+  assert.ok(await gallery.locator("img").getAttribute("src") === jpeg, "Previous displays the JPEG");
+  assert.ok(await previous.isHidden());
+  await page.keyboard.press("ArrowRight");
+  assert.ok(await gallery.locator("img").getAttribute("src") === data, "ArrowRight displays the PNG");
+  await page.keyboard.press("ArrowLeft");
+  await next.click();
+  if (process.env.ASSISTANT_SCREENSHOT) {
+    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../preview.png"), scale: "css" });
+  }
+  await page.keyboard.press("Escape");
+  await gallery.waitFor({ state: "hidden" });
+  assert.ok(await trigger.evaluate(node => node === document.activeElement));
+  await selected.getByRole("button", { name: "Remove photo.jpg" }).click();
   await source.setInputFiles({ name: "large.png", mimeType: "image/png", buffer: Buffer.alloc(4 * 1024 * 1024) });
   await selected.getByText("Choose images totaling 4 MB or less.").waitFor();
   await selected.getByRole("button", { name: "Dismiss" }).click();
@@ -796,6 +820,13 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   await checkFormattedReply(page, prompt, fixture);
   assert.deepEqual(pictures(4), [image]);
   assert.equal(await page.locator(".question img").count(), 2);
+  const gallery = page.getByRole("dialog", { name: "Image preview" });
+  await page.locator(".question img").last().click();
+  await gallery.getByRole("img", { name: "paste.png" }).waitFor();
+  // Neither another message's screenshot nor the failed turn is in this group.
+  assert.equal(await gallery.getByRole("button").count(), 1);
+  await gallery.getByRole("button", { name: "Close image preview" }).click();
+  await gallery.waitFor({ state: "hidden" });
   assert.ok(await page.locator("#selected").isHidden());
   assert.equal(await page.locator(".question .file").count(), 2);
   await checkScrolling(page, prompt, fixture);

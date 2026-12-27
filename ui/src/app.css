@@ -306,6 +306,12 @@
     background: var(--panel);
   }
 
+  .open-image {
+    padding: 0;
+    border-radius: 16px;
+    cursor: zoom-in;
+  }
+
   .question .thumbnail img {
     width: 80px;
     height: 80px;
@@ -730,6 +736,51 @@
   }
 
   dialog::backdrop { background: #0004; }
+
+  #image-preview {
+    width: 100vw;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    padding: 0;
+  }
+
+  #image-preview[open] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    place-items: center;
+  }
+  #image-preview::backdrop { background: #000e; }
+
+  #image-preview img {
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 100dvh;
+    object-fit: contain;
+  }
+
+  #image-preview button {
+    position: absolute;
+    background: var(--paper);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    width: 40px;
+    height: 40px;
+    justify-content: center;
+    border-radius: 50%;
+  }
+  #image-preview button:where(:hover) { background: var(--panel); }
+
+  #image-preview .close {
+    top: 12px;
+    right: 12px;
+  }
+  #image-preview .previous { left: 12px; }
+  #image-preview .next { right: 12px; }
 
   dialog h2 {
     font-size: 18px;

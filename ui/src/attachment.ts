@@ -127,7 +127,13 @@ export function fileChip(label: string, payload?: Attachment): HTMLElement {
     const image = new Image(122, 122);
     image.alt = label;
     image.src = payload.data;
-    chip.append(image);
+    image.draggable = false;
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "open-image";
+    open.setAttribute("aria-haspopup", "dialog");
+    open.append(image);
+    chip.append(open);
   } else {
     chip.className = "file";
     const name = document.createElement("span");

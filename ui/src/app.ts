@@ -1,4 +1,5 @@
 import { fileList, fileTransfers, read } from "./attachment";
+import { imagePreview } from "./image-preview";
 import type { Picked, Selection } from "./attachment";
 import type { Drafts } from "./protocol";
 import { connect } from "./connection";
@@ -46,6 +47,7 @@ const status = element("connection", HTMLElement);
 const attach = element("attach", HTMLButtonElement);
 const fileInput = element("source", HTMLInputElement);
 const selected = element("selected", HTMLElement);
+imagePreview(element("image-preview", HTMLDialogElement));
 const showFiles = fileList(selected, element("remove-file", HTMLTemplateElement), files => {
   if (!active) return;
   if (files.length) active.selection = { kind: "ready", files };

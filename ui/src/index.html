@@ -80,6 +80,18 @@
         </div>
       </section>
     </main>
+    <dialog id="image-preview" aria-label="Image preview">
+      <button type="button" class="close" aria-label="Close image preview" autofocus>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M5 15 15 5"/></svg>
+      </button>
+      <button type="button" class="previous" aria-label="Previous image" aria-keyshortcuts="ArrowLeft">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 4-6 6 6 6"/></svg>
+      </button>
+      <img alt="" width="1" height="1" draggable="false">
+      <button type="button" class="next" aria-label="Next image" aria-keyshortcuts="ArrowRight">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 4 6 6-6 6"/></svg>
+      </button>
+    </dialog>
     <dialog id="delete-chat" aria-labelledby="delete-heading" aria-describedby="delete-name delete-help">
       <h2 id="delete-heading">Delete chat?</h2>
       <p id="delete-name"></p>
