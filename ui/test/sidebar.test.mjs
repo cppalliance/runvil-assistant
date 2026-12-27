@@ -81,5 +81,7 @@ test("a collapsed section shows work and requests for approval in its chats", {
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await page.getByText("Stopped", { exact: true }).waitFor();
   assert.equal(await sidebar.locator(".section-activity").count(), 0);
+  assert.equal(await sidebar.locator(".unread").count(), 0);
+  assert.equal(await sidebar.getByRole("status", { name: "Unread" }).count(), 0);
   await desktop.close(true);
 });

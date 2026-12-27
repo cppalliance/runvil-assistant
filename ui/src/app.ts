@@ -17,7 +17,7 @@ import { messageNavigation } from "./message-navigation";
 import { quoteSelection, quoteChip } from "./quotes";
 import { sidebarOptions } from "./sections";
 import { windowAppearance } from "./appearance";
-import { chatMenu, renameDialog, sectionActivity, sidebarRow } from "./sidebar";
+import { chatMenu, markUnread, renameDialog, sectionActivity, sidebarRow } from "./sidebar";
 import type { ChatActions } from "./sidebar";
 import type { Event } from "./protocol";
 import { duration, turn } from "./transcript";
@@ -333,6 +333,7 @@ function select(chat?: Chat, project = chat?.project ?? null) {
     layout.unobserve(active.body);
   }
   active = chat;
+  if (chat) markUnread(chat.button, false);
   showQuotes();
   activeProject = project;
   if (chat?.pinned) {
@@ -437,6 +438,10 @@ function togglePin(chat: Chat) {
 }
 
 function chatActions(get: () => Chat | undefined): ChatActions {
+  function readable() {
+    const chat = get();
+    return chat?.body.childElementCount && pending?.chat !== chat ? chat.button : undefined;
+  }
   return {
     rename() {
       const chat = get();
@@ -450,6 +455,11 @@ function chatActions(get: () => Chat | undefined): ChatActions {
     togglePin() {
       const chat = get();
       if (chat) togglePin(chat);
+    },
+    unread: () => readable()?.classList.contains("unread"),
+    toggleUnread() {
+      const button = readable();
+      if (button) markUnread(button, !button.classList.contains("unread"));
     },
   };
 }
@@ -625,6 +635,7 @@ function submit() {
     kind: "ask", thread: active.id, project: active.project, id, model: selector, effort: active.effort,
     prompt: text, quotes: passages, files: files.map(file => file.payload),
   })) return;
+  markUnread(active.button, false);
   delete active.selection;
   active.quotes = [];
   showQuotes();
@@ -738,11 +749,12 @@ function receive(event: Event) {
     case "preview":
       view.answer.append(event.text);
       break;
-    case "answer":
+    case "answer": {
+      const chat = pending.chat;
       if (event.window !== null && event.tokens !== null) {
-        pending.chat.usage = { model: pending.chat.model, used: event.tokens, limit: event.window };
+        chat.usage = { model: chat.model, used: event.tokens, limit: event.window };
       } else {
-        delete pending.chat.usage;
+        delete chat.usage;
       }
       renderAnswer(view.answer, event.text);
       view.row.append(answerActions(event.text));
@@ -751,7 +763,9 @@ function receive(event: Event) {
         false,
         event.partial ? "This reply ended early. It’s included in follow-ups, so you can ask the model to continue." : undefined,
       );
+      if (chat !== active) markUnread(chat.button, true);
       break;
+    }
     case "stopped":
       finish("Stopped", true);
       break;

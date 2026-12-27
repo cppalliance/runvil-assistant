@@ -38,6 +38,11 @@ Collapse Recents, Pinned or a project folder while a chat runs. The
 ring moves to its heading. **Needs approval** appears when a tool is
 waiting. Press **Ctrl+Alt+A** to reveal the chat and review the request.
 
+A blue dot marks a reply that finished while you were in another chat.
+Opening the chat clears it. Use **Mark as unread** to flag a conversation
+for later or **Mark as read** to clear it without switching. Press **U**
+in the chat menu for the same action. These marks last for this session.
+
 To group chats under a folder, choose **+** beside **Projects**, use
 **File → Open Folder…** or press **Ctrl+O**. Select a folder to start
 a draft there. Click the folder to collapse or expand it. Hover or tab
@@ -265,7 +270,8 @@ npm test --prefix ui -- paste
 ```
 
 Choose the desktop suites that cover the change. For example, `paste`
-checks long clipboard text, `sidebar` covers collapsed sections,
+checks long clipboard text, `sidebar` covers collapsed sections, `unread`
+checks background replies,
 `projects` covers folders and project tools,
 and `window` covers chat, attachments, approvals and recovery. Pass multiple
 names to cover a change across features. Every selection includes `smoke`,

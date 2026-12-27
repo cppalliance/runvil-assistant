@@ -8,7 +8,7 @@ runvil-engine or runvil-harness. Record gaps for the owner here.
 
 For every commit run the AGENTS.md Rust and frontend checks, plus
 `npm test --prefix ui -- <suite>` for each changed gesture (see README).
-This includes the short real desktop smoke. Current suites: paste, sidebar,
+This includes the short real desktop smoke. Current suites: paste, sidebar, unread,
 projects, window, smoke. Add focused files instead of growing smoke.
 Full `npm test --prefix ui` for test infrastructure or unclear scope.
 CI push = smoke + Rust and UI checks. Full on PR, nightly, manual
@@ -17,11 +17,11 @@ and portable ZIP. On this machine ~3s smoke, ~7s smoke plus paste,
 
 ## Current story
 
-After a reply finishes while reading another chat, show an unread
-indicator until opening that conversation. Include collapsed sections.
-Reference VZGP, IYiP, eZPW, EYq1 (509236), --color-unread.
-Verify the signal follows the chat between sections and that foreground
-replies and stopped turns do not look unread.
+Copy the last assistant code block without scrolling. Reference
+copyLastCodeBlock command in 182679, 139684. Ctrl+Shift+; and a
+"Copied code block to clipboard" confirmation. Check active thread,
+switches, failed clipboard write and selection preservation.
+Confirm whether this applies on the Codex surface before building.
 
 ## Verified state
 
@@ -29,6 +29,9 @@ See README.md for how to run the app and full features. Desktop tests
 redirect RUNVIL_ASSISTANT_DATA_DIR and use a local provider fixture
 through runvil-client. No live provider calls. Run tools/build-portable.ps1
 for an extracted ZIP test. All four suites passed at 8e1502a.
+An 8px blue dot marks unread replies on a row or collapsed heading.
+Chat menu U toggles Mark as read / Mark as unread in memory. Opening
+a chat or sending a prompt clears the dot. See 509236 VZGP, IYiP, EYq1.
 Collapse Recents, Pinned or a folder while work runs to see Working or
 Needs approval at the right edge. Test sidebar covers moving a chat,
 Ctrl+Alt+A, reducing motion, clearing on Stop. See target/collapsed.png
@@ -70,8 +73,8 @@ See target/grep.png and target/project-read.png. Use real public events
 for all controls and activity. Attachments, quoted passages and completed
 exchanges stay in memory. First message drafts, theme, sidebar sections
 and registered projects persist locally.
-Check GitHub Actions and PR replies after each push. No PR at 8e1502a.
-Green through 8e1502a including short push CI. Check collapsed sections.
+Never wait for GHA. Track exact SHAs while continuing development.
+Green through 0fca4c5, no PR. Check HEAD (unread indicators) after push.
 
 ## VibeLight
 

@@ -46,11 +46,20 @@ export function sectionActivity(): (chat: HTMLButtonElement | undefined, approva
   };
 }
 
+export function markUnread(button: HTMLButtonElement, unread: boolean): void {
+  if (button.classList.contains("unread") === unread) return;
+  button.classList.toggle("unread", unread);
+  if (unread) button.setAttribute("aria-description", "Unread");
+  else button.removeAttribute("aria-description");
+}
+
 export type ChatActions = {
   rename: () => void;
   remove: () => void;
   pinned: () => boolean;
   togglePin: () => void;
+  unread: () => boolean | undefined;
+  toggleUnread: () => void;
 };
 
 export function sidebarRow(button: HTMLButtonElement, actions: ChatActions): HTMLLIElement {
@@ -75,6 +84,14 @@ export function chatMenu(options: HTMLButtonElement, actions: ChatActions): HTML
   return menuFor(options, "Chat options", [
     { label: "Rename", shortcut: "Control+Alt+R", select: actions.rename },
     { label: () => actions.pinned() ? "Unpin" : "Pin", select: actions.togglePin },
+    {
+      label: () => {
+        const unread = actions.unread();
+        if (unread === undefined) return null;
+        return unread ? "Mark as read" : "Mark as unread";
+      },
+      shortcut: "U", select: actions.toggleUnread,
+    },
     { label: "Delete", shortcut: "Control+Shift+Delete", select: actions.remove, destructive: true },
   ]);
 }
@@ -85,7 +102,7 @@ export function projectMenu(options: HTMLButtonElement, remove: () => void): HTM
   ]);
 }
 
-type Action = { label: string | (() => string); shortcut?: string; select: () => void; destructive?: boolean };
+type Action = { label: string | (() => string | null); shortcut?: string; select: () => void; destructive?: boolean };
 
 function menuFor(options: HTMLButtonElement, label: string, actions: Action[]): HTMLElement {
   options.setAttribute("aria-haspopup", "menu");
@@ -110,17 +127,29 @@ function menuFor(options: HTMLButtonElement, label: string, actions: Action[]): 
     return action;
   });
   menu.onkeydown = event => {
+    if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+    const visible = items.filter(item => !item.hidden);
+    const shortcut = visible.find(item => item.getAttribute("aria-keyshortcuts") === event.key.toUpperCase());
+    if (shortcut) {
+      event.preventDefault();
+      shortcut.click();
+      return;
+    }
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
     event.preventDefault();
-    const index = items.findIndex(item => item === document.activeElement);
+    const index = visible.findIndex(item => item === document.activeElement);
     const delta = event.key === "ArrowDown" ? 1 : -1;
-    items[(index + delta + items.length) % items.length]?.focus();
+    visible[(index + delta + visible.length) % visible.length]?.focus();
   };
   menu.ontoggle = () => {
     if (!menu.matches(":popover-open")) return;
     items.forEach((item, index) => {
       const label = actions[index]?.label;
-      if (typeof label === "function") item.textContent = label();
+      if (typeof label === "function") {
+        const text = label();
+        item.hidden = text === null;
+        item.textContent = text;
+      }
     });
     const anchor = options.getBoundingClientRect();
     menu.style.left = Math.min(anchor.left, innerWidth - menu.offsetWidth - 8).toString() + "px";

@@ -237,12 +237,24 @@ explicit authorization.
 
 ## Continuous delivery and review
 
-Start GitHub Actions with the first runnable story. Push each tested commit
-to the current branch. Check the run for that exact commit and any existing
-pull request for new reviews, comments and replies. Keep working while CI runs.
-Check back between changes, diagnose failures from the logs, fix them and
-verify the resulting run goes green. If there is no PR, follow the push
-workflow directly. Keep unresolved feedback and pending checks in `todo.md`.
+Start GitHub Actions with the first runnable story. Push each locally tested
+commit to the current branch and immediately start the next user story.
+**Never wait for GitHub Actions.** A run being queued, running or awaiting
+a retry must never delay local work, testing, committing or the next push.
+Keep multiple runs in flight. Preserve the local checks above.
+
+Track every pushed commit by SHA, even after newer pushes. Check for
+completed runs and new reviews, comments and replies on existing pull
+requests in the background between local changes. If there is no PR,
+follow the push workflow directly. Keep pending SHAs, unresolved failures
+and feedback in `todo.md` so monitoring resumes after a handoff.
+
+Triage each failed run as soon as it finishes. Read its logs, check the
+failure against the current branch, reproduce it locally where possible,
+test the fix and push it promptly. Retry a transient runner failure when
+appropriate. Keep developing while the fix or retry runs. Verify the
+result for the exact SHA and clear the pending item only after confirming
+success or recording the later commit that resolved it.
 
 Immediately after the first commit adding a Rust crate, run `cargo vibelight`
 from this root, then follow `../vibelight/tools/vibelight.md` on its generated
