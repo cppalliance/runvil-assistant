@@ -817,6 +817,9 @@ function receive(event: Event) {
     case "output":
       view.activity.output(event);
       break;
+    case "blocked":
+      view.activity.blocked(event.reason);
+      break;
     case "update":
       view.answer.replaceChildren();
       view.activity.update(event.text);

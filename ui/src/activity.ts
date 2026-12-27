@@ -169,6 +169,7 @@ export function activity(model: string, filenames: string[], source: TurnSource)
   element: HTMLElement;
   stop: () => void;
   update: (text: string) => void;
+  blocked: (reason: string) => void;
   review: (event: Review, decide: (allow: boolean) => boolean) => HTMLElement;
   output: (event: Output) => void;
   end: (label: string, explanation?: string) => void;
@@ -198,6 +199,16 @@ export function activity(model: string, filenames: string[], source: TurnSource)
   }
 
   let pending: { event: Review; card: HTMLElement } | undefined;
+
+  function blocked(reason: string) {
+    batch = undefined;
+    const item = details("Tool request blocked");
+    const note = document.createElement("p");
+    note.textContent = reason;
+    item.group.append(note);
+    append(item.group);
+    source.progress(item.summary.textContent + ". " + reason);
+  }
 
   function review(event: Review, decide: (allow: boolean) => boolean) {
     const { tool, target, detail } = describe(event);
@@ -307,5 +318,5 @@ export function activity(model: string, filenames: string[], source: TurnSource)
     }
   }
 
-  return { element, stop, update, review, output, end };
+  return { element, stop, update, blocked, review, output, end };
 }

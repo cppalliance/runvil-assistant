@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use assistant_plugins::{Operation, Tools};
-use runvil_types::{ToolCall, ToolReply};
+use runvil_types::{ToolCall, ToolExecutor, ToolReply};
 use tokio::sync::{mpsc, oneshot};
 
 /// Public progress for a single request.
@@ -22,6 +22,13 @@ pub enum Activity {
         /// Dropping this handle never authorizes execution.
         decision: oneshot::Sender<bool>,
     },
+    /// The requested action failed validation before any approval or execution.
+    Blocked {
+        /// Index in this turn, including blocked requests.
+        step: u32,
+        /// Fixed guidance, safe to show the user and model.
+        reason: &'static str,
+    },
     /// A tool reached a terminal state, or permission was denied.
     Output {
         /// The index assigned in the review.
@@ -37,15 +44,44 @@ pub enum Activity {
     },
 }
 
+// Do not echo unvalidated arguments or names. The model can correct an
+// invalid request within the same call budget. Only a new, valid request
+// reaches the approval path, even if a previous call was approved.
+fn correction(tools: &Tools, call: &ToolCall) -> &'static str {
+    if !tools.offers().iter().any(|offer| offer.name == call.name) {
+        return "This tool is unavailable. Use a tool offered for this turn.";
+    }
+    match call.name.as_str() {
+        "Grep" => {
+            "Grep needs an unambiguous search path, a pattern and valid options. Use an exact attachment path or an available project path."
+        }
+        "Read" => {
+            "Read needs an absolute file path and valid line numbers. Check the file path, offset and limit."
+        }
+        "ListDir" => "ListDir needs an available project directory and valid exclusion patterns.",
+        "Glob" => "Glob needs an available project directory and a file name pattern.",
+        "Shell" => "Shell needs a nonempty command of at most 16 KB and a valid working directory.",
+        _ => "Check the arguments against the tool description before requesting it again.",
+    }
+}
+
 pub(super) async fn review(
     progress: &mpsc::Sender<Activity>,
     tools: &Tools,
     call: &ToolCall,
     step: u32,
 ) -> Result<ToolReply, &'static str> {
-    let operation = tools
-        .describe(call)
-        .ok_or("The model requested an unavailable tool.")?;
+    if call.executor != ToolExecutor::Client {
+        return Err("The model requested an unavailable tool.");
+    }
+    let Some(operation) = tools.describe(call) else {
+        let reason = correction(tools, call);
+        progress
+            .send(Activity::Blocked { step, reason })
+            .await
+            .map_err(|_| "Tool result could not be displayed.")?;
+        return Ok(ToolReply::error(call, reason));
+    };
     let declined = match operation {
         Operation::Shell { .. } => "The user declined this command.",
         Operation::ListDir { .. } => "The user declined this directory listing.",
@@ -91,6 +127,29 @@ pub(super) async fn review(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn invalid_calls_report_one_failure_without_an_approval() {
+        let tools = Tools::open(&assistant_plugins::Snapshot::default(), None)
+            .await
+            .unwrap();
+        let (tx, mut rx) = mpsc::channel(1);
+        let call = ToolCall {
+            id: "bad".into(),
+            name: "Read".into(),
+            arguments: [("path".to_owned(), "private".into())]
+                .into_iter()
+                .collect(),
+            executor: ToolExecutor::Client,
+        };
+        let reply = review(&tx, &tools, &call, 3).await.unwrap();
+        assert!(reply.is_error);
+        let Some(Activity::Blocked { step: 3, reason }) = rx.recv().await else {
+            panic!("expected a validation failure");
+        };
+        assert!(reason.contains("absolute file path") && !reason.contains("private"));
+        assert!(rx.try_recv().is_err());
+    }
 
     #[tokio::test]
     async fn a_single_slot_consumer_can_decline_and_continue() {

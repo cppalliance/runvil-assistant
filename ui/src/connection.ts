@@ -60,6 +60,7 @@ const message = z.discriminatedUnion("kind", [
     kind: z.literal("output"), id: z.string(), step: z.int().positive(),
     outcome: z.enum(["completed", "failed", "declined"]), exit: z.int32().nullable(), text: z.string(),
   }),
+  z.object({ kind: z.literal("blocked"), id: z.string(), step: z.int().positive(), reason: z.string() }),
   z.object({ kind: z.literal("update"), id: z.string(), text: z.string() }),
   z.object({ kind: z.literal("preview"), id: z.string(), text: z.string() }),
   reply.extend({ kind: z.literal("answer") }),

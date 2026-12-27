@@ -239,7 +239,10 @@ Press **Ctrl+Alt+A** to focus it without submitting or discarding your draft.
 model. **Stop** ends the turn, including any outstanding approval.
 Expand **Stopped** to see completed results and public updates. If a tool
 was still running, a missing result leaves its outcome uncertain.
-Each turn can request up to 12 tool calls.
+Each turn can request up to 12 tool calls. Expand **Tool request blocked**
+to see why a request failed validation. It didn't run. The model can correct
+the request within the same turn. Each attempt counts toward the limit,
+and any corrected request needs its own approval.
 
 Ask “What files are in this project?” to let the model request **ListDir**.
 Its approval shows the directory, whether subfolders are included and

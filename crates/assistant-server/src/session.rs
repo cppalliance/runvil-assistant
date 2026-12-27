@@ -280,7 +280,10 @@ fn finish(
 ) -> Vec<Event> {
     let mut events = Vec::new();
     while let Ok(update) = rx.try_recv() {
-        if matches!(update, Activity::Output { .. } | Activity::Update(_)) {
+        if matches!(
+            update,
+            Activity::Output { .. } | Activity::Blocked { .. } | Activity::Update(_)
+        ) {
             events.push(progress(&id, update, &mut None));
         }
     }
@@ -310,6 +313,11 @@ fn progress(
     match update {
         Activity::Preview(text) => Event::Preview { id, text },
         Activity::Update(text) => Event::Update { id, text },
+        Activity::Blocked { step, reason } => Event::Blocked {
+            id,
+            step,
+            reason: reason.into(),
+        },
         Activity::Review {
             step,
             operation,

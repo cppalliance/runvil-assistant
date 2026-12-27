@@ -202,6 +202,11 @@ pub(super) enum Event {
         offset: Option<i32>,
         limit: Option<u32>,
     },
+    Blocked {
+        id: String,
+        step: u32,
+        reason: String,
+    },
     Output {
         id: String,
         step: u32,

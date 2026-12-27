@@ -18,10 +18,9 @@ and portable ZIP. On this machine ~3s smoke, ~7s smoke plus paste,
 
 ## Current story
 
-Recover when a model asks for an invalid tool path. Show a rejected
-attempt using a safe explanation. Let the model correct its call within
-the existing 12-call cap. A corrected call needs its own approval. Verify
-no files were opened, no invalid command ran and nothing replayed.
+Reach the model picker directly from the editor. Confirm Ctrl+Shift+M
+and Alt+M in Codex, including the recent model menu. Preserve the draft
+and selection on cancel or switch. No provider listing until requested.
 
 ## Verified state
 
@@ -33,6 +32,9 @@ guidance at 8490d29, before bookmarks. Runvil typed errors now distinguish conte
 limits, credential rejection, quota and other failures. The failures suite
 checks a shorter request preserves earlier exchanges and attachments.
 See target/limit.png.
+An invalid tool request yields a safe reason and can be corrected.
+tool-errors verifies one blocked read, a denial, approval of a corrected
+path, and the 12-call limit with no approvals or loop for invalid paths.
 Copy as Markdown in the chat menu uses the original message text,
 public activity and commands, excluding raw tool output and file bodies.
 The markdown suite checks M, clipboard failure and inactive chat copy.
@@ -75,7 +77,7 @@ for all controls and activity. Attachments, quoted passages and completed
 exchanges stay in memory. First message drafts, theme, sidebar sections
 and registered projects persist locally.
 Never wait for GHA. Track exact SHAs while continuing development.
-Green through 741a0bf, no PR. Check HEAD (attachment Grep).
+Green through 741a0bf, no PR. Check f60410d and HEAD (blocked tools).
 
 ## VibeLight
 
