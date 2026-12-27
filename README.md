@@ -135,7 +135,7 @@ The draft shows a Markdown link using a virtual path,
 such as `[main.rs](/project/src/main.rs)`. In a recent WebView2, click
 the underlined filename or press **Shift+Tab** from the composer and
 **Enter** to preview it before sending. The Markdown stays editable.
-Older WebViews keep plain Markdown. After sending, hover over the
+Adding or removing other references before the open file leaves its\npreview in place. Older WebViews keep plain Markdown. After sending, hover over the
 filename or focus it with Tab to see the full virtual path. Click or press
 Enter to preview the current file in **Files**. Escape returns to the
 filename. Opening a preview leaves any model read approval unanswered.

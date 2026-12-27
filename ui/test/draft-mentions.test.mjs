@@ -93,6 +93,16 @@ test("open a draft mention inline without sharing the file or replacing the edit
   await page.keyboard.type("please");
   assert.equal(await prompt.inputValue(), draft + "please");
   assert.ok(await panel.isVisible());
+  // Earlier draft references may change without closing or rereading this file.
+  const earlier = "[first.txt](/project/first.txt) ";
+  await prompt.press("Control+Home");
+  await page.keyboard.insertText(earlier);
+  assert.equal(await link.getAttribute("aria-expanded"), "true");
+  assert.ok(await panel.isVisible());
+  await prompt.press("Control+z");
+  assert.equal(await prompt.inputValue(), draft + "please");
+  assert.equal(await link.getAttribute("aria-expanded"), "true");
+  assert.ok(await panel.isVisible());
   await prompt.fill("[other.txt](" + path + ") [x](/project/../x)");
   assert.ok(await panel.isHidden());
   assert.equal(await page.locator(".composer").getByRole("link").count(), 0);

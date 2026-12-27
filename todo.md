@@ -3,11 +3,12 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — keep the file open while editing earlier mentions
+## Next story — find an explicit project path without searching unrelated folders
 
-Preview a draft @ link, then insert another before it. Keep the
-unchanged file open and preserve keyboard focus. Close if the actual
-target disappears. See -3 target/draft-preview-owner.patch.
+Paste /project/docs/release notes.md into Files or type it after @.
+Show the exact match even if earlier names filled the usual Glob
+results. A listing grants no permission to read. Use -2 target/
+project-approval/project-prefix.patch.
 
 ## Architecture checkpoint
 
@@ -28,26 +29,22 @@ runs desktop/live tests, updates contracts, commits and tracks CI.
 
 ## Queue after architectural prerequisites
 
-Model replay and first-draft saves cover the loop pair. Next maintain
-the open preview across edits, support /project/ lookups (-2 target/
-project-approval/project-prefix.patch), Delete retry (-1 removal.ts plus
-target/delete-recheck/delete.patch), clearer tool labels and Glob scope.
-Earlier transcript history deferred.
+Preserving previews followed model replay and draft recovery.
+Next direct path lookup, then deletion recovery and path labels
+(-2 tool-paths-after-glob.patch with -3 glob-scope.patch).
+Earlier history deferred. Check VibeLight count after each commit.
 
 ## Verified state
 
+- Editing another draft link before the open file preserves its
+  preview and does not reread contents. Test draft-mentions,
+  file-mentions, file-reveal and mention-spaces.
 - A superseded socket can no longer replace the received draft list.
   Delete and its list update remain separate. A reload before the list
   arrives can lose a deletion. Test server, window, recovery, reconnect.
 - Chats with private provider replay data require their original
   Runvil server/model ID. A different ID leaves the draft intact.
   Test context-guard, live-context, model-tools and recent-models.
-- In a recent WebView the underlined filename of an unsent @ link
-  opens Files. Test draft-mentions, file-mentions, mention-spaces,
-  tree-to-chat, project-quote and file-reveal. Keep editable Markdown.
-- MCP descriptions include the verified original name even for hashed
-  aliases. The fixture denies contacts.write then dispatches only
-  contacts.read. Test assistant-mcp, mcp, model-tools.
 - README.md indexes features and suites. Compare the Codex screenshot in
   Temp, `codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png`.
   At 1121 × 758 CSS pixels, sidebar 250 px, header 34 px, conversation
@@ -59,15 +56,15 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-delayed a workspace save across reconnect and confirmed a removed
-draft stayed gone. Two disposable chats approved and denied Read.
-Use --select. Model switches and MCP use isolated fixtures.
+tested inserting and undoing another @ link with a preview open in
+the release binary, approved one fresh line and denied another. Use
+--select. Model switches and MCP use isolated fixtures.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `eee53ad`. Check e74b42e, draft ownership commit.
+Push CI passed through `eee53ad`. Check e74b42e, 34ec315, preview commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `ab85eb8` (150), all seven outlines.

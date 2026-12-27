@@ -42,8 +42,16 @@ export function draftMentions(prompt: Editor) {
       if (chat === current && value === draft && entries.every(entry => !entry.range.collapsed)) return;
       caret = undefined;
       CSS.highlights.delete("draft-focus");
-      for (const entry of entries) entry.range.disconnect();
-      const previous = current === chat ? entries : [];
+      // An earlier mention can move or disappear while a later preview is open.
+      // Reuse its button within this chat, in occurrence order for repeated paths.
+      const previous = new Map<string, HTMLButtonElement[]>();
+      for (const { path, button, range } of entries.reverse()) {
+        range.disconnect();
+        if (chat !== current) continue;
+        const buttons = previous.get(path);
+        if (buttons) buttons.push(button);
+        else previous.set(path, [button]);
+      }
       chat = current;
       value = draft;
       entries = [];
@@ -51,8 +59,7 @@ export function draftMentions(prompt: Editor) {
       for (const { path, index, labelEnd } of projectReferences(draft)) {
         const range = create(index, labelEnd);
         marks.add(range);
-        const old = previous[entries.length];
-        const button = old?.path === path ? old.button : referenceButton(path);
+        const button = previous.get(path)?.pop() ?? referenceButton(path);
         button.role = "link";
         button.onfocus = () => {
           const first = range.getClientRects()[0];
