@@ -4,14 +4,24 @@ Read AGENTS.md on resume. Master only, no merge commits. Work only in
 this repo. Use Runvil crates for inference and plugins. Never use
 runvil-engine or runvil-harness. Record gaps for the owner here.
 
+## Testing cadence
+
+For every commit run the AGENTS.md Rust and frontend checks, plus
+`npm test --prefix ui -- <suite>` for each changed gesture (see README).
+This includes the short real desktop smoke. Current suites: paste,
+projects, window, smoke. Add focused files instead of growing smoke.
+Full `npm test --prefix ui` for test infrastructure or unclear scope.
+CI push = smoke + Rust and UI checks. Full on PR, nightly, manual
+and portable ZIP. On this machine ~3s smoke, ~7s smoke plus paste,
+~55s original desktop tests. No live provider calls.
+
 ## Current story
 
-Reduce repeated desktop test time. Current full local run is 55s and grows
-per feature. On each push run a bounded desktop smoke through WebView2,
-Runvil and a loopback provider. Locally exercise the changed feature before
-committing. Keep all Rust checks, TypeScript checks and lint. Run the full
-desktop suite nightly, on manual dispatch, PRs and packaged ZIP builds.
-Keep the default npm test comprehensive. Measure the difference.
+Keep working status visible with Recents, Pinned or a project folder
+collapsed. Open or close the section during a turn, verify a single
+visible indicator, review requested, and clearing on Stop. Reference user
+screenshot and webview 116919 SEkh, T1zB, VZGP. Add a small standalone
+sidebar desktop scenario. Recheck packaging after splitting tests.
 
 ## Verified state
 
@@ -56,11 +66,10 @@ See target/grep.png and target/project-read.png. Use real public events
 for all controls and activity. Attachments, quoted passages and completed
 exchanges stay in memory. First message drafts, theme, sidebar sections
 and registered projects persist locally.
-Check GitHub Actions and PR replies after each push. No PR at 0f7facb.
-Each of 59 commits triggered CI. The first eight failed desktop setup or
-tests. Green from a314c62 except the narrow window failure c2e2aa1 through
-d13a3af, fixed at 17f90ec. Green through 0f7facb. Check pasted text.
-CI runs desktop tests as a temporary standard user.
+Check GitHub Actions and PR replies after each push. No PR at 39d3dfc.
+First eight failed the desktop step. Green from a314c62 except the narrow
+window issue c2e2aa1 through d13a3af, fixed at 17f90ec. Green through
+0f7facb. Check 39d3dfc and the new smoke run as a standard user.
 
 ## VibeLight
 
@@ -86,7 +95,6 @@ codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png. At 1121 × 758
 CSS pixels, sidebar 250 px, header 34 px, conversation 708 px wide,
 composer 14 px from bottom. Compare both 1121 and 390 wide. Either
 installed Codex bundle works. Check exact icons and fonts. Runvil branding.
-Re-rank after each delivery. Next compare collapsed section status
-indicators in the screenshot to 116919 SEkh, T1zB. Then improve recovery
+Re-rank after each delivery. Improve recovery
 after interrupted chats, larger attachments read on demand and easier
 navigation of long threads. Leave GitHub login until late.

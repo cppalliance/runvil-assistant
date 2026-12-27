@@ -247,7 +247,7 @@ to produce `target/release/runvil-assistant.exe`. Node.js is only needed to buil
 For a portable build, run `.\tools\build-portable.ps1` after installing
 the UI dependencies. It creates `target/runvil-assistant-windows.zip`,
 extracts the single executable into an isolated directory, verifies that
-it uses the Windows GUI subsystem and exercises it twice. Use the ZIP
+it uses the Windows GUI subsystem and runs every desktop scenario. Use the ZIP
 after the script reports that verification passed.
 
 ## Check a change
@@ -257,8 +257,26 @@ npm run check --prefix ui
 cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 cargo test --locked --workspace --all-features
-npm test --prefix ui
+npm test --prefix ui -- paste
 ```
+
+Choose the desktop suites that cover the change. For example, `paste`
+checks long clipboard text, `projects` covers folders and project tools,
+and `window` covers chat, attachments, approvals and recovery. Pass multiple
+names to cover a change across features. Every selection includes `smoke`,
+which opens the app, sends a message, verifies both a partial and a final
+reply, then checks that the process and its listener shut down.
+
+Run `npm test --prefix ui` without names for the full desktop suite.
+Use it for shared test infrastructure changes or when coverage is unclear.
+Put new independent gestures in `ui/test/<name>.test.mjs` using the shared
+session in `desktop.mjs`. The runner picks these up automatically. Keep
+the smoke test small.
+
+GitHub Actions runs the Rust and UI checks and the desktop smoke test on
+each push. Pull requests, manual CI runs and the nightly run at 04:23 UTC
+exercise every desktop suite. A failure in a different feature may therefore
+surface later. Packaging also runs the full suite against the extracted ZIP.
 
 The desktop test uses the debug executable, disposable WebView2 profiles
 and isolated settings and draft directories. It closes and opens the app.

@@ -1,0 +1,63 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { chooseModel, session } from "./desktop.mjs";
+
+// Synthetic events leave the system clipboard alone. A true return means
+// the composer allowed the browser's ordinary insertion to proceed.
+function pasteText(prompt, text) {
+  return prompt.evaluate((node, value) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", value);
+    return node.dispatchEvent(new ClipboardEvent("paste", { clipboardData, cancelable: true }));
+  }, text);
+}
+
+test("restore, remove and send long pastes", { skip: process.platform !== "win32", timeout: 40000 }, async t => {
+  const { profile, fixture, launch } = await session(t);
+  const desktop = await launch();
+  const { page } = desktop;
+  await page.setViewportSize({ width: 1121, height: 758 });
+  const prompt = page.getByRole("textbox", { name: "Message" });
+  const selected = page.locator("#selected");
+  await chooseModel(page);
+  await prompt.fill("Before selection after");
+  await prompt.evaluate(node => node.setSelectionRange(7, 16));
+  assert.ok(await pasteText(prompt, "Ordinary clipboard text"));
+  const text = "  Header\n\n  Body\t".padEnd(5000, "x");
+  assert.ok(await pasteText(prompt, text.slice(1)));
+  assert.ok(await selected.isHidden());
+  assert.equal(await pasteText(prompt, text), false);
+  assert.equal(await prompt.inputValue(), "Before selection after");
+  assert.equal(await selected.locator(".paste > span > span").textContent(), "Header Body ".padEnd(79, "x") + "…");
+  assert.ok(await pasteText(prompt, "é".repeat(31_000)));
+  assert.equal(await pasteText(prompt, text), false);
+  const remove = selected.getByRole("button", { name: "Remove pasted text attachment" });
+  assert.equal(await remove.count(), 2);
+  assert.equal(await remove.last().getAttribute("aria-description"), "Pasted text (2).txt");
+  await remove.last().click();
+  if (process.env.ASSISTANT_SCREENSHOT) {
+    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../paste.png"), scale: "css" });
+  }
+  await selected.getByRole("button", { name: "Show in text field" }).press("Enter");
+  assert.ok(await selected.isHidden());
+  assert.equal(await prompt.inputValue(), "Before " + text + " after");
+  assert.ok(await prompt.evaluate(node => node === document.activeElement && node.selectionStart === 5007));
+  await prompt.fill("");
+  const answer = page.locator(".answer").last();
+  const pasted = "Unabridged clipboard text\n".repeat(200);
+  assert.equal(await pasteText(prompt, pasted), false);
+  await prompt.fill("Explain this paste");
+  await prompt.press("Enter");
+  await answer.getByText("Hello", { exact: true }).waitFor();
+  const request = JSON.stringify(fixture.exchanges.at(-1).messages.at(-1));
+  assert.match(request, /Attached file: Pasted text\.txt/);
+  assert.equal(request.split(JSON.stringify(pasted).slice(1, -1)).length, 2);
+  await page.locator(".question .paste").getByText("Pasted text", { exact: true }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Show in text field" }).count(), 0);
+  fixture.finish(" pasted");
+  await answer.getByText("Hello pasted", { exact: true }).waitFor();
+  await desktop.close(true);
+  assert.doesNotMatch(await readFile(join(profile, "state", "drafts.json"), "utf8"), /Unabridged clipboard text/);
+});

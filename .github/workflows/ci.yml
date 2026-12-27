@@ -4,6 +4,8 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: '23 4 * * *'
 
 permissions:
   contents: read
@@ -65,5 +67,9 @@ jobs:
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --locked --workspace --all-features
       - run: cargo build --locked --quiet
-      - name: Exercise the desktop window as a standard user
+      - name: Smoke test the desktop as a standard user
+        if: github.event_name == 'push'
+        run: ./.github/scripts/window-test.ps1 -Smoke
+      - name: Exercise every desktop scenario as a standard user
+        if: github.event_name != 'push'
         run: ./.github/scripts/window-test.ps1

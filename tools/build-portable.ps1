@@ -12,7 +12,7 @@ try {
 
     # The isolated desktop test extracts and runs the file in the archive.
     $env:ASSISTANT_TEST_PORTABLE = '1'
-    node.exe --test ui/test/window.test.mjs
+    node.exe ui/test/run.mjs
     if ($LASTEXITCODE -ne 0) { throw 'Desktop verification failed' }
     Write-Host "Verified $archive"
 } finally {

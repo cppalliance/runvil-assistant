@@ -1,9 +1,11 @@
 # WebView2 won't expose its test debugger under an elevated host.
 # https://github.com/MicrosoftEdge/WebView2Feedback/issues/5640
-param([switch]$StandardUser)
+param([switch]$StandardUser, [switch]$Smoke)
 
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath (Resolve-Path "$PSScriptRoot/../..")
+$suites = @()
+if ($Smoke) { $suites += 'smoke' }
 
 if ($StandardUser) {
     $identity = whoami.exe /groups | Select-String 'S-1-16-'
@@ -20,13 +22,13 @@ if ($StandardUser) {
     $env:TEMP = Join-Path $env:LOCALAPPDATA 'Temp'
     $env:TMP = $env:TEMP
     [void][System.IO.Directory]::CreateDirectory($env:TEMP)
-    node.exe --test ui/test/window.test.mjs
+    node.exe ui/test/run.mjs @suites
     exit $LASTEXITCODE
 }
 
 # Never provision a user on developer machines or self-hosted runners.
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
-    node.exe --test ui/test/window.test.mjs
+    node.exe ui/test/run.mjs @suites
     exit $LASTEXITCODE
 }
 
@@ -59,6 +61,7 @@ try {
         Wait = $true
         PassThru = $true
     }
+    if ($Smoke) { $parameters.ArgumentList += '-Smoke' }
     $test = Start-Process @parameters
     Get-Content -LiteralPath $stdout, $stderr
     if ($test.ExitCode -ne 0) { throw "Desktop test failed ($($test.ExitCode))" }
