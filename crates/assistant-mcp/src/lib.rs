@@ -28,7 +28,8 @@ fn hidden(c: char) -> bool {
         || matches!(
             c,
             '\u{00ad}' | '\u{061c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
-                | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}' | '\u{feff}'
+                | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{206f}' | '\u{feff}'
+                | '\u{1d173}'..='\u{1d17a}'
                 | '\u{e0001}' | '\u{e0020}'..='\u{e007f}'
         )
 }
@@ -161,7 +162,7 @@ impl Client {
         let mut text = String::with_capacity(json.len());
         for c in json.chars() {
             if c != '\n' && hidden(c) {
-                // Unicode tags require a pair of JSON escapes, one per UTF-16 unit.
+                // Supplementary characters need one JSON escape per UTF-16 unit.
                 let mut buf = [0; 2];
                 let units = c.encode_utf16(&mut buf);
                 spare = spare

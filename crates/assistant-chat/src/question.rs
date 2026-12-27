@@ -32,8 +32,8 @@ fn image_size(url: &str, remaining: usize) -> Result<usize, &'static str> {
     Ok(bytes.len())
 }
 
-/// Pending input. Attachments are snapshots. Constructing or sending a
-/// question never opens a path on the machine.
+/// Pending input. Attachments are snapshots. Their names are never opened
+/// as host paths. See [`Self::with_mcp_server`] for discovery on send.
 pub struct Question {
     text: String,
     quotes: Vec<String>,
@@ -88,7 +88,8 @@ impl Question {
     }
 
     /// Choose one configured MCP server for this turn only. Discovery
-    /// starts when the turn runs. Every tool call still needs approval.
+    /// can launch a process or contact the server when the turn starts.
+    /// Each remote tool call still requires separate approval.
     #[must_use]
     pub fn with_mcp_server(mut self, server: String) -> Self {
         self.mcp_server = Some(server);

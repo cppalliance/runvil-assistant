@@ -54,8 +54,9 @@ impl Conversation {
     ///
     /// Every returned answer enters history, including a partial answer.
     /// Reasoning or private replay data binds that history to the original model.
-    /// Dropping this future cancels local work but cannot undo provider
-    /// usage. Retrying starts a fresh turn with fresh tool approvals.
+    /// Dropping this future cancels local waiting. It cannot undo provider
+    /// usage or a dispatched MCP action. Check the outcome before retrying.
+    /// A retry starts a fresh turn with fresh approvals.
     ///
     /// # Errors
     /// Returns a user-facing diagnosis on invalid input, missing configuration,

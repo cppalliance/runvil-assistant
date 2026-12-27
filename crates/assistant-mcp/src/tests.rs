@@ -91,6 +91,8 @@ impl Fixture {
             "hidden\u{202e}",
             "de\u{200b}mo",
             "de\u{e0061}mo",
+            "de\u{206a}mo",
+            "de\u{1d17a}mo",
         ] {
             let input = McpServerInput {
                 enabled: Some(name != "disabled"),
@@ -361,6 +363,8 @@ async fn listing_and_invalid_selections_never_contact_a_server() {
         "hidden\u{202e}",
         "de\u{200b}mo",
         "de\u{e0061}mo",
+        "de\u{206a}mo",
+        "de\u{1d17a}mo",
     ] {
         assert!(fixture.connect(invalid).await.is_err());
     }
@@ -467,6 +471,7 @@ async fn review_resolves_a_hashed_alias_and_preserves_the_exact_arguments() {
     let input = json!({
         "who":"Ada", "wh\u{200b}o":"Zoë\u{2060}東京",
         "who\u{e0061}":"🦀\u{e0020}",
+        "wh\u{206a}o":"Zoë\u{1d173}東京", "wh\\u206ao":"literal",
         "hidden\u{2067}":"x\u{202e}y\nz"
     });
     let call = ToolCall::from_parts("id", &offer.name, input.clone()).unwrap();
@@ -476,6 +481,12 @@ async fn review_resolves_a_hashed_alias_and_preserves_the_exact_arguments() {
     assert!(review.arguments.contains("\\u202e"));
     assert!(review.arguments.contains("\\u2067"));
     assert!(review.arguments.contains(r#""wh\u200bo": "Zoë\u2060東京""#));
+    assert!(
+        review
+            .arguments
+            .contains(r#""wh\u206ao": "Zoë\ud834\udd73東京""#)
+    );
+    assert!(review.arguments.contains(r#""wh\\u206ao": "literal""#));
     assert!(
         review
             .arguments
@@ -537,6 +548,7 @@ async fn approval_limit_counts_pretty_json_and_escaped_controls() {
         (String::new(), 0),
         ("\u{202e}".repeat(100), 600),
         ("\u{200b}\u{ad}".repeat(50), 600),
+        ("\u{206f}\u{1d17a}".repeat(50), 50 * (6 + 12)),
         ("🦀\u{e0061}".repeat(50), 50 * (4 + 12)),
     ] {
         let exact = format!("{prefix}{}", "a".repeat(room - bytes));
@@ -628,7 +640,13 @@ async fn catalog_limits_apply_to_rendered_tools_before_dispatch() {
 
 #[tokio::test]
 async fn invalid_catalogs_and_connection_failures_do_not_report_the_size_limit() {
-    for name in ["bad\u{202e}name", "se\u{200b}nd", "se\u{e0061}nd"] {
+    for name in [
+        "bad\u{202e}name",
+        "se\u{200b}nd",
+        "se\u{e0061}nd",
+        "se\u{206f}nd",
+        "se\u{1d173}nd",
+    ] {
         let fixture = Fixture::start(vec![tool("send"), tool(name)]).await;
         assert_eq!(
             fixture.connect("demo").await.err(),
@@ -645,6 +663,7 @@ async fn invalid_catalogs_and_connection_failures_do_not_report_the_size_limit()
 fn names_must_display_the_exact_target() {
     assert!(valid_name("Demo-server"));
     assert!(valid_name("Équipe.東京.🦀"));
+    assert!(valid_name("مثال.\u{0600}١٢"));
     for mark in [
         '\u{ad}', '\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}', '\u{feff}',
     ] {

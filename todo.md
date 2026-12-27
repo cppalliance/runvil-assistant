@@ -3,11 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — make invisible characters visible in MCP reviews
+## Next story — restore steering and tool approvals from the same snapshot
 
-Inspect a remote call with similar keys including U+206A and U+1D173.
-Reject unsafe names, escape controls in review JSON and dispatch
-the original keys and values once. Check formatted byte cap.
+Reload during a pending review. The accepted queue row must stay locked,
+its current text intact and its approval unchanged. Recover elapsed time
+and steering in one read. Apply -1 target/registry/terminal/writer/paired.patch.
 
 ## Architecture checkpoint
 
@@ -28,15 +28,17 @@ commits and tracks CI.
 
 ## Queue after architectural prerequisites
 
-Approval labels complete the UI turn. Next two loop outcomes are MCP
-review clarity and coherent reload of queued steering, then UI file notes.
-Integrate draft IDs together with deletion retry (-1 target/delete-recheck
-and target/registry/terminal/writer/atomic.patch and -3 draft-identity.patch).
-Also check stale project references on save and hidden path components.
-Earlier history deferred.
+One loop feature since approval labels. After paired recovery, deliver
+file-note keyboard/focus UI from -3. Then legacy label gating and hidden
+path components, then Go to line. Keep draft IDs and deletion retry together
+(-1 target/delete-recheck and target/registry/terminal/writer/atomic.patch
+plus -3 draft-identity.patch). Normalize saved projects. Defer history.
 
 ## Verified state
 
+- MCP escapes U+206A–F and U+1D173–1D17A in JSON and excludes them
+  from names. Test mcp including a literal backslash, original dispatch,
+  denial, history and the 64 KiB formatted limit. See review M1/C1.
 - Tool labels distinguish repeated spaces and format characters. Read
   uses original paths. Copied searches include their scope. Test tool-paths,
   projects, read-preview, shell-time, search-filters, search-recovery,
@@ -55,15 +57,15 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-approved Grep in a folder with two spaces and denied the other
-with one. Checked the path in each review and result. Use --select.
-Release built at b5e1ebb. Model switches and MCP use isolated fixtures.
+tested local tool discovery, the approved file read and a denied
+attachment read. Use --select. MCP dispatch and model switches use
+isolated fixtures, never the user's server settings. Release at b5e1ebb.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `e6e39f0`. Check approval paths commit.
+Push CI passed through `e6e39f0`. Check a343d22, MCP approval commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `e6e39f0` (200), all seven outlines.

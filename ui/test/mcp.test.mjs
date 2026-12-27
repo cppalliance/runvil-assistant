@@ -79,14 +79,17 @@ test("similar MCP tools retain their original names from discovery through appro
   fixture.finish(" discovered");
   await answer.getByText("Hello discovered", { exact: true }).waitFor();
 
-  const args = { who: "Ada" };
+  const args = { who: "Ada", "wh\u206ao": "Zoë\u{1d173}東京", "wh\\u206ao": "literal" };
   fixture.requestCommands({ mcpTool: aliases[1], args }, { mcpTool: aliases[0], args });
   await send("Use contacts.read only");
   const card = page.getByRole("region", { name: "MCP tool approval" });
   await card.getByText(/MCP server "demo" · Tool "contacts\.write"\./).waitFor();
   await card.getByRole("button", { name: "Deny" }).click();
   await card.getByText(/MCP server "demo" · Tool "contacts\.read"\./).waitFor();
-  assert.deepEqual(JSON.parse(await card.locator("pre").textContent()), args);
+  const displayed = await card.locator("pre code").innerText();
+  assert.ok(displayed.includes('"wh\\u206ao": "Zoë\\ud834\\udd73東京"'));
+  assert.ok(displayed.includes('"wh\\\\u206ao": "literal"'));
+  assert.deepEqual(JSON.parse(displayed), args);
   assert.deepEqual(requests.map(r => r.method), ["server/discover", "tools/list"]);
   await card.getByRole("button", { name: "Allow once" }).click();
   await answer.getByText("Hello", { exact: true }).waitFor();
@@ -95,6 +98,12 @@ test("similar MCP tools retain their original names from discovery through appro
   assert.match(JSON.stringify(fixture.exchanges.at(-1).messages), /declined.*untrusted_mcp_output.*Welcome Ada/is);
   fixture.finish(" found");
   await answer.getByText("Hello found", { exact: true }).waitFor();
+  const row = page.locator("article").last();
+  await row.getByText(/^Worked for /).click();
+  await row.getByText("Used demo integration", { exact: true }).click();
+  const summary = row.getByText("demo · contacts.read", { exact: true });
+  await summary.click();
+  assert.equal(await summary.locator("..").locator(".shell-result > pre code").innerText(), displayed);
   await desktop.close(true);
 });
 
