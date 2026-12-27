@@ -167,6 +167,7 @@ test("only the selected MCP server connects and every call needs its own approva
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await review.waitFor({ state: "hidden" });
   await page.locator("article").last().getByText("Stopped", { exact: true }).waitFor();
+  assert.equal(await page.getByText(/Outcome unknown/).count(), 0);
   await repeat("Continue");
   await review.getByRole("button", { name: "Allow once" }).click();
   await live();
@@ -176,9 +177,7 @@ test("only the selected MCP server connects and every call needs its own approva
   await desktop.close(true);
 });
 
-test("reconnect shows the approved MCP call still running without asking or invoking it again", {
-  skip: process.platform !== "win32", timeout: 55000,
-}, async t => {
+async function delayedGreeting(t) {
   const invoked = Promise.withResolvers();
   const release = Promise.withResolvers();
   t.after(() => release.resolve());
@@ -187,7 +186,13 @@ test("reconnect shows the approved MCP call still running without asking or invo
     invoked.resolve();
     return release.promise;
   });
-  const desktop = await launch();
+  return { fixture, requests, desktop: await launch(), invoked: invoked.promise, release: release.resolve };
+}
+
+test("reconnect shows the approved MCP call still running without asking or invoking it again", {
+  skip: process.platform !== "win32", timeout: 55000,
+}, async t => {
+  const { fixture, requests, desktop, invoked, release } = await delayedGreeting(t);
   const { page } = desktop;
   const started = Promise.withResolvers();
   const resumed = Promise.withResolvers();
@@ -217,7 +222,7 @@ test("reconnect shows the approved MCP call still running without asking or invo
   try {
     await card.getByRole("button", { name: "Allow once" }).click();
     // Both the server signal and the actual call must precede the disconnect.
-    const [event] = await Promise.all([started.promise, invoked.promise]);
+    const [event] = await Promise.all([started.promise, invoked]);
     assert.equal(event.step, 1);
     await running.waitFor();
     await drop();
@@ -230,7 +235,7 @@ test("reconnect shows the approved MCP call still running without asking or invo
     assert.equal(await page.getByRole("button", { name: /^(Allow once|Deny)$/ }).count(), 0);
     assert.equal(fixture.exchanges.length, 1);
   } finally {
-    release.resolve();
+    release();
   }
   const answer = page.locator(".answer");
   await answer.getByText("Hello", { exact: true }).waitFor();
@@ -238,10 +243,94 @@ test("reconnect shows the approved MCP call still running without asking or invo
   assert.match(JSON.stringify(fixture.exchanges[1].messages), /Welcome Ada/);
   fixture.finish(" done");
   await answer.getByText("Hello done", { exact: true }).waitFor();
+  assert.equal(await page.getByText(/Outcome unknown/).count(), 0);
   assert.equal(fixture.exchanges.length, 2);
   assert.deepEqual(requests.map(request => request.method), ["server/discover", "tools/list", "tools/call"]);
   assert.equal(requests[2].params.name, "greet");
   assert.deepEqual(requests[2].params.arguments, args);
+  await desktop.close(true);
+});
+
+test("replay a stopped MCP call with an unknown outcome and no second dispatch", {
+  skip: process.platform !== "win32", timeout: 55000,
+}, async t => {
+  const { fixture, requests, desktop, invoked, release } = await delayedGreeting(t);
+  const { page } = desktop;
+  const stopped = Promise.withResolvers();
+  const decisions = [];
+  let interrupted = false;
+  let resume;
+  await page.routeWebSocket("**/socket", client => {
+    const server = client.connectToServer();
+    client.onMessage(frame => {
+      const command = JSON.parse(frame);
+      if (command.kind === "decide") decisions.push(command.step);
+      server.send(frame);
+    });
+    server.onMessage(frame => {
+      const event = JSON.parse(frame);
+      if (event.kind === "ready") resume = event.resume;
+      // Lose the terminal frame so reload has to reconstruct the entire turn.
+      if (event.kind === "stopped" && !interrupted) {
+        interrupted = true;
+        stopped.resolve(event.id);
+      } else client.send(frame);
+    });
+  });
+  await page.reload();
+  await page.waitForFunction(() => document.getElementById("connection")?.textContent === "");
+  await chooseModel(page);
+  await page.getByRole("button", { name: "MCP servers", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "demo" }).click();
+  const args = { who: "Ada" };
+  fixture.requestCommands("echo finished", { mcpTool: "mcp_demo__greet", args });
+  const prompt = page.getByRole("textbox", { name: "Message" });
+  await prompt.fill("Run a check and greet Ada");
+  await prompt.press("Enter");
+  const card = page.locator(".approval");
+  const allow = card.getByRole("button", { name: "Allow once" });
+  const stop = page.getByRole("button", { name: "Stop", exact: true });
+  await card.getByText("echo finished", { exact: true }).waitFor();
+  await allow.click();
+  await card.locator("pre").getByText(/Ada/).waitFor();
+  await allow.click();
+  await Promise.all([invoked, card.getByText("Calling MCP tool…", { exact: true }).waitFor()]);
+  await stop.click();
+  const id = await stopped.promise;
+  release();
+  await page.reload();
+
+  const turn = page.locator("article").last();
+  await turn.getByText("Stopped", { exact: true }).waitFor();
+  assert.equal(resume.id, id);
+  assert.equal(resume.approval, null);
+  const title = "Outcome unknown · demo · greet";
+  const warning = "The server may have made changes. Check before retrying.";
+  await turn.getByText(warning, { exact: true }).waitFor();
+  await turn.getByText(title, { exact: true }).click();
+  const details = turn.locator("pre").filter({ hasText: "Ada" });
+  await details.waitFor();
+  assert.deepEqual(JSON.parse(await details.textContent()), args);
+  assert.deepEqual(await turn.locator(".output code").allTextContents(), ["finished\n"]);
+  assert.doesNotMatch(await turn.textContent(), /Welcome Ada|Calling MCP tool/);
+  assert.equal(await card.count(), 0);
+  assert.equal(await turn.getByRole("button", { name: /Retry|Try again|Allow|Deny/ }).count(), 0);
+
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async text => { window.copied = text; };
+  });
+  await page.getByRole("button", { name: "Current chat options" }).click();
+  await page.getByRole("menuitem", { name: "Copy as Markdown", exact: true }).click();
+  await page.getByText("Copied conversation as Markdown", { exact: true }).waitFor();
+  const markdown = await page.evaluate(() => window.copied);
+  for (const text of [title, warning]) assert.equal(markdown.split(text).length, 2);
+  assert.doesNotMatch(markdown, /"who"|Welcome Ada/);
+  assert.deepEqual(decisions, [1, 2]);
+  assert.equal(fixture.exchanges.length, 1);
+  const calls = requests.filter(request => request.method === "tools/call");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].params.name, "greet");
+  assert.deepEqual(calls[0].params.arguments, args);
   await desktop.close(true);
 });
 

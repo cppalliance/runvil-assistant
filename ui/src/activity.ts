@@ -276,12 +276,12 @@ export function activity(model: string, filenames: string[], source: TurnSource)
   readonly approval: HTMLElement | undefined;
   stop: () => void;
   suspend: () => void;
-  resume: (approval: number | null) => void;
+  resume: (approval: number | null, live: boolean) => void;
   update: (text: string) => void;
   instruction: (message: HTMLElement) => void;
   blocked: (reason: string) => void;
   review: (event: Review, decide: Decide | undefined) => void;
-  started: (step: number) => void;
+  started: (step: number, live: boolean) => void;
   output: (event: Output) => void;
   end: (label: string, explanation?: string) => void;
 } {
@@ -350,11 +350,12 @@ export function activity(model: string, filenames: string[], source: TurnSource)
     reset("Connection lost. The request may have completed.");
   }
 
-  function resume(step: number | null) {
+  function resume(step: number | null, live: boolean) {
     reset();
+    if (!live) return;
     // A click might have been lost with the old socket. Only offer the
     // decision again if the server still has that exact question open.
-    if (pending?.running) element.append(pending.card);
+    if (pending?.running) pending.showRunning();
     else if (pending && pending.event.step === step) review(pending.event, pending.decide);
   }
 
@@ -451,10 +452,12 @@ export function activity(model: string, filenames: string[], source: TurnSource)
 
   // Only a server event proves that an approval reached the harness.
   // Keep this phase across socket loss without restoring the buttons.
-  function started(step: number) {
+  function started(step: number, live: boolean) {
     if (!pending || pending.event.step !== step) return;
     approval = undefined;
     pending.running = true;
+    // A replayed start still matters if Stop arrived without a result.
+    if (!live) return;
     pending.showRunning();
     show();
   }
@@ -505,9 +508,28 @@ export function activity(model: string, filenames: string[], source: TurnSource)
     }
   }
 
+  function uncertainCall(request: Extract<Review, { kind: "mcp" }>) {
+    const { tool, target, detail } = describe(request);
+    const item = details("Outcome unknown · " + tool);
+    item.group.className = "history";
+    const location = document.createElement("p");
+    location.textContent = detail;
+    const args = document.createElement("div");
+    args.className = "shell-result";
+    args.append(block(target));
+    item.group.append(location, args);
+    const note = document.createElement("p");
+    note.role = "status";
+    note.textContent = "The server may have made changes. Check before retrying.";
+    element.append(item.group, note);
+    source.progress(item.summary.textContent + ". " + note.textContent);
+  }
+
   function end(label: string, explanation?: string) {
     finish(label);
     dismiss();
+    // A queued result can arrive after the user clicks Stop. Wait for the end.
+    if (pending?.running && pending.event.kind === "mcp") uncertainCall(pending.event);
     pending = undefined;
     const disclosure = element.contains(history.group);
     if (disclosure) {

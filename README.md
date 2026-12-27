@@ -570,6 +570,10 @@ turn, including the grant and any outstanding approval. The next message
 starts with no grant, even when queued or sent in the same chat.
 Expand **Stopped** to see completed results and public updates. If a tool
 was still running, a missing result leaves its outcome uncertain.
+For a dispatched MCP call without a result, **Outcome unknown** stays
+visible after Stop and reload. Expand it to inspect the reviewed arguments.
+Check the server before retrying. Reconnecting never repeats the action.
+
 Expand **Tool request blocked** to see why a request failed validation.
 It didn't run. The model can correct it within the same turn.
 

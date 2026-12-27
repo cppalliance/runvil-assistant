@@ -1058,7 +1058,7 @@ function resumeTurn(resume: Resume | null) {
   view.answer.replaceChildren();
   pending.stopping = false;
   pending.replay = resume;
-  view.activity.resume(resume.approval);
+  view.activity.resume(resume.approval, pending.seen === resume.through);
   if (follow) transcript.scrollTop = transcript.scrollHeight;
 }
 
@@ -1186,7 +1186,7 @@ function receive(event: Event) {
       break;
     }
     case "toolStarted":
-      if (!pending.replay || pending.seen === pending.replay.through) view.activity.started(event.step);
+      view.activity.started(event.step, !pending.replay || pending.seen === pending.replay.through);
       if (pending.stopping) view.activity.stop();
       refresh();
       break;
