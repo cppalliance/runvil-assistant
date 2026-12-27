@@ -4,10 +4,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use assistant_chat::{Catalog, Question};
-use assistant_protocol::{
-    Attachment, Command, Hello, ServerEvent as Event, TurnEvent, TurnInput, TurnKey,
-};
-use assistant_threads::{Subscription, Threads};
+use assistant_protocol::{Attachment, Command, Hello, ServerEvent as Event, TurnEvent, TurnInput};
+use assistant_threads::{FollowUpWriter, Subscription, Threads};
 use axum::extract::ws::{Message, WebSocket};
 use tokio::sync::{Mutex, watch};
 use tokio::time;
@@ -89,11 +87,18 @@ async fn ready(
     .await
 }
 
+// Claim the composer under the same lock as admission or recovery. An older
+// socket must never take over after a newer one has obtained its snapshot.
+fn join(turn: Subscription) -> (Subscription, FollowUpWriter) {
+    let writer = turn.follow_up_writer();
+    (turn, writer)
+}
+
 async fn admit(
     chats: &Histories,
     inbox: &Inbox,
     input: TurnInput,
-) -> Result<Subscription, &'static str> {
+) -> Result<(Subscription, FollowUpWriter), &'static str> {
     // Prepare the potentially large copies outside the admission lock.
     // Keep the submitted input intact for reload.
     let model = inbox
@@ -126,7 +131,7 @@ async fn admit(
             .ok_or("Project unavailable. Reopen the folder and try again.")?;
         question = question.with_project(folder);
     }
-    threads.start(input, model, question)
+    threads.start(input, model, question).map(join)
 }
 
 async fn reject(socket: &mut WebSocket, id: String, message: &str) -> Option<()> {
@@ -148,10 +153,10 @@ async fn session(
     catalog: Catalog,
 ) -> Option<()> {
     let hello = authenticate(socket, &token).await?;
-    let mut active = if let Some(key) = &hello.recover {
-        chats.lock().await.resume(key, hello.seen)
+    let (mut active, mut writer) = if let Some(key) = &hello.recover {
+        chats.lock().await.resume(key, hello.seen).map(join).unzip()
     } else {
-        None
+        (None, None)
     };
     ready(
         socket,
@@ -160,19 +165,12 @@ async fn session(
         hello.restore && hello.seen == 0,
     )
     .await?;
-    let mut joined = hello.recover.filter(|_| active.is_some());
     let mut inbox = Inbox::new(updates, catalog);
     loop {
         let next = next_command(socket, &mut inbox, &mut active).await?;
         if let Command::RememberFollowUp { key, text, queue } = next {
-            // The terminal frame can still be in transit. Accept a final edit
-            // from this window only while its turn remains recoverable.
-            if let Some(turn) = &active {
-                turn.remember_follow_up(&key, text, queue);
-            } else if joined.as_ref() == Some(&key)
-                && let Some(turn) = chats.lock().await.resume(&key, 0)
-            {
-                turn.remember_follow_up(&key, text, queue);
+            if let Some(writer) = &writer {
+                writer.remember(&key, text, queue);
             }
             continue;
         }
@@ -217,16 +215,13 @@ async fn session(
             reject(socket, input.id, "Wait for this reply or stop it first.").await?;
             continue;
         }
-        let key = TurnKey {
-            thread: input.thread.clone(),
-            id: input.id.clone(),
-        };
+        let id = input.id.clone();
         match admit(&chats, &inbox, input).await {
-            Ok(turn) => {
-                joined = Some(key);
+            Ok((turn, editor)) => {
+                writer = Some(editor);
                 active = Some(turn);
             }
-            Err(reason) => reject(socket, key.id, reason).await?,
+            Err(reason) => reject(socket, id, reason).await?,
         }
     }
 }
@@ -306,6 +301,7 @@ async fn next_command(
 mod tests {
     use super::*;
     use crate::drafts::{self, Storage};
+    use assistant_protocol::TurnKey;
     use std::task::{Context, Waker};
 
     #[test]

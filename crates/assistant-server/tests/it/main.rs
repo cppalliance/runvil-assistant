@@ -511,3 +511,49 @@ async fn exercise_picker(socket: &mut Socket) {
         }
     }
 }
+
+#[tokio::test]
+async fn a_late_socket_cannot_overwrite_a_reloaded_draft_after_the_terminal() {
+    async fn edit(socket: &mut Socket, key: &Value, draft: &str, queue: Value) {
+        let message = json!({"kind":"rememberFollowUp", "key":key, "text":draft, "queue":queue});
+        socket
+            .send(Message::text(message.to_string()))
+            .await
+            .unwrap();
+        // Fence this socket's write with a local, side-effect-free request.
+        let fence = json!({"kind":"listFolder","id":"fence","project":"missing","path":"/project"});
+        assert_eq!(round_trip(socket, fence).await["kind"], "folder");
+    }
+
+    time::timeout(Duration::from_secs(12), async {
+        let server = Server::bind().await.unwrap();
+        let token = server.window_token();
+        let origin = server.origin();
+        let address = origin.strip_prefix("http://").unwrap();
+        let (stop, stopped) = oneshot::channel();
+        let task = tokio::spawn(server.serve(async move { stopped.await.unwrap() }));
+        let (mut first, _) = rejoin(address, &origin, json!({"token":token})).await;
+        let key = json!({"thread":"chat","id":"turn"});
+        // A blank model fails locally. The user has not seen the terminal yet.
+        let ask = json!({"kind":"ask","thread":"chat","id":"turn","model":" ","prompt":"Original"});
+        let result = round_trip(&mut first, ask).await;
+        assert_eq!(result["kind"], "failed");
+        let queued = json!([{"id":"one","text":"Remove me"}]);
+        edit(&mut first, &key, "draft", queued.clone()).await;
+        let hello = json!({"token":token,"recover":key,"seen":0,"restore":true});
+        let (mut current, ready) = rejoin(address, &origin, hello.clone()).await;
+        assert_eq!(ready["restore"]["queue"], queued);
+        assert_eq!(frame(&mut current).await, result);
+        edit(&mut current, &key, "revised", json!([])).await;
+        edit(&mut first, &key, "stale", queued).await;
+
+        let (mut last, ready) = rejoin(address, &origin, hello).await;
+        assert_eq!(ready["restore"]["followUp"], "revised");
+        assert_eq!(ready["restore"]["queue"], json!([]));
+        assert_eq!(frame(&mut last).await, result);
+        stop.send(()).unwrap();
+        task.await.unwrap().unwrap();
+    })
+    .await
+    .unwrap();
+}

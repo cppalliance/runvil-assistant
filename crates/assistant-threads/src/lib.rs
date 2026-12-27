@@ -3,6 +3,7 @@
 
 mod approvals;
 mod events;
+mod follow_up;
 mod timeline;
 
 #[cfg(test)]
@@ -19,6 +20,8 @@ use tokio::sync::{Mutex, mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
+use follow_up::FollowUp;
+pub use follow_up::FollowUpWriter;
 use timeline::{Cursor, Timeline};
 
 const TURN_ENDED: &str = "This turn is no longer running.";
@@ -39,15 +42,9 @@ struct Thread {
     submitted: HashSet<String>,
 }
 
-#[derive(Default)]
-struct FollowUp {
-    text: String,
-    queue: Vec<QueuedText>,
-}
-
 struct Turn {
     input: Arc<TurnInput>,
-    follow_up: watch::Sender<FollowUp>,
+    follow_up: Arc<watch::Sender<FollowUp>>,
     started: Instant,
     feed: watch::Receiver<Timeline>,
     control: mpsc::Sender<Control>,
@@ -69,7 +66,7 @@ enum Control {
 /// A window's view of one specific turn. Safe to drop and resume.
 pub struct Subscription {
     input: Arc<TurnInput>,
-    follow_up: watch::Sender<FollowUp>,
+    follow_up: Arc<watch::Sender<FollowUp>>,
     started: Instant,
     cursor: Cursor,
     control: mpsc::Sender<Control>,
@@ -122,7 +119,7 @@ impl Threads {
         });
         let turn = Turn {
             input: Arc::new(input),
-            follow_up: watch::Sender::new(FollowUp::default()),
+            follow_up: Arc::new(watch::Sender::new(FollowUp::default())),
             started,
             feed,
             control,
@@ -182,7 +179,7 @@ impl Turn {
         }
         Some(Subscription {
             input: Arc::clone(&self.input),
-            follow_up: self.follow_up.clone(),
+            follow_up: Arc::clone(&self.follow_up),
             started: self.started,
             cursor: Cursor::open(&self.feed, seen)?,
             control: self.control.clone(),
@@ -195,31 +192,6 @@ impl Subscription {
     #[must_use]
     pub fn status(&self) -> Resume {
         self.cursor.status(&self.input.id)
-    }
-
-    /// Remember the unsent draft and optionally replace its ordered text queue.
-    /// `None` keeps the queue. An empty list clears it. Ignore the entire update
-    /// for a different turn, oversized text or an invalid queue.
-    pub fn remember_follow_up(&self, key: &TurnKey, text: String, queue: Option<Vec<QueuedText>>) {
-        if !matches_turn(&self.input, key) || text.len() > TEXT_LIMIT {
-            return;
-        }
-        if let Some(items) = &queue {
-            let mut ids = HashSet::new();
-            if items.len() > 8
-                || items.iter().any(|item| {
-                    validate_message(&item.id, &item.text).is_err() || !ids.insert(&item.id)
-                })
-            {
-                return;
-            }
-        }
-        self.follow_up.send_modify(|saved| {
-            saved.text = text;
-            if let Some(queue) = queue {
-                saved.queue = queue;
-            }
-        });
     }
 
     /// Copy the original input and unsent messages for a reloaded window.

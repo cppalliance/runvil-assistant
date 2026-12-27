@@ -359,6 +359,8 @@ The same reload restores up to eight queued text messages in order, paused
 and separate from your draft. An unfinished edit restores the last saved
 version of that row. A steering request stays locked until the turn uses it
 or ends. After the turn ends, check the answer and choose **Resume**.
+Once the reloaded window rejoins the turn, delayed saves from the old
+connection cannot overwrite your draft or restore a removed message.
 
 The reloaded page shows only the recovered turn. Earlier transcript rows,
 unsent attachments and quotes, entire queued messages containing either,

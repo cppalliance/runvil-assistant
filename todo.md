@@ -3,11 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — keep the newest draft and queue across a reload
+## Next story — start a project chat from a selection in Files
 
-After reloading a pending review, remove a queued message and revise
-the draft. A late save from the old socket must change neither. See -1
-target/registry/terminal/writer/writer.patch. Test recovery and queue-reload.
+Open Files before typing or picking a model. Select a line and choose
+Add to chat. On Enter the new draft must contain just that selection
+and note, without sending. Check invalid and cancelled notes too.
 
 ## Architecture checkpoint
 
@@ -28,14 +28,16 @@ contracts, commits and tracks CI.
 
 ## Queue after architectural prerequisites
 
-ListDir and Glob path handling landed. Next protect follow-up edits,
-then first-action file quotes (-3 target/project-quote.patch and
-live-project-quote.mjs). Next cycle review ListDir filters, clarify
-MCP aliases, show Glob scope in history (-3 target/glob-scope.patch).
-Delete recovery follows. Earlier history deferred.
+ListDir directory markers and stale draft protection are the loop pair.
+Next UI -3 target/project-quote.patch and live-project-quote.mjs.
+Follow with exact ListDir filters, MCP aliases and Glob scope. Delete
+recovery after that. Earlier transcript history deferred.
 
 ## Verified state
 
+- Only the most recent authenticated join can edit a turn's unsent
+  queue. Superseded saves cannot resurrect removed rows. Test threads,
+  server loopback, queue-reload, recovery, reload, steer-reconnect.
 - ListDir and Glob accept one final slash. Grant and invoke the exact
   reviewed directory. File operations remain strict. Test projects,
   search-filters and assistant-plugins.
@@ -45,9 +47,6 @@ Delete recovery follows. Earlier history deferred.
 - Worked for uses the actor's elapsedMs on Answer. Recovery excludes
   offline time after completion. Test assistant-threads, working-time,
   reload, recovery, reconnect and stop-reconnect.
-- MCP review displays hidden formatting in JSON keys and values as
-  escapes. Reject ambiguous names. Check 64 KiB after escaping including
-  surrogate pairs. Test assistant-mcp and desktop mcp.
 - README.md indexes features and suites. Compare the Codex screenshot in
   Temp, `codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png`.
   At 1121 × 758 CSS pixels, sidebar 250 px, header 34 px, conversation
@@ -59,15 +58,15 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-listed /project, searched /project/Folder Name via Glob and denied
-an unrelated Read. Rust covers raw slash spelling. Use --select.
-MCP uses isolated fixtures as model settings share its vault.
+removed a message and edited a draft after reconnect. A delayed save
+couldn't restore the removed row. Allowed one Read, denied the next
+and recovered the last edit. Use --select. Test MCP with fixtures.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `db39d20`. Check 9e17c70, cc39492, folder markers commit.
+Push CI passed through `cc39492`. Check af5b6b1, composer recovery commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `ab85eb8` (150), all seven outlines.
