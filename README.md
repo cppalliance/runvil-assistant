@@ -32,6 +32,10 @@ after the app successfully replaces the draft file.
 
 ## Chat
 
+Use the top arrows to move between chats. Click **Recents** to fold or
+expand the sidebar list. The title above a conversation opens its Rename
+and Delete menu. A small spinner marks the chat currently in progress.
+
 Runvil Assistant reads your Runvil default model and provider settings. To
 override the model for a chat, click the model name below the message.
 Choose a saved or recent model, or enter a Runvil selector such as

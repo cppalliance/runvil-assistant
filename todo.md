@@ -6,12 +6,10 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Prioritize the user's real Codex screenshot (2242 × 1515, dark desktop).
-Match the warm sidebar, separate inset conversation surface, active title,
-typography, composer and muted activity. Compare at the reference proportions.
-Keep controls functional. Follow with window menus, project grouping and
-the timeline. Use codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png
-in the user's Temp folder as the visual reference.
+Implement Windows File, Edit, View, Help with keyboard and pointer
+access, dark and light choice, and shortcuts help. Match the user's
+real Codex screenshot. Next implement native minimize, maximize, close and
+dragging, then a project sidebar and activity timeline.
 
 ## Where to resume
 
@@ -56,8 +54,8 @@ Delete via the sidebar or Ctrl+Shift+Delete with confirmation. The Rust
 server acknowledges removal, then the UI updates draft storage.
 Use tools/build-portable.ps1 to build and exercise the Windows ZIP from
 an isolated directory. Last verified with app features through 12aa185.
-Check Actions and PR feedback after each commit. Green through 023446e.
-Check the Copy message and Read commits.
+Check Actions and PR feedback after each commit. Green through eeec1c0.
+Check the Read and desktop layout commits.
 The real WebView2 test uses a temporary standard
 user on disposable GitHub runners, with its own profile. Verify each push.
 
@@ -74,6 +72,12 @@ repo. Do not duplicate Runvil run recording.
 
 ## Reference
 
+Measure against the user's real Codex screenshot in Temp named
+codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png. At 1121 × 758
+CSS pixels (half size) the sidebar is 250 px, header 34 px, conversation
+708 px wide with its composer 14 px above the bottom. Test both 1121
+and 390 wide. The first pass matches colors, content and title position,
+with Runvil branding. Use target/chat.png after a local desktop test.
 Either installed Codex bundle is suitable. In app/resources/webview.asar
 look up sidebarElectron.newThread, home.hero.workModeWhatShouldWeWorkOn
 and --font-sans-default. See copyButton.copyCode and codeSnippet.wrap.enable

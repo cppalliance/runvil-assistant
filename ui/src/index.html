@@ -13,26 +13,47 @@
       <button type="button" class="icon" id="toggle" aria-controls="sidebar" aria-expanded="true" aria-keyshortcuts="Control+B Control+Shift+S" aria-label="Hide sidebar" title="Hide sidebar">
         <svg viewBox="0 0 20 20" aria-hidden="true">
           <rect x="2.5" y="3" width="15" height="14" rx="3"/>
-          <path d="M8 3v14M4.6 6h1.2m-1.2 2.5h1.2"/>
+          <path d="M8 3v14"/>
         </svg>
       </button>
-      <button type="button" id="create" aria-label="New chat" title="New chat (Ctrl+N)">
-        <svg viewBox="0 0 20 20" aria-hidden="true">
-          <path d="M10 3H7Q3 3 3 7v6q0 4 4 4h6q4 0 4-4v-3M8 12l.5-2.5L15 3a1.6 1.6 0 0 1 2.3 2.3L10.6 12l-2.6.5Z"/>
-        </svg>
-        <span>New chat</span>
+      <button type="button" class="icon" id="previous" aria-label="Previous chat" title="Previous chat (Ctrl+Alt+Left)" disabled>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5"/></svg>
       </button>
-      <button type="button" id="search" class="icon" aria-haspopup="dialog" aria-label="Search" title="Search (Ctrl+K)" aria-keyshortcuts="Control+K">
-        <svg viewBox="0 0 20 20" aria-hidden="true">
-          <circle cx="8.7" cy="8.7" r="5.9"/><path d="M13 13l4.2 4.2"/>
-        </svg>
+      <button type="button" class="icon" id="next" aria-label="Next chat" title="Next chat (Ctrl+Alt+Right)" disabled>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg>
       </button>
+      <div id="shortcuts"></div>
     </header>
     <nav id="sidebar" aria-label="Chats">
-      <p class="caption">Chats</p>
+      <div id="brand">
+        <strong>Runvil</strong>
+        <button type="button" id="search" class="icon" aria-haspopup="dialog" aria-label="Search" title="Search (Ctrl+K)" aria-keyshortcuts="Control+K">
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <circle cx="8.7" cy="8.7" r="5.9"/><path d="M13 13l4.2 4.2"/>
+          </svg>
+        </button>
+      </div>
+      <div id="primary">
+        <button type="button" id="create" aria-label="New chat" title="New chat (Ctrl+N)">
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M10 3H7Q3 3 3 7v6q0 4 4 4h6q4 0 4-4v-3M8 12l.5-2.5L15 3a1.6 1.6 0 0 1 2.3 2.3L10.6 12l-2.6.5Z"/>
+          </svg>
+          <span>New chat</span>
+        </button>
+      </div>
+      <button type="button" class="caption" id="recents" aria-expanded="true" aria-controls="chats">
+        Recents
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg>
+      </button>
       <ul id="chats"></ul>
     </nav>
     <main>
+      <div class="thread-header">
+        <button type="button" id="current" aria-label="Current chat options" aria-haspopup="menu" hidden>
+          <span id="current-title"></span>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg>
+        </button>
+      </div>
       <div id="drop-target" hidden>Drop files to attach</div>
       <section class="start" id="view">
         <div id="transcript" class="transcript" aria-label="Conversation" role="log" hidden></div>
@@ -47,7 +68,7 @@
             <button type="button" class="icon"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M6 14l8-8"/></svg></button>
           </template>
           <label class="sr-only" for="prompt">Message</label>
-          <textarea id="prompt" rows="2" placeholder="Ask Runvil to do anything" autofocus></textarea>
+          <textarea id="prompt" rows="2" placeholder="Work with Runvil" autofocus></textarea>
           <div class="actions">
             <input type="file" id="source" multiple hidden aria-label="Files and images">
             <button type="button" class="icon" id="attach" aria-label="Attach files" title="Attach files and images">

@@ -123,7 +123,7 @@ export function activity(filenames: string[]): {
     const { tool, target, detail } = describe(request);
     pending = undefined;
     card.remove();
-    status.textContent = "Working…";
+    status.textContent = "Thinking";
     const item = details((event.approved ? tool : "Declined") + " · " + target);
     const location = document.createElement("p");
     location.textContent = detail;

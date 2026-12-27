@@ -9,7 +9,7 @@ import { effortPicker } from "./effort";
 import { answerActions } from "./clipboard";
 import { renderAnswer } from "./markdown";
 import { chatSearch } from "./search";
-import { renameDialog, sidebarRow } from "./sidebar";
+import { chatMenu, renameDialog, sidebarRow } from "./sidebar";
 import type { Event } from "./protocol";
 import { duration, turn } from "./transcript";
 import { contextMeter } from "./context";
@@ -26,10 +26,25 @@ const toggle = element("toggle", HTMLButtonElement);
 const sidebar = element("sidebar", HTMLElement);
 const chats = element("chats", HTMLUListElement);
 const create = element("create", HTMLButtonElement);
+const searchButton = element("search", HTMLButtonElement);
+const shortcuts = element("shortcuts", HTMLElement);
+const brand = element("brand", HTMLElement);
+const primaryActions = element("primary", HTMLElement);
+const current = element("current", HTMLButtonElement);
+const currentTitle = element("current-title", HTMLElement);
+const recents = element("recents", HTMLButtonElement);
+const previousChat = element("previous", HTMLButtonElement);
+const nextChat = element("next", HTMLButtonElement);
 const narrow = matchMedia("(width < 720px)");
 
 function setSidebar(open: boolean) {
   sidebar.hidden = !open;
+  if (open) {
+    primaryActions.append(create);
+    brand.append(searchButton);
+  } else {
+    shortcuts.append(create, searchButton);
+  }
   toggle.setAttribute("aria-expanded", String(open));
   toggle.title = open ? "Hide sidebar" : "Show sidebar";
   toggle.setAttribute("aria-label", toggle.title);
@@ -38,6 +53,12 @@ function setSidebar(open: boolean) {
 setSidebar(!narrow.matches);
 toggle.onclick = () => { setSidebar(sidebar.hidden === true); };
 narrow.onchange = () => { setSidebar(!narrow.matches); };
+recents.onclick = () => {
+  chats.hidden = !chats.hidden;
+  recents.setAttribute("aria-expanded", String(!chats.hidden));
+};
+previousChat.onclick = () => { moveInSidebar(true); };
+nextChat.onclick = () => { moveInSidebar(false); };
 
 const transcript = element("transcript", HTMLElement);
 const latest = element("latest", HTMLButtonElement);
@@ -170,6 +191,11 @@ const effort = effortPicker(element("effort", HTMLSelectElement), model => {
 });
 
 function refresh() {
+  const index = active ? allChats.indexOf(active) : allChats.length;
+  previousChat.disabled = index >= allChats.length - 1;
+  nextChat.disabled = index <= 0;
+  current.hidden = !active || (!active.title && !active.body.childElementCount);
+  currentTitle.textContent = current.hidden ? "" : active?.button.textContent ?? "";
   const stopping = pending?.stopping === true;
   const running = pending !== undefined && pending.chat === active;
   send.title = running ? "Stop" : "Send";
@@ -186,7 +212,10 @@ function refresh() {
   effort.show(online ? selector : "", active?.effort ?? null, running);
   showContext(active && active.usage?.model === active.model ? active.usage : undefined);
   const waiting = !!pending?.approval && !stopping;
-  if (pending) markApproval(pending.chat, waiting);
+  if (pending) {
+    markApproval(pending.chat, waiting);
+    pending.chat.button.classList.add("running");
+  }
   const elsewhere = waiting ? "Command approval · Ctrl+Alt+A" : "Working in another chat";
   status.textContent = online
     ? (pending && !running ? elsewhere : "")
@@ -247,6 +276,7 @@ function renameChat(chat: Chat) {
   rename(chat.button.textContent, title => {
     chat.title = title;
     chat.button.textContent = title;
+    refresh();
     remember();
   });
 }
@@ -263,11 +293,18 @@ const deletion = deleteChatDialog(element("delete-chat", HTMLDialogElement), thr
   removed.button.closest("li")?.remove();
   if (active === removed) select();
   else {
+    refresh();
     remember();
     if (!sidebar.hidden && active) active.button.focus({ preventScroll: true });
     else prompt.focus();
   }
 });
+
+current.after(chatMenu(current, () => {
+  if (active) renameChat(active);
+}, () => {
+  if (active) deletion.open(active.id, active.button.textContent);
+}));
 
 function addChat(): Chat {
   const button = document.createElement("button");
@@ -441,6 +478,7 @@ function finish(label: string, restore: boolean) {
     if (chat === active) prompt.value = chat.text;
   }
   markApproval(chat, false);
+  chat.button.classList.remove("running");
   pending = undefined;
   refresh();
 }
@@ -555,7 +593,7 @@ const search = chatSearch(
     choose: () => { select(chat); },
   })),
 );
-element("search", HTMLButtonElement).onclick = search;
+searchButton.onclick = search;
 element("close-search", HTMLButtonElement).onclick = () => { switcher.close(); };
 
 function moveInSidebar(previous: boolean) {

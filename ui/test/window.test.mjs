@@ -765,6 +765,7 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   const binary = await executable(profile);
   const desktop = await start(cleanup, profile, fixture, binary);
   const { page } = desktop;
+  await page.setViewportSize({ width: 1121, height: 758 });
   const prompt = page.getByRole("textbox", { name: "Message" });
   if (process.env.ASSISTANT_SCREENSHOT) await page.screenshot({ path: process.env.ASSISTANT_SCREENSHOT });
   await page.waitForFunction(() => document.activeElement?.id === "prompt");
@@ -772,6 +773,14 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   await page.getByRole("button", { name: "New chat" }).click();
   assert.equal(await prompt.inputValue(), "");
   await prompt.fill("<b>another draft</b>");
+  const recents = page.getByRole("button", { name: "Recents" });
+  await recents.click();
+  assert.ok(await page.getByRole("button", { name: "First draft" }).isHidden());
+  await recents.click();
+  await page.getByRole("button", { name: "Next chat", exact: true }).click();
+  assert.equal(await prompt.inputValue(), "First draft\nline two");
+  await page.getByRole("button", { name: "Previous chat", exact: true }).click();
+  assert.equal(await prompt.inputValue(), "<b>another draft</b>");
   await page.getByRole("button", { name: "First draft" }).click();
   assert.equal(await prompt.inputValue(), "First draft\nline two");
   await page.getByRole("button", { name: "Hide sidebar" }).click();
@@ -822,6 +831,20 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   await answer.getByText("Hello", { exact: true }).waitFor();
   assert.equal(fixture.exchanges[0].path, "/v1/chat/completions");
   assert.equal(fixture.exchanges[0].model, "vendor/fixture");
+  assert.equal(await page.locator("#current-title").textContent(), "Hello there");
+  await page.getByRole("button", { name: "Current chat options" }).click();
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  await page.getByRole("textbox", { name: "Chat title" }).press("Escape");
+  assert.equal(await page.locator(".running").count(), 1);
+  const surface = await page.locator("main").boundingBox();
+  const composer = await page.locator(".composer").boundingBox();
+  assert.equal(Math.round(surface.x), 250);
+  assert.equal(Math.round(surface.y), 34);
+  assert.equal(Math.round(composer.width), 708);
+  assert.ok(Math.abs(composer.y + composer.height - 744) <= 1);
+  if (process.env.ASSISTANT_SCREENSHOT) {
+    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../thread.png"), scale: "css" });
+  }
   await prompt.press("Control+Shift+Delete");
   const confirm = page.getByRole("dialog", { name: "Delete chat?" });
   await confirm.getByRole("button", { name: "Delete", exact: true }).click();
@@ -857,6 +880,8 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   fixture.finish();
   await activity.getByText(/Worked for/).waitFor();
   assert.equal(await prompt.inputValue(), "Already writing");
+  const last = await page.locator("article").last().boundingBox();
+  assert.ok(Math.abs(last.x - composer.x) <= 1, "long transcripts align with the input");
   if (process.env.ASSISTANT_SCREENSHOT) {
     await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../chat.png") });
   }

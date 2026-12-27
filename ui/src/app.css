@@ -43,24 +43,33 @@
 
 @layer theme {
   :root {
-    color-scheme: light dark;
+    color-scheme: dark;
 
-    --paper: light-dark(white, #212121);
-    --panel: light-dark(#f8f8f8, #181818);
-    --ink: light-dark(#171717, #f4f4f4);
-    --secondary: light-dark(#666, #b4b4b4);
-    --line: light-dark(#dedede, #474747);
-    --hover: light-dark(#0000000d, #ffffff12);
+    --paper: light-dark(white, #181818);
+    --frame: light-dark(#f8f8f8, #1e1c1a);
+    --frame-text: light-dark(#383838, #ccc);
+    --panel: light-dark(#f4f4f4, #222);
+    --ink: light-dark(#171717, #fafafa);
+    --secondary: light-dark(#666, #979797);
+    --line: light-dark(#dedede, #424242);
+    --edge: light-dark(#eae9e8, #302f2c);
+    --hover: light-dark(#0000000d, #ffffff0e);
+    --selected: light-dark(#00000010, #2f2e2b);
     --focus: light-dark(#2162ab, #86bcff);
-    --sidebar: 256px;
+    --sidebar: 250px;
+    --titlebar: 34px;
+    --thread: 708px;
   }
+
+  :root[data-theme="light"] { color-scheme: light; }
 }
 
 @layer shell {
   body {
-    background: var(--paper);
+    background: var(--frame);
     color: var(--ink);
     font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    padding-block-start: var(--titlebar);
   }
 
   .skip:not(:focus), .sr-only {
@@ -80,13 +89,22 @@
 
   header {
     position: fixed;
-    inset: 0 auto auto 0;
+    inset: 0 0 auto;
     display: flex;
     align-items: center;
-    gap: 5px;
-    padding: 10px 12px;
+    height: var(--titlebar);
+    color: var(--secondary);
+    padding-inline: 3px;
     z-index: 2;
   }
+
+  header button:where(:disabled) { opacity: 0.42; }
+
+  header svg, nav svg {
+    width: 16px;
+    height: 16px;
+  }
+  #shortcuts { display: flex; }
 
   .icon {
     justify-content: center;
@@ -96,26 +114,51 @@
 
   nav:not([hidden]) {
     position: fixed;
-    inset: 0 auto 0 0;
+    inset: var(--titlebar) auto 0 0;
     width: var(--sidebar);
-    padding: 58px 10px 12px;
-    background: var(--panel);
+    padding: 0 16px 12px 8px;
+    background: var(--frame);
+    color: var(--frame-text);
     display: flex;
     flex-direction: column;
     z-index: 1;
   }
 
-  .caption {
-    padding: 5px 10px;
+  #brand {
+    display: flex;
+    align-items: center;
+    min-height: 45px;
+    justify-content: space-between;
+    padding-inline-start: 7px;
+    margin-inline-end: -2px;
     color: var(--secondary);
-    font-size: 13px;
-    font-weight: 500;
   }
+
+  #brand strong {
+    color: var(--frame-text);
+    font-size: 19px;
+    letter-spacing: -0.045em;
+  }
+
+  #primary {
+    margin-block: 6px 18px;
+  }
+  nav #create { width: 100%; }
+
+  .caption {
+    padding: 5px 7px;
+    gap: 3px;
+    color: var(--secondary);
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .caption svg { width: 14px; }
+  .caption[aria-expanded="true"] svg { transform: rotate(90deg); }
 
   nav ul {
     list-style: none;
     overflow: auto;
-    padding: 2px;
+    padding: 2px 0;
   }
 
   nav li { position: relative; }
@@ -123,14 +166,39 @@
   nav .chat {
     display: block;
     width: 100%;
-    padding-inline-end: 34px;
+    min-height: 30px;
+    padding-inline: 30px 34px;
+    border-radius: 10px;
     text-align: start;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
-  [aria-current] { background: var(--hover); }
+  [aria-current] {
+    color: var(--ink);
+    background: var(--selected);
+  }
+
+  .running:not(.waiting)::after {
+    position: absolute;
+    content: "";
+    top: 10px;
+    right: 12px;
+    width: 8px;
+    height: 8px;
+    border: 1.5px solid var(--secondary);
+    border-top-color: var(--paper);
+    border-radius: 50%;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .running::after { animation: spin 1s linear infinite; }
+  }
+
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
 
   .options {
     position: absolute;
@@ -146,6 +214,7 @@
 
   @media (hover: hover) {
     li:not(:hover, :focus-within) .options { opacity: 0; }
+    li:is(:hover, :focus-within) .running::after { display: none; }
   }
 
   .chat-menu {
@@ -179,6 +248,11 @@
   @media (width >= 720px) {
     nav:not([hidden]) + main { margin-inline-start: var(--sidebar); }
   }
+
+  @media (width < 720px) {
+    nav:not([hidden]) { box-shadow: 18px 14px 36px #0003; }
+    #shortcuts span { display: none; }
+  }
 }
 
 @layer chat {
@@ -186,8 +260,40 @@
     position: relative;
     display: grid;
     place-items: center;
-    min-block-size: 100dvh;
-    padding: 60px clamp(16px, 4vw, 60px) max(60px, 14dvh);
+    height: calc(100dvh - var(--titlebar));
+    background: var(--paper);
+    border-top: 1px solid var(--edge);
+    border-left: 1px solid var(--edge);
+    border-start-start-radius: 12px;
+    padding: 46px clamp(12px, 3vw, 32px) max(60px, 14dvh);
+  }
+
+  .thread-header {
+    position: absolute;
+    inset: 0 0 auto;
+    display: flex;
+    align-items: center;
+    height: 44px;
+    padding-inline: 11px;
+  }
+
+  #current {
+    min-width: 0;
+    font-size: 13px;
+    font-weight: 600;
+    gap: 7px;
+  }
+
+  #current-title {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .thread-header svg {
+    flex: none;
+    width: 12px;
+    height: 12px;
   }
 
   #drop-target:not([hidden]) {
@@ -206,7 +312,7 @@
   }
 
   .start {
-    width: min(100%, 48rem);
+    width: min(100%, var(--thread));
     min-inline-size: 0;
   }
 
@@ -221,27 +327,27 @@
 
   .composer {
     position: relative;
-    padding: 14px 12px 10px;
-    background: light-dark(white, #303030);
+    padding: 12px 7px 5px;
+    background: light-dark(white, #363636);
     border: 1px solid var(--line);
-    border-radius: 24px;
-    box-shadow: 0 2px 5px #00000008, 0 6px 24px #00000006;
+    border-radius: 21px;
   }
 
   textarea {
     display: block;
     width: 100%;
-    font-size: 16px;
+    font-size: 14px;
+    line-height: 22px;
     resize: none;
-    padding: 0 6px;
+    padding: 0 4px;
     field-sizing: content;
-    min-height: 48px;
+    min-height: 40px;
     max-height: 35dvh;
   }
 
   textarea::placeholder { color: var(--secondary); }
   textarea:focus-visible { outline: none; }
-  .composer:has(textarea:focus-visible) { outline: 1px solid var(--secondary); }
+  .composer:has(textarea:focus-visible) { border-color: light-dark(#888, #555); }
 
   .latest {
     position: absolute;
@@ -340,8 +446,8 @@
   .actions {
     display: flex;
     align-items: center;
-    gap: 6px;
-    margin-block-start: 8px;
+    gap: 2px;
+    margin-block-start: 3px;
     color: var(--secondary);
     font-size: 13px;
   }
@@ -349,7 +455,9 @@
   .send {
     flex: none;
     border-radius: 50%;
-    margin-inline-start: auto;
+    inline-size: 27px;
+    min-block-size: 27px;
+    height: 27px;
     color: white;
     background: light-dark(#b4b4b4, #626262);
   }
@@ -379,14 +487,18 @@
   .send.stop::before {
     content: "";
     background: var(--paper);
-    width: 12px;
-    height: 12px;
+    width: 9px;
+    height: 9px;
     border-radius: 2px;
   }
 
   #choose {
     min-inline-size: 0;
     gap: 2px;
+    margin-inline-start: auto;
+    padding-inline: 6px;
+    color: var(--ink);
+    font-weight: 500;
   }
 
   #choose svg { flex: none; }
@@ -422,8 +534,7 @@
     display: none;
     position: absolute;
     inset-block-end: calc(100% + 4px);
-    left: 50%;
-    transform: translateX(-50%);
+    right: -26px;
     width: 152px;
     padding: 8px;
     background: var(--ink);
@@ -441,10 +552,6 @@
     height: 4px;
   }
 
-  @media (width < 480px) {
-    #context-tip { transform: translateX(-60%); }
-  }
-
   .context:not(.dismissed):is(:hover, :focus-within) #context-tip {
     display: grid;
     gap: 2px;
@@ -457,13 +564,14 @@
   }
 
   main:has(.transcript:not([hidden])) {
-    padding-block: 52px 20px;
-    block-size: 100dvh;
+    padding-block: 44px 14px;
+    padding-inline: 0;
     grid-template-rows: minmax(0, 1fr);
     grid-template-columns: minmax(0, 1fr);
   }
 
   .start:has(.transcript:not([hidden])) {
+    width: 100%;
     height: 100%;
     display: grid;
     grid-template-rows: minmax(0, 1fr) auto;
@@ -471,19 +579,28 @@
     gap: 14px;
   }
 
+  .transcript:not([hidden]) ~ .composer {
+    width: min(calc(100% - 24px), var(--thread));
+    justify-self: center;
+    min-width: 0;
+  }
+
   .transcript:not([hidden]) + h1 { display: none; }
 
   .transcript {
     height: 100%;
     overflow-y: auto;
+    scrollbar-gutter: stable both-edges;
     overflow-wrap: anywhere;
     scrollbar-width: thin;
-    padding: 2px 6px;
+    padding: 0 12px 12px;
   }
 
   article {
-    font-size: 16px;
-    line-height: 1.6;
+    width: min(100%, var(--thread));
+    margin-inline: auto;
+    font-size: 14px;
+    line-height: 22px;
     padding-block: 16px;
   }
 

@@ -30,8 +30,20 @@ export function sidebarRow(button: HTMLButtonElement, rename: () => void, remove
   options.type = "button";
   options.className = "options";
   options.setAttribute("aria-label", "Chat options");
-  options.setAttribute("aria-haspopup", "menu");
   options.textContent = "•••";
+  const menu = chatMenu(options, rename, remove);
+  button.oncontextmenu = event => {
+    event.preventDefault();
+    options.focus();
+    menu.showPopover();
+  };
+  button.classList.add("chat");
+  row.append(button, options, menu);
+  return row;
+}
+
+export function chatMenu(options: HTMLButtonElement, rename: () => void, remove: () => void): HTMLElement {
+  options.setAttribute("aria-haspopup", "menu");
   const menu = document.createElement("div");
   menu.className = "chat-menu";
   menu.popover = "auto";
@@ -66,12 +78,5 @@ export function sidebarRow(button: HTMLButtonElement, rename: () => void, remove
     menu.style.top = Math.min(anchor.bottom, innerHeight - menu.offsetHeight - 8).toString() + "px";
     edit.focus({ preventScroll: true });
   };
-  button.oncontextmenu = event => {
-    event.preventDefault();
-    options.focus();
-    menu.showPopover();
-  };
-  button.classList.add("chat");
-  row.append(button, options, menu);
-  return row;
+  return menu;
 }

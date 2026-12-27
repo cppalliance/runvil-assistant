@@ -29,7 +29,7 @@ export function turn(prompt: string, model: string, files: Picked[]): {
   const progress = activity(filenames);
   const status = progress.status;
   status.title = model;
-  status.textContent = "Working…";
+  status.textContent = "Thinking";
   const answer = document.createElement("div");
   answer.className = "answer";
   row.append(message, progress.element, answer);
