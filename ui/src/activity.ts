@@ -125,17 +125,49 @@ function action(label: string, respond: () => void) {
   return button;
 }
 
-export function activity(filenames: string[]): {
+function indicator(model: string) {
+  const status = document.createElement("p");
+  status.className = "activity";
+  status.title = model;
+  status.role = "status";
+  let visible = false;
+  let thinking = false;
+  function refresh() {
+    status.classList.toggle("thinking", thinking && visible && !document.hidden);
+  }
+  const observer = new IntersectionObserver(([entry]) => {
+    visible = entry?.isIntersecting ?? false;
+    refresh();
+  });
+  observer.observe(status);
+  document.addEventListener("visibilitychange", refresh);
+
+  function show(label = "Thinking") {
+    status.textContent = label;
+    thinking = label === "Thinking";
+    refresh();
+  }
+  function finish(label: string) {
+    observer.disconnect();
+    document.removeEventListener("visibilitychange", refresh);
+    thinking = false;
+    refresh();
+    status.textContent = label;
+  }
+  show();
+  return { status, show, finish };
+}
+
+export function activity(model: string, filenames: string[]): {
   element: HTMLElement;
-  status: HTMLElement;
+  stop: () => void;
   update: (text: string) => void;
   review: (event: Review, decide: (allow: boolean) => boolean) => HTMLElement;
   output: (event: Output) => void;
-  end: () => void;
+  end: (label: string) => void;
 } {
   const element = document.createElement("div");
-  const status = document.createElement("p");
-  status.className = "activity";
+  const { status, show, finish } = indicator(model);
   const history = details("");
   history.group.className = "history";
   history.group.open = true;
@@ -199,7 +231,7 @@ export function activity(filenames: string[]): {
     actions.append(action("Deny", () => { respond(false); }), allow);
     card.append(heading, block(target), note, actions);
     pending = { event, card };
-    status.textContent = "Waiting for approval";
+    show("Waiting for approval");
     element.append(card);
     return card;
   }
@@ -210,7 +242,7 @@ export function activity(filenames: string[]): {
     const { tool, target, detail } = describe(request);
     pending = undefined;
     card.remove();
-    status.textContent = "Thinking";
+    show();
     const outcome = { completed: tool, failed: tool + " failed", declined: "Declined" };
     const item = details(outcome[event.outcome] + " · " + target);
     const location = document.createElement("p");
@@ -236,7 +268,8 @@ export function activity(filenames: string[]): {
     }
   }
 
-  function end() {
+  function end(label: string) {
+    finish(label);
     if (pending) {
       pending.card.remove();
       pending = undefined;
@@ -252,5 +285,5 @@ export function activity(filenames: string[]): {
     }
   }
 
-  return { element, status, update, review, output, end };
+  return { element, stop: () => { show("Stopping…"); }, update, review, output, end };
 }

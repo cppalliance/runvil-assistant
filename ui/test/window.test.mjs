@@ -1463,10 +1463,21 @@ async function checkTimeline(page, fixture) {
   fixture.announce("The file is ready. I’ll use `Read` to verify its contents.", { path: "/sample" });
   await allow.click();
   await row.getByText("Allow Runvil to read this file?").waitFor();
+  assert.equal(await row.locator(".activity").evaluate(node => node.getAnimations().length), 0);
   await row.getByText("Ran a command", { exact: true }).waitFor();
   fixture.pause();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await allow.click();
-  await row.getByText("Thinking", { exact: true }).waitFor();
+  const thinking = row.getByRole("status").filter({ hasText: "Thinking" });
+  await thinking.waitFor();
+  await page.waitForFunction(() => document.querySelector(".thinking")?.getAnimations().length === 1);
+  const timing = await thinking.evaluate(node => node.getAnimations()[0].effect.getTiming());
+  assert.equal(timing.delay, 600);
+  assert.equal(timing.duration, 3000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  assert.equal(await thinking.evaluate(node => getComputedStyle(node).animationName), "none");
+  assert.notEqual(await thinking.evaluate(node => getComputedStyle(node).color), "rgba(0, 0, 0, 0)");
+  await page.emulateMedia({ reducedMotion: null });
   const timeline = row.locator(".history");
   const events = timeline.locator(":scope > .progress-message, :scope > details > summary");
   assert.deepEqual(await events.allTextContents(), [
@@ -1486,6 +1497,7 @@ async function checkTimeline(page, fixture) {
   fixture.finish("The first line matches.");
   const worked = row.getByText(/Worked for/);
   await worked.waitFor();
+  assert.equal(await row.locator(".thinking").count(), 0);
   assert.ok(await row.locator(".output").last().isVisible());
   assert.equal(await row.locator(".answer").textContent(), "The first line matches.");
   await worked.click();

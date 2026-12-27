@@ -6,13 +6,15 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Show the Thinking sweep while the assistant is waiting. Match Codex's
-timing and reduced-motion fallback. Progress, approval and final text
-must remain readable, with actual elapsed time after completion.
-Check thinkingShimmer.default, BWlx and sweepTiming in the webview.
+Tell which approval is waiting from another chat. Use the approval
+card's existing label in the sidebar and footer. Check Ctrl+Alt+A for
+a file request, retaining the unsent draft in the other chat.
 
 ## Where to resume
 
+Thinking uses a visible-only sweep, delayed 600 ms, one second per
+three seconds, following thinkingShimmer.default and BWlx in webview.asar.
+Test normal and reduced motion in checkTimeline. See target/timeline.png.
 Grep searches project files only after approval of the exact pattern,
 path and options. Searches allow ignored files and warn accordingly.
 The desktop fixture checks a blocked junction, one matching line,
@@ -60,14 +62,12 @@ code. Each decision is scoped to both turn and step. See README.md for commands.
 Ctrl+Alt+A jumps to an approval in another chat. Scroll to bottom resumes
 following. Use tools/build-portable.ps1 to build and exercise the Windows ZIP from
 an isolated directory. Last verified with Glob and the sidebar anchor fix.
-Check Actions and PR feedback after every commit. No PR yet. The desktop
-test runs under a temporary standard user on Windows CI. Green through
-6a3042d except 0edb135 (close timeout), 3d2b164 (stale draft). Later
-commits separately verify listener exit and retry Windows replacement
-for up to 300 ms. c2e2aa1, 60e6d61 and 3a35aff failed on the narrow submenu.
-Reproduced locally and fixed in 17f90ec. Check d13a3af, 17f90ec and Grep.
-Starting with the fix, Actions groups by SHA so adjacent pushes can finish.
-Wait for d13a3af to finish before retrying older checks one at a time.
+Check Actions and PR feedback after every commit. No PR yet. The Windows desktop test runs
+under a temporary standard user on CI. Older transient failures 0edb135
+(close timeout) and 3d2b164 (stale draft) have fixes and retries in progress.
+c2e2aa1 through d13a3af failed on the narrow submenu. Reproduced and fixed
+in 17f90ec, confirmed green. Check Grep and the Thinking sweep.
+Actions groups by SHA so adjacent pushes can finish.
 
 VibeLight reviewed both outlines at 7c15d22. Next run at 50 commits after
 7c15d22 (commit 51), then every 50. The wire protocol now generates TS

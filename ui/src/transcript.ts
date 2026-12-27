@@ -9,7 +9,6 @@ import { quoteChip } from "./quotes";
 export function turn(prompt: string, model: string, files: Picked[], quotes: string[]): {
   row: HTMLElement;
   answer: HTMLElement;
-  status: HTMLElement;
   activity: ReturnType<typeof activity>;
 } {
   const row = document.createElement("article");
@@ -28,14 +27,11 @@ export function turn(prompt: string, model: string, files: Picked[], quotes: str
   controls.className = "question-actions";
   controls.append(copyButton(prompt, "Copy message"));
   message.append(question, controls);
-  const progress = activity(filenames);
-  const status = progress.status;
-  status.title = model;
-  status.textContent = "Thinking";
+  const progress = activity(model, filenames);
   const answer = document.createElement("div");
   answer.className = "answer";
   row.append(message, progress.element, answer);
-  return { row, status, answer, activity: progress };
+  return { row, answer, activity: progress };
 }
 
 export function duration(started: number): string {

@@ -587,7 +587,7 @@ function submit() {
   if (pending) {
     if (pending.chat === active && transmit({ kind: "stop", id: pending.id })) {
       pending.stopping = true;
-      pending.view.status.textContent = "Stopping…";
+      pending.view.activity.stop();
       refresh();
     }
     return;
@@ -628,8 +628,7 @@ function submit() {
 function finish(label: string, restore: boolean) {
   if (!pending) return;
   const { view, chat } = pending;
-  view.status.textContent = label;
-  view.activity.end();
+  view.activity.end(label);
   if (restore && !chat.text && !chat.selection && !chat.quotes.length) {
     chat.text = pending.prompt;
     chat.quotes = pending.quotes;
