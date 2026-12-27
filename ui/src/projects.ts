@@ -17,6 +17,7 @@ export type ProjectPin = {
 
 type ProjectActions = {
   start: (id: string) => void;
+  unread: (id: string) => HTMLButtonElement[];
   requestRemoval: (id: string, name: string) => void;
   preview: (button: HTMLButtonElement, id: string, pin: ProjectPin) => void;
   onPin: (pinned: boolean) => void;
@@ -123,7 +124,11 @@ export function projectGroups(
         if (options.checkVisibility()) options.focus();
       },
     };
-    const menu = projectMenu(options, pinAction, () => { actions.requestRemoval(id, label.textContent); });
+    const menu = projectMenu(options, {
+      pin: pinAction,
+      unread: () => actions.unread(id),
+      remove: () => { actions.requestRemoval(id, label.textContent); },
+    });
     options.after(menu);
     toggle.oncontextmenu = event => {
       event.preventDefault();

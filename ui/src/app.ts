@@ -54,6 +54,8 @@ const projects = projectGroups(
     start: id => { select(undefined, id); },
     requestRemoval: (id, name) => { removeProject.open(id, name); },
     preview: preview.track,
+    unread: id => allChats.filter(chat => chat.project === id && chat.button.classList.contains("unread"))
+      .map(chat => chat.button),
     onPin(movedToPinned) {
       if (movedToPinned && pinned.hidden) pinnedHeading.click();
       refresh();

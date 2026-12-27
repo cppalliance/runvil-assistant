@@ -45,6 +45,9 @@ Opening the chat clears it. Use **Mark as unread** to flag a conversation
 for later or **Mark as read** to clear it without switching. Press **U**
 in the chat menu for the same action. Use **Ctrl+Shift+U** to mark the current
 chat unread after a turn ends. These marks last for this session.
+When a folder has unread replies, its menu offers **Mark all as read**.
+This includes pinned chats and older chats under **Show more**. Replies
+that arrive after the menu opens keep their dots.
 
 To group chats under a folder, choose **+** beside **Projects**, use
 **File → Open Folder…** or press **Ctrl+O**. Select a folder to start
@@ -521,7 +524,8 @@ checks background replies,
 folder counts during a reply, `project-attachment` checks
 when a temporary path has the same name as the project root, `project-rename`
 checks label changes across approvals and relaunches, `project-pin`
-checks pinned folders, activity and ordering,
+checks pinned folders, activity and ordering, `project-unread` checks
+which replies a folder can mark as read,
 and `window` covers chat, attachments, approvals and recovery. Pass multiple
 names to cover a change across features. Every selection includes `smoke`,
 which opens the app, sends a message, verifies both a partial and a final

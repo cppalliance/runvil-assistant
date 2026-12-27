@@ -102,11 +102,32 @@ export function chatMenu(options: HTMLButtonElement, actions: ChatActions): HTML
   ]);
 }
 
-export function projectMenu(options: HTMLButtonElement, pin: ProjectPin, remove: () => void): HTMLElement {
-  return menuFor(options, "Project options", [
+type ProjectMenuActions = {
+  pin: ProjectPin;
+  unread: () => HTMLButtonElement[];
+  remove: () => void;
+};
+
+export function projectMenu(options: HTMLButtonElement, { pin, unread, remove }: ProjectMenuActions): HTMLElement {
+  // A reply arriving after this menu opens still needs the user's attention.
+  let targets: HTMLButtonElement[] = [];
+  const menu = menuFor(options, "Project options", [
     { label: () => pin.pinned() ? "Unpin project" : "Pin project", shortcut: "P", select: pin.toggle },
+    {
+      label() {
+        targets = unread();
+        return targets.length ? "Mark all as read" : null;
+      },
+      select() {
+        for (const button of targets) markUnread(button, false);
+      },
+    },
     { label: "Remove project", select: remove, destructive: true },
   ]);
+  menu.addEventListener("toggle", event => {
+    if (event.newState === "closed") targets = [];
+  });
+  return menu;
 }
 
 type Action = { label: string | (() => string | null); shortcut?: string; select: () => void; destructive?: boolean };
@@ -148,8 +169,9 @@ function menuFor(options: HTMLButtonElement, label: string, actions: Action[]): 
     const delta = event.key === "ArrowDown" ? 1 : -1;
     visible[(index + delta + visible.length) % visible.length]?.focus();
   };
-  menu.ontoggle = () => {
-    if (!menu.matches(":popover-open")) return;
+  // Resolve the menu and its initial focus before it accepts keyboard input.
+  menu.onbeforetoggle = event => {
+    if (event.newState !== "open") return;
     items.forEach((item, index) => {
       const label = actions[index]?.label;
       if (typeof label === "function") {
@@ -158,10 +180,14 @@ function menuFor(options: HTMLButtonElement, label: string, actions: Action[]): 
         item.textContent = text;
       }
     });
+    const first = items.find(item => !item.hidden);
+    for (const item of items) item.autofocus = item === first;
+  };
+  menu.ontoggle = () => {
+    if (!menu.matches(":popover-open")) return;
     const anchor = options.getBoundingClientRect();
     menu.style.left = Math.min(anchor.left, innerWidth - menu.offsetWidth - 8).toString() + "px";
     menu.style.top = Math.min(anchor.bottom, innerHeight - menu.offsetHeight - 8).toString() + "px";
-    items[0]?.focus({ preventScroll: true });
   };
   return menu;
 }

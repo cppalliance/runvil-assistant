@@ -14,10 +14,11 @@ and UI checks. No live provider calls. Use `ui/test/<suite>.test.mjs`.
 
 ## Current story
 
-Clear unread dots across one project from its menu. See 116919
-mark-project-threads-read, lr91 and L23R. Show “Mark all as read”
-only when needed. Check pinned chats and hidden rows. Keep other
-folders, ongoing work, selection and drafts intact.
+Jump to a chat with Alt+1 through Alt+9 in sidebar order on Windows.
+Follow 446058, Bois, BMwJ, jIHc, MV8t and getShortcutKeys in 116919.
+Hold Alt 500 ms to reveal numbers. Skip hidden rows and folded groups.
+Check shortcuts around editing, menus, approvals and a narrow sidebar.
+Ctrl+numbers currently target tabs in Codex.
 
 ## Verified state
 
@@ -32,6 +33,8 @@ See project-rename (116919, D3ym, i8cw) for the inline editor, lost
 acknowledgements, duplicate names and approval labels.
 See project-pin (116919 cP, cR, u84i, Sy5U and BRvE) for ordered
 project pins independent of chat pins, P shortcut and nested activity.
+See project-unread (116919, lr91, L23R) for Mark all as read. Snapshot
+unread rows when opening the menu so a new reply keeps its dot.
 The picker and tool approvals share Project::supports_label. New labels
 must be safe to display. Existing folders remain removable on retry.
 See project-attachment for /project collisions. Keep all paths for the
@@ -68,7 +71,7 @@ See recovery and reconnect suites for interruptions and offline edits.
 Drafts, registered projects and appearance persist locally. Completed
 chats, attachments and quotes stay in memory.
 
-GitHub Actions green through a5d1746. Check HEAD (project pins).
+GitHub Actions green through a5d1746. Check 1d80ba5 and HEAD (project unread).
 No PR at last check.
 Never wait for CI. Check pushed SHAs and PRs between local changes.
 
