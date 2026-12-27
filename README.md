@@ -251,6 +251,10 @@ when the answer arrives. Reopen the timeline with **Worked for …**.
 Only public model text and actual tool activity appear here.
 
 Expand a **Shell** call to see the end of its output and the exit code.
+In history, commands that take more than two lines fold to a preview.
+Click the preview or focus it and press Enter or Space to reveal all
+lines. **Copy command** always takes the full command. The approval
+card shows the complete command before you decide.
 Scroll up inside the output to see earlier lines. **Copy output** takes the
 entire result shown by Assistant, in its original order. Results from
 **Read** and searches open at the beginning.

@@ -39,10 +39,50 @@ function block(text: string) {
   return pre;
 }
 
+// Only the history panel folds. Approval must always show every line.
+function foldCommand(pre: HTMLPreElement, command: string) {
+  pre.classList.add("folded");
+  const layout = new ResizeObserver(() => {
+    const clipped = pre.scrollHeight > pre.clientHeight;
+    if (clipped) {
+      pre.tabIndex = 0;
+      pre.setAttribute("role", "button");
+      pre.setAttribute("aria-label", "$ " + command);
+      pre.setAttribute("aria-expanded", "false");
+    } else {
+      pre.removeAttribute("tabindex");
+      clear();
+    }
+  });
+  layout.observe(pre);
+  function clear() {
+    pre.removeAttribute("role");
+    pre.removeAttribute("aria-label");
+    pre.removeAttribute("aria-expanded");
+  }
+  function reveal() {
+    if (!pre.hasAttribute("aria-expanded")) return;
+    layout.disconnect();
+    pre.classList.remove("folded");
+    pre.tabIndex = -1;
+    clear();
+    pre.onclick = null;
+    pre.onkeydown = null;
+  }
+  pre.onclick = reveal;
+  pre.onkeydown = event => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    reveal();
+  };
+}
+
 function shellLine(text: string, command: boolean) {
   const line = document.createElement("div");
   line.className = command ? "script" : "output";
-  line.append(block(text || "No output"));
+  const pre = block(text || "No output");
+  if (command) foldCommand(pre, text);
+  line.append(pre);
   if (text) line.append(copyButton(text, command ? "Copy command" : "Copy output"));
   return line;
 }

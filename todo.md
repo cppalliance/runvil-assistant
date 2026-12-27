@@ -18,10 +18,11 @@ and portable ZIP. On this machine ~3s smoke, ~7s smoke plus paste,
 
 ## Current story
 
-Open a Shell call in history and expand a wrapped command with a click
-or Enter. Codex 509236 LnGo limits to two lines until expanded. Verify
-approval still shows the entire command, Copy command still copies every
-line, and resizing changes which commands are expandable.
+Find relevant passages in a large attached text file without sending it
+whole. Evaluate the pinned Runvil plugin-rag lexical query, exact file and
+query approval, no write tools offered, no network or embedding assets.
+Use the Codex search activity as reference. Keep existing Grep available.
+If the plugin cannot run independently, record the specific gap below.
 
 ## Verified state
 
@@ -39,6 +40,8 @@ The model-command suite checks /model and the filtered submenu in Codex
 774610, including commands inside a draft. Escape retains literal text.
 Search includes previously loaded provider models. See target/model-command.png.
 
+Copy command takes all lines even in folded history. See shell-command
+for approval, expand, keyboard and resize at 390px. Codex 509236 LnGo.
 Shell output starts at the end, with the reference 2rem scroll fade.
 See target/shell-tail.png. The shell-output suite checks Home, End,
 reopen, copy, Ctrl+F, short results and Read starting at the first line.
@@ -55,7 +58,7 @@ See recovery and reconnect suites for interruptions and offline edits.
 Drafts, registered projects and appearance persist locally. Completed
 chats, attachments and quotes stay in memory.
 
-GitHub Actions green through a6979f5. Check HEAD (Shell output) and open
+GitHub Actions green through a6979f5. Check b21d3c2 and HEAD (command folding) and open
 PRs between changes. No PR at last check. Never wait for CI.
 
 ## VibeLight

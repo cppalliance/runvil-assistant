@@ -1320,7 +1320,27 @@
     font: 500 13px/1.5 Consolas, monospace;
   }
 
-  .script pre { white-space: pre-wrap; }
+  .script { padding: 8px 34px 0 8px; }
+
+  .script pre {
+    padding: 0;
+    max-height: none;
+    font-size: 0.875rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .script .folded {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+
+  .script [aria-expanded] {
+    cursor: pointer;
+    border-radius: 6px;
+  }
 
   /* A single code block stays in source order. Starting the scroll at
      its bottom shows the final lines even inside a closed disclosure. */
