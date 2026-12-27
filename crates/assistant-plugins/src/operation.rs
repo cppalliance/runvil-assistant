@@ -58,14 +58,41 @@ pub enum Operation {
     },
 }
 
-fn visible(value: &str) -> bool {
-    !value
-        .chars()
-        .any(|c| c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+// Each argument must fit one label. Keep natural RTL text, but reject
+// explicit direction changes that could reorder the rest of the label.
+pub(super) fn visible(value: &str) -> bool {
+    !value.chars().any(|c| {
+        c.is_control()
+            || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+    })
 }
 
 fn unambiguous(path: &str, project: bool) -> bool {
     visible(path) && !(project && path == "/project")
+}
+
+fn shell(call: &ToolCall) -> Option<Operation> {
+    let args = &call.arguments;
+    let command = args.get("command")?.as_str()?;
+    let directory = match args.get("working_directory").filter(|v| !v.is_null()) {
+        Some(value) => value.as_str()?,
+        None => "/",
+    };
+    // Scripts can contain tabs and LF or CRLF. Check each
+    // segment without rewriting any part of the command.
+    if command.trim().is_empty()
+        || command.len() > 16 * 1024
+        || !command.lines().all(|line| line.split('\t').all(visible))
+        || directory.trim().is_empty()
+        || directory.len() > 4096
+        || !visible(directory)
+    {
+        return None;
+    }
+    Some(Operation::Shell {
+        command: command.into(),
+        directory: directory.into(),
+    })
 }
 
 fn grep(
@@ -84,7 +111,7 @@ fn grep(
         }
         None
     } else if crate::project::directory(path) {
-        Some(project?.name.clone())
+        Some(project?.review_label()?)
     } else {
         return None;
     };
@@ -142,17 +169,7 @@ impl Operation {
         }
         let args = &call.arguments;
         match call.name.as_str() {
-            "Shell" => {
-                let command = args.get("command")?.as_str()?;
-                let directory = match args.get("working_directory").filter(|v| !v.is_null()) {
-                    Some(value) => value.as_str()?,
-                    None => "/",
-                };
-                (!command.trim().is_empty() && command.len() <= 16 * 1024).then(|| Self::Shell {
-                    command: command.into(),
-                    directory: directory.into(),
-                })
-            }
+            "Shell" => shell(call),
             crate::passages::NAME => {
                 let path = args.get("path")?.as_str()?;
                 let query = args.get("query")?.as_str()?;
@@ -183,7 +200,7 @@ impl Operation {
                     return None;
                 }
                 Some(Self::Glob {
-                    project: project.name.clone(),
+                    project: project.review_label()?,
                     path: path.into(),
                     pattern: pattern.into(),
                 })
@@ -205,15 +222,14 @@ impl Operation {
                     }
                 }
                 Some(Self::ListDir {
-                    project: project.name.clone(),
+                    project: project.review_label()?,
                     path: path.into(),
                     ignore,
                 })
             }
             "Read" => {
                 let path = args.get("path")?.as_str()?;
-                if !path.starts_with('/') || path.len() > 4096 || path.chars().any(char::is_control)
-                {
+                if !path.starts_with('/') || path.len() > 4096 || !visible(path) {
                     return None;
                 }
                 let offset = match args.get("offset").filter(|v| !v.is_null()) {
@@ -224,12 +240,13 @@ impl Operation {
                     None => None,
                     Some(n) => Some(u32::try_from(n.as_u64()?).ok()?),
                 };
-                let project = project.filter(|_| path.starts_with("/project/"));
-                if project.is_some() && !crate::project::valid(path) {
-                    return None;
-                }
+                let label = match project.filter(|_| path.starts_with("/project/")) {
+                    Some(folder) if crate::project::valid(path) => Some(folder.review_label()?),
+                    Some(_) => return None,
+                    None => None,
+                };
                 Some(Self::Read {
-                    project: project.map(|p| p.name.clone()),
+                    project: label,
                     path: path.into(),
                     offset,
                     limit,

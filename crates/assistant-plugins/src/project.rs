@@ -7,7 +7,7 @@ use runvil_vfs::{Op, Policy, RealBackend, Verdict, VfsPath, VfsRef, Writability}
 /// The project's user-visible label and its canonical local directory.
 /// Only the label can appear in the approval. Neither goes to the model.
 pub struct Project {
-    pub(super) name: String,
+    name: String,
     root: PathBuf,
 }
 
@@ -17,6 +17,10 @@ impl Project {
     #[must_use]
     pub fn new(name: String, root: PathBuf) -> Self {
         Self { name, root }
+    }
+
+    pub(super) fn review_label(&self) -> Option<String> {
+        crate::operation::visible(&self.name).then(|| self.name.clone())
     }
 
     pub(super) fn grant(&self, scope: Scope) -> Grant {
@@ -46,7 +50,7 @@ pub(super) fn directory(path: &str) -> bool {
 }
 
 pub(super) fn valid(path: &str) -> bool {
-    if path.len() > 4096 || path.chars().any(char::is_control) {
+    if path.len() > 4096 || !crate::operation::visible(path) {
         return false;
     }
     path.strip_prefix("/project/").is_some_and(|relative| {
@@ -54,9 +58,6 @@ pub(super) fn valid(path: &str) -> bool {
             !matches!(part, "" | "." | "..")
                 && !part.contains(['\\', ':'])
                 && !part.ends_with([' ', '.'])
-                && !part
-                    .chars()
-                    .any(|c| matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
         })
     })
 }

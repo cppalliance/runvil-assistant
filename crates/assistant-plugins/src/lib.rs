@@ -133,7 +133,7 @@ impl Snapshot {
                 || matches!(name.as_str(), "." | "..")
                 || name.len() > 1024
                 || name.contains(['/', '\\', ':'])
-                || name.chars().any(char::is_control)
+                || !operation::visible(name)
             {
                 return Err("Choose a file with a valid name.");
             }
@@ -462,6 +462,43 @@ mod tests {
 
     fn call(command: &str) -> ToolCall {
         ToolCall::from_parts("id", "Shell", json!({ "command": command })).unwrap()
+    }
+
+    #[test]
+    fn review_accepts_multiline_scripts_but_rejects_direction_and_control_codes() {
+        let describe = |request: &ToolCall| Operation::describe(request, None, &[]);
+        let directory = |path: &str| {
+            ToolCall::from_parts(
+                "id",
+                "Shell",
+                json!({"command":"pwd", "working_directory":path}),
+            )
+            .unwrap()
+        };
+        let script = "echo\tשלום\r\necho مرحبا\npwd";
+        assert!(
+            matches!(describe(&call(script)), Some(Operation::Shell { command, .. }) if command == script)
+        );
+        assert!(describe(&directory("/新しい")).is_some());
+        let project = Project::new("demo\u{202e}".into(), "demo".into());
+        let read = ToolCall::from_parts("id", "Read", json!({"path":"/project/note.txt"})).unwrap();
+        assert!(Operation::describe(&read, Some(&project), &[]).is_none());
+        for control in [
+            '\u{061c}', '\u{200e}', '\u{200f}', '\u{2028}', '\u{202e}', '\u{2067}', '\r', '\0',
+            '\x1b',
+        ] {
+            let name = format!("report{control}.txt");
+            let path = format!("/{name}");
+            let read = ToolCall::from_parts("id", "Read", json!({"path":path})).unwrap();
+            assert!(describe(&call(&format!("cat {path}"))).is_none());
+            assert!(describe(&directory(&path)).is_none());
+            assert!(describe(&read).is_none());
+            assert!(!project::valid(&format!("/project{path}")));
+            assert!(Snapshot::new(vec![(name, String::new())]).is_err());
+        }
+        for path in ["\n", "/x\ny", "/\t", &"x".repeat(4097)] {
+            assert!(describe(&directory(path)).is_none());
+        }
     }
 
     #[test]

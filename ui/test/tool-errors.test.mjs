@@ -12,6 +12,12 @@ test("an invalid path gets a correction and only a reviewed request can run", {
   const prompt = page.getByRole("textbox", { name: "Message" });
   const card = page.locator(".approval");
   await page.locator("#source").setInputFiles({
+    name: "report\u202e.txt", mimeType: "text/plain", buffer: Buffer.from("never shared"),
+  });
+  await page.getByText(/Choose a file without control/).waitFor();
+  assert.equal(fixture.exchanges.length, 0);
+  await page.locator("#selected").getByRole("button", { name: "Dismiss" }).click();
+  await page.locator("#source").setInputFiles({
     name: "source.txt", mimeType: "text/plain",
     buffer: Buffer.from("private row one\napproved second row\n" + "not selected\n".repeat(5200)),
   });
@@ -47,6 +53,24 @@ test("an invalid path gets a correction and only a reviewed request can run", {
   assert.equal(await page.getByText("Ran a command", { exact: true }).count(), 0);
   assert.equal(await prompt.inputValue(), "");
 
+  fixture.requestCommands("echo \u202eprivate-control", { path: "/hidden\u2067.txt" }, "pwd\n\techo clear");
+  await prompt.fill("Check the working directory");
+  await prompt.press("Enter");
+  const review = page.locator("article").last();
+  await card.getByText("pwd echo clear", { exact: true }).waitFor();
+  assert.equal(await review.getByText("Tool request blocked", { exact: true }).count(), 2);
+  assert.doesNotMatch(await review.textContent(), /private-control|hidden\u2067/);
+  await review.getByText("Tool request blocked", { exact: true }).first().click();
+  await review.getByText(/Shell needs a command/).waitFor();
+  await card.getByRole("button", { name: "Allow once" }).click();
+  await review.locator(".answer").getByText("Hello", { exact: true }).waitFor();
+  const replies = fixture.exchanges.at(-1).messages.slice(-3);
+  assert.match(JSON.stringify(replies[0]), /text direction/);
+  assert.match(JSON.stringify(replies[1]), /text direction/);
+  assert.match(JSON.stringify(replies[2]), /clear/);
+  fixture.finish(" checked");
+  await review.getByText("Hello checked", { exact: true }).waitFor();
+
   fixture.requestCommands(...Array.from({ length: 13 }, () => ({ path: "relative" })));
   await prompt.fill("Do not loop forever");
   await prompt.press("Enter");
@@ -54,7 +78,7 @@ test("an invalid path gets a correction and only a reviewed request can run", {
   await turn.getByText(/Tool limit reached/).waitFor();
   assert.equal(await turn.getByText("Tool request blocked", { exact: true }).count(), 12);
   assert.equal(await card.count(), 0);
-  assert.equal(fixture.exchanges.length, 4);
+  assert.equal(fixture.exchanges.length, 6);
   assert.equal(await prompt.inputValue(), "Do not loop forever");
   await desktop.close(true);
 });

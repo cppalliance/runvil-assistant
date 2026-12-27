@@ -99,6 +99,9 @@ function checkBatch(files: Picked[], batch: Pick<File, "name" | "type" | "size">
       if (images > maxImages) return "Choose images totaling 4 MB or less.";
       continue;
     }
+    if (/[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(file.name)) {
+      return "Choose a file without control or text direction characters in its name.";
+    }
     const key = file.name.toLowerCase();
     if (names.has(key)) return "Choose files with different names.";
     names.add(key);

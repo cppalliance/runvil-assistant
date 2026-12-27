@@ -18,10 +18,11 @@ and portable ZIP. On this machine ~3s smoke, ~7s smoke plus paste,
 
 ## Current story
 
-Only present reviewable commands and paths for approval. Reject direction
-controls in Shell and Read as we already do for Grep. Preserve multilingual
-scripts, tabs, LF and CRLF. Check the blocked event, correction and actual
-approval of the corrected command. Keep invalid arguments out of the UI.
+Read an attached Markdown document with formatting and switch back to
+its source. Keep Copy file contents exact. Codex sfub uses the Rich preview
+checkbox (photo-light-16) and iM7l defaults it on per chat. Rixd recognizes
+md, mdx, markdown, mdown and mkd. Verify inert links, HTML and code,
+per-chat choice and keyboard order. Bound parsing costs on large input.
 
 ## Verified state
 
@@ -59,8 +60,9 @@ SearchAttachment uses plugin-rag 678a09a in lexical mode on one approved
 temporary copy, up to 3 × 900 characters. The passages desktop test checks
 scope, denial, no hits and provider text against visible results.
 See target/passage-approval.png. No model indexing tools or downloads.
-See tool-errors for blocked requests, correction after denial and the
-12-call cap. See files for approved Grep and Read on attachments.
+See tool-errors for blocked requests, control characters in commands
+and paths, correction and the 12-call cap. The plugin review tests
+check exact tab, CRLF and multilingual scripts. See files for Grep and Read.
 Up to 1 MiB text, share up to 64 KiB directly. On request files share
 only metadata until approved. Shell uses private runvil-vfs copies only.
 Read, ListDir, Glob and Grep use runvil-plugin-std with exact approval.
@@ -72,7 +74,7 @@ See recovery and reconnect suites for interruptions and offline edits.
 Drafts, registered projects and appearance persist locally. Completed
 chats, attachments and quotes stay in memory.
 
-GitHub Actions green through 41f2cd5. Check HEAD (paste preview) and open
+GitHub Actions green through 41f2cd5. Check 5641c4a, HEAD (approvals) and open
 PRs between changes. No PR at last check. Never wait for CI.
 
 ## VibeLight

@@ -59,11 +59,13 @@ fn correction(tools: &Tools, call: &ToolCall) -> &'static str {
             "Grep needs an unambiguous search path, a pattern and valid options. Use an exact attachment path or an available project path."
         }
         "Read" => {
-            "Read needs an absolute file path and valid line numbers. Check the file path, offset and limit."
+            "Read needs an absolute file path and valid line numbers. Check the offset and limit. Paths must be free of control and text direction characters."
         }
         "ListDir" => "ListDir needs an available project directory and valid exclusion patterns.",
         "Glob" => "Glob needs an available project directory and a file name pattern.",
-        "Shell" => "Shell needs a nonempty command of at most 16 KB and a valid working directory.",
+        "Shell" => {
+            "Shell needs a command of at most 16 KB and a valid working directory. Avoid control and text direction characters. Scripts can use tabs and line breaks."
+        }
         _ => "Check the arguments against the tool description before requesting it again.",
     }
 }

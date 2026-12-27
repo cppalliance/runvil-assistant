@@ -286,6 +286,12 @@ to see why a request failed validation. It didn't run. The model can correct
 the request within the same turn. Each attempt counts toward the limit,
 and any corrected request needs its own approval.
 
+Assistant blocks commands and paths with explicit text direction controls
+before displaying an approval. A script can use ordinary multilingual text,
+tabs and line breaks. Other control characters, such as a lone carriage
+return, block the command. If a text attachment has these controls in its
+name, rename it and attach it again.
+
 Ask “What files are in this project?” to let the model request **ListDir**.
 Its approval shows the directory, whether subfolders are included and
 any exclusion patterns. Allowing a listing shares names with the model.
