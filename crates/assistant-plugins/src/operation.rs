@@ -257,6 +257,14 @@ fn grep(
     })
 }
 
+// ListDir labels directories with a final slash. ListDir and Glob may reuse
+// that spelling if the rest of the path is already canonical.
+fn listing_root(call: &ToolCall) -> Option<&str> {
+    let path = call.arguments.get("target_directory")?.as_str()?;
+    let root = path.strip_suffix('/').unwrap_or(path);
+    (path.len() <= 4096 && crate::project::directory(root)).then_some(root)
+}
+
 // Do not echo unvalidated arguments or names. The model can correct an
 // invalid request within the same call budget. Only a new, valid request
 // reaches the approval path, even if a previous call was approved.
@@ -308,10 +316,9 @@ impl Operation {
             "Grep" => grep(call, project, attachments),
             "Glob" => {
                 let project = project?;
-                let path = args.get("target_directory")?.as_str()?;
+                let path = listing_root(call)?;
                 let pattern = args.get("glob_pattern")?.as_str()?;
                 if args.len() != 2
-                    || !crate::project::directory(path)
                     || pattern.trim().is_empty()
                     || pattern.len() > 1024
                     || !visible(pattern)
@@ -326,11 +333,10 @@ impl Operation {
             }
             "ListDir" => {
                 let project = project?;
-                let path = args.get("target_directory")?.as_str()?;
-                if !crate::project::directory(path)
-                    || args
-                        .keys()
-                        .any(|key| !matches!(key.as_str(), "target_directory" | "ignore_globs"))
+                let path = listing_root(call)?;
+                if args
+                    .keys()
+                    .any(|key| !matches!(key.as_str(), "target_directory" | "ignore_globs"))
                 {
                     return None;
                 }

@@ -403,7 +403,7 @@ async function checkListing(page, fixture, project) {
   await writeFile(join(project.path, "src", "example.rs"), "private program text");
   await writeFile(join(project.path, ".git", "internal"), "private metadata");
   fixture.requestCommands(
-    { target_directory: "/project", ignore_globs: ["*.txt"] },
+    { target_directory: "/project/", ignore_globs: ["*.txt"] },
     { target_directory: "/project/src" },
   );
   await page.locator("#prompt").fill("What source files are here?");
@@ -442,7 +442,7 @@ async function checkGlob(page, fixture, project) {
   await writeFile(join(project.path, "outside.rs"), "outside program");
   await writeFile(join(project.path, "src", "notes.md"), "other private text");
   fixture.requestCommands(
-    { target_directory: "/project/src", glob_pattern: "*.rs" },
+    { target_directory: "/project/src/", glob_pattern: "*.rs" },
     { target_directory: "/project", glob_pattern: "*.md" },
   );
   await page.locator("#prompt").fill("Which Rust files are under src?");

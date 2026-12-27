@@ -708,6 +708,10 @@ such as `.gitignore` and folders such as `.github` are still available.
 Expand **Listed files** to inspect the result. A listing gives no
 permission to read the files.
 
+**ListDir** and **Glob** accept the trailing slash shown in directory
+listings. For example, `/project/My Folder/` and `/project/My Folder`
+both ask you to approve the same folder. File reads still need a file path.
+
 To narrow the results, ask “Which Rust files are under src?” A **Glob**
 approval shows a pattern such as `*.rs` and a directory such as
 `/project/src`. The plugin searches names in that directory and below it.

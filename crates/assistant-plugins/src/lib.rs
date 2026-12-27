@@ -383,6 +383,7 @@ impl Tools {
                 .map(|project| project.grant(scope))
                 .ok_or("Project unavailable.")
         };
+        let mut dispatch = std::borrow::Cow::Borrowed(call);
         let workspace = match operation {
             Operation::Mcp { .. } => {
                 // Remote tools never enter the local worker or receive a VFS grant.
@@ -398,6 +399,14 @@ impl Tools {
                 Workspace::Project(grant(project::Scope::File(path))?)
             }
             Operation::ListDir { path, .. } | Operation::Glob { path, .. } => {
+                // Give the plugin and the grant exactly the root shown at review.
+                // Preserve the original model request for conversation history.
+                if call.arguments["target_directory"] != path {
+                    dispatch
+                        .to_mut()
+                        .arguments
+                        .insert("target_directory".into(), path.clone().into());
+                }
                 Workspace::Project(grant(project::Scope::Listing(path))?)
             }
             Operation::Grep {
@@ -426,7 +435,7 @@ impl Tools {
             Operation::Shell { .. } => Workspace::Temporary,
         };
         let deadline = Instant::now() + Duration::from_millis(u64::from(MAX_TOOL_MS));
-        let text = self.local(call, workspace, deadline).await?;
+        let text = self.local(&dispatch, workspace, deadline).await?;
         if let Some(limit) = shell_limit {
             check_shell_result(&text, limit)?;
         }
@@ -497,7 +506,7 @@ fn describe_tools(offers: &mut Vec<ToolOffer>, project: bool, attachments: &[Str
             )),
             "Glob" | "ListDir" => Some((
                 "target_directory",
-                "Use /project or the absolute path of a project subdirectory.",
+                "Use /project or a virtual folder such as /project/My Folder. Keep literal spaces and use / separators. One trailing / is optional.",
             )),
             _ => None,
         };
