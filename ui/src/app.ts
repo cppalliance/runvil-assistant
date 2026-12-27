@@ -452,6 +452,7 @@ function receive(event: Event) {
   }
   if (event.kind === "catalog") {
     catalog.receive(event.id, event.models);
+    if (event.models) effort.reload();
     return;
   }
   if (event.kind === "deletion") {

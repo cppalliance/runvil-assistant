@@ -14,7 +14,8 @@ pub(super) enum Incoming {
 
 pub(super) struct Inbox {
     updates: Updates,
-    listing: JoinSet<Event>,
+    pub(super) catalog: assistant_chat::Catalog,
+    listing: JoinSet<(String, Option<assistant_chat::ProviderModels>)>,
     inspection: JoinSet<Event>,
 }
 
@@ -22,6 +23,7 @@ impl Inbox {
     pub(super) fn new(updates: Updates) -> Self {
         Self {
             updates,
+            catalog: assistant_chat::Catalog::default(),
             listing: JoinSet::new(),
             inspection: JoinSet::new(),
         }
@@ -34,7 +36,11 @@ impl Inbox {
                     let unsaved = *self.updates.failure.borrow_and_update();
                     return Some(Incoming::Notify(Event::Storage { unsaved }));
                 }
-                Some(result) = self.listing.join_next() => return Some(Incoming::Notify(result.ok()?)),
+                Some(result) = self.listing.join_next() => {
+                    let (id, loaded) = result.ok()?;
+                    let models = loaded.map(|list| self.catalog.update(list));
+                    return Some(Incoming::Notify(Event::Catalog { id, models }));
+                }
                 Some(result) = self.inspection.join_next() => return Some(Incoming::Notify(result.ok()?)),
                 message = socket.recv() => message?.ok()?,
             };
@@ -49,10 +55,11 @@ impl Inbox {
                         return None;
                     }
                     self.inspection = JoinSet::new();
+                    let settings = self.catalog.settings(model.clone(), None);
                     self.inspection.spawn(async move {
                         let levels = tokio::time::timeout(
                             std::time::Duration::from_secs(3),
-                            assistant_chat::effort_levels(model.clone()),
+                            settings.effort_levels(),
                         )
                         .await
                         .unwrap_or_default();
@@ -72,7 +79,7 @@ impl Inbox {
                     self.listing = JoinSet::new();
                     self.listing.spawn(async move {
                         let models = assistant_chat::list_models(provider).await.ok();
-                        Event::Catalog { id, models }
+                        (id, models)
                     });
                 }
                 Command::CancelBrowse => self.listing = JoinSet::new(),

@@ -6,10 +6,10 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Check available context when choosing a model. Where Runvil's fetched
-catalog reports a limit, show it in the results and use it for the
-meter after a reply with usage. Test unknown and changed models. Keep
-the offline local profile fallback and never fetch at launch.
+Copy a previous prompt without its attachments. Expect Copy message on
+hover or focus, Copied briefly on success, and a recoverable failure
+when the clipboard refuses. Check multiline whitespace. Reference
+codex.userMessage.copyAriaLabel. Keep the current draft intact.
 
 ## Where to resume
 
@@ -24,9 +24,10 @@ The test redirects RUNVIL_ASSISTANT_DATA_DIR into a temporary profile. The
 picker lists saved Runvil roles and recent choices as well as manual entry.
 Load models queries just the selected Runvil provider. Escape cancels the
 lookup. No inference or model discovery request at startup.
-The composer offers model-specific reasoning effort via Runvil's local
-profile. An explicit level applies to all requests in the turn. Selecting
-a different model clears it.
+Loaded providers refresh their own context windows and effort levels via
+Runvil's verified model descriptors. Other models use local profiles.
+Each turn freezes its settings, including follow-ups. Choosing another
+model resets the effort.
 Choose, drop or paste up to eight files. UTF-8 text names must differ,
 64 KB combined. PNG and JPEG total 4 MB, sent as inline Runvil image
 blocks without filenames or shell copies. Earlier selections survive a
@@ -52,8 +53,8 @@ Delete via the sidebar or Ctrl+Shift+Delete with confirmation. The Rust
 server acknowledges removal, then the UI updates draft storage.
 Use tools/build-portable.ps1 to build and exercise the Windows ZIP from
 an isolated directory. Last verified with app features through 12aa185.
-Check Actions and PR feedback after each commit. Green through 0f7db50.
-Check the screenshot and preview commits.
+Check Actions and PR feedback after each commit. Green through 12aa185.
+Check the preview and context limit commits.
 The real WebView2 test uses a temporary standard
 user on disposable GitHub runners, with its own profile. Verify each push.
 
@@ -82,7 +83,7 @@ and transitions in the running app.
 
 - Resume a full conversation and recover after a broken socket.
 - Use Runvil plugins to inspect selected project files with explicit permission.
-- Copy a previous prompt and quote selected answer text in a follow-up.
+- Quote selected answer text in a follow-up.
 - Leave GitHub login and other expensive optional integrations until late.
 
 Re-rank after each delivery and remove completed items.

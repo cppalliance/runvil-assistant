@@ -1,6 +1,7 @@
 type Entry = {
   title: string;
   detail?: string;
+  caption?: string;
   choose: () => void;
 };
 
@@ -68,6 +69,11 @@ export function searchResults(
       option.setAttribute("role", "option");
       option.setAttribute("aria-selected", "false");
       option.textContent = item.title;
+      if (item.caption) {
+        const caption = document.createElement("small");
+        caption.textContent = item.caption;
+        option.append(caption);
+      }
       option.onpointermove = () => {
         if (current !== index) highlight(index, false);
       };

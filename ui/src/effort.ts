@@ -3,7 +3,7 @@ function label(level: string) {
   return level.charAt(0).toUpperCase() + level.slice(1);
 }
 
-// Inspect only on selection changes. Provider defaults are represented by
+// Inspect on selection changes and catalog reloads. Defaults are represented by
 // an omitted override, even when an advertised level has a similar name.
 export function effortPicker(
   picker: HTMLSelectElement,
@@ -12,6 +12,7 @@ export function effortPicker(
 ): {
   show: (model: string, effort: string | null, busy: boolean) => void;
   receive: (model: string, levels: string[]) => void;
+  reload: () => void;
 } {
   let selector = "";
   let selected: string | null = null;
@@ -29,6 +30,9 @@ export function effortPicker(
   }
   picker.onchange = () => { change(picker.value || null); };
   return {
+    reload() {
+      if (selector) inspect(selector);
+    },
     show(model, effort, busy) {
       picker.disabled = busy;
       if (model === selector && effort === selected) return;

@@ -1,4 +1,4 @@
-import type { Command } from "./protocol";
+import type { Command, Event } from "./protocol";
 import { searchResults } from "./search";
 
 export function modelCatalog(
@@ -8,7 +8,7 @@ export function modelCatalog(
 ): {
   configure: (providers: string[]) => void;
   prefer: (selector: string) => void;
-  receive: (id: string, models: string[] | null) => void;
+  receive: (id: string, models: Extract<Event, { kind: "catalog" }>["models"]) => void;
 } {
   const panel = picker.querySelector<HTMLElement>("#catalog");
   const provider = picker.querySelector("select");
@@ -69,7 +69,11 @@ export function modelCatalog(
       }
       message("");
       browser.hidden = false;
-      populate(models.map(title => ({ title, choose: () => { select(title); } })));
+      populate(Object.entries(models).map(([title, limit]) => ({
+        title,
+        caption: limit ? limit.toLocaleString() + " token context" : "",
+        choose: () => { select(title); },
+      })));
       search.focus();
     },
   };

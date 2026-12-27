@@ -22,7 +22,10 @@ const message = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal("storage"), unsaved: z.boolean() }),
   z.object({ kind: z.literal("levels"), model: z.string(), levels: z.array(z.string()) }),
-  z.object({ kind: z.literal("catalog"), id: z.string(), models: z.array(z.string()).nullable() }),
+  z.object({
+    kind: z.literal("catalog"), id: z.string(),
+    models: z.record(z.string(), z.uint32().positive().nullable()).nullable(),
+  }),
   z.object({ kind: z.literal("deletion"), thread: z.string(), removed: z.boolean() }),
   z.object({ kind: z.literal("review"), id: z.string(), step: z.int().positive(), command: z.string(), directory: z.string() }),
   z.object({

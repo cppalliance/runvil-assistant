@@ -71,7 +71,12 @@ async function provider(t) {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.flushHeaders();
       } else {
-        const data = [{ id: "vendor/swift" }, { id: "vendor/fixture" }, { id: "other/model" }];
+        const reasoning = listings.length === 3 ? { supported_efforts: ["none", "low", "high"] } : undefined;
+        const data = [
+          { id: "vendor/swift" },
+          { id: "vendor/fixture", context_length: 128000, top_provider: { context_length: 32000 }, reasoning },
+          { id: "other/model" },
+        ];
         res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ data }));
       }
       return;
@@ -150,11 +155,23 @@ async function checkCatalog(page, fixture) {
   const results = page.getByRole("listbox", { name: "Provider models" });
   assert.equal(await results.getByRole("option", { selected: true }).textContent(), "openrouter/vendor/swift");
   await search.press("ArrowUp");
+  const limit = await page.evaluate(() => (32000).toLocaleString() + " token context");
+  await results.getByRole("option", { selected: true }).getByText(limit).waitFor();
   if (process.env.ASSISTANT_SCREENSHOT) {
     await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../models.png"), scale: "css" });
   }
   await search.press("Enter");
   assert.equal(await page.locator("#model-name").textContent(), "openrouter/vendor/fixture");
+  const levels = page.getByRole("combobox", { name: "Reasoning effort" });
+  await levels.waitFor({ timeout: 6000 });
+  assert.deepEqual(await levels.locator("option").allTextContents(), ["Default", "Low", "High"]);
+  // Loading the same deployment again must discard capabilities it no longer advertises.
+  await page.getByTitle("Select model").click();
+  await load.click();
+  await search.waitFor();
+  await search.press("Escape");
+  await provider.waitFor({ state: "hidden" });
+  await levels.waitFor({ state: "hidden" });
   assert.equal(fixture.exchanges.length, 0);
 }
 
@@ -775,10 +792,15 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   await confirm.getByText(/Finish or stop the running request/).waitFor();
   await confirm.getByRole("button", { name: "Cancel" }).click();
   await page.getByRole("button", { name: "First draft" }).click();
-  fixture.finish();
+  fixture.finish(" <world>", 8000);
   assert.equal(await prompt.inputValue(), "First draft\nline two");
   await page.getByRole("button", { name: "Hello there" }).click();
   await activity.getByText(/Worked for/).waitFor();
+  const usage = page.getByRole("img", { name: "Context usage: 25%" });
+  await usage.waitFor();
+  await usage.hover();
+  await page.getByRole("tooltip").getByText("8k / 32k tokens used").waitFor();
+  await usage.press("Escape");
   assert.equal(await answer.textContent(), "Hello <world>");
   assert.equal(await answer.locator("world").count(), 0);
   await prompt.fill("cancel this");

@@ -924,6 +924,13 @@
 
   [role="option"][aria-selected="true"] { background: var(--hover); }
 
+  #model-results small {
+    display: block;
+    color: var(--secondary);
+    font-size: 13px;
+    margin-block-start: 2px;
+  }
+
   #no-results {
     padding: 26px;
     text-align: center;

@@ -83,7 +83,7 @@ pub(super) enum Event {
     },
     Catalog {
         id: String,
-        models: Option<Vec<String>>,
+        models: Option<std::collections::BTreeMap<String, Option<u32>>>,
     },
     Storage {
         unsaved: bool,

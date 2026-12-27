@@ -132,10 +132,7 @@ mod tests {
         for (model, text) in [(" ", "Hello"), ("openai/model", " ")] {
             assert!(
                 chat.ask(
-                    ModelSettings {
-                        selector: model.to_owned(),
-                        effort: None
-                    },
+                    crate::Catalog::default().settings(model.to_owned(), None),
                     Question::new(text.to_owned()),
                     mpsc::channel(1).0
                 )

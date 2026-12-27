@@ -132,10 +132,7 @@ async fn session(
                 socket,
                 histories.entry(thread).or_default(),
                 id,
-                ModelSettings {
-                    selector: model,
-                    effort,
-                },
+                inbox.catalog.settings(model, effort),
                 question,
                 &mut inbox,
             )

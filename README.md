@@ -41,6 +41,11 @@ select a model. Escape closes the picker and cancels a pending lookup.
 Opening the picker makes no provider request. If listing fails, you can
 still enter a model manually. Configure credentials in Runvil.
 
+The model list shows context limits when Runvil reports them. Loading a
+provider refreshes its model details for this connection. Runvil applies
+the selected deployment's limits and reasoning levels to the next turn.
+Other models continue to use their local profiles.
+
 When Runvil knows the model's supported reasoning levels, a **Reasoning
 effort** selector appears next to the model. **Default** leaves the
 choice to the provider. A selection applies to each request in the turn,
