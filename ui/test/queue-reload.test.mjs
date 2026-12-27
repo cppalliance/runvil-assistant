@@ -76,11 +76,25 @@ for (const [scenario, steer, lost, readOnly] of [
       assert.equal(await prompt.inputValue(), draft);
       assert.doesNotMatch(await page.evaluate(() => JSON.stringify([sessionStorage, localStorage])), /queue-private/);
     };
+    if (!steer) {
+      await prompt.fill(" \u0085\t");
+      assert.ok(await page.locator("#send").isDisabled());
+      await prompt.press("Enter");
+      assert.equal(asks.length, 0);
+    }
     fixture.requestCommands(command);
     await prompt.fill(original);
     await prompt.press("Enter");
     await review.waitFor();
     const key = { thread: asks[0].thread, id: asks[0].id };
+    if (!steer) {
+      // A pasted Next Line is blank to Rust. Keep it out of the snapshot
+      // so both real messages below still survive reload.
+      await prompt.fill("\u0085");
+      await prompt.press("Control+Enter");
+      assert.equal(await prompt.inputValue(), "\u0085");
+      assert.ok(await queue.isHidden());
+    }
     for (const text of [first, second]) {
       await prompt.fill(text);
       await prompt.press("Control+Enter");

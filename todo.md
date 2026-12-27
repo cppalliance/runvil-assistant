@@ -3,11 +3,12 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — keep queued messages when a pasted line is blank
+## Next story — explain how to restore file tools for older projects
 
-A pasted U+0085 must not wipe the queue on reload. Match Rust whitespace
-before queueing. Apply -1/target/steer-recovery/blank-queue.patch and
-test the saved rows via queue-reload and blank-live.mjs.
+Show a direct rename hint before Send. Keep it through a failed rename
+and clear it on success. -3/target/rename-busy.patch and legacy-hint/
+legacy-hint.patch. Derive Project.needsRename in Rust, never persist it.
+Update the wire assertion in assistant-server/tests/it/main.rs.
 
 ## Architecture checkpoint
 
@@ -28,22 +29,28 @@ contracts, commits and tracks CI.
 
 ## Queue after architectural prerequisites
 
-One loop outcome after Go to line. After blank queue, show direct project
-rename guidance (-3/target/legacy-hint plus rename-busy.patch, Rust
-Project.needsRename). Then MCP name clarity (-2 target/mcp-discovery-review),
-per-file passage grants, Copy path. Fix lost queued Ask handoff once
-the scope is verified. Earlier history deferred.
+Two loop outcomes since Go to line. UI next. Then queued Ask handoff
+(can lose remaining rows on a fresh reload), MCP name clarity (-2
+target/mcp-discovery-review), Copy path (-3 target/file-navigation).
+Passage grant in -2 target/listing-grant and -3 target/passage-grant.
+Earlier history deferred.
+
+Checkpoint at 209. SPA guide gaps include cleanup of crash leftovers,
+retry reset after Ready flaps, and a module size ratchet. Separate
+follow-up sync from app.ts during queue work. Consider project access
+outside assistant-plugins. VibeLight 200 five major fixes in master,
+direct steering validation still open. See -1 scratch C2.
 
 ## Verified state
 
+- Keep blank U+0085 out of queue snapshots so valid rows survive reload.
+  Test queue-reload, queue-edit, queued-text and steer (13 passed).
 - Draft UUIDs survive first Send, delete retries and stale saves.
   Test draft-identity, delete-ack, window, projects, reload. Upgrade
   persists on save. Older builds can't load migrated files (README).
 - Ctrl+L in source previews a line, Enter stays and Escape restores.
   Checked 390 and 1121 px, including scrollbar clearance. Test go-to-line,
   file-find, file-options, project-quote and file-note.
-- Tree, search, previews and tools reject all-whitespace components and
-  preserve internal spaces. Test project-prefix, project-files, project_entries.
 - README.md indexes features and suites. Compare the Codex screenshot in
   Temp, `codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png`.
   At 1121 × 758 CSS pixels, sidebar 250 px, header 34 px, conversation
@@ -55,15 +62,15 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-lost a Delete reply, retried and delivered two stale snapshots.
-Surviving project Alpha read one line. Beta denied the same virtual path.
-Use --select. Release at 2a27c2d. MCP dispatch uses fixtures.
+on the local release for this commit restored paused queue, approval and
+draft, approved one line, denied the other. Used no final LF after hitting
+the known plugin issue. Use --select. MCP dispatch uses fixtures.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `eecc081`. Check stable draft IDs commit.
+Push CI passed through `ce539ec`. Check blank queue commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `e6e39f0` (200), all seven outlines.

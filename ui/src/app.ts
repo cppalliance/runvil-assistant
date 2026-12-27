@@ -333,9 +333,14 @@ function draftWarning() {
   warning.textContent = message;
 }
 
+// Rust treats Next Line as whitespace. One blank row invalidates the saved queue.
+function hasMessage(text: string): boolean {
+  return /[^\s\u0085]/u.test(text);
+}
+
 function remember() {
   if (!online || !restored || !writable) return;
-  const open = allChats.filter(chat => !chat.body.childElementCount && chat.text.trim());
+  const open = allChats.filter(chat => !chat.body.childElementCount && hasMessage(chat.text));
   const selected = active ? open.indexOf(active) : -1;
   const snapshot: Drafts = {
     appearance: appearance.read(projects.pinnedIds()),
@@ -422,8 +427,9 @@ function refresh() {
   attach.disabled = deleting || selection?.kind === "reading";
   const blocked = selection && selection.kind !== "ready";
   const editing = !!active?.queue.editing;
-  queue.hidden = !editing && (!running || stopping || !prompt.value.trim() || !!active?.queue.paused);
-  queue.disabled = (!editing && !online) || !!blocked || !prompt.value.trim();
+  const blank = !hasMessage(prompt.value);
+  queue.hidden = !editing && (!running || stopping || blank || !!active?.queue.paused);
+  queue.disabled = (!editing && !online) || !!blocked || blank;
   send.hidden = editing && !running;
   choose.disabled = deleting || running;
   mcp.sync(editing ? null : active?.mcp ?? null, online && !pending && !editing && !deleting);
@@ -440,7 +446,7 @@ function refresh() {
     effortNotice.hidden = !problem;
   }
   showQueue(active?.queue, online && !pending && !problem, online && running && !stopping);
-  send.disabled = !online || (pending ? !running || stopping : !!blocked || !!problem || !prompt.value.trim());
+  send.disabled = !online || (pending ? !running || stopping : !!blocked || !!problem || blank);
   const usage = running ? pending?.usage : active?.usage;
   showContext(usage?.model === selector ? usage : undefined);
   const approval = pending?.view.activity.approval?.ariaLabel ?? null;
@@ -529,7 +535,7 @@ function select(chat?: Chat, project = chat?.project ?? null) {
 }
 
 function labelDraft(chat: Chat) {
-  chat.button.textContent = chat.title || chat.text.trim().split("\n")[0] || "New chat";
+  chat.button.textContent = chat.title || chat.text.replace(/^[\s\u0085]+/u, "").split("\n")[0]?.trimEnd() || "New chat";
 }
 
 function renameChat(chat: Chat) {
@@ -690,7 +696,7 @@ function addChat(draft?: Draft): Chat {
 prompt.oninput = () => {
   prompt.setCustomValidity("");
   if (pending && pending.chat === active && !active.queue.editing) delete pending.retryDraft;
-  if (!active && prompt.value.trim()) active = addChat();
+  if (!active && hasMessage(prompt.value)) active = addChat();
   if (active) {
     active.history.reset();
     active.text = prompt.value;
