@@ -276,7 +276,7 @@ async function checkTimeline(page, fixture) {
   fixture.pause();
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await allow.click();
-  const thinking = row.getByRole("status").filter({ hasText: "Thinking" });
+  const thinking = row.locator("p.activity.thinking");
   await thinking.waitFor();
   await page.waitForFunction(() => document.querySelector(".thinking")?.getAnimations().length === 1);
   const timing = await thinking.evaluate(node => node.getAnimations()[0].effect.getTiming());

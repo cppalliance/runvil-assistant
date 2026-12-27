@@ -976,13 +976,13 @@ function startTurn(
 // Sharing the rendering path must never imply sharing the send action.
 function displayTurn(chat: Chat, message: Outgoing, input: TurnInput, recovery?: RestoredTurn) {
   const { id, model, instructions } = input;
-  const elapsedMs = recovery?.elapsedMs ?? 0;
+  const started = performance.now() - (recovery?.elapsedMs ?? 0);
   if (chat === active) markUnread(chat.button, false);
   chat.history.record(message.prompt);
   chat.model = model;
-  const view = turn(message, { model, inProject: chat.project !== null, instructions });
+  const view = turn(message, { model, inProject: chat.project !== null, instructions, started });
   pending = {
-    ...message, id, chat, model, usage: chat.usage, effort: chat.effort, started: performance.now() - elapsedMs, view, stopping: false, seen: 0,
+    ...message, id, chat, model, usage: chat.usage, effort: chat.effort, started, view, stopping: false, seen: 0,
     rememberedFollowUp: { text: recovery?.followUp ?? "", queue: recovery?.queue ?? [] },
   };
   chat.body.append(view.row);

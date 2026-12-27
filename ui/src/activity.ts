@@ -232,15 +232,29 @@ function commandApproval(allow: HTMLButtonElement, respond: (decision: Decision)
   return split;
 }
 
-function indicator(model: string) {
+function indicator(model: string, elapsed: () => string) {
   const status = document.createElement("p");
   status.className = "activity";
   status.title = model;
-  status.role = "status";
   let visible = false;
   let thinking = false;
+  let timer: number | undefined;
+
+  // Measure from turn start, including time spent in another chat or
+  // behind a hidden window. A timer is readable without announcing ticks.
+  function tick() {
+    const time = elapsed();
+    if (time === "0s") return;
+    status.role = "timer";
+    status.textContent = "Working for " + time;
+  }
   function refresh() {
-    status.classList.toggle("thinking", thinking && visible && !document.hidden);
+    clearInterval(timer);
+    const active = thinking && visible && !document.hidden;
+    status.classList.toggle("thinking", active);
+    if (!active) return;
+    tick();
+    timer = window.setInterval(tick, 1000);
   }
   const observer = new IntersectionObserver(([entry]) => {
     visible = entry?.isIntersecting ?? false;
@@ -250,9 +264,13 @@ function indicator(model: string) {
   document.addEventListener("visibilitychange", refresh);
 
   let stopping = false;
-  function show(label?: string) {
-    status.textContent = stopping ? "Stopping…" : label ?? "Thinking";
-    thinking = !stopping && label === undefined;
+  // A running tool card supplies its own status.
+  function show(label?: string | null) {
+    const message = stopping ? "Stopping…" : label;
+    thinking = message === undefined;
+    status.hidden = message === null;
+    status.role = "status";
+    status.textContent = message === null ? "" : message ?? "Thinking";
     refresh();
   }
   function stop() {
@@ -266,15 +284,13 @@ function indicator(model: string) {
   function finish(label: string) {
     observer.disconnect();
     document.removeEventListener("visibilitychange", refresh);
-    thinking = false;
-    refresh();
-    status.textContent = label;
+    resume(label);
   }
   show();
   return { status, show, finish, stop, resume };
 }
 
-export function activity(model: string, filenames: string[], source: TurnSource): {
+export function activity(model: string, filenames: string[], source: TurnSource, elapsed: () => string): {
   element: HTMLElement;
   readonly approval: HTMLElement | undefined;
   stop: () => void;
@@ -289,7 +305,7 @@ export function activity(model: string, filenames: string[], source: TurnSource)
   end: (label: string, explanation?: string) => void;
 } {
   const element = document.createElement("div");
-  const { status, show, finish, stop: showStopping, resume: reset } = indicator(model);
+  const { status, show, finish, stop: showStopping, resume: reset } = indicator(model, elapsed);
   const segment = () => {
     const section = details("");
     section.group.className = "history";
@@ -434,7 +450,7 @@ export function activity(model: string, filenames: string[], source: TurnSource)
       }
       actions.replaceChildren();
       heading.textContent = decision === "deny" ? "Declined" : "Sending approval…";
-      show();
+      show(null);
     }
     card.append(heading, block(target), note, actions);
     pending = {
@@ -442,6 +458,7 @@ export function activity(model: string, filenames: string[], source: TurnSource)
       showRunning() {
         actions.replaceChildren();
         heading.textContent = running;
+        show(null);
         if (!card.parentElement) element.append(card);
       },
     };
@@ -466,7 +483,6 @@ export function activity(model: string, filenames: string[], source: TurnSource)
     // A replayed start still matters if Stop arrived without a result.
     if (!live) return;
     pending.showRunning();
-    show();
   }
 
   function output(event: Output) {

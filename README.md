@@ -536,6 +536,11 @@ have run. Unsent steering stays in the paused queue.
 
 ## Inspect a tool call
 
+After the first second, **Working for …** shows the time since you sent
+the message. The clock includes approval waits and time in other chats.
+While a tool needs a decision or is running, its status takes priority.
+Returning to the chat or reloading the turn brings the clock up to date.
+
 While a turn is running, each public update appears above the tools it
 introduced. Select a dimmed count to inspect its calls in order. A mixed
 group might say **Ran 2 commands, read a file**. An open result stays open
@@ -826,7 +831,10 @@ npm run test:live --prefix ui -- unsloth/unsloth/Qwen4-35B-A3B-GGUF
 This separate command uses real Runvil settings. Check your provider
 before running it, since a remote model could incur charges. It refuses
 to run in CI or send a prompt when the displayed default differs.
-Ordinary tests always use fixtures.
+Ordinary tests always use fixtures. During a long live check, the runner
+prints the current step, elapsed time and wait limit every 20 seconds.
+Each wait starts a new clock. The whole turn can take longer than any
+one model request.
 
 The checks use disposable project folders, attachment copies and window
 profiles. They inspect the requested operation before clicking Allow once

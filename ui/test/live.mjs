@@ -6,6 +6,7 @@ import { join, toNamespacedPath } from "node:path";
 import { test } from "node:test";
 import { isDeepStrictEqual } from "node:util";
 import { liveSession } from "./desktop.mjs";
+import { waitForTurn } from "./live-progress.mjs";
 import { projectCheck } from "./live-project.mjs";
 import { shellCheck } from "./live-shell.mjs";
 import { denialCheck } from "./live-denial.mjs";
@@ -107,13 +108,9 @@ for (const [check, filename, calls, outcomes = calls.map(() => "completed")] of 
     await selected();
     if (filename) assert.equal(await page.locator("#project-name").innerText(), "Runvil");
 
-    async function wait() {
-      await page.waitForFunction(() => document.querySelector(".approval .allow:enabled")
-        || !document.querySelector("#send.stop"), undefined, { timeout: 310000, polling: 100 });
-    }
     let step = 0;
     async function next() {
-      await wait();
+      await waitForTurn(page, events, step);
       const event = events.at(-1);
       assert.equal(asks.length, 1);
       assert.equal(asks[0].model, model);
@@ -140,7 +137,7 @@ for (const [check, filename, calls, outcomes = calls.map(() => "completed")] of 
       step++;
     }
     async function answer() {
-      await wait();
+      await waitForTurn(page, events, step);
       assert.equal(step, calls.length);
       const final = events.at(-1);
       assert.equal(final?.kind, "answer", "Expected a final answer, got " + final?.kind);

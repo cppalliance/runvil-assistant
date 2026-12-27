@@ -12,7 +12,9 @@ import { sentPrompt } from "./project-reference";
 // ongoing replies cannot overwrite the selected chat or move its scroll.
 export function turn(
   input: Outgoing,
-  { model, inProject, instructions }: { model: string; inProject: boolean; instructions: Instructions | null },
+  { model, inProject, instructions, started }: {
+    model: string; inProject: boolean; instructions: Instructions | null; started: number;
+  },
 ): {
   row: HTMLElement;
   answer: HTMLElement;
@@ -25,7 +27,7 @@ export function turn(
   const message = userMessage(input, inProject, instructions);
   const filenames = files.filter(file => file.payload.kind !== "image").map(file => file.name);
   const source = turnSource(row, prompt, files, quotes, instructions?.path);
-  const progress = activity(model, filenames, source);
+  const progress = activity(model, filenames, source, () => duration(started));
   const answer = document.createElement("div");
   answer.className = "answer";
   row.append(message, progress.element, answer);
