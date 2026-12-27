@@ -543,6 +543,17 @@ async function checkFormattedReply(page, prompt, fixture) {
       configurable: true,
     });
   });
+  const multiline = page.locator(".user-message").filter({ hasText: "next question" });
+  await multiline.hover();
+  const action = multiline.getByRole("button", { name: "Copy message" });
+  await action.click();
+  await multiline.getByRole("button", { name: "Copied" }).waitFor();
+  assert.equal(await page.evaluate(() => window.copiedValue), "next question\n2");
+  const previous = page.locator(".user-message").last();
+  await previous.getByRole("button", { name: "Copy message" }).press("Enter");
+  await previous.getByRole("button", { name: "Copied" }).waitFor();
+  assert.equal(await page.evaluate(() => window.copiedValue), "Already writing");
+  assert.equal(await prompt.inputValue(), "Already writing");
   await prompt.fill("Can you show an example?");
   await prompt.press("Enter");
   const answer = page.locator(".answer").last();
@@ -590,6 +601,11 @@ async function checkFormattedReply(page, prompt, fixture) {
   await answer.getByText("Copy failed", { exact: true }).waitFor();
   await controls.getByRole("button", { name: "Copy", exact: true }).press("Enter");
   await controls.getByText("Copy failed", { exact: true }).waitFor();
+  const question = page.locator(".user-message").last();
+  await question.hover();
+  await question.getByRole("button", { name: "Copy message" }).click();
+  await question.getByText("Copy failed", { exact: true }).waitFor();
+  await question.getByRole("button", { name: "Copy message" }).waitFor();
   assert.equal(await page.locator(".answer-actions").count(), 3);
   await page.setViewportSize({ width: 390, height: 720 });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));

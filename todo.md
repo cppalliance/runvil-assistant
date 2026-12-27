@@ -6,10 +6,11 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Copy a previous prompt without its attachments. Expect Copy message on
-hover or focus, Copied briefly on success, and a recoverable failure
-when the clipboard refuses. Check multiline whitespace. Reference
-codex.userMessage.copyAriaLabel. Keep the current draft intact.
+Inspect a file in the current turn's private workspace via the real
+Runvil standard plugin. Expect an approval for Read with the exact
+path and range, disclosure under Worked for, and a denied read that
+reveals no contents. Share the same isolated runvil-vfs copies as Bashkit.
+First verify the pinned standard plugin builds with this SDK and CI.
 
 ## Where to resume
 
@@ -33,9 +34,9 @@ Choose, drop or paste up to eight files. UTF-8 text names must differ,
 blocks without filenames or shell copies. Earlier selections survive a
 bad batch. Click a thumbnail to open the image, navigate within that
 message with arrow keys, and press Escape to return to the thumbnail. Completed
-answers support Markdown, tables, copying the original Markdown, and code
-with copy and wrapping. Links
-and images in provider Markdown stay inert. Tests use a local HTTP provider via the Runvil
+answers support Markdown, tables, copying and wrapping code. Copy message
+preserves the original prompt without attachments. Links and images in
+provider Markdown stay inert. Tests use a local HTTP provider via the Runvil
 client. No live provider calls. Shell is the actual linked Runvil Bashkit
 plugin, with runvil-plugin and the standalone harness-plugin-loader library.
 No engine or orchestration runner. Each approved call can use the turn's
@@ -53,8 +54,8 @@ Delete via the sidebar or Ctrl+Shift+Delete with confirmation. The Rust
 server acknowledges removal, then the UI updates draft storage.
 Use tools/build-portable.ps1 to build and exercise the Windows ZIP from
 an isolated directory. Last verified with app features through 12aa185.
-Check Actions and PR feedback after each commit. Green through 12aa185.
-Check the preview and context limit commits.
+Check Actions and PR feedback after each commit. Green through e30ea82.
+Check the context limit and Copy message commits.
 The real WebView2 test uses a temporary standard
 user on disposable GitHub runners, with its own profile. Verify each push.
 
@@ -82,7 +83,8 @@ and transitions in the running app.
 ## Candidates
 
 - Resume a full conversation and recover after a broken socket.
-- Use Runvil plugins to inspect selected project files with explicit permission.
+- Read larger attached text files on demand, keeping them out of the initial prompt.
+- Let a user select project files for a chat, constrained to approved locations.
 - Quote selected answer text in a follow-up.
 - Leave GitHub login and other expensive optional integrations until late.
 

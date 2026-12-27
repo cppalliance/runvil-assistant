@@ -487,18 +487,21 @@
     padding-block: 16px;
   }
 
+  .user-message {
+    margin-inline-start: auto;
+    width: fit-content;
+    max-width: 80%;
+  }
+
   .question {
     background: var(--panel);
     border-radius: 20px;
     padding: 10px 16px;
-    margin-inline-start: auto;
-    width: fit-content;
-    max-width: 80%;
     white-space: pre-wrap;
   }
 
   .activity {
-    margin-block: 22px 12px;
+    margin-block: 4px 12px;
     color: var(--secondary);
     font-size: 14px;
   }
@@ -598,18 +601,20 @@
     color: var(--paper);
   }
 
-  .answer-actions {
+  .question-actions, .answer-actions {
     display: flex;
     align-items: center;
     height: 20px;
     margin-block-start: 6px;
-    margin-inline-start: -4px;
     gap: 2px;
     color: var(--secondary);
     font-size: 13px;
   }
 
-  .answer-actions .icon {
+  .question-actions { justify-content: flex-end; }
+  .answer-actions { margin-inline-start: -4px; }
+
+  .question-actions .icon, .answer-actions .icon {
     width: 26px;
     min-height: 26px;
   }
@@ -623,6 +628,7 @@
 
   @media (hover: hover) {
     .shell-result > div:not(:hover, :focus-within) .copy:not(.feedback),
+    .user-message:not(:hover, :focus-within) .question-actions:not(:has(.feedback)),
     article:not(:hover, :focus-within) .answer-actions:not(:has(.feedback)) {
       opacity: 0;
     }

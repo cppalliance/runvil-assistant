@@ -1,6 +1,7 @@
 import { activity } from "./activity";
 import { fileChip } from "./attachment";
 import type { Picked } from "./attachment";
+import { copyButton } from "./clipboard";
 
 // A chat owns its transcript nodes. Switching away detaches them, so
 // ongoing replies cannot overwrite the selected chat or move its scroll.
@@ -19,13 +20,19 @@ export function turn(prompt: string, model: string, files: Picked[]): {
     question.append(fileChip(name, payload));
   }
   question.append(prompt);
+  const message = document.createElement("div");
+  message.className = "user-message";
+  const controls = document.createElement("div");
+  controls.className = "question-actions";
+  controls.append(copyButton(prompt, "Copy message"));
+  message.append(question, controls);
   const progress = activity(filenames);
   const status = progress.status;
   status.title = model;
   status.textContent = "Working…";
   const answer = document.createElement("div");
   answer.className = "answer";
-  row.append(question, progress.element, answer);
+  row.append(message, progress.element, answer);
   return { row, status, answer, activity: progress };
 }
 

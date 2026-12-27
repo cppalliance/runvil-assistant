@@ -1,4 +1,4 @@
-// Both actions copy the source, never a selection assembled from rendered DOM.
+// Copy the original source. Rendered controls and attachments stay out.
 const squares = "M5.34 5.29V3.96a2 2 0 0 1 2-2H12a2 2 0 0 1 2 2v4.66a2 2 0 0 1-2 2h-1.34M4 5.29h4.66a2 2 0 0 1 2 2v4.67a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7.29a2 2 0 0 1 2-2Z";
 const check = "M4 8.66 7 11.59 12 4.33";
 

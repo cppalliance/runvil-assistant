@@ -70,6 +70,9 @@ For screenshots choose a vision model. Sending includes text names and
 contents plus the selected images as Runvil image blocks. Image filenames
 stay in the window. The provider may reject images on unsupported models.
 
+Hover over your message or tab to **Copy message** for the original prompt,
+including line breaks. Attached files are excluded.
+
 Completed answers support Markdown, including tables and fenced code.
 Hover over an answer or focus its actions with Tab. **Copy** preserves
 the whole answer's Markdown. **Copy code** takes just one code block.
