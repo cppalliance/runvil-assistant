@@ -1,8 +1,33 @@
-//! One folder chosen in the desktop. No disk I/O occurs until approval.
+//! One folder chosen in the desktop. The UI and approved tools each open
+//! a grant scoped to the requested operation.
 
 use std::path::PathBuf;
+use std::time::Duration;
 
 use runvil_vfs::{Op, Policy, RealBackend, Verdict, VfsPath, VfsRef, Writability};
+use tokio::sync::Semaphore;
+
+const UNAVAILABLE: &str =
+    "The requested project path is unavailable. Check the path and try again.";
+
+// A timed-out synchronous filesystem call can still be running. Keep the
+// permit on the worker until it exits, even if the UI closes the panel.
+pub(super) async fn local<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, &'static str> + Send + 'static,
+) -> Result<T, &'static str> {
+    static WORKERS: Semaphore = Semaphore::const_new(2);
+    tokio::time::timeout(Duration::from_secs(4), async {
+        let permit = WORKERS.acquire().await.map_err(|_| UNAVAILABLE)?;
+        tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            work()
+        })
+        .await
+        .map_err(|_| UNAVAILABLE)?
+    })
+    .await
+    .map_err(|_| "The project took too long to respond. Try again.")?
+}
 
 /// The project's user-visible label and its canonical local directory.
 /// Only the label can appear in the approval. Neither goes to the model.
@@ -71,36 +96,49 @@ pub(super) fn valid(path: &str) -> bool {
 }
 
 impl Grant {
+    // Reject an alias for a different file or subtree before opening it.
+    fn canonical_target(&self, path: &str) -> Result<PathBuf, &'static str> {
+        let mut target = self.root.clone();
+        target.extend(path.split('/').skip(2));
+        if target.canonicalize().map_err(|_| UNAVAILABLE)? != target {
+            return Err(UNAVAILABLE);
+        }
+        Ok(target)
+    }
+
+    pub(super) fn open_preview(self) -> Result<VfsRef, &'static str> {
+        let Scope::File(path) = &self.scope else {
+            return Err(UNAVAILABLE);
+        };
+        if path == "/project" || !directory(path) || !self.canonical_target(path)?.is_file() {
+            return Err(UNAVAILABLE);
+        }
+        self.open()
+    }
+
     pub(super) fn open(self) -> Result<VfsRef, &'static str> {
         let missing = "The project folder is unavailable. Reopen it and try again.";
-        let unavailable =
-            "The requested project path is unavailable. Check the path and try again.";
         let allowed = match &self.scope {
             Scope::File(path) => valid(path),
             Scope::Listing(path) | Scope::Search(path) => directory(path),
         };
         if !allowed {
-            return Err(unavailable);
+            return Err(UNAVAILABLE);
         }
         if !self.root.is_dir() || !self.root.canonicalize().is_ok_and(|path| path == self.root) {
             return Err(missing);
         }
-        // Reject an alias for a different subtree. Also confine directory
-        // searches to their approved physical root in Runvil's backend.
+        // Confine directory searches to their approved physical root.
         let (mount, root) = match &self.scope {
             Scope::File(_) => ("/project", self.root),
             Scope::Search(path) | Scope::Listing(path) => {
-                let mut target = self.root.clone();
-                target.extend(path.split('/').skip(2));
-                if target.canonicalize().map_err(|_| unavailable)? != target {
-                    return Err(unavailable);
-                }
+                let target = self.canonical_target(path)?;
                 if target.is_dir() {
                     (path.as_str(), target)
                 } else if matches!(self.scope, Scope::Search(_)) && target.is_file() {
                     ("/project", self.root)
                 } else {
-                    return Err(unavailable);
+                    return Err(UNAVAILABLE);
                 }
             }
         };
@@ -109,7 +147,7 @@ impl Grant {
                 if mount == "/project" {
                     missing
                 } else {
-                    unavailable
+                    UNAVAILABLE
                 }
             })?
             .with_writability(Writability::ReadOnly);
@@ -165,6 +203,32 @@ mod tests {
         for path in ["/project", "/project/src-other", "/project/src/.git"] {
             assert!(access.list(path).is_err());
         }
+    }
+
+    #[test]
+    fn local_preview_grants_only_the_selected_regular_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        std::fs::create_dir(root.join(".git")).unwrap();
+        for file in ["one", "two", ".git/config"] {
+            std::fs::write(root.join(file), file).unwrap();
+        }
+        let project = Project::new("Sample".into(), root);
+        let preview = |path: &str| project.grant(Scope::File(path.into())).open_preview();
+        for path in [
+            "/project",
+            "/project/../one",
+            "/project/.git/config",
+            "/project/missing",
+        ] {
+            assert!(preview(path).is_err());
+        }
+        let file = preview("/project/one").unwrap();
+        let access = file.acquire(Origin::new("preview")).unwrap();
+        assert_eq!(access.read("/project/one").unwrap(), b"one");
+        assert!(access.read("/project/two").is_err());
+        assert!(access.list("/project").is_err());
+        assert!(access.write("/project/one", b"changed").is_err());
     }
 
     #[test]

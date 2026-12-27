@@ -5,7 +5,7 @@ use axum::extract::ws::{Message, WebSocket};
 use tokio::task::JoinSet;
 
 use crate::drafts::Updates;
-use assistant_protocol::{Command, ServerEvent as Event};
+use assistant_protocol::{Command, ProjectEntry, ServerEvent as Event};
 
 pub(super) enum Incoming {
     Command(Command),
@@ -18,7 +18,26 @@ pub(super) struct Inbox {
     listing: JoinSet<(String, Option<assistant_chat::ProviderModels>)>,
     inspection: JoinSet<Event>,
     file_search: JoinSet<Event>,
+    files: JoinSet<Event>,
     picking: JoinSet<std::io::Result<Option<std::path::PathBuf>>>,
+}
+
+const MAX_PANEL_REQUESTS: usize = 8;
+
+fn folder_event(id: String, result: Result<Vec<ProjectEntry>, &'static str>) -> Event {
+    Event::Folder {
+        id,
+        error: result.as_ref().err().map(ToString::to_string),
+        entries: result.ok(),
+    }
+}
+
+fn preview_event(id: String, result: Result<String, &'static str>) -> Event {
+    Event::FilePreview {
+        id,
+        error: result.as_ref().err().map(ToString::to_string),
+        text: result.ok(),
+    }
 }
 
 impl Inbox {
@@ -29,8 +48,61 @@ impl Inbox {
             listing: JoinSet::new(),
             inspection: JoinSet::new(),
             file_search: JoinSet::new(),
+            files: JoinSet::new(),
             picking: JoinSet::new(),
         }
+    }
+
+    // Cap pending responses as well as the underlying filesystem workers.
+    fn panel_project(&self, project: &str) -> Result<assistant_chat::Project, &'static str> {
+        if self.files.len() >= MAX_PANEL_REQUESTS {
+            return Err("Too many requests. Try again.");
+        }
+        self.updates
+            .project(project)
+            .ok_or("Project unavailable. Reopen it and try again.")
+    }
+
+    fn inspect(&mut self, model: String) {
+        self.inspection = JoinSet::new();
+        let settings = self.catalog.settings(model.clone(), None);
+        self.inspection.spawn(async move {
+            let levels =
+                tokio::time::timeout(std::time::Duration::from_secs(3), settings.effort_levels())
+                    .await
+                    .unwrap_or_default();
+            Event::Levels { model, levels }
+        });
+    }
+
+    fn list_folder(&mut self, id: String, project: &str, path: String) -> Option<Event> {
+        let folder = match self.panel_project(project) {
+            Ok(folder) => folder,
+            Err(error) => return Some(folder_event(id, Err(error))),
+        };
+        self.files.spawn(async move {
+            let entries = folder.list_folder(&path).await.map(|entries| {
+                entries
+                    .into_iter()
+                    .map(|entry| ProjectEntry {
+                        name: entry.name,
+                        directory: entry.directory,
+                    })
+                    .collect()
+            });
+            folder_event(id, entries)
+        });
+        None
+    }
+
+    fn preview_file(&mut self, id: String, project: &str, path: String) -> Option<Event> {
+        let folder = match self.panel_project(project) {
+            Ok(folder) => folder,
+            Err(error) => return Some(preview_event(id, Err(error))),
+        };
+        self.files
+            .spawn(async move { preview_event(id, folder.preview_text(&path).await) });
+        None
     }
 
     pub(super) async fn next(&mut self, socket: &mut WebSocket) -> Option<Incoming> {
@@ -60,6 +132,7 @@ impl Inbox {
                 }
                 Some(result) = self.inspection.join_next() => return Some(Incoming::Notify(result.ok()?)),
                 Some(result) = self.file_search.join_next() => return Some(Incoming::Notify(result.ok()?)),
+                Some(result) = self.files.join_next() => return Some(Incoming::Notify(result.ok()?)),
                 message = socket.recv() => message?.ok()?,
             };
             let text = match frame {
@@ -83,21 +156,28 @@ impl Inbox {
                     });
                 }
                 Command::CancelFindFiles => self.file_search = JoinSet::new(),
+                Command::ListFolder { id, project, path } => {
+                    if id.is_empty() || id.len() > 64 || project.len() > 128 {
+                        return None;
+                    }
+                    if let Some(reply) = self.list_folder(id, &project, path) {
+                        return Some(Incoming::Notify(reply));
+                    }
+                }
+                Command::PreviewFile { id, project, path } => {
+                    if id.is_empty() || id.len() > 64 || project.len() > 128 {
+                        return None;
+                    }
+                    if let Some(reply) = self.preview_file(id, &project, path) {
+                        return Some(Incoming::Notify(reply));
+                    }
+                }
+                Command::CancelFiles => self.files = JoinSet::new(),
                 Command::Inspect { model } => {
                     if model.len() > 1024 {
                         return None;
                     }
-                    self.inspection = JoinSet::new();
-                    let settings = self.catalog.settings(model.clone(), None);
-                    self.inspection.spawn(async move {
-                        let levels = tokio::time::timeout(
-                            std::time::Duration::from_secs(3),
-                            settings.effort_levels(),
-                        )
-                        .await
-                        .unwrap_or_default();
-                        Event::Levels { model, levels }
-                    });
+                    self.inspect(model);
                 }
                 Command::AddProject => {
                     if self.picking.is_empty() {

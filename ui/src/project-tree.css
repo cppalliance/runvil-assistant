@@ -1,0 +1,62 @@
+@layer chat {
+  .project-tree {
+    --tree-depth: 0;
+    --tree-indent: 9px;
+
+    height: 100%;
+    min-height: 0;
+    padding-inline: 4px;
+    overflow: auto;
+    scrollbar-width: thin;
+    font-size: 13px;
+  }
+
+  .project-tree :where([role="group"]) { position: relative; }
+
+  .project-tree:hover :where([role="group"])::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: min(65%, 2px + var(--tree-depth) * var(--tree-indent));
+    border-inline-start: 1px solid var(--edge);
+    pointer-events: none;
+  }
+
+  .project-tree button {
+    width: 100%;
+    min-block-size: 28px;
+    padding-inline: min(65%, 3px + var(--tree-depth) * var(--tree-indent)) 3px;
+    gap: 5px;
+    border-radius: 6px;
+    outline-offset: -2px;
+    user-select: none;
+  }
+
+  .project-tree [aria-selected="true"] { background: var(--selected); }
+
+  .project-tree span {
+    overflow: hidden;
+    white-space: pre;
+    text-overflow: ellipsis;
+  }
+
+  .project-tree svg {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    color: var(--secondary);
+    fill: currentcolor;
+    stroke: none;
+  }
+
+  .project-tree [aria-expanded="false"] svg { transform: rotate(-90deg); }
+  .project-tree :where(:not([aria-expanded])) > svg path:first-child { opacity: 0.5; }
+
+  .project-tree p {
+    padding-block: 8px;
+    padding-inline-start: min(65%, 8px + var(--tree-depth) * var(--tree-indent));
+    color: var(--secondary);
+  }
+
+  .project-tree [role="alert"] { color: light-dark(#b42318, #ff938a); }
+}

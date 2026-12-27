@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use assistant_server::Server;
 use futures_util::{SinkExt as _, StreamExt as _};
+use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpStream;
 use tokio::sync::oneshot;
@@ -166,6 +167,151 @@ async fn project_server(root: &std::path::Path) -> Server {
 
 type Socket = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<TcpStream>>;
 
+async fn round_trip(socket: &mut Socket, command: Value) -> Value {
+    socket
+        .send(Message::text(command.to_string()))
+        .await
+        .unwrap();
+    frame(socket).await
+}
+
+async fn rejoin(address: &str, origin: &str, hello: Value) -> (Socket, Value) {
+    let mut request = format!("ws://{address}/socket")
+        .into_client_request()
+        .unwrap();
+    request
+        .headers_mut()
+        .insert("origin", origin.parse().unwrap());
+    let (mut socket, _) = tokio_tungstenite::connect_async(request).await.unwrap();
+    let ready = round_trip(&mut socket, hello).await;
+    assert_eq!(ready["kind"], "ready");
+    (socket, ready)
+}
+
+#[tokio::test]
+async fn browsing_project_files_is_local_and_preserves_the_last_turn() {
+    time::timeout(Duration::from_secs(12), async {
+        let temp = tempfile::tempdir().unwrap();
+        let folder = temp.path().join("Chosen");
+        std::fs::create_dir_all(folder.join("docs")).unwrap();
+        std::fs::create_dir(folder.join(".git")).unwrap();
+        std::fs::write(folder.join("docs/note.md"), "# Notes\n\n日本語\n").unwrap();
+        std::fs::write(folder.join("data.bin"), b"private\0bytes").unwrap();
+        std::fs::write(folder.join(".git/config"), "private").unwrap();
+        std::fs::write(temp.path().join("outside.md"), "private").unwrap();
+        let server = Server::bind()
+            .await
+            .unwrap()
+            .with_project_picker(move || Some(folder.clone()));
+        let origin = server.origin();
+        let token = server.window_token();
+        let (stop, stopped) = oneshot::channel();
+        let task = tokio::spawn(server.serve(async move { stopped.await.unwrap() }));
+        let address = origin.strip_prefix("http://").unwrap();
+        let mut socket = authenticated_window(address, &origin, &token).await;
+        let picked = round_trip(&mut socket, json!({"kind":"addProject"})).await;
+        let project = picked["project"]["id"].as_str().unwrap();
+
+        // A local validation failure marks the last turn without contacting a provider.
+        let original = round_trip(
+            &mut socket,
+            json!({
+                "kind":"ask", "thread":"chat", "id":"before", "prompt":"", "model":" ",
+            }),
+        )
+        .await;
+        assert_eq!(original["kind"], "failed");
+        exercise_project_panel(&mut socket, project).await;
+        socket.close(None).await.unwrap();
+
+        // Neither listing names nor viewing a file may submit a new turn.
+        let (mut socket, ready) = rejoin(
+            address,
+            &origin,
+            json!({
+                "token": token, "recover": {"thread":"chat", "id":"before"}, "seen":0,
+            }),
+        )
+        .await;
+        assert_eq!(ready["resume"]["id"], "before");
+        assert_eq!(frame(&mut socket).await, original);
+        socket.close(None).await.unwrap();
+        stop.send(()).unwrap();
+        task.await.unwrap().unwrap();
+    })
+    .await
+    .unwrap();
+}
+
+async fn exercise_project_panel(socket: &mut Socket, project: &str) {
+    let root = round_trip(
+        socket,
+        json!({
+            "kind":"listFolder", "id":"root", "project":project, "path":"/project",
+        }),
+    )
+    .await;
+    assert_eq!(root["kind"], "folder");
+    assert_eq!(root["id"], "root");
+    assert_eq!(
+        root["entries"],
+        json!([
+            {"name":"docs","directory":true}, {"name":"data.bin","directory":false},
+        ])
+    );
+    let nested = round_trip(
+        socket,
+        json!({
+            "kind":"listFolder", "id":"nested", "project":project, "path":"/project/docs",
+        }),
+    )
+    .await;
+    assert_eq!(nested["kind"], "folder");
+    assert_eq!(nested["id"], "nested");
+    assert_eq!(
+        nested["entries"],
+        json!([{"name":"note.md","directory":false}])
+    );
+
+    for (handle, folder, file) in [
+        ("unregistered", "/project", "/project/docs/note.md"),
+        (project, "/project/..", "/project/../outside.md"),
+        (project, "/project/.git", "/project/.git/config"),
+        (project, "/project/missing", "/project/missing"),
+        (project, "/project/data.bin", "/project/data.bin"),
+    ] {
+        for (command, path, expected, field) in [
+            ("listFolder", folder, "folder", "entries"),
+            ("previewFile", file, "filePreview", "text"),
+        ] {
+            let reply = round_trip(
+                socket,
+                json!({
+                    "kind":command, "id":"blocked", "project":handle, "path":path,
+                }),
+            )
+            .await;
+            assert_eq!(reply["kind"], expected);
+            assert_eq!(reply["id"], "blocked");
+            assert_eq!(reply.get(field), Some(&Value::Null), "{path}");
+            let error = reply["error"].as_str().unwrap();
+            assert_ne!(error.trim(), "");
+            assert!(!error.contains("private") && !error.contains("outside.md"));
+        }
+    }
+
+    let preview = round_trip(
+        socket,
+        json!({
+            "kind":"previewFile", "id":"note", "project":project, "path":"/project/docs/note.md",
+        }),
+    )
+    .await;
+    assert_eq!(preview["kind"], "filePreview");
+    assert_eq!(preview["id"], "note");
+    assert_eq!(preview["text"], "# Notes\n\n日本語\n");
+}
+
 #[tokio::test]
 async fn reconnect_only_returns_the_matching_turn_and_forget_removes_it() {
     time::timeout(Duration::from_secs(12), async {
@@ -194,24 +340,14 @@ async fn reconnect_only_returns_the_matching_turn_and_forget_removes_it() {
             ("chat", "a", 0, true),
             ("chat", "a", 0, false),
         ] {
-            let mut request = format!("ws://{address}/socket")
-                .into_client_request()
-                .unwrap();
-            request
-                .headers_mut()
-                .insert("origin", origin.parse().unwrap());
-            let (mut socket, _) = tokio_tungstenite::connect_async(request).await.unwrap();
-            socket
-                .send(Message::text(
-                    serde_json::json!({
-                        "token": token, "recover": {"thread": thread, "id": id}, "seen": seen,
-                    })
-                    .to_string(),
-                ))
-                .await
-                .unwrap();
-            let ready = frame(&mut socket).await;
-            assert_eq!(ready["kind"], "ready");
+            let (mut socket, ready) = rejoin(
+                address,
+                &origin,
+                json!({
+                    "token": token, "recover": {"thread": thread, "id": id}, "seen": seen,
+                }),
+            )
+            .await;
             if expected {
                 assert_eq!(
                     ready["resume"],

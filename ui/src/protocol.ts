@@ -52,6 +52,15 @@ id: string,
  * Display label approved for use in permission dialogs.
  */
 name: string, };
+export type ProjectEntry = {
+/**
+ * Single path component, relative to the requested folder.
+ */
+name: string,
+/**
+ * Whether the entry can be expanded.
+ */
+directory: boolean, };
 export type Appearance = {
 /**
  * Use the light color scheme.
@@ -152,7 +161,31 @@ project: string,
 /**
  * Search string.
  */
-query: string, } | { "kind": "cancelFindFiles" } | { "kind": "addProject" } | { "kind": "renameProject",
+query: string, } | { "kind": "cancelFindFiles" } | { "kind": "listFolder",
+/**
+ * Request identifier.
+ */
+id: string,
+/**
+ * Registered project.
+ */
+project: string,
+/**
+ * Virtual folder under /project.
+ */
+path: string, } | { "kind": "previewFile",
+/**
+ * Request identifier.
+ */
+id: string,
+/**
+ * Registered project.
+ */
+project: string,
+/**
+ * Virtual file under /project.
+ */
+path: string, } | { "kind": "cancelFiles" } | { "kind": "addProject" } | { "kind": "renameProject",
 /**
  * Identifier of the corresponding request or resource.
  */
@@ -230,7 +263,31 @@ id: string,
  * An unanswered tool request. A decision never needs to be resent.
  */
 approval: number | null, };
-export type ServerEvent = { "kind": "fileMatches",
+export type ServerEvent = { "kind": "folder",
+/**
+ * Request identifier.
+ */
+id: string,
+/**
+ * Direct children in display order, or null on failure.
+ */
+entries: Array<ProjectEntry> | null,
+/**
+ * Safe display message on failure.
+ */
+error: string | null, } | { "kind": "filePreview",
+/**
+ * Request identifier.
+ */
+id: string,
+/**
+ * Unmodified source, or null on failure.
+ */
+text: string | null,
+/**
+ * Safe display message on failure.
+ */
+error: string | null, } | { "kind": "fileMatches",
 /**
  * Identifier of the corresponding request or resource.
  */

@@ -102,6 +102,16 @@ pub struct Project {
     pub name: String,
 }
 
+/// Direct child of a folder in the desktop project browser.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ProjectEntry {
+    /// Single path component, relative to the requested folder.
+    pub name: String,
+    /// Whether the entry can be expanded.
+    pub directory: bool,
+}
+
 /// An explicit in-memory copy sent with a prompt.
 #[derive(Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -160,6 +170,26 @@ pub enum Command {
     },
     /// Stop searching for mentions.
     CancelFindFiles,
+    /// Expand one folder for the local Files panel.
+    ListFolder {
+        /// Request identifier.
+        id: String,
+        /// Registered project.
+        project: String,
+        /// Virtual folder under /project.
+        path: String,
+    },
+    /// Read the text of one explicitly opened file into the panel.
+    PreviewFile {
+        /// Request identifier.
+        id: String,
+        /// Registered project.
+        project: String,
+        /// Virtual file under /project.
+        path: String,
+    },
+    /// Release outstanding requests when the panel is closed.
+    CancelFiles,
     /// Ask the user to choose a folder.
     AddProject,
     /// Change the display label without touching the folder.
@@ -239,6 +269,24 @@ pub enum Outcome {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ServerEvent {
+    /// Contents of a single project folder.
+    Folder {
+        /// Request identifier.
+        id: String,
+        /// Direct children in display order, or null on failure.
+        entries: Option<Vec<ProjectEntry>>,
+        /// Safe display message on failure.
+        error: Option<String>,
+    },
+    /// Local preview, independent of any conversation or model input.
+    FilePreview {
+        /// Request identifier.
+        id: String,
+        /// Unmodified source, or null on failure.
+        text: Option<String>,
+        /// Safe display message on failure.
+        error: Option<String>,
+    },
     /// Results for a local mention search.
     FileMatches {
         /// Identifier of the corresponding request or resource.
@@ -482,6 +530,7 @@ mod tests {
             Reply::decl(),
             Outcome::decl(),
             Project::decl(),
+            ProjectEntry::decl(),
             Appearance::decl(),
             Draft::decl(),
             Drafts::decl(),

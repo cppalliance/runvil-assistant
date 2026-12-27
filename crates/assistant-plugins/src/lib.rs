@@ -1,5 +1,6 @@
 //! Linked Runvil plugins. Each turn owns its own in-memory filesystem.
-//! Only an approved project Read or Grep can access file contents on disk.
+//! Only an approved project Read or Grep can send disk contents to a model.
+//! The desktop browses folders and previews files through separate local grants.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,10 +12,13 @@ use runvil_types::{BoxFuture, ToolCall, ToolCaller, ToolId, ToolOffer, ToolReply
 use runvil_vfs::{Access, MemoryBackend, Origin, VfsError, VfsOp, VfsOutcome, VfsRef};
 use tokio::sync::{mpsc, oneshot};
 
+mod listing;
 mod mentions;
 mod operation;
 mod passages;
+mod preview;
 mod project;
+pub use listing::FolderEntry;
 pub use operation::Operation;
 pub use project::Project;
 

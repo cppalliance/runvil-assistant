@@ -84,6 +84,14 @@ control characters or explicit text direction marks. Previously saved
 projects can still be removed.
 An approved **Read** can share text from a project file with the model.
 
+Open a project chat and press **Ctrl+Alt+B** or click **Toggle side panel**
+to browse **Files**. Expand a folder with **Right** or click it. Open a
+file with **Enter** or a click. **Back to Files** restores the expanded
+folders. **Escape** closes the tab. Close and reopen Files to refresh.
+Browsing stays local. It adds nothing to the prompt and grants no model
+access. Each folder can contain up to 1,000 entries. The viewer accepts
+UTF-8 text up to 1 MiB and formats Markdown up to 64 KiB.
+
 In a project chat, type **@** and part of a filename, such as `@main`
 or `@src/main`. Use the arrows and Enter or click a file. Escape keeps
 the typed text. The draft shows a Markdown link using a virtual path,
@@ -538,7 +546,8 @@ checks long clipboard text, `files` checks on-request sharing,
 `sidebar` covers collapsed sections, `chat-numbers` checks Alt shortcuts
 in pinned, paginated and folded groups, `unread`
 checks background replies,
-`projects` covers folders and project tools, `file-mentions` checks local
+`projects` covers folders and project tools, `project-files` checks local
+navigation, previews and late replies after switching chats, `file-mentions` checks local
 filename search, cancellation and separate Read approval, `project-preview` checks
 folder counts during a reply, `project-attachment` checks
 when a temporary path has the same name as the project root, `project-rename`

@@ -1,5 +1,7 @@
 @layer reset, theme, shell, chat;
 
+@import url("./project-tree.css");
+
 @layer reset {
   * { box-sizing: border-box; }
 
@@ -1034,6 +1036,14 @@
     white-space: nowrap;
     text-overflow: ellipsis;
     overflow: hidden;
+  }
+
+  #project-files { min-height: 0; }
+
+  #file-loading {
+    padding: 16px;
+    color: var(--secondary);
+    font-size: 13px;
   }
 
   .file-source, .file-preview {

@@ -1,6 +1,7 @@
 import { fileList, fileTransfers, pastedText, read } from "./attachment";
 import { imagePreview } from "./image-preview";
 import { fileViewer } from "./file-viewer";
+import { projectFiles } from "./project-files";
 import { fileMentions } from "./file-mentions";
 import { FollowUps, queueView } from "./follow-ups";
 import type { Outgoing } from "./follow-ups";
@@ -180,7 +181,8 @@ function showQuotes() {
   }));
 }
 const clearImageCopy = imagePreview(element("image-preview", HTMLDialogElement));
-const viewer = fileViewer(panel, () => active, find, clearSelection);
+const filesPanel = projectFiles(command => transmit(command));
+const viewer = fileViewer(panel, () => active, find, clearSelection, () => activeProject, filesPanel);
 const showFiles = fileList(selected, element("remove-file", HTMLTemplateElement), prompt, files => {
   if (!active) return;
   if (files.length) active.selection = { kind: "ready", files };
@@ -403,6 +405,7 @@ latest.onclick = () => {
 };
 
 function select(chat?: Chat, project = chat?.project ?? null) {
+  if (chat !== active || activeProject !== project) viewer.leaveProject();
   mentions.dismiss();
   clipboard.clear();
   clearImageCopy();
@@ -948,6 +951,10 @@ function resumeTurn(resume: Resume | null) {
 }
 
 function receive(event: Event) {
+  if (event.kind === "folder" || event.kind === "filePreview") {
+    filesPanel.receive(event);
+    return;
+  }
   if (event.kind === "fileMatches") {
     mentions.receive(event.id, event.paths);
     return;
@@ -1067,6 +1074,7 @@ function disconnected(state: Offline) {
   retry.hidden = state === "connecting";
   if (online) {
     online = false;
+    filesPanel.cancel();
     mentions.dismiss();
     effort.clear();
     picking = false;

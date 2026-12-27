@@ -2,6 +2,8 @@ import { copyNotice } from "./clipboard";
 import type { findInView } from "./find";
 import { renderMarkdown } from "./markdown";
 import { menuNavigation } from "./menus";
+import type { projectFiles } from "./project-files";
+import { projectTree } from "./project-tree";
 
 // A text attachment always opens the exact snapshot shown on its chip.
 // Never resolve the provider-facing path against the local machine.
@@ -25,9 +27,10 @@ export function openFileButton(file: Snapshot): HTMLButtonElement {
 
 export function fileViewer(
   panel: HTMLElement, chat: CurrentChat, find: Pick<ReturnType<typeof findInView>, "inFile" | "releaseFile">,
-  clearSelection: () => void,
+  clearSelection: () => void, project: () => string | null, files: ReturnType<typeof projectFiles>,
 ): {
   sync: () => void;
+  leaveProject: () => void;
   searchTarget: () => HTMLElement | undefined;
   revealChat: () => void;
   toggle: () => boolean;
@@ -47,7 +50,8 @@ export function fileViewer(
   };
   const showFile = fileOptions(panel, source, preview, chat, clearView);
   const content = () => source.hidden ? preview : source;
-  const focusFile = () => { content().focus({ preventScroll: true }); };
+  const browser = projectBrowser(panel, title, files, showFile, content);
+  const focusFile = () => { (browser.control() ?? content()).focus({ preventScroll: true }); };
   // Opening the Edit menu temporarily moves focus out of either pane.
   let focused = false;
   panel.addEventListener("focusin", () => { focused = true; });
@@ -67,12 +71,13 @@ export function fileViewer(
 
   const display = (visible: boolean) => {
     panel.hidden = !visible;
-    trigger.hidden = !owner;
+    trigger.hidden = !owner && !project();
     trigger.setAttribute("aria-pressed", String(visible));
     owner?.setAttribute("aria-expanded", String(visible));
     layout();
   };
   const closeTab = (restore: boolean) => {
+    browser.release();
     showFile();
     title.textContent = "";
     const previous = owner;
@@ -86,17 +91,24 @@ export function fileViewer(
     previous?.setAttribute("aria-expanded", "false");
     owner = undefined;
     display(false);
-    if (restore) previous?.focus({ preventScroll: true });
+    if (restore) (previous ?? trigger).focus({ preventScroll: true });
   };
   // Temporarily hiding a tab keeps its DOM, including the scroll offsets.
   const collapse = () => {
     const restore = panel.contains(document.activeElement);
     clearView();
     display(false);
-    if (restore) owner?.focus({ preventScroll: true });
+    if (restore) (owner ?? trigger).focus({ preventScroll: true });
   };
   const toggle = () => {
-    if (!owner) return false;
+    if (!owner && !browser.active()) {
+      const id = project();
+      if (!id) return false;
+      browser.start(id);
+      display(true);
+      focusFile();
+      return true;
+    }
     if (panel.hidden) display(true);
     else collapse();
     return true;
@@ -117,6 +129,7 @@ export function fileViewer(
     if (!file) return;
     if (owner !== button) {
       owner?.setAttribute("aria-expanded", "false");
+      browser.release();
       owner = button;
       title.textContent = file.name;
       display(true);
@@ -147,9 +160,13 @@ export function fileViewer(
         }
       }
     },
-    sync() { if (owner && !owner.isConnected) closeTab(false); },
+    sync() {
+      if ((owner && !owner.isConnected) || (browser.active() && browser.active() !== project())) closeTab(false);
+      trigger.hidden = !owner && !project();
+    },
+    leaveProject() { if (browser.active()) closeTab(false); },
     revealChat() { if (main.inert) collapse(); },
-    searchTarget: () => !panel.hidden && (focused || main.inert) ? content() : undefined,
+    searchTarget: () => !panel.hidden && !browser.control() && (focused || main.inert) ? content() : undefined,
   };
 }
 
@@ -201,7 +218,83 @@ function fileOptions(
       || !/\.(?:markdown|md|mdown|mdx|mkd)$/iu.test(file.name)
       || new TextEncoder().encode(file.text).length > 64 * 1024;
     setRich(!rich.hidden && (chat()?.richPreview ?? true));
+    trigger.hidden = !file;
+    if (!file) source.hidden = true;
     source.scrollTo(0, 0);
     preview.scrollTo(0, 0);
+  };
+}
+
+function projectBrowser(
+  panel: HTMLElement, title: HTMLElement, files: ReturnType<typeof projectFiles>,
+  showFile: (file?: Snapshot) => void, content: () => HTMLElement,
+) {
+  const back = panel.querySelector<HTMLButtonElement>("#back-to-files");
+  const tree = panel.querySelector<HTMLElement>("#project-files");
+  const status = panel.querySelector<HTMLElement>("#file-loading");
+  if (!back || !tree || !status) throw new Error("Missing Files panel");
+  let project: string | undefined;
+  let dispose: (() => void) | undefined;
+  let request: object | undefined;
+
+  const control = () => {
+    if (!tree.hidden) return tree.querySelector<HTMLElement>('[tabindex="0"]') ?? tree;
+    if (!status.hidden) return back;
+    return undefined;
+  };
+  const reset = () => {
+    request = undefined;
+    status.hidden = back.hidden = true;
+    status.textContent = "";
+    title.removeAttribute("title");
+    showFile();
+  };
+  const browse = () => {
+    reset();
+    title.textContent = "Files";
+    tree.hidden = false;
+  };
+  back.onclick = () => {
+    browse();
+    control()?.focus({ preventScroll: true });
+  };
+  const open = async (id: string, path: string) => {
+    const current = {};
+    request = current;
+    tree.hidden = true;
+    back.hidden = status.hidden = false;
+    const name = path.slice(path.lastIndexOf("/") + 1);
+    title.textContent = name;
+    title.title = path;
+    status.textContent = "Loading…";
+    back.focus();
+    try {
+      const text = await files.preview(id, path);
+      if (request !== current) return;
+      status.textContent = "";
+      status.hidden = true;
+      showFile({ name, text });
+      if (!panel.hidden && document.activeElement === back) content().focus({ preventScroll: true });
+    } catch (error) {
+      if (request === current) status.textContent = error instanceof Error ? error.message : "Unable to preview this file.";
+    }
+  };
+  return {
+    active: () => project,
+    control,
+    start(id: string) {
+      project = id;
+      browse();
+      dispose = projectTree(tree, path => files.list(id, path), path => { void open(id, path); });
+    },
+    release() {
+      if (!project) return;
+      project = undefined;
+      dispose?.();
+      dispose = undefined;
+      tree.hidden = true;
+      reset();
+      files.cancel();
+    },
   };
 }
