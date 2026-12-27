@@ -3,11 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — keep accepted steering when retrying an interrupted turn
+## Next story — recover from a selected MCP server’s oversized tool catalog
 
-Correct a running request before the model replies. On failure or
-Stop, keep both the original and the accepted correction in the retry
-draft. Never replace a newer draft or replay a permission.
+Explain why sending stopped before inference. Distinguish MCP discovery
+from a tool call. Keep the draft and attachments editable for a deliberate
+retry without that server. No silent catalog truncation.
 
 ## Architecture checkpoint
 
@@ -21,21 +21,24 @@ loader directly until Runvil exposes its engine-independent PluginSet.
 
 Main orchestrates on master. Check all three roles every 30 minutes, at
 each handoff and after compaction per AGENTS.md. Preserve active diffs.
-threads (-1) owns removal.ts and isolated thread recovery tests.
-agent_loop (-2) checks accepted steering recovery and catalog limits.
-desktop (-3) prepares approval navigation and mixed MCP activity.
-Main owns integration, contracts, desktop/live checks and delivery.
+threads (-1) owns removal.ts and elapsed time on recovery. agent_loop
+(-2) owns MCP diagnostics and invisible text in approvals. desktop (-3)
+owns Files tree navigation and MCP activity. Only main integrates,
+runs desktop/live tests, updates contracts, commits and tracks CI.
 
 ## Queue after architectural prerequisites
 
-Approval notice UI follows Stop and Grep. Next steering recovery
-(-2 target/steer-recovery), MCP catalog guidance (-2 target/catalog-error)
-then mixed MCP activity UI (-3). Follow with elapsed time on reload,
-delete recovery (-1 target/delete-recheck) and Files navigation.
-Earlier history deferred.
+Steering recovery is first loop fix since approval notice UI. Next MCP
+catalog limits (-2 target/catalog-error), mixed activity (-3 mcp-mixed
+and mcp-mixed-after-catalog), invisible MCP arguments, elapsed time,
+Reveal open file UI. Delete recovery (-1 target/delete-recheck) and
+MCP alias clarity follow. Earlier history deferred.
 
 ## Verified state
 
+- Stopped/failed turns retain accepted steering in the retry draft
+  unless it would overwrite a newer draft. Test steer, steer-reconnect,
+  queue-reload. Oversize retries must be shortened manually.
 - Click the composer notice to return to a pending review in another
   chat. Offline clears it, reconnect restores it. Test approval-interrupted,
   command-grant, reconnect, file-mentions and read-grant.
@@ -45,10 +48,6 @@ Earlier history deferred.
 - Reload after a lost Stop retries once only after replay of the same
   unfinished turn. Read-only storage keeps Stop available. Test
   queue-reload, stop-reconnect, reload and escape-stop.
-- Successful project Read paths open the current file locally. Keep
-  the recorded result, Find, focus, drafts and links after a failed
-  preview. Disable links on removal. Test read-preview, projects,
-  large-read, read-grant, file-mentions and file-find.
 - README.md indexes features and suites. Compare the Codex screenshot in
   Temp, `codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png`.
   At 1121 × 758 CSS pixels, sidebar 250 px, header 34 px, conversation
@@ -60,15 +59,15 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-switched chats and returned via mouse and keyboard. Stopped Alpha
-without dispatch and approved one line in Beta. No decision made by
-opening the review. Use --select in disposable profiles.
+denied a private Read, steered to another file and stopped at the
+new approval. Manual retry retained both inputs and read only the
+fresh approved line. Use --select and verify nested control keys.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `85f2f4e`. Check f7c4ece, approval notice commit.
+Push CI passed through `f7c4ece`. Check 08eba94, steering retry commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `ab85eb8` (150), all seven outlines.

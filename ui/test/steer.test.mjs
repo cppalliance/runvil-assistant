@@ -155,3 +155,106 @@ test("steering while streaming retains unsent text after a rejection or Stop", {
   assert.equal(fixture.exchanges.length, 2);
   await desktop.close(true);
 });
+
+for (const [scenario, lost] of [
+  ["a lost provider failure", "failed"],
+  ["an offline edit before steering replay and Stop", "steered"],
+  ["Stop with a retry over 64 KiB", null],
+]) {
+  test("keep accepted steering after " + scenario, {
+    skip: process.platform !== "win32", timeout: 48000,
+  }, async t => {
+    const { fixture, launch } = await session(t);
+    const desktop = await launch();
+    const { page } = desktop;
+    const sent = [];
+    const reconnect = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    let dropped = false;
+    await page.routeWebSocket("**/socket", client => {
+      const server = client.connectToServer();
+      let closed = false;
+      client.onMessage(async frame => {
+        const command = JSON.parse(frame);
+        if (command.recover) {
+          reconnect.resolve();
+          await release.promise;
+        }
+        if (["ask", "decide", "steer"].includes(command.kind)) sent.push(command);
+        server.send(frame);
+      });
+      server.onMessage(frame => {
+        if (closed) return;
+        if (!dropped && JSON.parse(frame).kind === lost) {
+          closed = dropped = true;
+          return Promise.all([client.close(), server.close()]);
+        }
+        client.send(frame);
+      });
+    });
+    await page.reload();
+    await page.waitForFunction(() => document.getElementById("connection")?.textContent === "");
+    await chooseModel(page);
+    const prompt = page.locator("#prompt");
+    const queue = page.locator("#follow-ups");
+    const article = page.locator("article").last();
+    const original = "Inspect /note.txt";
+    const correction = lost ? "Do not read it.\nExplain redaction instead." : "é".repeat(32768);
+    const retry = original + "\n\n" + correction;
+    const edit = "A different follow-up";
+    fixture.requestCommands({ path: "/note.txt" });
+    await prompt.fill(original);
+    await prompt.press("Enter");
+    const deny = article.getByRole("button", { name: "Deny" });
+    await deny.waitFor();
+    await prompt.fill(correction);
+    await prompt.press("Control+Enter");
+    await queue.getByRole("button", { name: "Steer", exact: true }).click();
+    await queue.locator('[aria-busy="true"]').waitFor();
+    if (lost === "failed") fixture.fail(403);
+    await deny.click();
+
+    if (lost) {
+      await reconnect.promise;
+      try {
+        // The temporary retry already contains all confirmations seen so far.
+        assert.equal(await prompt.inputValue(), lost === "failed" ? retry : original);
+        if (lost === "steered") await prompt.fill(edit);
+      } finally {
+        release.resolve();
+      }
+    }
+    if (lost === "failed") {
+      await article.getByText(/provider denied access/).waitFor();
+    } else {
+      await article.locator(".answer").getByText("Hello", { exact: true }).waitFor();
+      await page.getByRole("button", { name: "Stop", exact: true }).click();
+      await article.getByText("Stopped", { exact: true }).waitFor();
+    }
+    assert.equal(await prompt.inputValue(), lost === "steered" ? edit : retry);
+    assert.ok(await queue.isHidden());
+    assert.deepEqual(await article.locator(".question").allTextContents(), [original, correction]);
+    assert.deepEqual(sent.map(command => command.kind), ["ask", "steer", "decide"]);
+    assert.equal(sent[2].decision, "deny");
+    assert.equal(fixture.exchanges.length, 2);
+    assert.equal(fixture.exchanges[1].messages.at(-1).content, correction);
+
+    if (lost === "failed") {
+      await prompt.press("Enter");
+      await article.getByText("Hello", { exact: true }).waitFor();
+      assert.equal(fixture.exchanges.length, 3);
+      assert.equal(fixture.exchanges[2].messages.length, 1);
+      assert.ok(fixture.exchanges[2].messages[0].content.endsWith(retry));
+      assert.equal(sent.length, 4);
+      assert.equal(sent[3].prompt, retry);
+      fixture.finish(" recovered");
+      await article.getByText("Hello recovered", { exact: true }).waitFor();
+    } else if (!lost) {
+      await prompt.press("Enter");
+      assert.equal(await prompt.evaluate(node => node.validationMessage), "Shorten your message to 64 KB or less.");
+      assert.equal(await prompt.inputValue(), retry);
+      assert.equal(sent.length, 3);
+    }
+    await desktop.close(true);
+  });
+}

@@ -1250,6 +1250,9 @@ function receive(event: Event) {
     case "steered": {
       const { chat } = pending;
       chat.queue.consume(event.request, event.text);
+      // A failed turn leaves no model history. Keep accepted corrections in
+      // its retry copy, separate from the transcript and any newer draft.
+      pending.prompt += "\n\n" + event.text;
       chat.history.record(event.text);
       view.steer(event.text);
       refreshFollowUps();
