@@ -80,6 +80,18 @@
         </div>
       </section>
     </main>
+    <dialog id="rename" aria-labelledby="rename-heading" aria-describedby="rename-help">
+      <form>
+        <h2 id="rename-heading">Rename chat</h2>
+        <p id="rename-help">Keep it short and recognizable</p>
+        <label class="sr-only" for="chat-title">Chat title</label>
+        <input id="chat-title" placeholder="Add a title…" required autocomplete="off" autofocus>
+        <div class="dialog-actions">
+          <button type="button">Cancel</button>
+          <button type="submit">Save</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="switcher" class="switcher" aria-label="Command menu">
       <div class="search-field">
         <svg viewBox="0 0 20 20" aria-hidden="true">

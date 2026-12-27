@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 pub(super) struct Draft {
     pub(super) text: String,
     pub(super) model: String,
+    pub(super) title: Option<String>,
 }
 
 #[derive(Clone, Default, Deserialize, Serialize)]

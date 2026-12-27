@@ -126,6 +126,7 @@ mod tests {
                 items: vec![Draft {
                     text: text.into(),
                     model: "one".into(),
+                    title: None,
                 }],
             }));
         }
@@ -166,6 +167,7 @@ mod tests {
             items: vec![Draft {
                 text: "latest".into(),
                 model: "local".into(),
+                title: None,
             }],
         }));
         updates.failure.changed().await.unwrap();
@@ -174,5 +176,23 @@ mod tests {
         task.await.unwrap().unwrap();
         let (_, drafts) = Store::open(dir.path().into()).unwrap();
         assert_eq!(drafts.items[0].text, "latest");
+    }
+
+    #[test]
+    fn drafts_saved_before_renaming_still_open() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join("drafts.json"),
+            r#"{"items":[{"text":"original","model":"one"}],"selected":0}"#,
+        )
+        .unwrap();
+        let (store, mut drafts) = Store::open(dir.path().into()).unwrap();
+        assert_eq!(drafts.items[0].title, None);
+        drafts.items[0].title = Some("A new name".into());
+        store.save(&drafts).unwrap();
+        drop(store);
+        let (_, updated) = Store::open(dir.path().into()).unwrap();
+        assert_eq!(updated.items[0].title.as_deref(), Some("A new name"));
+        assert_eq!(updated.items[0].text, "original");
     }
 }

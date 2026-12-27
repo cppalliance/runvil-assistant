@@ -1,5 +1,5 @@
 // Generated from assistant-server/src/protocol.rs.
-export type Draft = { text: string, model: string, };
+export type Draft = { text: string, model: string, title: string | null, };
 export type Drafts = { items: Array<Draft>, selected: number | null, };
 export type Attachment = { name: string, text: string, };
 export type Command = { "kind": "remember", drafts: Drafts, } | { "kind": "ask", thread: string, id: string, model: string, prompt: string, file: Attachment | null, } | { "kind": "decide", id: string, step: number, allow: boolean, } | { "kind": "stop", id: string, };

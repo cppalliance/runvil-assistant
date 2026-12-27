@@ -6,10 +6,11 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Rename a chat from the sidebar or with Ctrl+Alt+R. Follow the installed
-sidebarElectron.renameThread dialog. Escape cancels, Save updates search
-and the sidebar without changing the prompt. A named draft keeps its title
-across edits and desktop relaunch. Preserve old draft data.
+Delete a chat with confirmation, starting in its sidebar menu. Use
+sidebarElectron.deleteThreadDialog as the reference. Escape must keep the
+chat. Verify removal from the sidebar, search, and saved drafts, without
+losing an unrelated draft. Keep running requests safe and acknowledge
+removal of in-memory history on the Rust side.
 
 ## Where to resume
 
@@ -34,11 +35,12 @@ virtual path. The desktop test verifies the copy disappears on the next
 turn. No host mounts. Expanding Worked for, Ran
 a command, then Shell shows copyable script, output and the reported exit
 code. Each decision is scoped to both turn and step. See README.md for commands.
-Ctrl+K searches chat titles and draft text. The desktop supports Ctrl+B,
+Ctrl+K searches chat titles and draft text. Rename via the sidebar menu
+or Ctrl+Alt+R. Saved drafts retain custom names. The desktop supports Ctrl+B,
 Ctrl+Shift+S, Ctrl+Alt+Left and Right, bracket
 equivalents and Ctrl+Alt+A for the next chat waiting for approval.
 Long replies can be read while streaming. Scroll to bottom resumes following.
-Check Actions and PR feedback after each commit. Green through 63e43a9.
+Check Actions and PR feedback after each commit. Green through 21513d9.
 The real WebView2 test uses a temporary standard
 user on disposable GitHub runners, with its own profile. Verify each push.
 
@@ -67,7 +69,7 @@ and transitions in the running app.
 
 - Resume a full conversation and recover after a broken socket.
 - Let the user find models through the Runvil client, where supported.
-- Delete a chat with confirmation. Look for sidebarElectron.deleteThreadDialog.
+- Make it easier to quote a previous message in a follow-up.
 - Leave GitHub login and other expensive optional integrations until late.
 
 Re-rank after each delivery and remove completed items.

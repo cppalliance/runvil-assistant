@@ -13,7 +13,7 @@ const message = z.discriminatedUnion("kind", [
     unsaved: z.boolean(),
     models: z.record(z.string(), z.string()),
     drafts: z.object({
-      items: z.array(z.object({ text: z.string(), model: z.string() })),
+      items: z.array(z.object({ text: z.string(), model: z.string(), title: z.string().nullable() })),
       selected: z.int().nonnegative().nullable(),
     }).nullable(),
   }),

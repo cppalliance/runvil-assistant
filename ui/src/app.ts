@@ -5,6 +5,7 @@ import { connect } from "./connection";
 import { answerActions } from "./clipboard";
 import { renderAnswer } from "./markdown";
 import { chatSearch } from "./search";
+import { renameDialog, sidebarRow } from "./sidebar";
 import type { Event } from "./protocol";
 import { duration, turn } from "./transcript";
 import { contextMeter } from "./context";
@@ -49,9 +50,11 @@ const model = element("model", HTMLInputElement);
 const choose = element("choose", HTMLButtonElement);
 const modelName = element("model-name", HTMLElement);
 const showContext = contextMeter(element("context", HTMLElement));
+const rename = renameDialog(element("rename", HTMLDialogElement));
 
 type Chat = {
   id: string;
+  title: string | null;
   text: string;
   model: string;
   button: HTMLButtonElement;
@@ -101,7 +104,7 @@ function remember() {
   const open = allChats.filter(chat => !chat.body.childElementCount && chat.text.trim());
   const selected = active ? open.indexOf(active) : -1;
   const snapshot: Drafts = {
-    items: open.map(({ text, model }) => ({ text, model })),
+    items: open.map(({ text, model, title }) => ({ text, model, title })),
     selected: selected === -1 ? null : selected,
   };
   oversized = new TextEncoder().encode(JSON.stringify(snapshot)).length > 760 * 1024;
@@ -119,7 +122,8 @@ function restore(savedDrafts: Drafts | null) {
       const chat = addChat();
       chat.text = item.text;
       chat.model = item.model;
-      chat.button.textContent = chat.text.trim().split("\n")[0] || "New chat";
+      chat.title = item.title;
+      labelDraft(chat);
       chat.button.removeAttribute("aria-current");
       return chat;
     });
@@ -214,19 +218,29 @@ function select(chat?: Chat) {
   }
 }
 
+function labelDraft(chat: Chat) {
+  chat.button.textContent = chat.title || chat.text.trim().split("\n")[0] || "New chat";
+}
+
+function renameChat(chat: Chat) {
+  rename(chat.button.textContent, title => {
+    chat.title = title;
+    chat.button.textContent = title;
+    remember();
+  });
+}
+
 function addChat(): Chat {
   const button = document.createElement("button");
   button.type = "button";
   button.textContent = "New chat";
   const chat: Chat = {
-    id: crypto.randomUUID(), button, text: prompt.value, model: defaultModel,
+    id: crypto.randomUUID(), button, title: null, text: prompt.value, model: defaultModel,
     body: document.createElement("div"), scroll: null,
   };
   allChats.push(chat);
   button.onclick = () => { select(chat); };
-  const row = document.createElement("li");
-  row.append(button);
-  chats.prepend(row);
+  chats.prepend(sidebarRow(button, () => { renameChat(chat); }));
   button.setAttribute("aria-current", "page");
   transcript.replaceChildren(chat.body);
   layout.observe(chat.body);
@@ -239,7 +253,7 @@ prompt.oninput = () => {
   if (active) {
     active.text = prompt.value;
     if (!active.body.childElementCount) {
-      active.button.textContent = active.text.trim().split("\n")[0] || "New chat";
+      labelDraft(active);
     }
   }
   refresh();
@@ -491,7 +505,7 @@ function moveInSidebar(previous: boolean) {
 }
 
 document.addEventListener("keydown", event => {
-  if (picker.open || switcher.open || event.isComposing) return;
+  if (document.querySelector("dialog[open], :popover-open") || event.isComposing) return;
   const primary = event.ctrlKey || event.metaKey;
   if (primary && !event.altKey && !event.shiftKey && event.code === "KeyK") {
     event.preventDefault();
@@ -501,7 +515,10 @@ document.addEventListener("keydown", event => {
   if (primary && event.altKey && !event.shiftKey) {
     const previous = event.code === "BracketLeft" || event.code === "ArrowLeft";
     const next = event.code === "BracketRight" || event.code === "ArrowRight";
-    if (previous || next) {
+    if (event.code === "KeyR" && active) {
+      event.preventDefault();
+      if (!event.repeat) renameChat(active);
+    } else if (previous || next) {
       event.preventDefault();
       moveInSidebar(previous);
     } else if (event.code === "KeyA" && pending?.approval && !pending.stopping) {

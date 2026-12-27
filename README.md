@@ -7,6 +7,9 @@ its items with **Ctrl+Alt+Left** and **Ctrl+Alt+Right** or the same
 modifiers with **[** and **]**. The shortcuts work with the sidebar closed.
 Click **Search** or press **Ctrl+K** to find a title or draft in this window.
 Use the arrow keys and Enter to switch, or Escape to return to the editor.
+Open **•••** on a chat and choose **Rename**, or use **Ctrl+Alt+R** on
+the current chat. Press Enter to save or Escape to cancel. A custom title
+is independent of the first line of your draft.
 
 Unsent new chats reopen with the app. The local draft file holds the text,
 model names and which draft was selected. Clear the text to remove a saved

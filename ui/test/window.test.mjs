@@ -360,6 +360,36 @@ async function checkFormattedReply(page, prompt, fixture) {
   }
 }
 
+async function checkRename(page, editor) {
+  await editor.press("Control+Alt+r");
+  const title = page.getByRole("textbox", { name: "Chat title" });
+  assert.equal(await title.inputValue(), "Written while offline");
+  await title.fill("Canceled title");
+  await title.press("Escape");
+  assert.equal(await editor.inputValue(), "Written while offline");
+  await page.getByRole("button", { name: "Show sidebar" }).click();
+  const first = page.getByRole("listitem").filter({ hasText: "First draft" });
+  await first.hover();
+  await first.getByRole("button", { name: "Chat options" }).click();
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  assert.equal(await title.inputValue(), "First draft");
+  await title.fill("   ");
+  assert.ok(await page.getByRole("button", { name: "Save" }).isDisabled());
+  await title.fill("  Notes for later  ");
+  if (process.env.ASSISTANT_SCREENSHOT) {
+    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../rename.png"), scale: "css" });
+  }
+  await title.press("Enter");
+  await page.getByRole("button", { name: "Notes for later" }).waitFor();
+  assert.equal(await editor.inputValue(), "Written while offline");
+  assert.equal(await page.locator("#filename").textContent(), "private.txt");
+  await page.keyboard.press("Control+k");
+  const search = page.getByRole("combobox", { name: "Search chats" });
+  await search.fill("Notes for later");
+  await page.getByRole("option", { name: "Notes for later" }).waitFor();
+  await search.press("Escape");
+}
+
 async function checkDraftFailure(page, editor, path) {
   // Wait until the preceding edit is on disk. Block replacement in this
   // disposable profile without relying on administrator or ACL behavior.
@@ -372,6 +402,7 @@ async function checkDraftFailure(page, editor, path) {
   await rename(path, previous);
   await mkdir(path);
   await editor.fill("Still here");
+  assert.equal(await page.getByRole("button", { name: "Notes for later" }).count(), 1);
   const warning = page.getByRole("alert");
   await warning.getByText(/Couldn’t save drafts/).waitFor();
   assert.equal(await editor.inputValue(), "Still here");
@@ -586,6 +617,7 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
     name: "private.txt", mimeType: "text/plain", buffer: Buffer.from("excluded-attachment"),
   });
   await page.locator("#filename").getByText("private.txt").waitFor();
+  await checkRename(page, prompt);
   const count = fixture.exchanges.length;
   await desktop.close();
   const path = join(profile, "state", "drafts.json");
@@ -604,7 +636,7 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   await editor.press("Backspace");
   assert.equal(await editor.inputValue(), "");
   assert.equal(await second.page.getByRole("button", { name: "Written while offline" }).count(), 0);
-  await second.page.getByRole("button", { name: "First draft" }).click();
+  await second.page.getByRole("button", { name: "Notes for later" }).click();
   assert.equal(await editor.inputValue(), "First draft\nline two");
   await checkDraftFailure(second.page, editor, path);
   await second.close();
