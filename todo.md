@@ -6,10 +6,10 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Launch a tested, self-contained Windows release by opening the executable.
-Build the optimized binary and exercise a copy outside the build tree with
-the same isolated desktop suite. Check for missing runtime dependencies and
-verify the Windows GUI subsystem. Keep build products out of Git.
+Choose multiple source files for a single question. Show each filename
+and let the user remove just one. Keep the 64 KB total text budget, avoid
+duplicate paths, and give approved commands the same snapshots shown to the
+model. Test invalid input, cancellation, per-chat isolation and real reads.
 
 ## Where to resume
 
@@ -46,7 +46,9 @@ equivalents and Ctrl+Alt+A for the next chat waiting for approval.
 Long replies can be read while streaming. Scroll to bottom resumes following.
 Delete via the sidebar or Ctrl+Shift+Delete with confirmation. The Rust
 server acknowledges removal, then the UI updates draft storage.
-Check Actions and PR feedback after each commit. Green through 99d0c18.
+Use tools/build-portable.ps1 to build and exercise the Windows ZIP from
+an isolated directory. Last verified with app features through c8aff9a.
+Check Actions and PR feedback after each commit. Green through 317da8d.
 The real WebView2 test uses a temporary standard
 user on disposable GitHub runners, with its own profile. Verify each push.
 

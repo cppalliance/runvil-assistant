@@ -11,7 +11,25 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 
-const binary = fileURLToPath(new URL("../../target/debug/runvil-assistant.exe", import.meta.url));
+async function executable(profile) {
+  if (process.env.ASSISTANT_TEST_PORTABLE !== "1") {
+    return fileURLToPath(new URL("../../target/debug/runvil-assistant.exe", import.meta.url));
+  }
+  const archive = fileURLToPath(new URL("../../target/runvil-assistant-windows.zip", import.meta.url));
+  const folder = join(profile, "Runvil Assistant");
+  execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
+    "$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.IO.Compression.FileSystem; " +
+    "[System.IO.Compression.ZipFile]::ExtractToDirectory($env:TEST_PACKAGE, $env:TEST_FOLDER)"],
+  { windowsHide: true, env: { ...process.env, TEST_PACKAGE: archive, TEST_FOLDER: folder } });
+  assert.deepEqual(await readdir(folder), ["runvil-assistant.exe"]);
+  const binary = join(folder, "runvil-assistant.exe");
+  const image = await readFile(binary);
+  const header = image.readUInt32LE(0x3c);
+  assert.equal(image.readUInt32LE(header), 0x4550, "Expected a Windows executable");
+  // The subsystem field has the same offset in PE32 and PE32+.
+  assert.equal(image.readUInt16LE(header + 24 + 68), 2, "Expected a GUI app without a console");
+  return binary;
+}
 
 async function listen(server) {
   server.listen(0, "127.0.0.1");
@@ -509,12 +527,13 @@ async function checkDraftFailure(page, editor, path) {
   assert.match(await readFile(path, "utf8"), /Still here after recovery/);
 }
 
-async function start(cleanup, profile, fixture) {
+async function start(cleanup, profile, fixture, binary) {
   const webview = await mkdtemp(join(profile, "browser-"));
   const reservation = createServer();
   const port = await listen(reservation);
   await new Promise(resolve => reservation.close(resolve));
   const app = spawn(binary, [], {
+    cwd: profile,
     env: {
       ...process.env,
       RUNVIL_CREDENTIALS_DIR: join(profile, "vault"),
@@ -558,7 +577,8 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
     for (const stop of cleanup) await stop();
     await rm(profile, { force: true, recursive: true, maxRetries: 5, retryDelay: 150 });
   });
-  const desktop = await start(cleanup, profile, fixture);
+  const binary = await executable(profile);
+  const desktop = await start(cleanup, profile, fixture, binary);
   const { page } = desktop;
   const prompt = page.getByRole("textbox", { name: "Message" });
   if (process.env.ASSISTANT_SCREENSHOT) await page.screenshot({ path: process.env.ASSISTANT_SCREENSHOT });
@@ -726,7 +746,7 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   const contents = await readFile(path, "utf8");
   assert.doesNotMatch(contents, /private.txt|excluded-attachment|Hello there|printf|café|sk-or-test/);
   assert.match(contents, /Written while offline/);
-  const second = await start(cleanup, profile, fixture);
+  const second = await start(cleanup, profile, fixture, binary);
   const editor = second.page.getByRole("textbox", { name: "Message" });
   assert.equal(await editor.inputValue(), "Written while offline");
   assert.equal(await second.page.locator("#model-name").textContent(), "openrouter/vendor/swift");

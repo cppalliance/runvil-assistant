@@ -1,5 +1,10 @@
 # Runvil Assistant
 
+On Windows, extract `runvil-assistant-windows.zip` to a folder and
+double-click **runvil-assistant.exe**. The app uses the system WebView2
+runtime. Keep the executable anywhere you like. Drafts live in the app's
+local data directory.
+
 Open the desktop app, type a draft, and start another with **New chat** or
 **Ctrl+N**. Select a draft in the sidebar to return to it.
 Use **Ctrl+B** or **Ctrl+Shift+S** to toggle the sidebar. Move between
@@ -90,7 +95,7 @@ the script, result and exit code. Hover over a line or use Tab to reach
 and error, adding a final newline when needed. Denials appear separately.
 Closing a disclosure doesn't change anything that ran.
 
-## Run on Windows
+## Build on Windows
 
 Install stable Rust with the MSVC toolchain, Visual Studio C++ build tools,
 WebView2 and Node.js 24. From the repository root run
@@ -103,6 +108,12 @@ cargo run --locked
 Cargo builds and embeds the TypeScript UI. The executable starts its own
 loopback server and opens a Tauri window. Run `cargo build --locked --release`
 to produce `target/release/runvil-assistant.exe`. Node.js is only needed to build.
+
+For a portable build, run `.\tools\build-portable.ps1` after installing
+the UI dependencies. It creates `target/runvil-assistant-windows.zip`,
+extracts the single executable into an isolated directory, verifies that
+it uses the Windows GUI subsystem and exercises it twice. Use the ZIP
+after the script reports that verification passed.
 
 ## Check a change
 
