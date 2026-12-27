@@ -8,7 +8,7 @@ use std::time::Duration;
 use crate::{Activity, ModelSettings, Question, activity};
 use assistant_plugins::Tools;
 use runvil_keys::KeyStore;
-use runvil_types::{InferenceStopReason, Message, StreamDelta};
+use runvil_types::{Error, ErrorCode, InferenceStopReason, Message, StreamDelta};
 use tokio::sync::mpsc;
 
 /// Saved role names and model selectors. Reading the settings does not
@@ -40,6 +40,37 @@ pub struct Answer {
     pub tokens: Option<u32>,
     /// Effective context window in tokens, if known for this deployment.
     pub window: Option<u32>,
+}
+
+const TIMEOUT: &str = "The model timed out. The provider may have processed the request.";
+
+// Only fixed messages cross the socket. Runvil's diagnostic can include
+// provider response bodies, URLs, or fragments of the original prompt.
+fn request_failure(error: &Error) -> &'static str {
+    if error.provider_rejection_status().is_some() {
+        return "The provider denied access. Check your credentials and model access in Runvil.";
+    }
+    match error.code {
+        ErrorCode::ContextOverflow | ErrorCode::ContextExhausted => {
+            "This chat reached the model’s context limit. Shorten your request, choose a model with a larger context window or start a new chat."
+        }
+        ErrorCode::QuotaExhausted => {
+            "You’ve reached the provider’s usage limit. Check your quota or choose another provider."
+        }
+        ErrorCode::RateLimited => "The provider is rate limiting requests. Try again later.",
+        ErrorCode::Overloaded => "The provider is at capacity. Try again later or switch models.",
+        ErrorCode::Refused => {
+            "The provider declined this request. Revise your message before trying again."
+        }
+        ErrorCode::Timeout => TIMEOUT,
+        ErrorCode::Transport => {
+            "The connection to the provider failed. Check your connection before trying again."
+        }
+        ErrorCode::Rejected => {
+            "The model request failed. Check your message, attachments and model settings."
+        }
+        _ => "The model request failed. Check your connection and model settings.",
+    }
 }
 
 impl Conversation {
@@ -89,10 +120,8 @@ impl Conversation {
                 }));
             let response = tokio::time::timeout(Duration::from_secs(300), request)
                 .await
-                .map_err(|_| "The model timed out. The provider may have processed the request.")?
-                .map_err(
-                    |_| "The model request failed. Check your connection and model settings.",
-                )?;
+                .map_err(|_| TIMEOUT)?
+                .map_err(|error| request_failure(&error))?;
             let calls = response.pending_calls();
             if !calls.is_empty() {
                 progress
@@ -137,6 +166,27 @@ impl Conversation {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recovery_guidance_uses_codes_without_repeating_provider_text() {
+        for (code, advice) in [
+            (ErrorCode::ContextOverflow, "context limit"),
+            (ErrorCode::ContextExhausted, "context limit"),
+            (ErrorCode::QuotaExhausted, "quota"),
+            (ErrorCode::RateLimited, "later"),
+            (ErrorCode::Overloaded, "switch models"),
+            (ErrorCode::Refused, "Revise"),
+            (ErrorCode::Timeout, "may have processed"),
+            (ErrorCode::Transport, "connection"),
+            (ErrorCode::Rejected, "attachments"),
+            (ErrorCode::Unavailable, "settings"),
+        ] {
+            let error = Error::from_text(code, "private provider text containing context length");
+            let message = request_failure(&error);
+            assert!(message.contains(advice));
+            assert!(!message.contains("private"));
+        }
+    }
 
     #[tokio::test]
     async fn invalid_turns_do_not_enter_history() {

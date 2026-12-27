@@ -63,7 +63,7 @@ async function provider(t) {
   let commands = [];
   let progress;
   let pauseNext = false;
-  let failNext = false;
+  let failNext;
   const server = createServer(async (req, res) => {
     if (req.method === "GET" && req.url === "/v1/models") {
       listings.push(res);
@@ -87,8 +87,9 @@ async function provider(t) {
     for await (const chunk of req) body.push(chunk);
     exchanges.push({ path: req.url, ...JSON.parse(Buffer.concat(body)), res });
     if (failNext) {
-      failNext = false;
-      res.writeHead(400).end("sensitive test error: should never appear");
+      const { status, detail } = failNext;
+      failNext = undefined;
+      res.writeHead(status).end("sensitive test error: should never appear " + detail);
       return;
     }
     res.writeHead(200, { "Content-Type": "text/event-stream" });
@@ -125,7 +126,7 @@ async function provider(t) {
     requestCommands(...scripts) { commands = scripts; },
     announce(message, ...scripts) { progress = message; commands = scripts; },
     pause() { pauseNext = true; },
-    fail() { failNext = true; },
+    fail(status = 400, detail = "") { failNext = { status, detail }; },
     preview(content) {
       const chunk = { choices: [{ index: 0, delta: { content }, finish_reason: null }] };
       exchanges.at(-1).res.write("data: " + JSON.stringify(chunk) + "\n\n");

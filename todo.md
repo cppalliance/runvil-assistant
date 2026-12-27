@@ -8,7 +8,7 @@ runvil-engine or runvil-harness. Record gaps for the owner here.
 
 For every commit run the AGENTS.md Rust and frontend checks, plus
 `npm test --prefix ui -- <suite>` for each changed gesture (see README).
-This includes the short real desktop smoke. Current suites: code, files, paste, sidebar, unread,
+This includes the short real desktop smoke. Current suites: code, failures, files, paste, sidebar, unread,
 reconnect, recovery, projects, window, smoke. Add focused files instead of growing smoke.
 Full `npm test --prefix ui` for test infrastructure or unclear scope.
 CI push = smoke + Rust and UI checks. Full on PR, nightly, manual
@@ -17,34 +17,29 @@ and portable ZIP. On this machine ~3s smoke, ~7s smoke plus paste,
 
 ## Current story
 
-When a long request exceeds a model's context window, explain what
-the user can do without losing the prompt, attachments or prior turns.
-Inspect Codex wording and Runvil's typed failures. Exercise recovery
-in the desktop with the provider fixture. Never expose provider bodies.
+Bookmark an important turn without leaving your draft. In a wide chat,
+hover a marker, choose Bookmark turn and switch chats. Confirm the dot
+and bookmarked label return with the chat. ArrowRight reaches the preview
+action and Escape returns to the mark. Check removal and drag navigation.
 
 ## Verified state
 
 See README.md for how to run the app and full features. Desktop tests
 redirect RUNVIL_ASSISTANT_DATA_DIR and use a local provider fixture
 through runvil-client. No live provider calls. Run tools/build-portable.ps1
-for an extracted ZIP test. Latest fully verified ZIP was at 8e1502a.
-Packaging 7613c40 exposed a regression in unread accessibility after the
-reply recovery change. The dot stayed but cleanup erased aria-description.
-Only a waiting approval now clears its description. Repackage after testing
-the provider guidance.
+for an extracted ZIP test. All 11 passed after the unread fix and provider
+guidance, before bookmarks. Runvil typed errors now distinguish context
+limits, credential rejection, quota and other failures. The failures suite
+checks a shorter request preserves earlier exchanges and attachments.
+See target/limit.png.
 The files suite proves that the first provider request receives only
 metadata for On request files. Only approved line 2 reached the provider.
 Denied Read and Shell, sticky privacy after removal and large pastes passed.
 Text limit 1 MiB, direct sharing up to 64 KiB. See target/large-files.png.
-The Hello handshake recovers one last committed reply by thread and
-turn ID. Restores only the matching data, preserves edits made offline.
-The recovery suite drops a final answer and verifies partial reply history
-and that a retyped identical draft is kept. Delete clears saved replies.
-Socket owner retries a broken authenticated connection three times with
-jitter, then offers manual recovery. Failed initial launches stay manual.
-Reconnect suite drops a live tool review, verifies no replay, previous history,
-manual retry and draft safety. Window and projects passed after scoping
-the shared approval tooltip check to its chat button.
+A window keeps one committed reply for reconnect by chat and turn ID.
+Recovery preserves offline edits. Three bounded socket retries never
+replay prompts, approvals or tool calls. A failed first launch stays manual.
+Unread tests include the screen reader description after tool review.
 Edit → Paste now uses the Ctrl+V long-text card. The paste test verifies
 undo, retry and stale permission results when switching identical drafts.
 See README and focused suites for copy, sidebar, unread and paste.
@@ -70,7 +65,7 @@ for all controls and activity. Attachments, quoted passages and completed
 exchanges stay in memory. First message drafts, theme, sidebar sections
 and registered projects persist locally.
 Never wait for GHA. Track exact SHAs while continuing development.
-Green through 7613c40, no PR. Check HEAD (unread description).
+Green through 7613c40, no PR. Check b9cbf17 and HEAD (provider errors).
 
 ## VibeLight
 

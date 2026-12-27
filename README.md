@@ -118,6 +118,13 @@ Press **Enter** to send or **Shift+Enter** for a new line. The button becomes
 **Stop** while a reply streams. If you see **Incomplete**, the model stopped
 early. The next message still includes the visible reply. You can ask
 the model to continue. A failed or canceled turn stays out of follow-ups.
+If the chat reaches the model’s context limit, shorten the request,
+remove attachments or select a model with a larger context window.
+You can also start a new chat. Assistant keeps the current chat intact.
+A rejected credential, a temporary rate limit and an exhausted quota
+each show different guidance. The app keeps provider error bodies out
+of the chat.
+
 Retrying starts a new turn with fresh approvals and may use the provider
 again. Stopping cannot undo provider usage. On a failure or cancellation
 the app restores your prompt if you haven't started another one. A lost
