@@ -179,6 +179,24 @@
   textarea:focus-visible { outline: none; }
   .composer:has(textarea:focus-visible) { outline: 1px solid var(--secondary); }
 
+  .file:not([hidden]) {
+    display: flex;
+    align-items: center;
+    width: fit-content;
+    max-width: 100%;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    margin-block-end: 10px;
+    padding: 6px 12px;
+    font-size: 14px;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+  }
+
+  .composer .file:not([hidden]) { padding: 2px 2px 2px 12px; }
+  .file button, #attach { flex: none; }
+  #attach:disabled { opacity: 0.5; }
+
   .actions {
     display: flex;
     align-items: center;

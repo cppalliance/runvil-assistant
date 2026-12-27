@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use assistant_chat::Conversation;
+use assistant_chat::{Conversation, Question};
 use axum::extract::ws::{Message, WebSocket};
 use tokio::sync::{Mutex, mpsc, watch};
 use tokio::time;
@@ -67,12 +67,17 @@ async fn session(socket: &mut WebSocket, chats: Histories, token: String) -> Opt
             id,
             model,
             prompt,
+            file,
         } = receive(socket).await?
         else {
             continue;
         };
         if id.is_empty() || id.len() > 64 || thread.is_empty() || thread.len() > 64 {
             return None;
+        }
+        let mut question = Question::new(prompt);
+        if let Some(file) = file {
+            question = question.with_file(file.name, file.text);
         }
         let event = {
             let Ok(mut histories) = chats.try_lock() else {
@@ -91,7 +96,7 @@ async fn session(socket: &mut WebSocket, chats: Histories, token: String) -> Opt
                 histories.entry(thread).or_default(),
                 id,
                 model,
-                prompt,
+                question,
             )
             .await?
         };
@@ -104,11 +109,11 @@ async fn turn(
     chat: &mut Conversation,
     id: String,
     model: String,
-    prompt: String,
+    question: Question,
 ) -> Option<Event> {
     let (tx, mut rx) = mpsc::channel(128);
     let saturated = AtomicBool::new(false);
-    let answer = chat.ask(model, prompt, move |piece| {
+    let answer = chat.ask(model, question, move |piece| {
         // A slow webview must not block inference. On overflow, pause previews
         // until the authoritative answer arrives rather than showing fragments.
         if !saturated.load(Ordering::Relaxed) && tx.try_send(piece).is_err() {

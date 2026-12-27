@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::Question;
 use runvil_client::Model;
 use runvil_keys::KeyStore;
 use runvil_types::{InferenceStopReason, Message, StreamDelta};
@@ -45,12 +46,10 @@ impl Conversation {
     pub async fn ask(
         &mut self,
         selector: String,
-        prompt: String,
+        question: Question,
         preview: impl Fn(String) + Send + Sync + 'static,
     ) -> Result<Answer, &'static str> {
-        if prompt.trim().is_empty() {
-            return Err("Enter a message first.");
-        }
+        let message = question.message()?;
         if selector.trim().is_empty() {
             return Err("Choose a model first.");
         }
@@ -66,7 +65,7 @@ impl Conversation {
         .map_err(|_| "Could not load Runvil settings.")??;
 
         let mut messages = self.history.clone();
-        messages.push(Message::user(prompt));
+        messages.push(message);
         let request = model.infer(&messages).on_event(Arc::new(move |event| {
             if let Some(StreamDelta::Text(text)) = event.into_delta()
                 && !text.is_empty()
@@ -102,7 +101,7 @@ mod tests {
         let mut chat = Conversation::default();
         for (model, text) in [(" ", "Hello"), ("openai/model", " ")] {
             assert!(
-                chat.ask(model.to_owned(), text.to_owned(), |_| {})
+                chat.ask(model.to_owned(), Question::new(text.to_owned()), |_| {})
                     .await
                     .is_err()
             );

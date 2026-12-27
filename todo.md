@@ -6,19 +6,26 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Attach a small source file from the composer so a question can refer to real
-code. Show its name and remove action. Send only on explicit submission.
-Keep it with its chat. Clear on success or restore after failure. Validate
-size, UTF-8, cancellation and thread isolation against the local fixture.
-Use a Runvil message for the input. Never send the local path.
+See exactly what a shell plugin does. Use the existing Bashkit plugin in
+an isolated virtual filesystem with no host access. Show a command for
+approval before running it and allow denial or Stop. Display the real
+command and output, with a dim expandable “Ran 1 command” group. Inspect
+Codex first. Never use the system shell as a replacement.
+
+Investigate the standalone plugin loader and runvil-plugin contract.
+runvil-plugin-bashkit HEAD e4c3ed6 is on GitHub. Verify the dependency graph
+before use. No runner or engine. If blocked, note the precise gap and do
+an independent story.
 
 ## Where to resume
 
 The desktop can send and stop streaming requests, switch drafts, keep
 completed exchanges in memory and recover the composer on errors. The
-picker lists saved Runvil roles and recent choices as well as manual entry. Completed answers support Markdown,
-tables and code with copy and wrapping. Links and images stay inert. Tests use a local HTTP provider via
-the actual Runvil client. No live provider calls. See README.md for commands.
+picker lists saved Runvil roles and recent choices as well as manual entry.
+The composer accepts one explicit UTF-8 file up to 64 KB. Completed
+answers support Markdown, tables and code with copy and wrapping. Links
+and images stay inert. Tests use a local HTTP provider via the Runvil
+client. No live provider calls. See README.md for commands.
 Check Actions and PR feedback after each commit. The first hosted runs passed
 Rust but WebView2 did not open its debugger on the elevated runner.
 Check the basic-user test launcher on the model selector push. Keep full
@@ -49,7 +56,6 @@ and transitions in the running app.
 
 - Resume a conversation and recover drafts after relaunch.
 - Improve per-turn activity, copy answers and inspect model usage.
-- Run a plugin with permission, inspect grouped activity and shell output.
 - Leave GitHub login and other expensive optional integrations until late.
 
 Re-rank after each delivery and remove completed items.

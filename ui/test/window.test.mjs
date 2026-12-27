@@ -65,6 +65,34 @@ async function provider(t) {
   };
 }
 
+async function checkAttachment(page, fixture) {
+  async function attach(buffer) {
+    const opened = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "Attach file" }).click();
+    const picker = await opened;
+    await picker.setFiles({ name: "example.rs", mimeType: "text/plain", buffer });
+  }
+  const send = page.getByRole("button", { name: "Send", exact: true });
+  await attach(Buffer.from([0xff, 0x00]));
+  await page.getByText("Choose a readable UTF-8 text file.").waitFor();
+  assert.ok(await send.isDisabled());
+  await attach(Buffer.alloc(65537));
+  await page.getByText("Choose a file of 64 KB or less.").waitFor();
+  await page.getByRole("button", { name: "Dismiss" }).click();
+  const selected = page.locator("#filename");
+  await attach(Buffer.from("wrong file"));
+  await selected.getByText("example.rs", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Remove attachment" }).click();
+  assert.ok(await selected.isHidden());
+  await attach(Buffer.from("fn café() {}"));
+  await selected.getByText("example.rs", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "First draft" }).click();
+  assert.ok(await selected.isHidden());
+  await page.getByRole("button", { name: "Hello there" }).click();
+  assert.equal(await selected.textContent(), "example.rs");
+  assert.equal(fixture.exchanges.length, 3);
+}
+
 async function checkFormattedReply(page, prompt, fixture) {
   // Use an isolated clipboard double so the test never changes the user's clipboard.
   await page.evaluate(() => {
@@ -204,11 +232,19 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   if (process.env.ASSISTANT_SCREENSHOT) {
     await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../chat.png") });
   }
+  await checkAttachment(page, fixture);
   await prompt.press("Enter");
   await activity.getByText(/model request failed/i).waitFor();
   assert.equal(await prompt.inputValue(), "Already writing");
   assert.doesNotMatch(await page.locator("body").textContent(), /sensitive test error/);
+  assert.equal(await page.locator("#filename").textContent(), "example.rs");
+  const sent = JSON.stringify(fixture.exchanges[3].messages.at(-1));
+  assert.match(sent, /Attached file: example.rs/);
+  assert.match(sent, /fn café/);
+  assert.doesNotMatch(sent, /wrong file|fakepath/);
   await checkFormattedReply(page, prompt, fixture);
+  assert.ok(await page.locator("#selected").isHidden());
+  assert.equal(await page.locator(".question .file").count(), 2);
   await page.getByRole("button", { name: "New chat" }).click();
   await page.getByTitle("Select model").click();
   await page.getByRole("button", { name: /vendor\/fixture.*Recent/i }).click();

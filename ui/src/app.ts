@@ -1,3 +1,6 @@
+import { describe, read } from "./attachment";
+import type { Selection } from "./attachment";
+import type { Attachment } from "./protocol";
 import { connect } from "./connection";
 import { renderAnswer } from "./markdown";
 import type { Event } from "./protocol";
@@ -31,6 +34,11 @@ const transcript = element("transcript", HTMLElement);
 const send = element("send", HTMLButtonElement);
 const retry = element("retry", HTMLButtonElement);
 const status = element("connection", HTMLElement);
+const attach = element("attach", HTMLButtonElement);
+const fileInput = element("source", HTMLInputElement);
+const selected = element("selected", HTMLElement);
+const filename = element("filename", HTMLElement);
+const remove = element("remove", HTMLButtonElement);
 const picker = element("picker", HTMLDialogElement);
 const model = element("model", HTMLInputElement);
 const choose = element("choose", HTMLButtonElement);
@@ -43,12 +51,14 @@ type Chat = {
   button: HTMLButtonElement;
   body: HTMLElement;
   scroll: number | null;
+  selection?: Selection;
 };
 
 type Pending = {
   id: string;
   chat: Chat;
   prompt: string;
+  file: Attachment | null;
   started: number;
   view: ReturnType<typeof turn>;
   stopping: boolean;
@@ -68,7 +78,14 @@ function refresh() {
   send.title = running ? "Stop" : "Send";
   send.setAttribute("aria-label", send.title);
   send.classList.toggle("stop", running);
-  send.disabled = !online || (pending ? !running || stopping : !prompt.value.trim());
+  const selection = active?.selection;
+  selected.hidden = !selection;
+  const label = selection ? describe(selection) : "";
+  if (filename.textContent !== label) filename.textContent = label;
+  remove.setAttribute("aria-label", selection?.kind === "failed" ? "Dismiss" : "Remove attachment");
+  attach.disabled = !!selection && selection.kind !== "failed";
+  const blocked = selection && selection.kind !== "ready";
+  send.disabled = !online || (pending ? !running || stopping : !!blocked || !prompt.value.trim());
   choose.disabled = running;
   modelName.textContent = active?.model || defaultModel || "Choose model";
   status.textContent = online
@@ -87,6 +104,7 @@ function select(chat?: Chat) {
   }
   active = chat;
   active?.button.setAttribute("aria-current", "page");
+  prompt.setCustomValidity("");
   prompt.value = chat?.text ?? "";
   transcript.replaceChildren(...(chat ? [chat.body] : []));
   transcript.hidden = !chat?.body.childElementCount;
@@ -114,6 +132,7 @@ function addChat(): Chat {
 }
 
 prompt.oninput = () => {
+  prompt.setCustomValidity("");
   if (!active && prompt.value.trim()) active = addChat();
   if (active) {
     active.text = prompt.value;
@@ -122,6 +141,29 @@ prompt.oninput = () => {
     }
   }
   refresh();
+};
+
+attach.onclick = () => { fileInput.click(); };
+fileInput.onchange = () => {
+  const file = fileInput.files?.[0];
+  fileInput.value = "";
+  if (!file) return;
+  active ??= addChat();
+  const chat = active;
+  const reading: Selection = { kind: "reading", name: file.name };
+  chat.selection = reading;
+  refresh();
+  prompt.focus();
+  void read(file).then(selection => {
+    if (chat.selection !== reading) return;
+    chat.selection = selection;
+    if (chat === active) refresh();
+  });
+};
+remove.onclick = () => {
+  if (active) delete active.selection;
+  refresh();
+  prompt.focus();
 };
 
 function useModel(selector: string) {
@@ -204,10 +246,17 @@ function submit() {
   }
   const id = crypto.randomUUID();
   const text = active.text;
-  if (!transmit({ kind: "ask", thread: active.id, id, model: selector, prompt: text })) return;
+  const file = active.selection?.kind === "ready" ? active.selection.file : null;
+  if (new TextEncoder().encode(text).length > 65536) {
+    prompt.setCustomValidity("Shorten your message to 64 KB or less.");
+    prompt.reportValidity();
+    return;
+  }
+  if (!transmit({ kind: "ask", thread: active.id, id, model: selector, prompt: text, file })) return;
+  delete active.selection;
   active.model = selector;
-  const view = turn(text, selector);
-  pending = { id, chat: active, prompt: text, started: performance.now(), view, stopping: false };
+  const view = turn(text, selector, file?.name);
+  pending = { id, chat: active, prompt: text, file, started: performance.now(), view, stopping: false };
   active.body.append(view.row);
   transcript.hidden = false;
   prompt.value = active.text = "";
@@ -220,8 +269,9 @@ function finish(label: string, restore: boolean) {
   if (!pending) return;
   const { view, chat } = pending;
   view.status.textContent = label;
-  if (restore && !chat.text) {
+  if (restore && !chat.text && !chat.selection) {
     chat.text = pending.prompt;
+    if (pending.file) chat.selection = { kind: "ready", file: pending.file };
     if (chat === active) prompt.value = chat.text;
   }
   pending = undefined;

@@ -14,7 +14,8 @@ use tokio::sync::watch;
 use crate::{assets, session};
 
 const SOCKET_PATH: &str = "/socket";
-const MAX_COMMAND: usize = 512 * 1024;
+// Two 64 KiB inputs, even with six-byte JSON escapes, fit in one frame.
+const MAX_COMMAND: usize = 1024 * 1024;
 
 /// A reserved loopback address for one desktop session.
 pub struct Server {

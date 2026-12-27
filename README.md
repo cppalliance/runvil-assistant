@@ -19,6 +19,10 @@ request. Stopping cannot undo provider usage. On a failure or cancellation
 the app restores your prompt if you haven't started another one. A lost
 connection can leave the outcome uncertain. Reconnect does not resend.
 
+Use **+** to attach one UTF-8 text file up to 64 KB. The app reads a snapshot.
+Remove it with **×** before sending to keep it out of the request. Sending
+includes the filename and contents in this conversation's model context.
+
 Completed answers support Markdown, including tables and fenced code. Use
 **Copy code** for the original code or **Enable word wrap** to read long
 lines. Links and images are displayed as text.

@@ -5,6 +5,14 @@ use serde::{Deserialize, Serialize};
 #[derive(Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
+pub(super) struct Attachment {
+    pub(super) name: String,
+    pub(super) text: String,
+}
+
+#[derive(Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub(super) enum Command {
     Ask {
@@ -12,6 +20,7 @@ pub(super) enum Command {
         id: String,
         model: String,
         prompt: String,
+        file: Option<Attachment>,
     },
     Stop {
         id: String,
@@ -52,7 +61,8 @@ mod tests {
     #[test]
     fn frontend_contract_is_current() {
         let source = format!(
-            "// Generated from assistant-server/src/protocol.rs.\nexport {}\nexport {}\n",
+            "// Generated from assistant-server/src/protocol.rs.\nexport {}\nexport {}\nexport {}\n",
+            Attachment::decl(),
             Command::decl(),
             Event::decl()
         );
