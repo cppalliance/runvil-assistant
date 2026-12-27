@@ -881,7 +881,7 @@ async function checkDraftFailure(page, editor, path) {
   await editor.fill("Still here");
   assert.equal(await page.getByRole("button", { name: "Notes for later" }).count(), 1);
   const warning = page.getByRole("alert");
-  await warning.getByText(/Couldn’t save drafts/).waitFor();
+  await warning.getByText(/Couldn’t save drafts.*next edit will retry.*Copy any changes before closing/).waitFor();
   assert.equal(await editor.inputValue(), "Still here");
   assert.match(await readFile(previous, "utf8"), /First draft/);
   await rmdir(path);

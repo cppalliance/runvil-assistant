@@ -6,9 +6,10 @@ runvil-engine or runvil-harness. Record gaps for the owner here.
 
 ## Current story
 
-Explain when closing fails to save the most recent draft changes (S2).
-Don't expose a filesystem path. Preserve the error kind and underlying
-cause. Confirm a successful retry prevents any shutdown warning.
+Give useful recovery advice for failed project searches (P1).
+A missing subpath or junction should ask to check the path. Reserve
+reopen advice for a missing root. Exercise retry of a valid path and
+inspect the failed search details. Check P2–3 in the same plugin path.
 
 ## Verified state
 
@@ -16,6 +17,9 @@ See README.md for how to run the app and full features. Desktop tests
 redirect RUNVIL_ASSISTANT_DATA_DIR and use a local provider fixture
 through runvil-client. No live provider calls. Run tools/build-portable.ps1
 for an extracted ZIP test. Last verified at 4ba8186.
+The final draft writer error now explains unsaved changes on close.
+Verify a permanently blocked replacement and the error kind, cause and
+redaction. The composer warns to copy changes. Repair and edit to retry.
 A missing profile directory now triggers the same Drafts unavailable
 warning as failed open. Typed messages still work. Add new project is
 disabled. Temporary Server sessions remain intentional. Verify corrupt
@@ -54,14 +58,14 @@ and registered projects persist locally.
 Check GitHub Actions and PR replies after each push. No PR at 4ba8186.
 Green there and for 0edb135 and 3d2b164 on retry. Old c2e2aa1 through
 d13a3af failed the narrow submenu test. Verified fixed from 17f90ec.
-Green through 06ad772. Check 772dec1, 9b5ba2d and unavailable drafts. CI runs desktop tests as a temporary standard user.
+Green through 772dec1. Check 9b5ba2d, 71b91ca and final save warning. CI runs desktop tests as a temporary standard user.
 
 ## VibeLight
 
 Ran cargo vibelight and reviewed all four outlines at 4ba8186, 50 commits
 after 7c15d22. Next due at offset 100 from 7c15d22, then every 50 commits.
-S1, D1, S3 and D2 addressed. Remaining items:
-- S2 and S4. Explain final save failures. Fix the server comment and
+S1–3, D1 and D2 addressed. Remaining items:
+- S4. Fix the server budget comment and
   test its 7 MiB allowance with all three 64 KiB text budgets and images.
 - P1–3. Distinguish an unavailable project from an unavailable subpath
   in Grant::open. Explain that timed out tools may have changed turn files.

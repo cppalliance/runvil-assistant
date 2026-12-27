@@ -67,7 +67,9 @@ is disabled until storage is available. Relaunch after restoring access.
 The app leaves unreadable files untouched. If Windows briefly blocks replacement,
 the app retries for up to 300 ms. If saving still fails, keep the window
 open. The next edit retries with your latest text. The warning clears
-after the app successfully replaces the draft file.
+after the app successfully replaces the draft file. If you must close
+while this warning is visible, copy any new text first. A failed final save
+can leave older drafts on disk, including ones you just deleted.
 
 ## Chat
 

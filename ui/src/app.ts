@@ -208,7 +208,7 @@ function draftWarning() {
   let message = "";
   if (!writable) message = "Drafts unavailable. This window will keep changes in memory.";
   else if (oversized) message = "Drafts are too large to save. Shorten or clear a draft.";
-  else if (unsaved) message = "Couldn’t save drafts. Keep this window open. Your next edit will retry.";
+  else if (unsaved) message = "Couldn’t save drafts. Your next edit will retry. Copy any changes before closing.";
   if (warning.textContent === message) return;
   warning.hidden = !message;
   warning.textContent = message;

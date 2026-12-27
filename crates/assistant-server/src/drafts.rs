@@ -226,6 +226,23 @@ impl Updates {
     }
 }
 
+// Add context only if the last save is still failing at shutdown. Keep
+// paths and draft contents out of the desktop's error dialog.
+#[derive(Debug)]
+struct UnsavedDrafts(io::Error);
+
+impl std::fmt::Display for UnsavedDrafts {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("The latest draft changes could not be saved. Older drafts may still appear when you reopen the app.")
+    }
+}
+
+impl std::error::Error for UnsavedDrafts {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&self.0)
+    }
+}
+
 pub(super) enum Storage {
     Memory,
     Unavailable,
@@ -271,7 +288,7 @@ pub(super) async fn start(storage: Storage) -> (Updates, tokio::task::JoinHandle
                 changed
             });
         }
-        last_write
+        last_write.map_err(|error| io::Error::new(error.kind(), UnsavedDrafts(error)))
     });
     (
         Updates {
@@ -405,6 +422,31 @@ mod tests {
         task.await.unwrap().unwrap();
         let (_, drafts) = Store::open(dir.path().into()).unwrap();
         assert_eq!(drafts.items[0].text, "latest");
+    }
+
+    #[tokio::test]
+    async fn closing_with_a_failed_write_explains_that_changes_were_not_saved() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("drafts.json");
+        let (mut updates, task) = start(Storage::Directory(dir.path().into())).await;
+        fs::create_dir(&path).unwrap();
+        updates.remember(Drafts::default());
+        updates.failure.changed().await.unwrap();
+        assert!(*updates.failure.borrow_and_update());
+        drop(updates);
+        let error = task.await.unwrap().unwrap_err();
+        let cause = error
+            .get_ref()
+            .unwrap()
+            .downcast_ref::<UnsavedDrafts>()
+            .unwrap();
+        assert_eq!(error.kind(), cause.0.kind());
+        assert!(
+            error
+                .to_string()
+                .contains("draft changes could not be saved")
+        );
+        assert!(!error.to_string().contains(dir.path().to_str().unwrap()));
     }
 
     #[test]

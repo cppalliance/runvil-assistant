@@ -27,7 +27,7 @@ impl Problem {
                 "Could not open Runvil Assistant.\n\n{error}\n\nClose this message and try launching again."
             ),
             Self::Shutdown(error) => {
-                format!("Runvil Assistant could not stop its local server cleanly.\n\n{error}")
+                format!("Runvil Assistant could not close cleanly.\n\n{error}")
             }
         }
     }
@@ -128,7 +128,8 @@ mod tests {
         assert!(failed.message().contains("window"));
         assert!(!failed.message().contains("cleanup"));
         let late = outcome(Ok(()), Err("timed out".into())).unwrap_err();
-        assert!(late.message().contains("could not stop"));
+        assert!(late.message().contains("could not close"));
+        assert!(late.message().contains("timed out"));
         assert!(!late.message().contains("Could not open"));
     }
 }
