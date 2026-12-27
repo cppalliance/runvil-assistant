@@ -254,7 +254,9 @@ async fn browsing_project_files_is_local_and_preserves_the_last_turn() {
         let elapsed = ready["restore"]["elapsedMs"].as_u64().unwrap();
         assert_eq!(
             ready["restore"],
-            json!({"input": input, "followUp": "", "elapsedMs": elapsed})
+            json!({
+                "input": input, "followUp": "", "queue": [], "steering": null, "elapsedMs": elapsed
+            })
         );
         assert_eq!(frame(&mut socket).await, original);
         socket.close(None).await.unwrap();

@@ -1,38 +1,54 @@
 import type { Picked } from "./attachment";
 import { menuNavigation } from "./menus";
+import type { QueuedText } from "./protocol";
 import { reorderMessages } from "./queue-reorder";
 
 // Capture the contents of the composer at the time the user queued it.
 // The next draft can change independently, including its attachments.
 export type Outgoing = { prompt: string; files: Picked[]; quotes: string[] };
+export type QueuedMessage = Outgoing & { id: string };
 
 type Draft = Outgoing & { start: number; end: number; direction: "forward" | "backward" | "none" };
 type Edit = {
-  original: Outgoing;
-  previous: Outgoing | undefined;
-  next: Outgoing | undefined;
+  original: QueuedMessage;
+  previous: QueuedMessage | undefined;
+  next: QueuedMessage | undefined;
   draft: Draft;
 };
 
 export class FollowUps {
-  messages: readonly Outgoing[] = [];
+  messages: readonly QueuedMessage[] = [];
   paused = "";
   editing: Edit | undefined;
-  steering: Outgoing | undefined;
+  steering: QueuedMessage | undefined;
+
+  restore(rows: QueuedText[], steering: string | null): void {
+    this.messages = rows.map(({ id, text }) => ({ id, prompt: text, files: [], quotes: [] }));
+    this.steering = this.messages.find(message => message.id === steering);
+    this.pause(false);
+  }
+
+  // An unfinished edit keeps its last committed row. Never restore a
+  // message without the files or quotes the user intended to include.
+  textRows(): QueuedText[] {
+    const rows = this.editing ? this.withEdit(this.editing) : this.messages;
+    return rows.filter(row => !row.files.length && !row.quotes.length)
+      .map(({ id, prompt }) => ({ id, text: prompt }));
+  }
 
   add(message: Outgoing): boolean {
     if (this.messages.length >= 8 || this.paused || this.editing) return false;
-    this.messages = [...this.messages, message];
+    this.messages = [...this.messages, { ...message, id: crypto.randomUUID() }];
     return true;
   }
 
-  remove(message: Outgoing): void {
+  remove(message: QueuedMessage): void {
     if (message === this.steering) return;
     this.messages = this.messages.filter(item => item !== message);
     if (!this.messages.length && !this.editing) this.paused = "";
   }
 
-  beginEdit(original: Outgoing, draft: Draft): boolean {
+  beginEdit(original: QueuedMessage, draft: Draft): boolean {
     const index = this.messages.indexOf(original);
     if (index < 0 || this.editing || original === this.steering) return false;
     this.editing = { original, previous: this.messages[index - 1], next: this.messages[index + 1], draft };
@@ -42,20 +58,25 @@ export class FollowUps {
 
   // Earlier messages may already have been sent. Restore relative to
   // the surviving neighbors, never to a stale array index.
-  finishEdit(running: boolean, replacement?: Outgoing): Draft {
-    if (!this.editing) throw new Error("Missing queued message edit");
-    const { previous, next, original, draft } = this.editing;
+  private withEdit({ previous, next, original }: Edit, replacement?: Outgoing): QueuedMessage[] {
     const messages = [...this.messages];
     const after = previous ? messages.indexOf(previous) : -1;
     const before = next ? messages.indexOf(next) : -1;
-    messages.splice(after >= 0 ? after + 1 : Math.max(0, before), 0, replacement ?? original);
-    this.messages = messages;
+    const row = replacement ? { ...replacement, id: original.id } : original;
+    messages.splice(after >= 0 ? after + 1 : Math.max(0, before), 0, row);
+    return messages;
+  }
+
+  finishEdit(running: boolean, replacement?: Outgoing): Draft {
+    if (!this.editing) throw new Error("Missing queued message edit");
+    const { draft } = this.editing;
+    this.messages = this.withEdit(this.editing, replacement);
     this.editing = undefined;
     if (!running && !this.paused) this.pause(false);
     return draft;
   }
 
-  move(message: Outgoing, destination: number): void {
+  move(message: QueuedMessage, destination: number): void {
     const index = this.messages.indexOf(message);
     if (index < 0 || index === destination || destination < 0 || destination >= this.messages.length) return;
     const reordered = [...this.messages];
@@ -167,8 +188,8 @@ export function queueView(
     resume: () => void;
     refresh: () => void;
     canEdit: () => boolean;
-    edit: (message: Outgoing) => void;
-    steer: (message: Outgoing) => void;
+    edit: (message: QueuedMessage) => void;
+    steer: (message: QueuedMessage) => void;
   },
 ): (queue: FollowUps | undefined, idle: boolean, canSteer: boolean) => void {
   const { resume, refresh, canEdit, edit, steer } = actions;
@@ -177,7 +198,7 @@ export function queueView(
   const button = host.querySelector("button");
   if (!list || !status || !button) throw new Error("Missing queue controls");
   button.onclick = resume;
-  let displayed: readonly Outgoing[] | undefined;
+  let displayed: readonly QueuedMessage[] | undefined;
   let controls: ((canSteer: boolean) => void)[] = [];
   let stopReordering: (() => void) | undefined;
   return (queue, idle, canSteer) => {
@@ -198,7 +219,7 @@ export function queueView(
     controls = [];
     list.replaceChildren();
     if (!queue) return;
-    const move = (message: Outgoing, to: number, focus: string) => {
+    const move = (message: QueuedMessage, to: number, focus: string) => {
       queue.move(message, to);
       refresh();
       list.children[to]?.querySelector<HTMLButtonElement>(focus)?.focus();

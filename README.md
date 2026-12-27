@@ -302,13 +302,17 @@ approval or press **Stop**. A reply completed during the reload also returns.
 The model keeps the same chat history for follow-ups. If you start typing
 while the turn is running, the app also keeps up to 64 KiB of unsent text
 in memory for that turn. Reload restores the last text received by the app
-without sending it to the model. Clearing or queuing the text clears this
-copy. **Stop** keeps your follow-up in the composer.
+without sending it to the model. **Stop** keeps the draft in the composer.
+
+The same reload restores up to eight queued text messages in order, paused
+and separate from your draft. An unfinished edit restores the last saved
+version of that row. A steering request stays locked until the turn uses it
+or ends. After the turn ends, check the answer and choose **Resume**.
 
 The reloaded page shows only the recovered turn. Earlier transcript rows,
-queued messages, unsent attachments and quotes, and edits made while
-disconnected that never reached the app are lost. Closing the app ends
-the session.
+unsent attachments and quotes, entire queued messages containing either,
+and edits that never reached the app are lost. Closing the app ends the
+session.
 
 Use **+**, drop files on the chat, or paste files into the composer.
 Select up to eight files together or in batches. Text files must use UTF-8,
@@ -480,7 +484,8 @@ Stop, a provider error, an incomplete answer or a disconnect pauses the
 remaining messages. Choose **Resume** to continue with the model selected in
 that chat. Check the last answer first. A lost connection can leave the last
 request’s outcome uncertain. Reconnecting never sends waiting messages.
-The queue lasts for this window. Relaunching never starts a model request.
+Only a pending turn can recover its text queue on reload. Relaunching the
+app clears the queue and never starts a model request.
 
 Scroll up to read an earlier message while the reply continues. The down
 arrow above the composer returns to the latest message and resumes following

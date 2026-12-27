@@ -13,13 +13,16 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use assistant_chat::{Activity, Answer, Conversation, ModelSettings, Question, Steering};
-use assistant_protocol::{Decision, RestoredTurn, Resume, TurnEvent, TurnInput, TurnKey};
+use assistant_protocol::{
+    Decision, QueuedText, RestoredTurn, Resume, TurnEvent, TurnInput, TurnKey,
+};
 use tokio::sync::{Mutex, mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 
 use timeline::{Cursor, Timeline};
 
 const TURN_ENDED: &str = "This turn is no longer running.";
+const TEXT_LIMIT: usize = 64 * 1024;
 
 /// Each live thread owns a conversation and its plugin runs. The window
 /// tracks the latest turn separately so a reconnect can replay its events.
@@ -36,9 +39,16 @@ struct Thread {
     submitted: HashSet<String>,
 }
 
+#[derive(Default)]
+struct FollowUp {
+    text: String,
+    queue: Vec<QueuedText>,
+    steering: Option<String>,
+}
+
 struct Turn {
     input: Arc<TurnInput>,
-    follow_up: watch::Sender<String>,
+    follow_up: watch::Sender<FollowUp>,
     started: Instant,
     feed: watch::Receiver<Timeline>,
     control: mpsc::Sender<Control>,
@@ -60,7 +70,7 @@ enum Control {
 /// A window's view of one specific turn. Safe to drop and resume.
 pub struct Subscription {
     input: Arc<TurnInput>,
-    follow_up: watch::Sender<String>,
+    follow_up: watch::Sender<FollowUp>,
     started: Instant,
     cursor: Cursor,
     control: mpsc::Sender<Control>,
@@ -102,6 +112,8 @@ impl Threads {
         let conversation = Arc::clone(&history.conversation);
         let (control, commands) = mpsc::channel(8);
         let (publish, feed) = watch::channel(Timeline::default());
+        let follow_up = watch::Sender::new(FollowUp::default());
+        let recovery = follow_up.clone();
         let id = input.id.clone();
         let started = Instant::now();
         let task = tokio::spawn(async move {
@@ -109,11 +121,11 @@ impl Threads {
             let (tx, rx) = mpsc::channel(128);
             let (steering, input) = mpsc::channel(Steering::LIMIT);
             let answer = chat.ask_with_steering(settings, question, tx, input);
-            run_turn(id, answer, rx, commands, steering, publish).await;
+            run_turn(id, answer, rx, commands, steering, publish, recovery).await;
         });
         let turn = Turn {
             input: Arc::new(input),
-            follow_up: watch::Sender::new(String::new()),
+            follow_up,
             started,
             feed,
             control,
@@ -188,22 +200,51 @@ impl Subscription {
         self.cursor.status(&self.input.id)
     }
 
-    /// Replace the unsent composer text for this turn in memory. Empty text
-    /// clears it. Ignore a different turn or more than 64 KiB of UTF-8.
-    /// The draft stays separate from inference, approvals and replay events.
-    pub fn remember_follow_up(&self, key: &TurnKey, text: String) {
-        if matches_turn(&self.input, key) && text.len() <= 64 * 1024 {
-            self.follow_up.send_replace(text);
+    /// Remember the unsent draft and optionally replace its ordered text queue.
+    /// `None` keeps the queue. An empty list clears it. Ignore the entire update
+    /// for a different turn, oversized text or an invalid queue.
+    pub fn remember_follow_up(&self, key: &TurnKey, text: String, queue: Option<Vec<QueuedText>>) {
+        if !matches_turn(&self.input, key) || text.len() > TEXT_LIMIT {
+            return;
         }
+        if let Some(items) = &queue {
+            let mut ids = HashSet::new();
+            if items.len() > 8
+                || items.iter().any(|item| {
+                    validate_message(&item.id, &item.text).is_err() || !ids.insert(&item.id)
+                })
+            {
+                return;
+            }
+        }
+        self.follow_up.send_modify(|saved| {
+            saved.text = text;
+            if let Some(queue) = queue {
+                // Reordering preserves admission. Editing or removing the
+                // exact message must never transfer it to another row.
+                if let Some(id) = &saved.steering
+                    && !saved
+                        .queue
+                        .iter()
+                        .any(|row| row.id == *id && queue.contains(row))
+                {
+                    saved.steering = None;
+                }
+                saved.queue = queue;
+            }
+        });
     }
 
-    /// Copy the original input and unsent draft for a reloaded window. The replay
-    /// cursor stays in place and the model receives no new request.
+    /// Copy the original input and unsent messages for a reloaded window.
+    /// The replay cursor stays in place and the model receives no new request.
     #[must_use]
     pub fn restore(&self) -> Box<RestoredTurn> {
+        let saved = self.follow_up.borrow();
         Box::new(RestoredTurn {
             input: self.input.as_ref().clone(),
-            follow_up: self.follow_up.borrow().clone(),
+            follow_up: saved.text.clone(),
+            queue: saved.queue.clone(),
+            steering: saved.steering.clone(),
             elapsed_ms: u32::try_from(self.started.elapsed().as_millis()).unwrap_or(u32::MAX),
         })
     }
@@ -245,15 +286,7 @@ impl Subscription {
         if !matches_turn(&self.input, key) {
             return Err(TURN_ENDED);
         }
-        if request.len() > 64 || request.trim().is_empty() {
-            return Err("Invalid message ID.");
-        }
-        if text.len() > 64 * 1024 {
-            return Err("Shorten your message to 64 KB or less.");
-        }
-        if text.trim().is_empty() {
-            return Err("Enter a message first.");
-        }
+        validate_message(&request, &text)?;
         let (admitted, result) = oneshot::channel();
         self.control
             .send(Control::Steer {
@@ -266,20 +299,47 @@ impl Subscription {
     }
 }
 
+fn validate_message(id: &str, text: &str) -> Result<(), &'static str> {
+    if id.len() > 64 || id.trim().is_empty() {
+        return Err("Invalid message ID.");
+    }
+    if text.len() > TEXT_LIMIT {
+        return Err("Shorten your message to 64 KB or less.");
+    }
+    if text.trim().is_empty() {
+        return Err("Enter a message first.");
+    }
+    Ok(())
+}
+
 // Serialize admission with Stop and completion for every window. Never wait
 // for capacity here. This same task must poll the consumer.
 fn enqueue(
     steering: &mpsc::Sender<Steering>,
     submitted: &mut HashSet<String>,
     input: Steering,
+    follow_up: &watch::Sender<FollowUp>,
 ) -> Result<(), &'static str> {
     if submitted.len() >= Steering::LIMIT {
         return Err("This turn has reached its steering limit.");
     }
+    let permit = steering.try_reserve().map_err(|_| TURN_ENDED)?;
     if !submitted.insert(input.request.clone()) {
         return Err("This message has already been submitted.");
     }
-    steering.try_send(input).map_err(|_| TURN_ENDED)
+    // Record admission even if the requesting window closed. A replayed
+    // Steered event tells a reloaded window which row to remove.
+    follow_up.send_modify(|saved| {
+        if saved
+            .queue
+            .iter()
+            .any(|row| row.id == input.request && row.text == input.text)
+        {
+            saved.steering = Some(input.request.clone());
+        }
+        permit.send(input);
+    });
+    Ok(())
 }
 
 async fn run_turn(
@@ -289,6 +349,7 @@ async fn run_turn(
     mut commands: mpsc::Receiver<Control>,
     steering: mpsc::Sender<Steering>,
     publish: watch::Sender<Timeline>,
+    follow_up: watch::Sender<FollowUp>,
 ) {
     let mut reviews = approvals::Reviews::default();
     let mut submitted = HashSet::new();
@@ -301,7 +362,7 @@ async fn run_turn(
                 control = commands.recv() => match control {
                     None | Some(Control::Stop) => break None,
                     Some(Control::Steer { input, admitted }) => {
-                        let _ = admitted.send(enqueue(&steering, &mut submitted, input));
+                        let _ = admitted.send(enqueue(&steering, &mut submitted, input, &follow_up));
                     }
                     Some(Control::Decide { step, decision }) => {
                         reviews.decide(step, decision, &publish);

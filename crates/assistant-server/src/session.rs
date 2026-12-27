@@ -159,13 +159,15 @@ async fn session(
     let mut inbox = Inbox::new(updates, catalog);
     loop {
         let next = next_command(socket, &mut inbox, &mut active).await?;
-        if let Command::RememberFollowUp { key, text } = next {
+        if let Command::RememberFollowUp { key, text, queue } = next {
             // The terminal frame can still be in transit. Accept a final edit
             // from this window only while its turn remains recoverable.
-            if joined.as_ref() == Some(&key)
+            if let Some(turn) = &active {
+                turn.remember_follow_up(&key, text, queue);
+            } else if joined.as_ref() == Some(&key)
                 && let Some(turn) = chats.lock().await.resume(&key, 0)
             {
-                turn.remember_follow_up(&key, text);
+                turn.remember_follow_up(&key, text, queue);
             }
             continue;
         }

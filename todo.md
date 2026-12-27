@@ -3,12 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — pause queued texts on webview reload
+## Next story — explain a skipped large file
 
-While an approval is pending, reload with an ordered queue and a
-distinct unsent draft. Keep plain text only. Resume explicitly after
-Stop. Do not resend a steering request. Reconcile Steered by row ID.
-See Codex thread_queue.rs and -1 target/queue-reload.test.mjs.
+Grep an approved named file over 16 MiB. Keep the plugin's size notice
+in the activity and in the tool result, permit a separately approved
+retry. Keep invalid patterns and denied reads as failures.
 
 ## Architecture checkpoint
 
@@ -22,29 +21,28 @@ loader directly until Runvil exposes its engine-independent PluginSet.
 
 Main orchestrates on master. Check all three roles every 30 minutes, at
 each handoff and after compaction per AGENTS.md. Preserve active diffs.
-threads (-1) owns Rust thread state, desktop (-3) owns queue/display.
-Main owns protocol (in -1 with generated TS), -3 turn-recovery.ts,
-server integration and desktop tests. agent_loop (-2) prepares the
-effort picker in catalog.rs and effort-refresh.test.mjs. Save -1
-crates/assistant-plugins/tests/grep.rs for the oversized search story.
+threads (-1) prepared the oversized Grep plugin fix and is testing
+atomic project admission in server/session.rs. desktop (-3) prepared
+search-recovery and owns the empty MCP state. agent_loop (-2) prepared
+catalog.rs + effort-refresh and MCP cancellation, now probing deadlines.
+Main integrates the Grep story first.
 
 ## Queue after architectural prerequisites
 
-Two loop features (multiline and filtered Grep) landed. Queue reload
-UI next. Then fix oversized Grep losing its skip notice and reject
-unsupported reasoning effort before Send, followed by UI. Prioritize
-tool reliability. Revisit public discovery when Runvil supports it.
+UI queue reload landed after two loop fixes. Next loop pair is oversized
+Grep and usable reasoning settings. Then MCP empty UI, canceled MCP
+loads and project admission. Revisit discovery after Runvil support.
 
 ## Verified state
 
+- Reload a pending turn to restore the draft and up to eight text-only
+  rows paused, in order. Steered replay removes only the consumed row.
+  No files, quotes or relaunch recovery. Test queue-reload, reload and
+  steer, including a missed Stop and a missed steering confirmation.
 - Grep filters require a directory. A named file never bypasses glob
   or type. Test search-filters, project-attachment and search-recovery.
 - Grep accepts real LF and CRLF with multiline=true. Review and copy
   the exact pattern as JSON. Test search-recovery and operation.rs.
-
-- Webview reload restores up to 64 KiB of unsent follow-up text for the
-  same turn from Rust memory. No queue, file, quote or process recovery.
-  Test reload, reconnect, queue-edit and Stop. No browser or disk copy.
 - MCP Stop after dispatch without output shows Outcome unknown and
   reviewed arguments, even on replay. No automatic retry. Test mcp.
 - Preserve the Bashkit e4c3ed6 stream warning and nonzero status even
@@ -73,22 +71,19 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-passed a three-file directory Grep with both filters and a missing-file
-recovery. One earlier unexpected Read stopped before approval.
+reloaded both pending Reads with a queued text and a distinct draft.
+Approved a project line, denied an attachment. No duplicate requests.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `ab85eb8`. Check the filtered Grep commit.
+Push CI passed through `45f8fdf`. Check the queue reload commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `ab85eb8` (150), all seven outlines.
 Next due at 200. Recount with `git rev-list --count 7c15d22..HEAD`.
-After the Grep and queue stories, fix the picker offering unsupported
-High (reproduced in effort-refresh when sending before refresh). Check
-MCP cancellation during load, local tool deadlines and atomic project
-lookup at admission. See the VibeLight plan in chat.
+See the VibeLight plan in chat for follow-ups. Reproduce against callers.
 
 ## Runvil gaps for the owner
 

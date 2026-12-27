@@ -58,5 +58,7 @@ export const restoredTurn = z.object({
     prompt: z.string(), quotes: z.array(z.string()), files: z.array(attachment),
   }),
   followUp: z.string(),
+  queue: z.array(z.object({ id: z.string(), text: z.string() })).max(8),
+  steering: z.string().nullable(),
   elapsedMs: z.uint32(),
 }) satisfies z.ZodType<RestoredTurn>;

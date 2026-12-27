@@ -8,7 +8,7 @@ import { fileMentions, insertProjectMention } from "./file-mentions";
 import { disableReferences } from "./project-reference";
 import { referenceMenu } from "./reference-menu";
 import { FollowUps, queueView } from "./follow-ups";
-import type { Outgoing } from "./follow-ups";
+import type { Outgoing, QueuedMessage } from "./follow-ups";
 import { PromptHistory } from "./prompt-history";
 import { projectGroups } from "./projects";
 import { chatNumbers } from "./chat-numbers";
@@ -16,7 +16,7 @@ import { projectPreview } from "./project-preview";
 import { desktopMenus } from "./menus";
 import { titlebar } from "./titlebar";
 import type { Selection } from "./attachment";
-import type { Draft, Drafts, Instructions, RestoredTurn, TurnInput } from "./protocol";
+import type { Draft, Drafts, Instructions, QueuedText, RestoredTurn, TurnInput } from "./protocol";
 import { interruptedTurn, rememberProject, rememberTurn, selectedProject } from "./turn-recovery";
 import { connect } from "./connection";
 import type { Offline } from "./connection";
@@ -143,7 +143,7 @@ const queue = element("queue", HTMLButtonElement);
 const showQueue = queueView(
   element("follow-ups", HTMLElement), element("follow-up", HTMLTemplateElement), prompt,
   {
-    refresh, canEdit: canEditQueued, edit: editQueued, steer: steerQueued,
+    refresh: refreshFollowUps, canEdit: canEditQueued, edit: editQueued, steer: steerQueued,
     resume() {
       if (active && online && !pending) {
         nextFollowUp(active, true);
@@ -255,8 +255,7 @@ type Pending = Outgoing & {
   started: number;
   view: ReturnType<typeof turn>;
   retryDraft?: boolean;
-  rememberedFollowUp?: string;
-  steeringRequest?: string;
+  rememberedFollowUp?: { text: string; queue: QueuedText[] };
   stopping: boolean;
   seen: number;
   replay?: Resume;
@@ -837,9 +836,21 @@ function rememberFollowUp() {
   // on reconnect in case the previous socket lost the user's clear.
   const value = retryDraft ? "" : chat.queue.editing?.draft.prompt ?? chat.text;
   const text = fitsPrompt(value) ? value : "";
-  if (text === rememberedFollowUp) return;
+  const rows = chat.queue.textRows();
+  const previous = rememberedFollowUp?.queue;
+  const changed = rows.length !== previous?.length
+    || rows.some((row, i) => row.id !== previous[i]?.id || row.text !== previous[i].text);
+  if (!changed && text === rememberedFollowUp?.text) return;
   const key = { thread: chat.id, id };
-  if (transmit({ kind: "rememberFollowUp", key, text })) pending.rememberedFollowUp = text;
+  // Enqueue and clear the draft together. Typing alone never resends the rows.
+  if (transmit({ kind: "rememberFollowUp", key, text, queue: changed ? rows : null })) {
+    pending.rememberedFollowUp = { text, queue: rows };
+  }
+}
+
+function refreshFollowUps() {
+  rememberFollowUp();
+  refresh();
 }
 
 function draft(chat: Chat): Outgoing | undefined {
@@ -852,13 +863,14 @@ function draft(chat: Chat): Outgoing | undefined {
 }
 
 function clearDraft(chat: Chat) {
+  if (pending?.chat === chat) delete pending.retryDraft;
   chat.history.reset();
   delete chat.selection;
   chat.quotes = [];
   showQuotes();
   prompt.value = chat.text = "";
   prompt.setCustomValidity("");
-  refresh();
+  refreshFollowUps();
   prompt.focus();
 }
 
@@ -874,11 +886,11 @@ function loadComposer(chat: Chat, message: Outgoing) {
   else delete chat.selection;
   prompt.setCustomValidity("");
   showQuotes();
-  refresh();
+  refreshFollowUps();
   prompt.focus();
 }
 
-function editQueued(message: Outgoing) {
+function editQueued(message: QueuedMessage) {
   if (!active || !canEditQueued()) return;
   if (!active.queue.beginEdit(message, {
     ...composerContents(active),
@@ -915,21 +927,18 @@ function queueDraft() {
     return;
   }
   clearDraft(active);
-  rememberFollowUp();
 }
 
 // Keep the queued copy until the loop consumes this exact instruction.
 // A successful socket write alone cannot tell us whether the turn ended.
-function steerQueued(message: Outgoing) {
+function steerQueued(message: QueuedMessage) {
   if (!pending || !active || pending.chat !== active || pending.stopping || !online) return;
   const followUps = active.queue;
   if (followUps.steering || !followUps.messages.includes(message) || message.files.length || message.quotes.length) return;
   const key = { thread: active.id, id: pending.id };
-  const request = crypto.randomUUID();
-  if (!transmit({ kind: "steer", key, request, text: message.prompt })) {
+  if (!transmit({ kind: "steer", key, request: message.id, text: message.prompt })) {
     followUps.pause(false);
   } else {
-    pending.steeringRequest = request;
     followUps.steering = message;
   }
   refresh();
@@ -938,8 +947,7 @@ function steerQueued(message: Outgoing) {
 function nextFollowUp(chat: Chat, resume = false) {
   if (!chat.queue.messages.length) return;
   chat.queue.advance(message => startTurn(chat, message), resume);
-  rememberFollowUp();
-  refresh();
+  refreshFollowUps();
 }
 
 // A queued turn can start in another chat. Appending it must not clear
@@ -963,15 +971,16 @@ function startTurn(
 }
 
 // Sharing the rendering path must never imply sharing the send action.
-function displayTurn(chat: Chat, message: Outgoing, input: TurnInput, elapsedMs = 0, rememberedFollowUp = "") {
+function displayTurn(chat: Chat, message: Outgoing, input: TurnInput, recovery?: RestoredTurn) {
   const { id, model, instructions } = input;
+  const elapsedMs = recovery?.elapsedMs ?? 0;
   if (chat === active) markUnread(chat.button, false);
   chat.history.record(message.prompt);
   chat.model = model;
   const view = turn(message, { model, inProject: chat.project !== null, instructions });
   pending = {
     ...message, id, chat, model, usage: chat.usage, effort: chat.effort, started: performance.now() - elapsedMs, view, stopping: false, seen: 0,
-    rememberedFollowUp,
+    rememberedFollowUp: { text: recovery?.followUp ?? "", queue: recovery?.queue ?? [] },
   };
   chat.body.append(view.row);
   if (chat === active) {
@@ -980,12 +989,14 @@ function displayTurn(chat: Chat, message: Outgoing, input: TurnInput, elapsedMs 
   }
 }
 
-function rebuildTurn({ input, elapsedMs, followUp }: RestoredTurn): Chat {
+function rebuildTurn(recovery: RestoredTurn): Chat {
+  const { input, followUp, queue, steering } = recovery;
   const { thread, prompt, quotes, model, effort, project } = input;
   const chat = addChat({ text: prompt, model, effort, project, pinned: false, title: null });
   chat.id = thread;
   chat.text = followUp;
-  displayTurn(chat, { prompt, quotes, files: input.files.map(restoredFile) }, input, elapsedMs, followUp);
+  chat.queue.restore(queue, steering);
+  displayTurn(chat, { prompt, quotes, files: input.files.map(restoredFile) }, input, recovery);
   return chat;
 }
 
@@ -1044,15 +1055,16 @@ function showReply(turn: Pending, event: Reply, elapsed: string) {
 
 function retractRetryDraft(turn: Pending) {
   if (!turn.retryDraft) return;
-  delete turn.retryDraft;
   const { chat } = turn;
   // Editing a queued message temporarily stores the composer behind it.
-  // Retract only the untouched retry, wherever it is now.
+  // If the user changed only files or quotes, keep the retry marked so
+  // a later queue change cannot save its text as a follow-up.
   const { editing } = chat.queue;
   if (!editing && chat.selection && chat.selection.kind !== "ready") return;
   const current = editing?.draft ?? composerContents(chat);
   if (current.prompt !== turn.prompt || current.quotes !== turn.quotes) return;
   if (turn.files.length ? current.files !== turn.files : current.files.length > 0) return;
+  delete turn.retryDraft;
   if (editing) {
     editing.draft = { prompt: "", files: [], quotes: [], start: 0, end: 0, direction: "none" };
     return;
@@ -1163,8 +1175,7 @@ function receive(event: Event) {
   if (!pending || event.id !== pending.id) return;
   if (event.kind === "steerRejected") {
     // Rejections are socket responses, never part of the replay cursor.
-    if (event.request === pending.steeringRequest) {
-      delete pending.steeringRequest;
+    if (event.request === pending.chat.queue.steering?.id) {
       pending.chat.queue.steering = undefined;
       pending.chat.queue.paused = "Queue paused. " + event.message;
       refresh();
@@ -1199,14 +1210,13 @@ function receive(event: Event) {
     case "steered": {
       const { chat } = pending;
       const message = chat.queue.steering;
-      if (message && pending.steeringRequest === event.request) {
-        delete pending.steeringRequest;
+      if (message?.id === event.request) {
         chat.queue.steering = undefined;
         chat.queue.remove(message);
       }
       chat.history.record(event.text);
       view.steer(event.text);
-      refresh();
+      refreshFollowUps();
       break;
     }
     case "toolStarted":
@@ -1262,11 +1272,11 @@ function disconnected(state: Offline) {
     deletion.disconnected();
     removeProject.disconnected();
     if (pending) {
-      // The last socket write may have been lost. Sync the composer on rejoin.
+      // Reassert both the composer and the queue if the last write was lost.
       delete pending.rememberedFollowUp;
       pending.chat.queue.pause(pending.stopping);
       pending.view.activity.suspend();
-      pending.retryDraft = restorePrompt(pending);
+      pending.retryDraft ||= restorePrompt(pending);
     }
   }
   refresh();
@@ -1301,8 +1311,7 @@ function recall(event: KeyboardEvent) {
   prompt.value = active.text = text;
   prompt.setSelectionRange(text.length, text.length);
   prompt.setCustomValidity("");
-  rememberFollowUp();
-  refresh();
+  refreshFollowUps();
 }
 
 send.onclick = submit;

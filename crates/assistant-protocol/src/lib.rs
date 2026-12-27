@@ -194,6 +194,17 @@ pub struct TurnInput {
     pub files: Vec<Attachment>,
 }
 
+/// One queued plain-text message. Restoring it never submits it.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub struct QueuedText {
+    /// Stable row identity, also used as the steering request identifier.
+    pub id: String,
+    /// Committed message without attachments or quoted passages.
+    pub text: String,
+}
+
 /// Rebuild a turn on the original server without submitting it again.
 #[derive(Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -203,6 +214,10 @@ pub struct RestoredTurn {
     pub input: TurnInput,
     /// Unsent composer text held in memory for this turn only.
     pub follow_up: String,
+    /// Restore these messages in order and pause before replaying events.
+    pub queue: Vec<QueuedText>,
+    /// Admitted row to reconcile with Steered during turn replay.
+    pub steering: Option<String>,
     /// Time since submission, including any disconnected interval.
     pub elapsed_ms: u32,
 }
@@ -295,6 +310,8 @@ pub enum Command {
         key: TurnKey,
         /// Up to 64 KiB of UTF-8 text. Empty clears the draft.
         text: String,
+        /// Replace up to eight plain-text rows. Null keeps the previous queue.
+        queue: Option<Vec<QueuedText>>,
     },
     /// Answer a single outstanding approval.
     Decide {
@@ -683,6 +700,7 @@ mod tests {
             Attachment::decl(),
             Instructions::decl(),
             TurnInput::decl(),
+            QueuedText::decl(),
             RestoredTurn::decl(),
             Command::decl(),
             Resume::decl(),

@@ -201,6 +201,15 @@ quotes: Array<string>,
  * Explicit input copies.
  */
 files: Array<Attachment>, };
+export type QueuedText = {
+/**
+ * Stable row identity, also used as the steering request identifier.
+ */
+id: string,
+/**
+ * Committed message without attachments or quoted passages.
+ */
+text: string, };
 export type RestoredTurn = {
 /**
  * Original settings and user input, without provider credentials.
@@ -210,6 +219,14 @@ input: TurnInput,
  * Unsent composer text held in memory for this turn only.
  */
 followUp: string,
+/**
+ * Restore these messages in order and pause before replaying events.
+ */
+queue: Array<QueuedText>,
+/**
+ * Admitted row to reconcile with Steered during turn replay.
+ */
+steering: string | null,
 /**
  * Time since submission, including any disconnected interval.
  */
@@ -294,7 +311,11 @@ key: TurnKey,
 /**
  * Up to 64 KiB of UTF-8 text. Empty clears the draft.
  */
-text: string, } | { "kind": "decide",
+text: string,
+/**
+ * Replace up to eight plain-text rows. Null keeps the previous queue.
+ */
+queue: Array<QueuedText> | null, } | { "kind": "decide",
 /**
  * Identifier of the corresponding request or resource.
  */

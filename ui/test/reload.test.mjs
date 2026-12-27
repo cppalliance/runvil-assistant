@@ -109,7 +109,7 @@ test("reload keeps the pending decision and its unsent follow-up without sending
   await ask("Check once more");
   await card.getByText("echo canceled", { exact: true }).waitFor();
   assert.match(JSON.stringify(fixture.exchanges[2].messages), /Run both checks.*Hello finished both.*Check once more/);
-  // Clearing or queuing removes the in-progress text from this turn.
+  // Clearing or queuing leaves an empty composer. Only queuing keeps the text.
   for (const action of ["clear", "queue"]) {
     const text = "private-follow-up " + action;
     await prompt.fill(text);
@@ -129,8 +129,13 @@ test("reload keeps the pending decision and its unsent follow-up without sending
     await page.reload();
     await card.getByText("echo canceled", { exact: true }).waitFor();
     assert.equal(await prompt.inputValue(), "");
-    assert.ok(await queue.isHidden());
     assert.deepEqual(followUps.slice(-2), [[asks[1], text], [asks[1], ""]]);
+    if (action === "queue") {
+      await queue.getByText(text, { exact: true }).waitFor();
+      await queue.getByText("Queue paused", { exact: true }).waitFor();
+      await queue.getByRole("button", { name: "Delete queued message 1" }).click();
+    }
+    assert.ok(await queue.isHidden());
   }
   await stop.click();
   await page.getByText("Stopped", { exact: true }).waitFor();
