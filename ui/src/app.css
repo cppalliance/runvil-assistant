@@ -129,6 +129,17 @@
 
   [aria-current] { background: var(--hover); }
 
+  .waiting::before {
+    content: "";
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-inline-end: 8px;
+    border-radius: 50%;
+    background: light-dark(#ac5800, #ffb855);
+    vertical-align: middle;
+  }
+
   @media (width >= 720px) {
     nav:not([hidden]) + main { margin-inline-start: var(--sidebar); }
   }

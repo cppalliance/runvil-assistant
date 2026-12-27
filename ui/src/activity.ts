@@ -40,7 +40,7 @@ function action(label: string, respond: () => void) {
 export function activity(): {
   element: HTMLElement;
   status: HTMLElement;
-  review: (event: Review, decide: (allow: boolean) => boolean) => void;
+  review: (event: Review, decide: (allow: boolean) => boolean) => HTMLElement;
   output: (event: Output) => void;
   end: () => void;
 } {
@@ -60,6 +60,8 @@ export function activity(): {
     const { step, command, directory } = event;
     const card = document.createElement("section");
     card.className = "approval";
+    card.tabIndex = -1;
+    card.setAttribute("aria-label", "Command approval");
     const heading = document.createElement("h2");
     heading.textContent = "Allow Runvil to run this command?";
     const note = document.createElement("p");
@@ -78,6 +80,7 @@ export function activity(): {
     pending = { step, card, command, directory };
     status.textContent = "Waiting for approval";
     element.append(card);
+    return card;
   }
 
   function output(event: Output) {

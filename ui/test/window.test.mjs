@@ -84,6 +84,15 @@ async function checkShell(page, prompt, fixture) {
   await prompt.press("Enter");
   const approval = page.locator(".approval");
   await approval.getByText("printf 42").waitFor();
+  await page.getByRole("button", { name: "New chat" }).click();
+  await prompt.fill("Keep this draft");
+  await page.getByText("Command approval · Ctrl+Alt+A").waitFor();
+  await page.getByRole("button", { name: "Show sidebar" }).click();
+  const waiting = page.getByTitle("Command approval (Ctrl+Alt+A)");
+  assert.equal(await waiting.textContent(), "Hello there");
+  await page.keyboard.press("Control+Alt+a");
+  await page.waitForFunction(() => document.activeElement?.classList.contains("approval"));
+  assert.equal(await prompt.inputValue(), "");
   const first = fixture.exchanges.length;
   assert.equal(fixture.exchanges.at(-1).tools[0].function.name, "Shell");
   if (process.env.ASSISTANT_SCREENSHOT) {
@@ -93,6 +102,7 @@ async function checkShell(page, prompt, fixture) {
   await approval.getByText("printf denied").waitFor();
   assert.equal(fixture.exchanges.length, first);
   await approval.getByRole("button", { name: "Deny" }).click();
+  assert.equal(await waiting.count(), 0);
   const answer = page.locator(".answer").last();
   await answer.getByText("Hello", { exact: true }).waitFor();
   assert.equal(fixture.exchanges.length, first + 1);
@@ -139,6 +149,10 @@ async function checkShell(page, prompt, fixture) {
   await page.locator("article").last().getByText("Stopped", { exact: true }).waitFor();
   assert.equal(await prompt.inputValue(), "Stop before execution");
   assert.equal(await approval.count(), 0);
+  assert.equal(await waiting.count(), 0);
+  await page.getByRole("button", { name: "Show sidebar" }).click();
+  await page.getByRole("button", { name: "Keep this draft" }).click();
+  assert.equal(await prompt.inputValue(), "Keep this draft");
   assert.equal(fixture.exchanges.length, first + 4);
 }
 
@@ -298,6 +312,14 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   await page.getByRole("button", { name: "Show sidebar" }).click();
   await page.getByRole("button", { name: "<b>another draft</b>" }).click();
   assert.equal(await prompt.inputValue(), "<b>another draft</b>");
+  await page.keyboard.press("Control+b");
+  assert.equal(await page.getByRole("navigation").count(), 0);
+  await page.keyboard.press("Control+Alt+ArrowRight");
+  assert.equal(await prompt.inputValue(), "First draft\nline two");
+  await page.keyboard.press("Control+Alt+ArrowLeft");
+  assert.equal(await prompt.inputValue(), "<b>another draft</b>");
+  await page.keyboard.press("Control+Shift+s");
+  assert.equal(await page.getByRole("navigation").count(), 1);
   await prompt.fill("Hello there");
   await prompt.press("Enter");
   const input = page.getByRole("textbox", { name: "Runvil model" });

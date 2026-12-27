@@ -2,6 +2,9 @@
 
 Open the desktop app, type a draft, and start another with **New chat** or
 **Ctrl+N**. Select a draft in the sidebar to return to it.
+Use **Ctrl+B** or **Ctrl+Shift+S** to toggle the sidebar. Move between
+its items with **Ctrl+Alt+Left** and **Ctrl+Alt+Right** or the same
+modifiers with **[** and **]**. The shortcuts work with the sidebar closed.
 
 Unsent new chats reopen with the app. The local draft file holds the text,
 model names and which draft was selected. Clear the text to remove a saved
@@ -39,6 +42,8 @@ while it runs. Relaunching never starts a model request.
 ## Inspect a command
 
 When a model requests **Shell**, review the command and its working directory.
+If you're in another chat, **Ctrl+Alt+A** jumps to the waiting command
+without submitting or discarding your current draft.
 **Allow once** applies to that request. **Deny** returns the refusal to the
 model. **Stop** ends the turn, including any outstanding approval. Each turn
 can request up to 12 commands.

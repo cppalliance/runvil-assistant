@@ -6,10 +6,11 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Make a pending command easy to find when viewing another chat. Indicate
-which chat needs attention, preserve the current draft, and let the user
-return directly to the command. Clear the indication on a decision, Stop,
-disconnect or timeout. Check the installed Codex sidebar indicators first.
+Find and open a chat with Ctrl+K, even with the sidebar hidden. Start with
+the session's chat titles and drafts. Cover keyboard and pointer selection,
+no matches, Escape, focus and returning to the original draft. In the bundle
+see codex.commandMenu.chatSearchPlaceholder, codex.commandMenu.noResults and
+codex.command.searchChats.
 
 ## Where to resume
 
@@ -29,12 +30,11 @@ No engine or orchestration runner. Each approved call can use the turn's
 private runvil-vfs memory files. No host mounts. Expanding Worked for, Ran
 a command, then Shell shows the output. Each decision is scoped to both
 turn and step. See README.md for commands.
-Check Actions and PR feedback after each commit. The first hosted runs passed
-Rust but WebView2 did not open its debugger on the elevated runner.
-runas retained high integrity on Actions. A temporary test user now reaches
-medium integrity but inherited runneradmin's temp directory. Check the
-profile fix in the Copy push. User provisioning runs only on disposable
-GitHub-hosted machines. Keep the full desktop test.
+The desktop supports Ctrl+B, Ctrl+Shift+S, Ctrl+Alt+Left and Right, bracket
+equivalents and Ctrl+Alt+A for the next chat waiting for approval.
+Check Actions and PR feedback after each commit. First green hosted run
+52054883357 at a314c62. The real WebView2 test uses a temporary standard
+user on disposable GitHub runners, with its own profile. Verify each push.
 
 VibeLight reviewed both outlines at 7c15d22. Next run at 50 commits after
 7c15d22 (commit 51), then every 50. The wire protocol now generates TS

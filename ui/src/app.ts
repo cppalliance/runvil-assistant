@@ -62,6 +62,7 @@ type Pending = {
   file: Attachment | null;
   started: number;
   view: ReturnType<typeof turn>;
+  approval?: HTMLElement;
   stopping: boolean;
 };
 
@@ -72,7 +73,7 @@ let defaultModel = "";
 let saved: Partial<Record<string, string>> = {};
 const recent = new Set<string>();
 const choices = element("choices", HTMLElement);
-const drafts = new Set<Chat>();
+const allChats: Chat[] = [];
 const warning = element("draft-warning", HTMLElement);
 let restored = false;
 let writable = false;
@@ -84,7 +85,7 @@ function warn(message: string) {
 
 function remember() {
   if (!online || !restored || !writable) return;
-  const open = [...drafts].filter(chat => chat.text.trim());
+  const open = allChats.filter(chat => !chat.body.childElementCount && chat.text.trim());
   const selected = active ? open.indexOf(active) : -1;
   const snapshot: Drafts = {
     items: open.map(({ text, model }) => ({ text, model })),
@@ -119,6 +120,19 @@ function restore(savedDrafts: Drafts | null) {
   remember();
 }
 
+function markApproval(chat: Chat, waiting: boolean) {
+  chat.button.classList.toggle("waiting", waiting);
+  if (waiting) {
+    chat.button.title = "Command approval (Ctrl+Alt+A)";
+    chat.button.setAttribute("aria-description", "Waiting for approval");
+    chat.button.setAttribute("aria-keyshortcuts", "Control+Alt+A");
+  } else {
+    chat.button.removeAttribute("title");
+    chat.button.removeAttribute("aria-description");
+    chat.button.removeAttribute("aria-keyshortcuts");
+  }
+}
+
 function refresh() {
   const stopping = pending?.stopping === true;
   const running = pending !== undefined && pending.chat === active;
@@ -135,8 +149,11 @@ function refresh() {
   send.disabled = !online || (pending ? !running || stopping : !!blocked || !prompt.value.trim());
   choose.disabled = running;
   modelName.textContent = active?.model || defaultModel || "Choose model";
+  const waiting = !!pending?.approval && !stopping;
+  if (pending) markApproval(pending.chat, waiting);
+  const elsewhere = waiting ? "Command approval · Ctrl+Alt+A" : "Working in another chat";
   status.textContent = online
-    ? (pending && !running ? "Working in another chat" : "")
+    ? (pending && !running ? elsewhere : "")
     : (retry.hidden ? "Connecting…" : "Disconnected");
 }
 
@@ -159,7 +176,12 @@ function select(chat?: Chat) {
   refresh();
   transcript.scrollTop = chat?.scroll ?? transcript.scrollHeight;
   remember();
-  prompt.focus();
+  if (chat && pending?.chat === chat && pending.approval && !pending.stopping) {
+    pending.approval.scrollIntoView({ block: "nearest" });
+    pending.approval.focus({ preventScroll: true });
+  } else {
+    prompt.focus();
+  }
 }
 
 function addChat(): Chat {
@@ -170,7 +192,7 @@ function addChat(): Chat {
     id: crypto.randomUUID(), button, text: prompt.value, model: defaultModel,
     body: document.createElement("div"), scroll: null,
   };
-  drafts.add(chat);
+  allChats.push(chat);
   button.onclick = () => { select(chat); };
   const row = document.createElement("li");
   row.append(button);
@@ -308,7 +330,6 @@ function submit() {
   active.model = selector;
   const view = turn(text, selector, file?.name);
   pending = { id, chat: active, prompt: text, file, started: performance.now(), view, stopping: false };
-  drafts.delete(active);
   active.body.append(view.row);
   transcript.hidden = false;
   prompt.value = active.text = "";
@@ -328,6 +349,7 @@ function finish(label: string, restore: boolean) {
     if (pending.file) chat.selection = { kind: "ready", file: pending.file };
     if (chat === active) prompt.value = chat.text;
   }
+  markApproval(chat, false);
   pending = undefined;
   refresh();
 }
@@ -346,12 +368,17 @@ function receive(event: Event) {
   const { view, started } = pending;
   switch (event.kind) {
     case "review":
-      view.activity.review(event, allow => {
+      pending.approval = view.activity.review(event, allow => {
         if (!pending || pending.id !== event.id || pending.stopping) return false;
         const ok = transmit({ kind: "decide", id: event.id, step: event.step, allow });
-        if (ok) prompt.focus();
+        if (ok) {
+          delete pending.approval;
+          refresh();
+          prompt.focus();
+        }
         return ok;
       });
+      refresh();
       break;
     case "output":
       view.activity.output(event);
@@ -397,9 +424,36 @@ prompt.onkeydown = event => {
 };
 
 create.onclick = () => { select(); };
+function moveInSidebar(previous: boolean) {
+  // The sidebar presents the newest chat first.
+  const index = active ? allChats.indexOf(active) : allChats.length;
+  const neighbor = allChats[index + (previous ? 1 : -1)];
+  if (!neighbor) return;
+  select(neighbor);
+  neighbor.button.scrollIntoView({ block: "nearest" });
+}
+
 document.addEventListener("keydown", event => {
-  if (picker.open) return;
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "n") {
+  if (picker.open || event.isComposing) return;
+  const primary = event.ctrlKey || event.metaKey;
+  if (primary && event.altKey && !event.shiftKey) {
+    const previous = event.code === "BracketLeft" || event.code === "ArrowLeft";
+    const next = event.code === "BracketRight" || event.code === "ArrowRight";
+    if (previous || next) {
+      event.preventDefault();
+      moveInSidebar(previous);
+    } else if (event.code === "KeyA" && pending?.approval && !pending.stopping) {
+      event.preventDefault();
+      select(pending.chat);
+    }
+    return;
+  }
+  if (primary && !event.altKey && event.code === (event.shiftKey ? "KeyS" : "KeyB")) {
+    event.preventDefault();
+    if (!event.repeat) setSidebar(sidebar.hidden === true);
+    return;
+  }
+  if (primary && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "n") {
     event.preventDefault();
     select();
   }
