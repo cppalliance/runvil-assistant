@@ -5,7 +5,8 @@ import { renderMarkdown } from "./markdown";
 // A text attachment always opens the exact snapshot shown on its chip.
 // Never resolve the provider-facing path against the local machine.
 type Snapshot = { name: string; text: string };
-type CurrentChat = () => { richPreview?: boolean } | undefined;
+type ViewerChat = { richPreview?: boolean };
+type CurrentChat = () => ViewerChat | undefined;
 const snapshots = new WeakMap<HTMLButtonElement, Snapshot>();
 
 export function openFileButton(file: Snapshot): HTMLButtonElement {
@@ -29,6 +30,7 @@ export function fileViewer(
   searchTarget: () => HTMLElement | undefined;
   revealChat: () => void;
   toggle: () => boolean;
+  reopen: () => void;
 } {
   const title = panel.querySelector("h2");
   const close = panel.querySelector<HTMLButtonElement>(".close");
@@ -52,6 +54,9 @@ export function fileViewer(
   sidebar.addEventListener("focusin", () => { focused = false; });
   const overlay = matchMedia("(width < 940px)");
   let owner: HTMLButtonElement | undefined;
+  // Selection changes rebuild all draft chips. Match the original snapshot,
+  // never a filename or path. History must not keep removed files alive.
+  const closed = new WeakMap<ViewerChat, WeakRef<Snapshot>[]>();
 
   const layout = () => {
     main.inert = sidebar.inert = overlay.matches && !panel.hidden;
@@ -70,6 +75,13 @@ export function fileViewer(
     showFile();
     title.textContent = "";
     const previous = owner;
+    const current = chat();
+    const file = previous && snapshots.get(previous);
+    if (restore && current && file) {
+      const history = closed.get(current) ?? [];
+      history.push(new WeakRef(file));
+      closed.set(current, history.slice(-25));
+    }
     previous?.setAttribute("aria-expanded", "false");
     owner = undefined;
     display(false);
@@ -99,9 +111,7 @@ export function fileViewer(
     event.stopPropagation();
     if (!event.repeat) closeTab(true);
   };
-  document.addEventListener("click", event => {
-    const button = event.target;
-    if (!(button instanceof HTMLButtonElement)) return;
+  const openTab = (button: HTMLButtonElement) => {
     const file = snapshots.get(button);
     if (!file) return;
     if (owner !== button) {
@@ -112,12 +122,30 @@ export function fileViewer(
       showFile(file);
     } else if (panel.hidden) display(true);
     focusFile();
+  };
+  document.addEventListener("click", event => {
+    if (event.target instanceof HTMLButtonElement) openTab(event.target);
   });
 
   // Dropping a file, sending a draft and changing chats all detach the
   // original control. Release the viewer's copy at the same time.
   return {
     toggle,
+    reopen() {
+      const current = chat();
+      const history = current && closed.get(current);
+      if (!history?.length) return;
+      const buttons = Array.from(main.querySelectorAll<HTMLButtonElement>(".open-file"));
+      while (history.length) {
+        const file = history.pop()?.deref();
+        if (!file || (owner && snapshots.get(owner) === file && !panel.hidden)) continue;
+        const button = buttons.find(item => snapshots.get(item) === file);
+        if (button) {
+          openTab(button);
+          break;
+        }
+      }
+    },
     sync() { if (owner && !owner.isConnected) closeTab(false); },
     revealChat() { if (main.inert) collapse(); },
     searchTarget: () => !panel.hidden && (focused || main.inert) ? content() : undefined,

@@ -185,6 +185,10 @@ or press **Ctrl+Alt+B** to hide it and return at the same reading position.
 On narrow screens, use the shortcut to get back to the chat. Closing the
 tab or removing the attachment clears the preview.
 
+Use **Ctrl+Shift+T** to reopen the most recently closed file in this chat.
+Repeat to move back through up to 25 closures. A removed attachment is
+skipped even if you add a different file with the same name.
+
 In **File viewer options**, choose **Word wrap** to fit long lines in
 the panel. Choose **Copy file contents** to copy the original text,
 including its original line breaks. If copying fails, the file stays

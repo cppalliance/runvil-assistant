@@ -951,6 +951,11 @@ document.addEventListener("keydown", event => {
     if (!event.repeat) void clipboard.lastCode();
     return;
   }
+  if (primary && event.shiftKey && !event.altKey && event.code === "KeyT") {
+    event.preventDefault();
+    if (!event.repeat) viewer.reopen();
+    return;
+  }
   if (primary && event.shiftKey && !event.altKey && event.code === "KeyU") {
     event.preventDefault();
     if (!event.repeat && currentActions.unread() === false) currentActions.toggleUnread();

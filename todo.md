@@ -14,16 +14,16 @@ and UI checks. No live provider calls. Use `ui/test/<suite>.test.mjs`.
 
 ## Current story
 
-Reopen an accidentally closed file with Ctrl+Shift+T. Check the Codex
-shortcut and limits. Restore only a still available attachment in the
-same chat. Verify removal, chat changes and keyboard focus.
+Enlarge an attached screenshot in Image preview. Match the Zoom menu
+(56613, 182679), drag and arrow-key panning (uHQz). Check Fit, resize,
+switching images and returning to the same thumbnail.
 
 ## Verified state
 
 README.md lists features, shortcuts and suites. Windows desktop tests
 redirect RUNVIL_ASSISTANT_DATA_DIR and use a local provider through
 runvil-client. Run tools/build-portable.ps1 for an extracted ZIP test.
-All 23 passed on the extracted ZIP 41f2cd5, including file options (197s).
+All 28 passed on the extracted ZIP 983961d, including Close tab (224s).
 One old 8s smoke startup timeout. Readiness now uses timer polling and
 safe diagnostics. Five repeats and the full rerun passed, cause uncertain.
 
@@ -45,6 +45,8 @@ Ctrl+Alt+B toggles the right panel when a file is open (465127 N3YE,
 Wprm and 182679). See side-panel for preserved scroll, disposal,
 keyboard focus and narrow overlay. Ctrl+W and Ctrl+F4 (182679) close
 the focused tab even during Find. See target/side-panel.png.
+Ctrl+Shift+T reopens available snapshots in reverse order per chat
+(yA04, 151612). See reopen for removal, same name and focus.
 Model shortcuts Ctrl+Shift+M, Alt+M and /model are covered by
 model-keys, recent-models and model-command. See README.
 Shell approval always shows the whole script. See shell-command and
@@ -67,7 +69,7 @@ See recovery and reconnect suites for interruptions and offline edits.
 Drafts, registered projects and appearance persist locally. Completed
 chats, attachments and quotes stay in memory.
 
-GitHub Actions green through 6ab41cd. Check e11fc20, HEAD (close tab) and open
+GitHub Actions green through 983961d. Check HEAD (reopen) and open
 PRs between changes. No PR at last check. Never wait for CI.
 
 ## VibeLight
@@ -97,5 +99,5 @@ codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png. At 1121 × 758
 CSS pixels, sidebar 250 px, header 34 px, conversation 708 px wide,
 composer 14 px from bottom. Compare both 1121 and 390 wide. Either
 installed Codex bundle works. Check exact icons and fonts. Runvil branding.
-Re-rank after each delivery. Next check side panel keyboard shortcuts,
-file search options and practical project context. Leave GitHub login until late.
+Re-rank after each delivery. Next check zoom shortcuts, image copy
+and practical project context. Leave GitHub login until late.
