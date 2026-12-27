@@ -2,6 +2,7 @@
 
 mod assets;
 mod drafts;
+mod inbox;
 mod protocol;
 mod server;
 mod session;

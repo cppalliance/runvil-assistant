@@ -1,0 +1,65 @@
+//! Window requests independent of the active turn. A slow model list must
+//! never delay a stop, an approval decision, or saving a draft.
+
+use axum::extract::ws::{Message, WebSocket};
+use tokio::task::JoinSet;
+
+use crate::drafts::Updates;
+use crate::protocol::{Command, Event};
+
+pub(super) enum Incoming {
+    Command(Command),
+    Notify(Event),
+}
+
+pub(super) struct Inbox {
+    updates: Updates,
+    listing: JoinSet<Event>,
+}
+
+impl Inbox {
+    pub(super) fn new(updates: Updates) -> Self {
+        Self {
+            updates,
+            listing: JoinSet::new(),
+        }
+    }
+
+    pub(super) async fn next(&mut self, socket: &mut WebSocket) -> Option<Incoming> {
+        loop {
+            let frame = tokio::select! {
+                Ok(()) = self.updates.failure.changed() => {
+                    let unsaved = *self.updates.failure.borrow_and_update();
+                    return Some(Incoming::Notify(Event::Storage { unsaved }));
+                }
+                Some(result) = self.listing.join_next() => return Some(Incoming::Notify(result.ok()?)),
+                message = socket.recv() => message?.ok()?,
+            };
+            let text = match frame {
+                Message::Text(text) => text,
+                Message::Ping(_) | Message::Pong(_) => continue,
+                _ => return None,
+            };
+            match serde_json::from_str(&text).ok()? {
+                Command::Remember { drafts } => {
+                    let updates = &self.updates.snapshots;
+                    if text.len() <= 768 * 1024 && updates.borrow().is_some() {
+                        updates.send_replace(Some(drafts));
+                    }
+                }
+                Command::Browse { id, provider } => {
+                    if id.is_empty() || id.len() > 64 || provider.len() > 256 {
+                        return None;
+                    }
+                    self.listing = JoinSet::new();
+                    self.listing.spawn(async move {
+                        let models = assistant_chat::list_models(provider).await.ok();
+                        Event::Catalog { id, models }
+                    });
+                }
+                Command::CancelBrowse => self.listing = JoinSet::new(),
+                command => return Some(Incoming::Command(command)),
+            }
+        }
+    }
+}

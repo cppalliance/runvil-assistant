@@ -758,12 +758,35 @@
     color: var(--ink);
   }
 
-  #results:not(:empty) {
+  [role="listbox"]:not(:empty) {
     border-block-start: 1px solid var(--line);
     max-height: 52dvh;
     overflow: auto;
     padding-block-start: 6px;
   }
+
+  #catalog { margin-block-end: 16px; }
+
+  .providers {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .providers select {
+    flex: 1;
+    min-width: 0;
+    padding: 7px;
+    background: var(--paper);
+    color: var(--ink);
+    font: inherit;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+  }
+
+  #load-models { background: var(--panel); }
+  #load-models:enabled:hover { background: var(--hover); }
+  #model-results:not(:empty) { max-height: 21dvh; }
 
   [role="option"] {
     padding: 9px 12px;

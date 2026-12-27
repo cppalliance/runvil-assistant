@@ -1,6 +1,6 @@
 type Entry = {
   title: string;
-  draft: string;
+  detail?: string;
   choose: () => void;
 };
 
@@ -11,6 +11,26 @@ export function chatSearch(
   empty: HTMLElement,
   entries: () => Entry[],
 ): () => void {
+  const populate = searchResults(input, results, empty);
+  dialog.onclose = () => {
+    if (!dialog.open) populate([]);
+  };
+  return () => {
+    if (dialog.open) return;
+    dialog.showModal();
+    input.focus();
+    populate(entries().map(entry => ({
+      ...entry,
+      choose: () => { dialog.close(); entry.choose(); },
+    })));
+  };
+}
+
+export function searchResults(
+  input: HTMLInputElement,
+  results: HTMLElement,
+  empty: HTMLElement,
+): (entries: Entry[]) => void {
   let items: Entry[] = [];
   let matches: Entry[] = [];
   let current = -1;
@@ -31,7 +51,6 @@ export function chatSearch(
   function choose(index: number) {
     const entry = matches[index];
     if (!entry) return;
-    dialog.close();
     entry.choose();
   }
 
@@ -39,13 +58,13 @@ export function chatSearch(
     const query = input.value.trim().toLocaleLowerCase();
     matches = items.filter(item =>
       item.title.toLocaleLowerCase().includes(query) ||
-      item.draft.toLocaleLowerCase().includes(query));
+      item.detail?.toLocaleLowerCase().includes(query));
     current = -1;
     results.replaceChildren();
     empty.hidden = matches.length !== 0;
     matches.forEach((item, index) => {
       const option = document.createElement("div");
-      option.id = "result-" + index.toString();
+      option.id = results.id + "-" + index.toString();
       option.setAttribute("role", "option");
       option.setAttribute("aria-selected", "false");
       option.textContent = item.title;
@@ -72,20 +91,9 @@ export function chatSearch(
     const delta = event.key === "ArrowUp" ? -1 : 1;
     highlight((current + matches.length + delta) % matches.length, true);
   };
-  dialog.onclose = () => {
-    if (dialog.open) return;
-    items = [];
-    matches = [];
-    results.replaceChildren();
+  return entries => {
+    items = entries;
     input.value = "";
-    input.removeAttribute("aria-activedescendant");
-  };
-  return () => {
-    if (dialog.open) return;
-    items = entries();
-    input.value = "";
-    dialog.showModal();
-    input.focus();
     filter();
   };
 }

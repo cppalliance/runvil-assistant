@@ -32,6 +32,11 @@ pub(super) struct Attachment {
 #[serde(deny_unknown_fields)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub(super) enum Command {
+    Browse {
+        id: String,
+        provider: String,
+    },
+    CancelBrowse,
     Remember {
         drafts: Drafts,
     },
@@ -62,7 +67,12 @@ pub(super) enum Event {
     Ready {
         drafts: Option<Drafts>,
         unsaved: bool,
+        providers: Vec<String>,
         models: std::collections::BTreeMap<String, String>,
+    },
+    Catalog {
+        id: String,
+        models: Option<Vec<String>>,
     },
     Storage {
         unsaved: bool,

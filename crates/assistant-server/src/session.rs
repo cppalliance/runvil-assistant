@@ -9,7 +9,8 @@ use axum::extract::ws::{Message, WebSocket};
 use tokio::sync::{Mutex, mpsc, oneshot, watch};
 use tokio::time;
 
-use crate::drafts::{Snapshots, Updates};
+use crate::drafts::Updates;
+use crate::inbox::{Inbox, Incoming};
 use crate::protocol::{Command, Event};
 
 const WRITE_LIMIT: Duration = Duration::from_secs(1);
@@ -37,23 +38,6 @@ async fn send(socket: &mut WebSocket, event: &Event) -> Option<()> {
         .ok()
 }
 
-async fn receive(socket: &mut WebSocket, updates: &Snapshots) -> Option<Command> {
-    loop {
-        match socket.recv().await?.ok()? {
-            Message::Text(text) => match serde_json::from_str(&text).ok()? {
-                Command::Remember { drafts } => {
-                    if text.len() <= 768 * 1024 && updates.borrow().is_some() {
-                        updates.send_replace(Some(drafts));
-                    }
-                }
-                command => return Some(command),
-            },
-            Message::Ping(_) | Message::Pong(_) => (),
-            _ => return None,
-        }
-    }
-}
-
 async fn session(
     socket: &mut WebSocket,
     chats: Histories,
@@ -69,28 +53,31 @@ async fn session(
     if !matches!(hello, Message::Text(value) if value.as_str() == token) {
         return None;
     }
-    let models = time::timeout(Duration::from_secs(3), assistant_chat::saved_models())
-        .await
-        .unwrap_or_default();
+    let (models, providers) = time::timeout(Duration::from_secs(3), async {
+        tokio::join!(assistant_chat::saved_models(), assistant_chat::providers())
+    })
+    .await
+    .unwrap_or_default();
     let drafts = updates.snapshots.borrow().clone();
     let unsaved = *updates.failure.borrow_and_update();
     send(
         socket,
         &Event::Ready {
             models,
+            providers,
             drafts,
             unsaved,
         },
     )
     .await?;
+    let mut inbox = Inbox::new(updates);
     loop {
-        let next = tokio::select! {
-            Ok(()) = updates.failure.changed() => {
-                let unsaved = *updates.failure.borrow_and_update();
-                send(socket, &Event::Storage { unsaved }).await?;
+        let next = match inbox.next(socket).await? {
+            Incoming::Notify(event) => {
+                send(socket, &event).await?;
                 continue;
             }
-            command = receive(socket, &updates.snapshots) => command?,
+            Incoming::Command(command) => command,
         };
         if let Command::Delete { thread } = next {
             if thread.is_empty() || thread.len() > 64 {
@@ -143,7 +130,7 @@ async fn session(
                 id,
                 model,
                 question,
-                &mut updates,
+                &mut inbox,
             )
             .await?
         };
@@ -157,7 +144,7 @@ async fn turn(
     id: String,
     model: String,
     question: Question,
-    updates: &mut Updates,
+    inbox: &mut Inbox,
 ) -> Option<Event> {
     let (tx, mut rx) = mpsc::channel(128);
     let mut review = None;
@@ -183,11 +170,9 @@ async fn turn(
                 });
             }
             Some(update) = rx.recv() => forward(socket, &id, update, &mut review).await?,
-            Ok(()) = updates.failure.changed() => {
-                let unsaved = *updates.failure.borrow_and_update();
-                send(socket, &Event::Storage { unsaved }).await?;
-            }
-            command = receive(socket, &updates.snapshots) => match command? {
+            incoming = inbox.next(socket) => match incoming? {
+                Incoming::Notify(event) => send(socket, &event).await?,
+                Incoming::Command(command) => match command {
                 Command::Stop { id: target } if target == id => return Some(Event::Stopped { id }),
                 Command::Decide { id: target, step, allow } if target == id => {
                     if let Some((_, respond)) = review.take_if(|(pending, _)| *pending == step) {
@@ -197,8 +182,10 @@ async fn turn(
                 Command::Delete { thread } => {
                     send(socket, &Event::Deletion { thread, removed: false }).await?;
                 }
-                Command::Remember { .. } | Command::Stop { .. } | Command::Decide { .. } => (),
+                Command::Remember { .. } | Command::Browse { .. } | Command::CancelBrowse
+                    | Command::Stop { .. } | Command::Decide { .. } => (),
                 Command::Ask { id: extra, .. } => send(socket, &Event::Failed { id: extra, message: "Wait for this reply or stop it first.".into() }).await?,
+                }
             },
         }
     }

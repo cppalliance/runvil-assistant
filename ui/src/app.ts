@@ -3,6 +3,7 @@ import type { Selection } from "./attachment";
 import type { Attachment, Drafts } from "./protocol";
 import { connect } from "./connection";
 import { deleteChatDialog } from "./delete-chat";
+import { modelCatalog } from "./model-catalog";
 import { answerActions } from "./clipboard";
 import { renderAnswer } from "./markdown";
 import { chatSearch } from "./search";
@@ -52,6 +53,7 @@ const choose = element("choose", HTMLButtonElement);
 const modelName = element("model-name", HTMLElement);
 const showContext = contextMeter(element("context", HTMLElement));
 const rename = renameDialog(element("rename", HTMLDialogElement));
+const catalog = modelCatalog(picker, command => transmit(command), useModel);
 
 type Chat = {
   id: string;
@@ -321,6 +323,7 @@ function useModel(selector: string) {
 
 function openPicker() {
   model.value = active?.model || defaultModel;
+  catalog.prefer(model.value);
   choices.replaceChildren();
   const options = new Map<string, string[]>();
   for (const [role, selector] of Object.entries(saved)) {
@@ -421,6 +424,10 @@ function finish(label: string, restore: boolean) {
 }
 
 function receive(event: Event) {
+  if (event.kind === "catalog") {
+    catalog.receive(event.id, event.models);
+    return;
+  }
   if (event.kind === "deletion") {
     deletion.complete(event.thread, event.removed);
     return;
@@ -432,6 +439,7 @@ function receive(event: Event) {
   }
   if (event.kind === "ready") {
     online = true;
+    catalog.configure(event.providers);
     unsaved = event.unsaved;
     saved = event.models;
     defaultModel = saved.default ?? "";
@@ -484,6 +492,7 @@ function receive(event: Event) {
 
 function disconnected() {
   online = false;
+  catalog.configure([]);
   deletion.disconnected();
   retry.hidden = false;
   finish("Connection lost. The request may have completed.", true);
@@ -514,7 +523,7 @@ const search = chatSearch(
   element("no-results", HTMLElement),
   () => allChats.slice().reverse().map(chat => ({
     title: chat.button.textContent || "New chat",
-    draft: chat.text,
+    detail: chat.text,
     choose: () => { select(chat); },
   })),
 );

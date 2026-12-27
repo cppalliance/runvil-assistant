@@ -42,8 +42,22 @@ async function attach(profile, app, port) {
 // Keep each response open until the test observes the partial answer or cancels.
 async function provider(t) {
   const exchanges = [];
+  const listings = [];
   let commands = [];
   const server = createServer(async (req, res) => {
+    if (req.method === "GET" && req.url === "/v1/models") {
+      listings.push(res);
+      if (listings.length === 1) {
+        res.writeHead(400).end("private catalog error");
+      } else if (listings.length === 2) {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.flushHeaders();
+      } else {
+        const data = [{ id: "vendor/swift" }, { id: "vendor/fixture" }, { id: "other/model" }];
+        res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ data }));
+      }
+      return;
+    }
     const body = [];
     for await (const chunk of req) body.push(chunk);
     exchanges.push({ path: req.url, ...JSON.parse(Buffer.concat(body)), res });
@@ -70,6 +84,7 @@ async function provider(t) {
   return {
     url: "http://127.0.0.1:" + port + "/v1",
     exchanges,
+    listings,
     requestCommands(...scripts) { commands = scripts; },
     preview(content) {
       const chunk = { choices: [{ index: 0, delta: { content }, finish_reason: null }] };
@@ -81,6 +96,48 @@ async function provider(t) {
       exchanges.at(-1).res.end("data: " + JSON.stringify(end) + "\n\ndata: [DONE]\n\n");
     },
   };
+}
+
+async function checkCatalog(page, fixture) {
+  const provider = page.getByRole("combobox", { name: "Model provider" });
+  const load = page.getByRole("button", { name: "Load models" });
+  const model = page.getByRole("textbox", { name: "Runvil model" });
+  await provider.selectOption("openrouter");
+  assert.equal(fixture.listings.length, 0);
+  await model.fill("Keep the manual choice");
+  await load.click();
+  await page.getByText(/Models unavailable/).waitFor();
+  assert.equal(await model.inputValue(), "Keep the manual choice");
+  assert.doesNotMatch(await page.locator("body").textContent(), /private catalog error|sk-or-test/);
+  await load.click();
+  await page.getByText("Loading models…").waitFor();
+  for (let i = 0; i < 100 && fixture.listings.length < 2; i++) await delay(30);
+  const stalled = fixture.listings[1];
+  assert.ok(stalled);
+  await page.keyboard.press("Escape");
+  await provider.waitFor({ state: "hidden" });
+  await page.getByTitle("Select model").click();
+  await provider.selectOption("openrouter");
+  await load.click();
+  const search = page.getByRole("combobox", { name: "Search models" });
+  await search.waitFor();
+  stalled.end(JSON.stringify({ data: [{ id: "obsolete" }] }));
+  await search.fill("missing model");
+  await page.getByText("No models found").waitFor();
+  await search.press("Enter");
+  assert.ok(await search.isVisible());
+  await search.fill("VENDOR/");
+  assert.equal(await page.getByRole("option").filter({ hasText: "openrouter/vendor/" }).count(), 2);
+  await search.press("ArrowDown");
+  const results = page.getByRole("listbox", { name: "Provider models" });
+  assert.equal(await results.getByRole("option", { selected: true }).textContent(), "openrouter/vendor/swift");
+  await search.press("ArrowUp");
+  if (process.env.ASSISTANT_SCREENSHOT) {
+    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../models.png"), scale: "css" });
+  }
+  await search.press("Enter");
+  assert.equal(await page.locator("#model-name").textContent(), "openrouter/vendor/fixture");
+  assert.equal(fixture.exchanges.length, 0);
 }
 
 async function checkScrolling(page, prompt, fixture) {
@@ -538,9 +595,7 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   assert.equal(await page.getByRole("navigation").count(), 1);
   await prompt.fill("Hello there");
   await prompt.press("Enter");
-  const input = page.getByRole("textbox", { name: "Runvil model" });
-  await input.fill("openrouter/vendor/fixture");
-  await input.press("Enter");
+  await checkCatalog(page, fixture);
   assert.equal(await prompt.inputValue(), "Hello there");
   await prompt.press("Enter");
   const answer = page.locator(".answer").last();

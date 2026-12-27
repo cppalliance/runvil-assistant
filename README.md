@@ -30,9 +30,11 @@ after the app successfully replaces the draft file.
 Runvil Assistant reads your Runvil default model and provider settings. To
 override the model for a chat, click the model name below the message.
 Choose a saved or recent model, or enter a Runvil selector such as
-`openrouter/vendor/model`. Use the arrow keys and Enter to select a model,
-or Escape to dismiss the picker. Configure
-credentials in Runvil. The picker accepts a model name only.
+`openrouter/vendor/model`. For a configured provider, **Load models**
+requests its catalog. Filter by name and use the arrow keys and Enter to
+select a model. Escape closes the picker and cancels a pending lookup.
+Opening the picker makes no provider request. If listing fails, you can
+still enter a model manually. Configure credentials in Runvil.
 
 Press **Enter** to send or **Shift+Enter** for a new line. The button becomes
 **Stop** while a reply streams. Only completed exchanges enter the next

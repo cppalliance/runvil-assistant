@@ -6,11 +6,10 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Pick a model without knowing its full name. Let the user explicitly
-request a configured endpoint's models through Runvil Client::fetch_models,
-filter the list and choose one. Keep saved/recent choices and manual input
-available. No automatic requests on launch. Test known and missing models,
-provider errors, cancellation and late replies with a loopback fixture.
+Set the reasoning effort for a chat using only levels offered by the
+selected Runvil model. Use InferenceOptions::with_effort for every call
+in a turn. Keep the default unchanged when omitted. Verify model switches,
+unsupported models and tool follow-ups, without exposing private reasoning.
 
 ## Where to resume
 
@@ -23,6 +22,8 @@ draft, edit it, close and relaunch. A failed write keeps the lease and
 warns until a later edit saves. No attachment bytes or history saved.
 The test redirects RUNVIL_ASSISTANT_DATA_DIR into a temporary profile. The
 picker lists saved Runvil roles and recent choices as well as manual entry.
+Load models queries just the selected Runvil provider. Escape cancels the
+lookup. No inference or model discovery request at startup.
 The composer accepts one explicit UTF-8 file up to 64 KB. Completed
 answers support Markdown, tables, copying the original Markdown, and code
 with copy and wrapping. Links
@@ -42,7 +43,7 @@ equivalents and Ctrl+Alt+A for the next chat waiting for approval.
 Long replies can be read while streaming. Scroll to bottom resumes following.
 Delete via the sidebar or Ctrl+Shift+Delete with confirmation. The Rust
 server acknowledges removal, then the UI updates draft storage.
-Check Actions and PR feedback after each commit. Green through 095f8ef.
+Check Actions and PR feedback after each commit. Green through 38644b9.
 The real WebView2 test uses a temporary standard
 user on disposable GitHub runners, with its own profile. Verify each push.
 
@@ -70,7 +71,7 @@ and transitions in the running app.
 ## Candidates
 
 - Resume a full conversation and recover after a broken socket.
-- Make settings like reasoning effort follow the selected model's capabilities.
+- Use the verified context windows returned by provider catalogs when available.
 - Make it easier to quote a previous message in a follow-up.
 - Leave GitHub login and other expensive optional integrations until late.
 
