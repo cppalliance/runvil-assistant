@@ -88,9 +88,13 @@ impl Server {
         let (mut drafts, writer) = drafts::start(self.draft_dir.as_deref()).await;
         let host = self.address.to_string();
         let origin = self.origin();
-        let (stop, stopped) = watch::channel(false);
-        let chats = Arc::default();
         let token = self.window_token();
+        let (stop, stopped) = watch::channel(false);
+        let listener = crate::closing::Loopback {
+            tcp: self.listener,
+            stopped: stopped.clone(),
+        };
+        let chats = Arc::default();
         drafts.pick = self.pick;
         let app = assets::routes()
             .route(SOCKET_PATH, routing::get(move |ws: WebSocketUpgrade| async move {
@@ -113,8 +117,12 @@ impl Server {
                     Ok(res)
                 }
             }));
-        let result = axum::serve(self.listener, app)
-            .with_graceful_shutdown(shutdown)
+        let signal = stop.clone();
+        let result = axum::serve(listener, app)
+            .with_graceful_shutdown(async move {
+                shutdown.await;
+                signal.send_replace(true);
+            })
             .await;
         drain(stop).await;
         writer.await??;
@@ -125,7 +133,10 @@ impl Server {
 // Upgraded connections outlive Axum's HTTP drain. Each holds a receiver
 // until the socket handler exits, even while its final write is pending.
 async fn drain(stop: watch::Sender<bool>) {
-    stop.send_replace(true);
+    // Also stop handlers if serving failed before the signal arrived.
+    if !*stop.borrow() {
+        stop.send_replace(true);
+    }
     stop.closed().await;
 }
 

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:http";
+import { createConnection } from "node:net";
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, rmdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -1031,7 +1032,19 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   await page.locator("#selected").getByRole("img", { name: "paste.png" }).waitFor();
   await checkRename(page, prompt);
   const count = fixture.exchanges.length;
-  await desktop.close(true);
+  // Keep an unfinished asset request open during shutdown. The window
+  // must close and save the latest draft without waiting for its headers.
+  const partial = createConnection(Number(new URL(page.url()).port), "127.0.0.1");
+  try {
+    await once(partial, "connect");
+    partial.on("error", error => {
+      if (error.code !== "ECONNRESET") throw error;
+    });
+    partial.write("GET /app.css HTTP/1.1\r\nHost: ");
+    await desktop.close(true);
+  } finally {
+    partial.destroy();
+  }
   const path = join(profile, "state", "drafts.json");
   const contents = await readFile(path, "utf8");
   assert.doesNotMatch(contents, /private.txt|excluded-attachment|Hello there|printf|café|sk-or-test|paste.png|data:image/);

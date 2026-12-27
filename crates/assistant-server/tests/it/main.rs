@@ -26,6 +26,38 @@ async fn launch_serve_and_close() {
         .unwrap();
 }
 
+#[tokio::test]
+async fn close_with_a_partly_loaded_window() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Server::bind()
+        .await
+        .unwrap()
+        .with_drafts_in(dir.path().into());
+    let origin = server.origin();
+    let address = origin.strip_prefix("http://").unwrap();
+    let (stop, stopped) = oneshot::channel();
+    let task = tokio::spawn(server.serve(async move {
+        stopped.await.unwrap();
+    }));
+    let mut loading = TcpStream::connect(address).await.unwrap();
+    loading
+        .write_all(b"GET /app.js HTTP/1.1\r\nHost: ")
+        .await
+        .unwrap();
+    assert!(
+        get(address, "/", address, "")
+            .await
+            .starts_with("HTTP/1.1 200")
+    );
+    stop.send(()).unwrap();
+    time::timeout(Duration::from_secs(2), task)
+        .await
+        .expect("close must not wait on the browser")
+        .unwrap()
+        .unwrap();
+    assert!(TcpStream::connect(address).await.is_err());
+}
+
 async fn exercise_session() {
     let root = tempfile::tempdir().unwrap();
     let server = project_server(root.path()).await;
