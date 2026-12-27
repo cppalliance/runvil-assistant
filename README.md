@@ -244,6 +244,9 @@ happened before repeating a call. A refresh never repeats it for you.
 For a fresh catalog without a failure, start a new chat.
 
 Each proposed call shows the server, original tool name and JSON arguments.
+If the formatted arguments exceed 64 KiB, the call is blocked before
+approval. Runvil tells you and the model to use smaller arguments.
+A revised call still needs approval.
 Choose **Deny** to skip it or **Allow once** to send those arguments and
 return the result to the model. Runvil Assistant grants the server no
 access to the chat's virtual files. A local server still runs with its own

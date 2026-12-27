@@ -293,16 +293,26 @@ impl Tools {
     /// Identify the exact workspace, file or command for the approval card.
     #[must_use]
     pub fn describe(&self, call: &ToolCall) -> Option<Operation> {
+        self.review(call).ok()
+    }
+
+    /// Prepare one approval or a safe correction for the user and model.
+    ///
+    /// # Errors
+    /// Refuses unavailable tools and calls that cannot be reviewed in full.
+    pub fn review(&self, call: &ToolCall) -> Result<Operation, &'static str> {
+        const UNAVAILABLE: &str = "This tool is unavailable. Use a tool offered for this turn.";
         if call.executor != ToolExecutor::Client
             || !self.offers.iter().any(|offer| offer.name == call.name)
         {
-            return None;
+            return Err(UNAVAILABLE);
         }
         if local_name(&call.name) {
-            return Operation::describe(call, self.project.as_ref(), &self.attachments);
+            return Operation::describe(call, self.project.as_ref(), &self.attachments)
+                .ok_or_else(|| operation::local_correction(call));
         }
-        let review = self.mcp.as_ref()?.describe(call)?;
-        Some(Operation::Mcp {
+        let review = self.mcp.as_ref().ok_or(UNAVAILABLE)?.describe(call)?;
+        Ok(Operation::Mcp {
             server: review.server,
             tool: review.tool,
             arguments: review.arguments,

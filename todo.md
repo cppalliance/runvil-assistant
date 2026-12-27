@@ -3,11 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — explain why an oversized MCP request cannot be reviewed
+## Next story — open a project file from its completed Read
 
-Block the call before approval when the full formatted arguments exceed
-64 KiB. Give the user and model the exact limit without echoing arguments.
-A corrected request must ask for its own approval.
+Click a successful Read path to preview the current disk contents
+in Files. Keep the original output separate and searchable. No extra
+prompt, new tool call or access through disabled links.
 
 ## Architecture checkpoint
 
@@ -21,20 +21,23 @@ loader directly until Runvil exposes its engine-independent PluginSet.
 
 Main orchestrates on master. Check all three roles every 30 minutes, at
 each handoff and after compaction per AGENTS.md. Preserve active diffs.
-threads (-1) owns removal.ts and full reload Stop recovery. agent_loop
-(-2) owns MCP errors, discovery diagnostics and Grep correction. desktop
-(-3) owns completed Read links (activity.ts, test, target/read-preview-
-shared.patch). Main owns contracts, desktop/live tests and delivery.
+threads (-1) owns removal.ts, Stop reload and storage tests.
+agent_loop (-2) owns MCP catalog and Grep diagnostics. desktop (-3)
+owns Read links, their test and target/read-preview-shared.patch.
+Main owns contracts, desktop/live tests, integration and delivery.
 
 ## Queue after architectural prerequisites
 
-Chat-scoped controls are first loop fix after diff folding UI. Next MCP
-review errors (-2 plus target/mcp-approval.patch), Read preview UI,
-Stop over webview reload, Grep correction and approval jump. One active
-turn until subscriptions are isolated. History deferred.
+Chat-scoped controls and MCP corrections follow diff folding UI.
+Next Read link UI (-3). Then recover Stop across full reload (-1
+target/stop-reload), Grep guidance (-2), approval jump, MCP catalog
+guidance. One active turn pending isolated subscriptions. History deferred.
 
 ## Verified state
 
+- MCP argument limit applies to rendered JSON including escapes. Test
+  assistant-mcp, mcp and tool-errors. Local MCP fixture verified block
+  before dispatch and fresh approval for a corrected call.
 - Stop and approval now use both chat and turn like Steer. Nested
   TurnKey. Test stale IDs, same project labels, replay and lost writes
   via assistant-threads, reconnect, stop-reconnect, reload, queue-reload.
@@ -44,8 +47,6 @@ turn until subscriptions are isolated. History deferred.
 - Missing temporary copies, oversized text and non-text each have
   distinct passage search guidance. Test passages, project-passages,
   tool-errors, temporary-read.
-- A dropped Stop retries once after replay of the same unfinished turn.
-  A completed turn wins. Test stop-reconnect, escape-stop, queue, reconnect.
 - README.md indexes features and suites. Compare the Codex screenshot in
   Temp, `codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png`.
   At 1121 × 758 CSS pixels, sidebar 250 px, header 34 px, conversation
@@ -57,15 +58,15 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-switched between two projects with same-named files. Stopped the
-first Read without dispatch, allowed one line only in the second.
-Use --select and assert nested keys in custom live tests.
+found one temporary project file with Glob, allowed one line and
+denied a fresh Grep. Live MCP shares the provider vault, so keep MCP
+tests isolated on fixtures. Use --select and verify nested keys.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `0880b31`. Check 66875a3, control isolation commit.
+Push CI passed through `66875a3`. Check 1ff6e15, MCP argument limit commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `ab85eb8` (150), all seven outlines.
@@ -86,6 +87,8 @@ See the VibeLight plan in chat for follow-ups. Reproduce against callers.
 - GetDynamicTools, CallDynamicTool and argument validation are private in
   runvil-runtime (execute/scope.rs, scheduler/tool_call.rs) and runvil-lua.
   Need standalone discovery and validated resolution over rendered tools.
+  Offline probe confirmed 65 small tools or 40 long descriptions block
+  inference. No silent truncation or local copy of the resolver.
 
 - Runvil VFS lists the entire directory before applying the limit. Need
   bounded enumeration and atomic no-follow file reads. The linked MCP

@@ -17,6 +17,7 @@ use serde_json::Value;
 const SETTINGS: &str = "Unable to read the MCP servers in Runvil.";
 const UNAVAILABLE: &str = "Unable to connect to this MCP server. Check its settings in Runvil.";
 const INVALID: &str = "This MCP tool request cannot be reviewed.";
+const TOO_LARGE: &str = "MCP arguments exceed the 64 KiB approval limit after JSON formatting. This call was not sent. Use smaller arguments.";
 const FAILED: &str = "The MCP call failed. Check the server before repeating the operation.";
 const MAX_ARGUMENTS: usize = 64 * 1024;
 
@@ -117,38 +118,50 @@ impl Client {
         &self.offers
     }
 
-    /// Return the exact operation to show for this call. Unknown, oversized
-    /// and provider-executed requests are ineligible for local execution.
-    #[must_use]
-    pub fn describe(&self, call: &ToolCall) -> Option<Review> {
-        let (route, arguments) = self.review(call)?;
-        Some(Review {
+    /// Prepare the exact approval card or a safe correction for the model.
+    ///
+    /// # Errors
+    /// Rejects unavailable routes, provider-executed calls and arguments
+    /// too large to display in full.
+    pub fn describe(&self, call: &ToolCall) -> Result<Review, &'static str> {
+        let (route, arguments) = self.checked_arguments(call)?;
+        Ok(Review {
             server: self.server.clone(),
             tool: route.tool.clone(),
             arguments,
         })
     }
 
-    fn review(&self, call: &ToolCall) -> Option<(&Route, String)> {
+    fn checked_arguments(&self, call: &ToolCall) -> Result<(&Route, String), &'static str> {
         if call.executor != ToolExecutor::Client {
-            return None;
+            return Err(INVALID);
         }
-        let route = self.routes.get(&call.name)?;
+        let route = self.routes.get(&call.name).ok_or(INVALID)?;
         // Serialize into a bounded buffer. Escape directional controls inside
         // keys as well as values without changing the JSON the user approves.
         let mut buffer = vec![0; MAX_ARGUMENTS];
         let mut remaining = buffer.as_mut_slice();
-        serde_json::to_writer_pretty(&mut remaining, &call.arguments).ok()?;
-        let size = MAX_ARGUMENTS - remaining.len();
-        let mut text = String::with_capacity(size);
-        for c in std::str::from_utf8(&buffer[..size]).ok()?.chars() {
+        serde_json::to_writer_pretty(&mut remaining, &call.arguments).map_err(|error| {
+            // This writer is a fixed slice. WriteZero means it ran out of space.
+            if error.io_error_kind() == Some(std::io::ErrorKind::WriteZero) {
+                TOO_LARGE
+            } else {
+                INVALID
+            }
+        })?;
+        let mut spare = remaining.len();
+        let json = std::str::from_utf8(&buffer[..MAX_ARGUMENTS - spare]).map_err(|_| INVALID)?;
+        let mut text = String::with_capacity(json.len());
+        for c in json.chars() {
             if c != '\n' && hidden(c) {
-                write!(text, "\\u{:04x}", u32::from(c)).ok()?;
+                // Each escaped control replaces its UTF-8 bytes with six ASCII bytes.
+                spare = spare.checked_sub(6 - c.len_utf8()).ok_or(TOO_LARGE)?;
+                write!(text, "\\u{:04x}", u32::from(c)).map_err(|_| INVALID)?;
             } else {
                 text.push(c);
             }
         }
-        (text.len() <= MAX_ARGUMENTS).then_some((route, text))
+        Ok((route, text))
     }
 
     /// Dispatch the unchanged call once after explicit approval of [`Self::describe`].
@@ -159,7 +172,7 @@ impl Client {
     /// Refuses unreviewable calls. A timeout, failure or oversized result can
     /// follow an external effect. Check the outcome before attempting it again.
     pub async fn call(&self, call: &ToolCall) -> Result<ToolOutput, &'static str> {
-        let (route, _) = self.review(call).ok_or(INVALID)?;
+        let (route, _) = self.checked_arguments(call)?;
         let dispatch = self.run.call(
             self.keys.clone(),
             self.server.clone(),

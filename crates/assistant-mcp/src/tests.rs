@@ -150,7 +150,7 @@ async fn only_the_same_chat_reuses_its_run_across_selected_turns() {
     assert_eq!(other.call(&call).await.unwrap().text(), "Hello Ada");
     assert_eq!(next.call(&call).await.unwrap().text(), "Hello Ada");
     let changed = fixture.connect("other").await.unwrap();
-    assert!(changed.describe(&call).is_none());
+    assert_eq!(changed.describe(&call).err(), Some(INVALID));
     assert_eq!(changed.offers()[0].name, "mcp_other__greet");
     drop(next);
     assert!(run.upgrade().is_none());
@@ -174,7 +174,7 @@ async fn a_stale_tool_recovers_only_on_the_next_explicit_selection() {
     let refreshed = fixture.connect("demo").await.unwrap();
     assert!(Arc::ptr_eq(&first.run.handle, &refreshed.run.handle));
     assert_eq!(refreshed.offers()[0].name, "mcp_demo__new");
-    assert!(refreshed.describe(&old).is_none());
+    assert_eq!(refreshed.describe(&old).err(), Some(INVALID));
     assert_eq!(refreshed.call(&old).await.unwrap_err(), INVALID);
     let again = fixture.select(&other, "demo", "chat").await.unwrap();
     assert!(Arc::ptr_eq(&second.run, &again.run));
@@ -444,12 +444,36 @@ async fn helpers_and_unreviewable_calls_never_reach_the_server() {
         call("mcp_resources", "Ada"),
         call("mcp_other__greet", "Ada"),
         call("mcp_demo__greet", "Ada").with_executor(ToolExecutor::Provider),
-        call("mcp_demo__greet", &"a".repeat(MAX_ARGUMENTS)),
+        call("mcp_other__greet", &"a".repeat(MAX_ARGUMENTS)),
     ] {
-        assert!(client.describe(&invalid).is_none());
+        assert_eq!(client.describe(&invalid).err(), Some(INVALID));
         assert_eq!(client.call(&invalid).await.unwrap_err(), INVALID);
     }
     assert_eq!(fixture.requests.lock().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn approval_limit_counts_pretty_json_and_escaped_direction_controls() {
+    let fixture = Fixture::start(vec![tool("greet")]).await;
+    let client = fixture.connect("demo").await.unwrap();
+    let call =
+        |who: &str| ToolCall::from_parts("id", "mcp_demo__greet", json!({"who":who})).unwrap();
+    let overhead = client.describe(&call("")).unwrap().arguments.len();
+    let room = MAX_ARGUMENTS - overhead;
+    for prefix in [String::new(), "\u{202e}".repeat(100)] {
+        // Review renders each direction override as a six-byte JSON escape.
+        let exact = format!("{prefix}{}", "a".repeat(room - 6 * prefix.chars().count()));
+        let allowed = client.describe(&call(&exact)).unwrap();
+        assert_eq!(allowed.arguments.len(), MAX_ARGUMENTS);
+        let oversized = call(&format!("{exact}x"));
+        assert_eq!(client.describe(&oversized).err(), Some(TOO_LARGE));
+        assert_eq!(client.call(&oversized).await.unwrap_err(), TOO_LARGE);
+    }
+    assert_eq!(fixture.requests.lock().unwrap().len(), 2);
+    let corrected = call("Ada");
+    assert_eq!(client.describe(&corrected).unwrap().tool, "greet");
+    assert_eq!(client.call(&corrected).await.unwrap().text(), "Hello Ada");
+    assert_eq!(fixture.requests.lock().unwrap().len(), 3);
 }
 
 #[tokio::test]

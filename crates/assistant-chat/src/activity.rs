@@ -69,39 +69,6 @@ pub enum Activity {
     },
 }
 
-// Do not echo unvalidated arguments or names. The model can correct an
-// invalid request within the same call budget. Only a new, valid request
-// reaches the approval path, even if a previous call was approved.
-fn correction(tools: &Tools, call: &ToolCall) -> &'static str {
-    if !tools.offers().iter().any(|offer| offer.name == call.name) {
-        return "This tool is unavailable. Use a tool offered for this turn.";
-    }
-    match call.name.as_str() {
-        "SearchProjectFile" => {
-            "SearchProjectFile needs one exact file path under /project and a short text query. No other options are allowed."
-        }
-        "SearchAttachment" => {
-            "SearchAttachment needs one exact attachment path and a short text query. No project files or other options are allowed."
-        }
-        "Grep" => {
-            "Grep needs an exact attachment or project path and a nonblank pattern of at most 1024 bytes. Set multiline=true for LF or CRLF line breaks. Remove other control characters. Use glob and type only on project directories. Omit both for a single file. Use boolean flags, nonnegative counts and a supported output_mode (content, files_with_matches or count). Omit unknown options."
-        }
-        "Read" => {
-            "Read needs an absolute file path. Use / separators without empty, . or .. segments. Project reads exclude .git metadata. Omit control and text direction characters. Only path, offset and limit are accepted. Use an integer offset and a positive integer limit if supplied."
-        }
-        "ListDir" => {
-            "ListDir needs target_directory under /project. Only ignore_globs, an array of exclusion patterns, is optional."
-        }
-        "Glob" => {
-            "Glob needs target_directory under /project and a file name pattern in glob_pattern. No other options are allowed."
-        }
-        "Shell" => {
-            "Shell needs a command of at most 16 KB and a valid working directory. Avoid control and text direction characters. Scripts can use tabs and line breaks. Use only supported arguments. If supplied, block_until_ms must be a positive integer."
-        }
-        _ => "Check the arguments against the tool description before requesting it again.",
-    }
-}
-
 const APPROVAL_TIMEOUT: &str = "Tool approval timed out.";
 
 async fn await_approval(
@@ -140,13 +107,15 @@ pub(super) async fn review(
     if call.executor != ToolExecutor::Client {
         return Err("The model requested an unavailable tool.");
     }
-    let Some(operation) = tools.describe(call) else {
-        let reason = correction(tools, call);
-        progress
-            .send(Activity::Blocked { step, reason })
-            .await
-            .map_err(|_| "Tool result could not be displayed.")?;
-        return Ok((ToolReply::error(call, reason), 0));
+    let operation = match tools.review(call) {
+        Ok(operation) => operation,
+        Err(reason) => {
+            progress
+                .send(Activity::Blocked { step, reason })
+                .await
+                .map_err(|_| "Tool result could not be displayed.")?;
+            return Ok((ToolReply::error(call, reason), 0));
+        }
     };
     let declined = match operation {
         Operation::Mcp { .. } => "The user declined this MCP tool call.",

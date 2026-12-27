@@ -47,7 +47,7 @@ async function mcpServer(t, profile, onCall) {
   return requests;
 }
 
-test("an MCP argument rejection is private and the corrected call needs a new approval", {
+test("oversized MCP arguments are blocked locally and a server rejection needs fresh approval", {
   skip: process.platform !== "win32", timeout: 45000,
 }, async t => {
   const { profile, fixture, launch } = await session(t);
@@ -58,7 +58,9 @@ test("an MCP argument rejection is private and the corrected call needs a new ap
   await page.getByRole("button", { name: "MCP servers", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "demo", exact: true }).click();
   const mcpTool = "mcp_demo__greet";
-  fixture.requestCommands({ mcpTool, args: {} });
+  // The raw JSON fits. Escaping direction overrides for review exceeds 64 KiB.
+  const oversized = { who: "private-oversize" + "\u202e".repeat(11000) };
+  fixture.requestCommands({ mcpTool, args: oversized }, { mcpTool, args: {} });
   const editor = page.getByRole("textbox", { name: "Message" });
   await editor.fill("Greet Ada");
   await editor.press("Enter");
@@ -66,6 +68,10 @@ test("an MCP argument rejection is private and the corrected call needs a new ap
   const review = log.getByRole("region", { name: "MCP tool approval" });
   const allow = review.getByRole("button", { name: "Allow once" });
   await review.waitFor();
+  const limit = "MCP arguments exceed the 64 KiB approval limit after JSON formatting. This call was not sent. Use smaller arguments.";
+  await log.getByText("Tool request blocked", { exact: true }).click();
+  await log.getByText(limit, { exact: true }).waitFor();
+  assert.doesNotMatch(await log.textContent(), /private-oversize/);
   const offered = fixture.exchanges[0].tools.find(entry => entry.function.name === mcpTool);
   assert.deepEqual(offered.function.parameters.required, ["who"]);
   assert.deepEqual(JSON.parse(await review.locator("pre").textContent()), {});
@@ -80,7 +86,9 @@ test("an MCP argument rejection is private and the corrected call needs a new ap
     .map(request => [request.params.name, request.params.arguments]);
   assert.deepEqual(calls(), [["greet", {}]]);
   const failure = "The MCP server rejected the arguments. Check the tool parameters and the previous outcome before requesting a corrected call.";
-  const rejected = fixture.exchanges[1].messages.at(-1);
+  const [blocked, rejected] = fixture.exchanges[1].messages.slice(-2);
+  assert.equal(blocked.role, "tool");
+  assert.deepEqual(JSON.parse(blocked.content), { error: limit });
   assert.equal(rejected.role, "tool");
   assert.deepEqual(JSON.parse(rejected.content), { error: failure });
 
@@ -88,12 +96,14 @@ test("an MCP argument rejection is private and the corrected call needs a new ap
   await log.locator(".answer").getByText("Hello", { exact: true }).waitFor();
   const messages = fixture.exchanges[2].messages;
   const replies = messages.filter(message => message.role === "tool");
-  assert.equal(replies.length, 2);
-  assert.deepEqual(replies[0], rejected);
-  assert.deepEqual(JSON.parse(replies[1].content), { untrusted_mcp_output: "Welcome Ada" });
+  assert.equal(replies.length, 3);
+  assert.deepEqual(replies.slice(0, 2), [blocked, rejected]);
+  assert.deepEqual(JSON.parse(replies[2].content), { untrusted_mcp_output: "Welcome Ada" });
   fixture.finish(" greeted");
   await log.getByText("Hello greeted", { exact: true }).waitFor();
-  await log.getByText(/^Worked for /).click();
+  await log.getByText(/^Worked for /).waitFor();
+  // The opened correction keeps the activity visible on completion.
+  assert.ok(await log.getByText(limit, { exact: true }).isVisible());
   await log.getByText("demo · greet failed", { exact: true }).click();
   await log.getByText(failure, { exact: true }).waitFor();
   const sensitive = /private-server-message|private-parameter-details/;
