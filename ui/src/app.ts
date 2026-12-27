@@ -6,7 +6,7 @@ import { titlebar } from "./titlebar";
 import type { Picked, Selection } from "./attachment";
 import type { Drafts } from "./protocol";
 import { connect } from "./connection";
-import { deleteChatDialog } from "./delete-chat";
+import { removalDialog } from "./removal";
 import { modelCatalog } from "./model-catalog";
 import { effortPicker } from "./effort";
 import { answerActions } from "./clipboard";
@@ -34,6 +34,7 @@ const projects = projectGroups(
   element("projects", HTMLElement),
   element("folder", HTMLTemplateElement),
   id => { select(undefined, id); },
+  (id, name) => { removeProject.open(id, name); },
 );
 const chats = element("chats", HTMLUListElement);
 const create = element("create", HTMLButtonElement);
@@ -313,7 +314,27 @@ function renameChat(chat: Chat) {
   });
 }
 
-const deletion = deleteChatDialog(element("delete-chat", HTMLDialogElement), thread => {
+function detachProject(id: string) {
+  for (const chat of allChats) {
+    if (chat.project === id) chat.project = null;
+  }
+  projects.remove(id, chats);
+  if (activeProject === id) activeProject = null;
+  if (chats.hidden) recents.click();
+}
+
+const removeProject = removalDialog(element("remove-project", HTMLDialogElement), id => {
+  if (pending) return "Finish or stop the running request before removing a project.";
+  if (!online || !transmit({ kind: "removeProject", id })) return "Reconnect and try again.";
+  return null;
+}, id => {
+  detachProject(id);
+  refresh();
+  remember();
+  prompt.focus();
+});
+
+const deletion = removalDialog(element("delete-chat", HTMLDialogElement), thread => {
   if (pending) return "Finish or stop the running request before deleting a chat.";
   if (!online || !transmit({ kind: "delete", thread })) return "Reconnect and try again.";
   return null;
@@ -533,6 +554,10 @@ function receive(event: Event) {
     deletion.complete(event.thread, event.removed);
     return;
   }
+  if (event.kind === "projectRemoved") {
+    removeProject.complete(event.id, event.removed);
+    return;
+  }
   if (event.kind === "projectPicked") {
     picking = false;
     projectWarning.hidden = !event.failed;
@@ -555,6 +580,9 @@ function receive(event: Event) {
     saved = event.models;
     defaultModel = saved.default ?? "";
     event.projects.forEach(projects.add);
+    for (const id of projects.ids()) {
+      if (!event.projects.some(project => project.id === id)) detachProject(id);
+    }
     restore(event.drafts);
     refresh();
     return;
@@ -612,6 +640,7 @@ function disconnected() {
   picking = false;
   catalog.configure([]);
   deletion.disconnected();
+  removeProject.disconnected();
   retry.hidden = false;
   finish("Connection lost. The request may have completed.", true);
   refresh();

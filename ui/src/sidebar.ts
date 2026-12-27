@@ -43,18 +43,34 @@ export function sidebarRow(button: HTMLButtonElement, rename: () => void, remove
 }
 
 export function chatMenu(options: HTMLButtonElement, rename: () => void, remove: () => void): HTMLElement {
+  return menuFor(options, "Chat options", [
+    { label: "Rename", shortcut: "Control+Alt+R", select: rename },
+    { label: "Delete", shortcut: "Control+Shift+Delete", select: remove, destructive: true },
+  ]);
+}
+
+export function projectMenu(options: HTMLButtonElement, remove: () => void): HTMLElement {
+  return menuFor(options, "Project options", [
+    { label: "Remove project", select: remove, destructive: true },
+  ]);
+}
+
+type Action = { label: string; shortcut?: string; select: () => void; destructive?: boolean };
+
+function menuFor(options: HTMLButtonElement, label: string, actions: Action[]): HTMLElement {
   options.setAttribute("aria-haspopup", "menu");
   const menu = document.createElement("div");
   menu.className = "chat-menu";
   menu.popover = "auto";
   menu.setAttribute("role", "menu");
-  menu.setAttribute("aria-label", "Chat options");
+  menu.setAttribute("aria-label", label);
   options.popoverTargetElement = menu;
-  function item(label: string, shortcut: string, select: () => void) {
+  const items = actions.map(({ label, shortcut, select, destructive }) => {
     const action = document.createElement("button");
     action.type = "button";
     action.setAttribute("role", "menuitem");
-    action.setAttribute("aria-keyshortcuts", shortcut);
+    if (shortcut) action.setAttribute("aria-keyshortcuts", shortcut);
+    if (destructive) action.className = "destructive";
     action.textContent = label;
     action.onclick = () => {
       menu.hidePopover();
@@ -62,21 +78,20 @@ export function chatMenu(options: HTMLButtonElement, rename: () => void, remove:
     };
     menu.append(action);
     return action;
-  }
-  const edit = item("Rename", "Control+Alt+R", rename);
-  const discard = item("Delete", "Control+Shift+Delete", remove);
-  discard.className = "destructive";
+  });
   menu.onkeydown = event => {
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
     event.preventDefault();
-    (document.activeElement === edit ? discard : edit).focus();
+    const index = items.findIndex(item => item === document.activeElement);
+    const delta = event.key === "ArrowDown" ? 1 : -1;
+    items[(index + delta + items.length) % items.length]?.focus();
   };
   menu.ontoggle = () => {
     if (!menu.matches(":popover-open")) return;
     const anchor = options.getBoundingClientRect();
     menu.style.left = Math.min(anchor.left, innerWidth - menu.offsetWidth - 8).toString() + "px";
     menu.style.top = Math.min(anchor.bottom, innerHeight - menu.offsetHeight - 8).toString() + "px";
-    edit.focus({ preventScroll: true });
+    items[0]?.focus({ preventScroll: true });
   };
   return menu;
 }

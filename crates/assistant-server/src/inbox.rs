@@ -13,7 +13,7 @@ pub(super) enum Incoming {
 }
 
 pub(super) struct Inbox {
-    updates: Updates,
+    pub(super) updates: Updates,
     pub(super) catalog: assistant_chat::Catalog,
     listing: JoinSet<(String, Option<assistant_chat::ProviderModels>)>,
     inspection: JoinSet<Event>,
@@ -29,10 +29,6 @@ impl Inbox {
             inspection: JoinSet::new(),
             picking: JoinSet::new(),
         }
-    }
-
-    pub(super) fn project(&self, id: &str) -> Option<assistant_chat::Project> {
-        self.updates.project(id)
     }
 
     pub(super) async fn next(&mut self, socket: &mut WebSocket) -> Option<Incoming> {

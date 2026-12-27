@@ -1,25 +1,26 @@
-// Keep the chat visible until Rust confirms the in-memory history was
-// released. A late acknowledgement must never remove a different chat.
-export function deleteChatDialog(
+// Keep the selected item visible until Rust acknowledges its exact ID.
+export function removalDialog(
   dialog: HTMLDialogElement,
-  request: (thread: string) => string | null,
-  remove: (thread: string) => void,
+  request: (id: string) => string | null,
+  remove: (id: string) => void,
 ): {
-  open: (thread: string, title: string) => void;
-  complete: (thread: string, removed: boolean) => void;
+  open: (id: string, title: string) => void;
+  complete: (id: string, removed: boolean) => void;
   disconnected: () => void;
 } {
-  const name = dialog.querySelector("#delete-name");
+  const name = dialog.querySelector("[data-name]");
   const error = dialog.querySelector<HTMLElement>('[role="alert"]');
   const cancel = dialog.querySelector<HTMLButtonElement>("button");
   const confirm = dialog.querySelector<HTMLButtonElement>(".danger");
   if (!name || !error || !cancel || !confirm) throw new Error("Missing delete controls");
+  const project = dialog.id === "remove-project";
+  const action = confirm.textContent;
   let selected = "";
   let timer: number | undefined;
 
   const busy = (wait: boolean) => {
     cancel.disabled = confirm.disabled = wait;
-    confirm.textContent = wait ? "Deleting…" : "Delete";
+    confirm.textContent = wait ? (project ? "Removing…" : "Deleting…") : action;
   };
   const fail = (message: string) => {
     clearTimeout(timer);
@@ -29,7 +30,7 @@ export function deleteChatDialog(
     error.textContent = message;
   };
   const disconnected = () => {
-    if (timer !== undefined) fail("Couldn’t confirm deletion. Reconnect and try again.");
+    if (timer !== undefined) fail(project ? "Couldn’t confirm removal. Reconnect and try again." : "Couldn’t confirm deletion. Reconnect and try again.");
   };
   cancel.onclick = () => { dialog.close(); };
   dialog.oncancel = event => { if (timer !== undefined) event.preventDefault(); };
@@ -44,23 +45,23 @@ export function deleteChatDialog(
     timer = window.setTimeout(disconnected, 5000);
   };
   return {
-    open(thread, title) {
-      selected = thread;
+    open(id, title) {
+      selected = id;
       name.textContent = title;
       error.hidden = true;
       dialog.showModal();
     },
-    complete(thread, removed) {
-      if (timer === undefined || thread !== selected) return;
+    complete(id, removed) {
+      if (timer === undefined || id !== selected) return;
       if (!removed) {
-        fail("Couldn’t delete the chat. Try again.");
+        fail(project ? "Couldn’t remove the project. Try again." : "Couldn’t delete the chat. Try again.");
         return;
       }
       clearTimeout(timer);
       timer = undefined;
       busy(false);
       dialog.close();
-      remove(thread);
+      remove(id);
     },
     disconnected,
   };

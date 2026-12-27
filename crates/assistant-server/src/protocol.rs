@@ -51,6 +51,9 @@ pub(super) enum Command {
     },
     CancelBrowse,
     AddProject,
+    RemoveProject {
+        id: String,
+    },
     Remember {
         drafts: Drafts,
     },
@@ -97,6 +100,10 @@ pub(super) enum Event {
     ProjectPicked {
         project: Option<Project>,
         failed: bool,
+    },
+    ProjectRemoved {
+        id: String,
+        removed: bool,
     },
     Ready {
         projects: Vec<Project>,

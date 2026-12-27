@@ -84,6 +84,13 @@ async fn session(
             }
             Incoming::Command(command) => command,
         };
+        if let Command::RemoveProject { id } = next {
+            let removed = chats
+                .try_lock()
+                .is_ok_and(|_guard| inbox.updates.remove_project(&id));
+            send(socket, &Event::ProjectRemoved { id, removed }).await?;
+            continue;
+        }
         if let Command::Delete { thread } = next {
             if thread.is_empty() || thread.len() > 64 {
                 return None;
@@ -117,7 +124,7 @@ async fn session(
         }
         let mut question = Question::new(prompt);
         if let Some(project) = project {
-            let Some(folder) = inbox.project(&project) else {
+            let Some(folder) = inbox.updates.project(&project) else {
                 send(
                     socket,
                     &Event::Failed {
@@ -202,6 +209,9 @@ async fn turn(
                     if let Some((_, respond)) = review.take_if(|(pending, _)| *pending == step) {
                         let _ = respond.send(allow);
                     }
+                }
+                Command::RemoveProject { id } => {
+                    send(socket, &Event::ProjectRemoved { id, removed: false }).await?;
                 }
                 Command::Delete { thread } => {
                     send(socket, &Event::Deletion { thread, removed: false }).await?;

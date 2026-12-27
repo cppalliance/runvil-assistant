@@ -6,17 +6,20 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Remove a project from its folder menu. Keep files and chats, move chats to
-Recents and stop offering project reads. Confirm and cancel. Check restart.
-Look up sidebarElectron.removeProject.dialog.title in webview.asar.
-Next let the model request a project directory listing using the standard
-Runvil ListDir tool (std/dir). Review the exact path and depth first.
+Return to a previously selected model and see its known effort choices
+immediately. A local test timed out on a repeated settings lookup under
+load. Keep the choices only on this connection, invalidate on catalog
+refresh and revalidate before a turn. Never send a request just to show
+the menu. Then add project ListDir from std/dir. The plugin lists
+recursively, no depth option. Show target_directory and ignore_globs
+in approval and allow only names and metadata below the selected path.
 
 ## Where to resume
 
 Add new project via the sidebar or Ctrl+O. The native picker chooses a
 folder. The webview receives its ID and label. Chats and saved drafts group
-beneath it, and search reveals a collapsed group. Only the registered ID can select
+beneath it, and search reveals a collapsed group. Remove project from its menu,
+keeping chats in Recents and files on disk. Only the registered ID can select
 a project. Read requests under /project/ require approval and use the
 Runvil rooted read-only backend with an exact path policy. The desktop
 test verifies a single line, refusal, a junction outside the root and
@@ -54,8 +57,8 @@ code. Each decision is scoped to both turn and step. See README.md for commands.
 Ctrl+Alt+A jumps to an approval in another chat. Scroll to bottom resumes
 following. Use tools/build-portable.ps1 to build and exercise the Windows ZIP from
 an isolated directory. Last verified with the shutdown fix.
-Check Actions and PR feedback after each commit. Green through 0248cf9.
-Check 9ed0673 and project reads.
+Check Actions and PR feedback after each commit. Green through 7f9f808.
+Check project removal. Both desktop scenarios passed on the isolated rerun.
 The real WebView2 test uses a temporary standard
 user on disposable GitHub runners, with its own profile. Verify each push.
 

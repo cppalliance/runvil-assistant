@@ -1,4 +1,5 @@
 import type { Project } from "./protocol";
+import { projectMenu } from "./sidebar";
 
 type Group = { name: string; list: HTMLUListElement; expand: () => void };
 
@@ -6,8 +7,11 @@ export function projectGroups(
   host: HTMLElement,
   template: HTMLTemplateElement,
   start: (id: string) => void,
+  requestRemoval: (id: string, name: string) => void,
 ): {
   add: (project: Project) => void;
+  ids: () => IterableIterator<string>;
+  remove: (id: string, recents: HTMLUListElement) => void;
   find: (id: string | null) => Group | undefined;
 } {
   const folders = new Map<string, Group>();
@@ -20,9 +24,19 @@ export function projectGroups(
     const toggle = node.querySelector<HTMLButtonElement>(".folder");
     const label = toggle?.querySelector("span");
     const create = node.querySelector<HTMLButtonElement>(".start-chat");
+    const options = node.querySelector<HTMLButtonElement>(".folder-options");
     const list = node.querySelector("ul");
-    if (!root || !toggle || !label || !create || !list) throw new Error("Missing project controls");
+    if (!root || !toggle || !label || !create || !list || !options) throw new Error("Missing project controls");
     root.setAttribute("aria-label", name);
+    options.title = "Project options";
+    options.setAttribute("aria-label", options.title);
+    const menu = projectMenu(options, () => { requestRemoval(id, name); });
+    options.after(menu);
+    toggle.oncontextmenu = event => {
+      event.preventDefault();
+      options.focus();
+      menu.showPopover();
+    };
     label.textContent = name;
     list.id = "chats-" + id;
     toggle.setAttribute("aria-controls", list.id);
@@ -42,5 +56,13 @@ export function projectGroups(
     host.append(node);
   }
 
-  return { add, find: id => id === null ? undefined : folders.get(id) };
+  function remove(id: string, recents: HTMLUListElement) {
+    const group = folders.get(id);
+    if (!group) return;
+    recents.prepend(...Array.from(group.list.children));
+    group.list.closest(".project")?.remove();
+    folders.delete(id);
+  }
+
+  return { add, remove, ids: () => folders.keys(), find: id => id === null ? undefined : folders.get(id) };
 }

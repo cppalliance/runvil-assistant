@@ -24,6 +24,12 @@ to the compose icon on its right to start another chat under it.
 its local draft file. Adding a project sends nothing to a provider.
 An approved **Read** can share text from a project file with the model.
 
+To remove a project, right-click the folder or open its **•••** menu and
+choose **Remove project**. Finish any running turn first. **Remove** moves
+the chats to **Recents** and ends access to the folder. Files stay on disk.
+Previous messages and tool results remain in their chats. The app still
+saves only unsent first messages across launches.
+
 To delete a chat, open **•••** or right-click its title and choose **Delete**.
 **Ctrl+Shift+Delete** opens the confirmation for the current chat.
 Cancel or press Escape to keep it. Finish or stop the running request first.

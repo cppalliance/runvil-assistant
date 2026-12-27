@@ -75,6 +75,7 @@
                 </svg>
                 <span></span>
               </button>
+              <button type="button" class="icon folder-options">•••</button>
               <button type="button" class="icon start-chat">
                 <svg viewBox="0 0 20 20" aria-hidden="true">
                   <path d="M10 3H7Q3 3 3 7v6q0 4 4 4h6q4 0 4-4v-3M8 12l.5-2.5L15 3a1.6 1.6 0 0 1 2.3 2.3L10.6 12l-2.6.5Z"/>
@@ -179,9 +180,18 @@
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 4 6 6-6 6"/></svg>
       </button>
     </dialog>
+    <dialog id="remove-project" aria-labelledby="remove-heading" aria-describedby="remove-help">
+      <h2 id="remove-heading">Remove <span data-name></span>?</h2>
+      <p id="remove-help">This only removes the project from the app. Files on your computer and existing chats won't be deleted.</p>
+      <p role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" autofocus>Cancel</button>
+        <button type="button" class="danger">Remove</button>
+      </div>
+    </dialog>
     <dialog id="delete-chat" aria-labelledby="delete-heading" aria-describedby="delete-name delete-help">
       <h2 id="delete-heading">Delete chat?</h2>
-      <p id="delete-name"></p>
+      <p id="delete-name" data-name></p>
       <p id="delete-help">This permanently deletes the chat and its drafts from this app. This cannot be undone.</p>
       <p role="alert" hidden></p>
       <div class="dialog-actions">

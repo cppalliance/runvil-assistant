@@ -108,6 +108,28 @@ pub(super) struct Updates {
 }
 
 impl Updates {
+    /// Forget only the folder association. A repeated request after a
+    /// lost acknowledgement is safe. No filesystem operation on the root.
+    pub(super) fn remove_project(&self, id: &str) -> bool {
+        let mut available = false;
+        self.snapshots.send_if_modified(|current| {
+            let Some(state) = current else { return false };
+            available = true;
+            let count = state.projects.len();
+            state.projects.retain(|folder| folder.id != id);
+            if state.projects.len() == count {
+                return false;
+            }
+            for draft in &mut state.items {
+                if draft.project.as_deref() == Some(id) {
+                    draft.project = None;
+                }
+            }
+            true
+        });
+        available
+    }
+
     pub(super) fn project(&self, id: &str) -> Option<assistant_chat::Project> {
         let state = self.snapshots.borrow();
         let folder = state
@@ -277,6 +299,36 @@ mod tests {
         assert_eq!(state.projects[0].path, folder);
         let forged = r#"{"items":[],"selected":null,"projects":[]}"#;
         assert!(serde_json::from_str::<Drafts>(forged).is_err());
+    }
+
+    #[tokio::test]
+    async fn forget_a_project_and_keep_its_drafts_even_if_the_window_disappears() {
+        let dir = tempfile::tempdir().unwrap();
+        let (updates, task) = start(Some(dir.path())).await;
+        let root = directory(dir.path()).unwrap();
+        let project = updates.register(root).unwrap();
+        let drafts = Drafts {
+            selected: Some(0),
+            items: vec![Draft {
+                text: "Keep me".into(),
+                model: "one".into(),
+                project: Some(project.id.clone()),
+                title: None,
+                effort: None,
+            }],
+        };
+        updates.remember(drafts);
+        assert!(updates.project(&project.id).is_some());
+        assert!(updates.remove_project(&project.id));
+        assert!(updates.remove_project(&project.id));
+        assert!(updates.project(&project.id).is_none());
+        drop(updates);
+        task.await.unwrap().unwrap();
+        let (_, state) = Store::open(dir.path().into()).unwrap();
+        assert_eq!(state.selected, Some(0));
+        assert_eq!(state.items[0].text, "Keep me");
+        assert!(state.items[0].project.is_none());
+        assert!(state.projects.is_empty());
     }
 
     #[tokio::test]

@@ -223,6 +223,14 @@
   .project-heading svg, .project-row svg { width: 16px; }
   .project-row button { min-block-size: 30px; }
   .project-row svg { flex-shrink: 0; }
+
+  .folder-options {
+    color: var(--secondary);
+    font-size: 11px;
+    letter-spacing: 1px;
+  }
+
+  #remove-heading { overflow-wrap: anywhere; }
   .folder[aria-expanded="true"] .closed, .folder[aria-expanded="false"] .lid { display: none; }
 
   .folder {
@@ -298,7 +306,7 @@
   }
 
   @media (hover: hover) {
-    .project-row:not(:hover, :focus-within) .start-chat { opacity: 0; }
+    .project-row:not(:hover, :focus-within) > .icon { opacity: 0; }
     li:not(:hover, :focus-within) .options { opacity: 0; }
     li:is(:hover, :focus-within) .running::after { display: none; }
   }
