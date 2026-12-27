@@ -14,9 +14,9 @@ and UI checks. No live provider calls. Use `ui/test/<suite>.test.mjs`.
 
 ## Current story
 
-Close a focused file tab with Ctrl+W or Ctrl+F4 (182679). Keep the
-chat open and return focus to the file chip. Verify file search cleanup,
-narrow overlay and draft preservation. Check the visible Close tab label.
+Reopen an accidentally closed file with Ctrl+Shift+T. Check the Codex
+shortcut and limits. Restore only a still available attachment in the
+same chat. Verify removal, chat changes and keyboard focus.
 
 ## Verified state
 
@@ -43,7 +43,8 @@ Select a file passage, Add to chat, then attach an optional comment
 oversize retry and what reaches the provider. See target/file-note.png.
 Ctrl+Alt+B toggles the right panel when a file is open (465127 N3YE,
 Wprm and 182679). See side-panel for preserved scroll, disposal,
-keyboard focus and narrow overlay. See target/side-panel.png.
+keyboard focus and narrow overlay. Ctrl+W and Ctrl+F4 (182679) close
+the focused tab even during Find. See target/side-panel.png.
 Model shortcuts Ctrl+Shift+M, Alt+M and /model are covered by
 model-keys, recent-models and model-command. See README.
 Shell approval always shows the whole script. See shell-command and
@@ -66,7 +67,7 @@ See recovery and reconnect suites for interruptions and offline edits.
 Drafts, registered projects and appearance persist locally. Completed
 chats, attachments and quotes stay in memory.
 
-GitHub Actions green through 3e9e160. Check 6ab41cd, HEAD (find options) and open
+GitHub Actions green through 6ab41cd. Check e11fc20, HEAD (close tab) and open
 PRs between changes. No PR at last check. Never wait for CI.
 
 ## VibeLight

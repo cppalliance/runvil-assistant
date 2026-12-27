@@ -58,8 +58,26 @@ test("hide and reopen the side panel at the same line, then release the tab", {
   assert.equal(await file.textContent(), "");
   await opener.click();
   assert.deepEqual(await position(), [0, 0]);
+  const close = panel.getByRole("button", { name: "Close tab" });
+  assert.equal(await close.getAttribute("aria-keyshortcuts"), "Control+W Control+F4");
+  await file.press("Control+f");
+  const input = page.getByRole("textbox", { name: "Find in file" });
+  await input.fill("words");
+  await input.press("Control+w");
+  assert.ok(await panel.isHidden());
+  assert.ok(await input.isHidden());
+  assert.equal(await file.textContent(), "");
+  assert.ok(await opener.evaluate(node => node === document.activeElement));
+  assert.ok(await page.evaluate(() => !CSS.highlights.has("chat-current")));
+  await opener.click();
   await page.setViewportSize({ width: 390, height: 758 });
   await page.waitForFunction(() => document.querySelector("main").inert);
+  await file.press("Control+F4");
+  assert.ok(await panel.isHidden());
+  assert.ok(await opener.evaluate(node => node === document.activeElement));
+  assert.deepEqual(await editor.evaluate(node => [node.value, node.selectionStart, node.selectionEnd]),
+    ["Keep the selection", 5, 8]);
+  await opener.click();
   await file.press(shortcut);
   assert.ok(await panel.isHidden());
   await toggle.click();

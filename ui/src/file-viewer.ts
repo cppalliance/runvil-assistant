@@ -91,10 +91,13 @@ export function fileViewer(
   trigger.onclick = toggle;
   close.onclick = () => { closeTab(true); };
   panel.onkeydown = event => {
-    if (event.key !== "Escape" || event.isComposing || find.inFile() || panel.querySelector(":popover-open")) return;
+    if (event.isComposing || event.defaultPrevented || panel.querySelector(":popover-open")) return;
+    const shortcut = event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey
+      && (event.code === "KeyW" || event.key === "F4");
+    if (!shortcut && (event.key !== "Escape" || find.inFile())) return;
     event.preventDefault();
     event.stopPropagation();
-    closeTab(true);
+    if (!event.repeat) closeTab(true);
   };
   document.addEventListener("click", event => {
     const button = event.target;
