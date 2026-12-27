@@ -92,7 +92,8 @@ test("large files supply only approved lines and remain on request after removin
   fixture.finish(" from a single match.");
   await turn.getByText(/Worked for/).click();
   await turn.getByText("Searched files", { exact: true }).click();
-  await turn.getByText("Grep · event-", { exact: true }).click();
+  await turn.getByText("Declined · raw in /report.txt", { exact: true }).waitFor();
+  await turn.getByText("Grep · event- in /report.txt", { exact: true }).click();
   await turn.locator(".output").getByText(/2:start EVENT-1049/).waitFor();
   await desktop.close(true);
 });

@@ -79,10 +79,8 @@ test("Grep rejects filters on single files and applies both filters to a project
   await page.getByText("Hello found", { exact: true }).waitFor();
   await log.getByText(/^Worked for /).click();
   await log.getByText("Searched files", { exact: true }).waitFor();
-  const failed = log.getByText("Grep failed · heron", { exact: true });
-  assert.equal(await failed.count(), 2);
-  await failed.nth(0).click();
-  await failed.nth(1).click();
+  await log.getByText("Grep failed · heron in /project/guide.txt", { exact: true }).click();
+  await log.getByText("Grep failed · heron in /project/other.rs", { exact: true }).click();
   assert.deepEqual(await log.locator(".output code:visible").allTextContents(), failures);
   await desktop.close(true);
 });

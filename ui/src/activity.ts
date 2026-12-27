@@ -32,7 +32,7 @@ function describe(event: Review) {
     // Keep line endings distinct from literal escapes, even in a one-line summary.
     const multiline = event.options.includes("multiline=true");
     const target = multiline ? JSON.stringify(event.pattern) : event.pattern;
-    return { tool: "Grep", target, detail, multiline };
+    return { tool: "Grep", target, detail, multiline, searchPath: event.path };
   }
   if (event.kind === "glob") {
     const detail = "Project " + event.project + " · " + event.path + " · Include subfolders";
@@ -488,17 +488,19 @@ export function activity(model: string, filenames: string[], source: TurnSource,
   function output(event: Output) {
     if (!pending || pending.event.step !== event.step) return;
     const { event: request } = pending;
-    const { tool, target, detail, multiline } = describe(request);
-    source.tool(tool, target, event.outcome, event.exit);
+    const { tool, target, detail, multiline, searchPath } = describe(request);
+    source.tool(tool, target, event.outcome, event.exit, searchPath);
     dismiss();
     pending = undefined;
     show();
     const outcome = { completed: tool, failed: tool + " failed", declined: "Declined" };
     const label = outcome[event.outcome];
     let summary = label + " · " + target;
+    if (searchPath) summary += " in " + searchPath;
     if (request.kind === "review") summary = commandSummary(target, event);
     if (request.kind === "mcp") summary = event.outcome === "declined" ? "Declined · " + tool : label;
     const item = details(summary);
+    if (searchPath) item.summary.title = summary;
     const location = document.createElement("p");
     if (request.kind === "review") {
       const name = document.createElement("span");

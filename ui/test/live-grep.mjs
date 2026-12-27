@@ -22,7 +22,7 @@ export async function grepCheck({ page, secret, send, approve, answer }) {
 
   await log.getByText(/^Worked for /).click();
   await log.getByText("Searched files", { exact: true }).click();
-  await log.getByText("Grep · orchard", { exact: true }).click();
+  await log.getByText("Grep · orchard in /sample.txt", { exact: true }).click();
   const output = await log.locator(".output pre:visible").textContent();
   assert.ok(output.includes("2201:orchard " + secret), "The matching row was missing from the result");
   assert.ok(!output.includes("the marker"), "Grep returned unrelated rows");

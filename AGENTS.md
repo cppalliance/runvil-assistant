@@ -350,11 +350,11 @@ Work on the current branch. Never create topical branches or merge commits.
 Integrate by fast-forward only. Stop on divergence. Rebase or squash requires
 explicit authorization.
 
-### Two live Ornith turns before every commit
+### Two live Qwen turns before every commit
 
 **Before every commit, the main context runs at least two real user turns
 through the integrated desktop harness** with the local Runvil model
-`unsloth/unsloth/Ornith-1.5-122B-GGUF:Q8_0`. Count separate submitted prompts
+`unsloth/unsloth/Qwen4-35B-A3B-GGUF`. Count separate submitted prompts
 with observed outcomes. Multiple tool calls or inference requests within
 one turn still count as one. Run the pair once per candidate commit across
 the team. Keep CI and the regular regression suites on fixtures.
@@ -364,7 +364,7 @@ tool call and one denial or recovery. For example, from the repository root
 after building the current desktop binary, run
 
 ```powershell
-node --test-name-pattern='^(grepCheck|recoverRead) with ' ui/test/live.mjs unsloth/unsloth/Ornith-1.5-122B-GGUF:Q8_0 --select
+node --test-name-pattern='^(grepCheck|recoverRead) with ' ui/test/live.mjs unsloth/unsloth/Qwen4-35B-A3B-GGUF --select
 ```
 
 Use `--select` to choose the exact model in the disposable test window.

@@ -30,7 +30,7 @@ function insideDetails(text: string): string {
 export type TurnSource = {
   instruction: (text: string) => void;
   progress: (text: string) => void;
-  tool: (name: string, target: string, outcome: Outcome, exit: number | null) => void;
+  tool: (name: string, target: string, outcome: Outcome, exit: number | null, searchPath?: string) => void;
   finish: (text: string) => void;
 };
 
@@ -53,11 +53,12 @@ export function turnSource(
       record.segments.push({ question: clean(text), updates });
     },
     progress(text) { updates.push(insideDetails(clean(text))); },
-    tool(name, target, outcome, exit) {
+    tool(name, target, outcome, exit, searchPath) {
       const action = name === "Shell" ? "Ran" : name;
       const label = outcome === "completed" ? action : (outcome === "declined" ? "Declined " : "Failed ") + name;
       const status = exit !== null && exit !== 0 ? " (exit code " + exit.toString() + ")" : "";
-      updates.push("- " + label + " " + insideDetails(code(target)) + status);
+      const scope = searchPath ? " in " + code(searchPath) : "";
+      updates.push("- " + label + " " + insideDetails(code(target) + scope) + status);
     },
     finish(text) { record.result = clean(text); },
   };

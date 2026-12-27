@@ -589,9 +589,9 @@ async function checkGrep(page, fixture, project) {
   fixture.finish(" from the search.");
   await row.getByText(/Worked for/).click();
   await row.getByText("Searched files", { exact: true }).click();
-  await row.getByText("Grep · RENDER", { exact: true }).click();
+  await row.getByText("Grep · RENDER in /project/src", { exact: true }).click();
   await row.getByText(/glob="\*\.rs"/).waitFor();
   await row.locator(".output").getByText(/2:pub fn render/).waitFor();
-  await row.getByText("Grep failed · private", { exact: true }).click();
+  await row.getByText("Grep failed · private in /project/src/back", { exact: true }).click();
   await row.locator(".output").getByText("The requested project path is unavailable. Check the path and try again.").waitFor();
 }

@@ -688,6 +688,8 @@ with its character positions. Each search uses the current temporary copy,
 including any earlier approved Shell edits. For exact matches use **Grep**.
 
 To find a definition, ask “Find render in the Rust files under src”.
+Each **Grep** entry in activity and **Copy as Markdown** shows the
+query and its virtual path so you can distinguish searches across files.
 **Grep** searches contents and needs its own approval. Check the project,
 path, search pattern and options. A directory search includes subfolders
 and files ignored by Git. Results can include file names, matching lines,
@@ -862,7 +864,7 @@ in Runvil. Use `--select` to choose it in the disposable desktop profile
 without changing the global default.
 
 ```powershell
-npm run test:live --prefix ui -- unsloth/unsloth/Ornith-1.5-122B-GGUF:Q8_0 --select
+npm run test:live --prefix ui -- unsloth/unsloth/Qwen4-35B-A3B-GGUF --select
 ```
 
 This separate command uses real Runvil settings. Check your provider
