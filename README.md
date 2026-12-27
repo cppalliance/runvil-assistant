@@ -248,6 +248,8 @@ name you selected, alongside counts of completed local actions. Expand
 the row to see calls in order. Failed and declined calls stay separate.
 
 Each proposed call shows the server, original tool name and JSON arguments.
+Invisible formatting controls such as zero-width spaces appear as JSON
+escapes in keys and values. Names containing these controls are rejected.
 If the formatted arguments exceed 64 KiB, the call is blocked before
 approval. Runvil tells you and the model to use smaller arguments.
 A revised call still needs approval.

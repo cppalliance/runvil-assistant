@@ -256,8 +256,9 @@ test("only the selected MCP server connects and every call needs its own approva
   assert.equal(requests.length, 0);
   assert.equal(fixture.exchanges.length, 0);
   const tool = "mcp_demo__greet";
+  const skip = { who: "Skip", "wh\u200bo": "Zoë\u2060東京", "who\u{e0061}": "🦀\u{e0020}" };
   const args = { who: "Ada" };
-  fixture.requestCommands({ mcpTool: tool, args: { who: "Skip" } }, { mcpTool: tool, args });
+  fixture.requestCommands({ mcpTool: tool, args: skip }, { mcpTool: tool, args });
   await editor.press("Enter");
   await review.waitFor();
   assert.ok(await chip.isHidden());
@@ -266,7 +267,10 @@ test("only the selected MCP server connects and every call needs its own approva
   assert.deepEqual(offered.filter(name => name.startsWith("mcp")), [tool]);
   assert.doesNotMatch(JSON.stringify(fixture.exchanges[0].tools), /Private server instructions|127\.0\.0\.1/);
   assert.match(await review.innerText(), /demo.*greet/s);
-  assert.deepEqual(JSON.parse(await review.locator("pre").textContent()), { who: "Skip" });
+  const displayed = await review.locator("pre").innerText();
+  assert.ok(displayed.includes('"wh\\u200bo": "Zoë\\u2060東京"'));
+  assert.ok(displayed.includes('"who\\udb40\\udc61": "🦀\\udb40\\udc20"'));
+  assert.deepEqual(JSON.parse(displayed), skip);
   await review.getByRole("button", { name: "Deny" }).click();
   await review.locator("pre").getByText(/Ada/).waitFor();
   assert.deepEqual(JSON.parse(await review.locator("pre").textContent()), args);

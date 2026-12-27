@@ -84,7 +84,14 @@ impl Fixture {
         }));
         let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let keys = KeyStore::in_memory();
-        for name in ["demo", "other", "disabled", "hidden\u{202e}"] {
+        for name in [
+            "demo",
+            "other",
+            "disabled",
+            "hidden\u{202e}",
+            "de\u{200b}mo",
+            "de\u{e0061}mo",
+        ] {
             let input = McpServerInput {
                 enabled: Some(name != "disabled"),
                 limits: None,
@@ -347,7 +354,14 @@ async fn listing_and_invalid_selections_never_contact_a_server() {
             configuration_error: false,
         })
     );
-    for invalid in ["missing", "disabled", " demo", "hidden\u{202e}"] {
+    for invalid in [
+        "missing",
+        "disabled",
+        " demo",
+        "hidden\u{202e}",
+        "de\u{200b}mo",
+        "de\u{e0061}mo",
+    ] {
         assert!(fixture.connect(invalid).await.is_err());
     }
     assert!(fixture.requests.lock().unwrap().is_empty());
@@ -401,13 +415,23 @@ async fn review_resolves_a_hashed_alias_and_preserves_the_exact_arguments() {
         panic!("expected just the remote tool")
     };
     assert!(offer.name.starts_with("mcp_x_"));
-    let input = json!({"who":"Ada", "hidden\u{2067}":"x\u{202e}y\nz"});
+    let input = json!({
+        "who":"Ada", "wh\u{200b}o":"Zoë\u{2060}東京",
+        "who\u{e0061}":"🦀\u{e0020}",
+        "hidden\u{2067}":"x\u{202e}y\nz"
+    });
     let call = ToolCall::from_parts("id", &offer.name, input.clone()).unwrap();
     let review = client.describe(&call).unwrap();
     assert_eq!(review.server, "demo");
     assert_eq!(review.tool, "notes.greet");
     assert!(review.arguments.contains("\\u202e"));
     assert!(review.arguments.contains("\\u2067"));
+    assert!(review.arguments.contains(r#""wh\u200bo": "Zoë\u2060東京""#));
+    assert!(
+        review
+            .arguments
+            .contains(r#""who\udb40\udc61": "🦀\udb40\udc20""#)
+    );
     assert_eq!(
         serde_json::from_str::<Value>(&review.arguments).unwrap(),
         input
@@ -453,16 +477,20 @@ async fn helpers_and_unreviewable_calls_never_reach_the_server() {
 }
 
 #[tokio::test]
-async fn approval_limit_counts_pretty_json_and_escaped_direction_controls() {
+async fn approval_limit_counts_pretty_json_and_escaped_controls() {
     let fixture = Fixture::start(vec![tool("greet")]).await;
     let client = fixture.connect("demo").await.unwrap();
     let call =
         |who: &str| ToolCall::from_parts("id", "mcp_demo__greet", json!({"who":who})).unwrap();
     let overhead = client.describe(&call("")).unwrap().arguments.len();
     let room = MAX_ARGUMENTS - overhead;
-    for prefix in [String::new(), "\u{202e}".repeat(100)] {
-        // Review renders each direction override as a six-byte JSON escape.
-        let exact = format!("{prefix}{}", "a".repeat(room - 6 * prefix.chars().count()));
+    for (prefix, bytes) in [
+        (String::new(), 0),
+        ("\u{202e}".repeat(100), 600),
+        ("\u{200b}\u{ad}".repeat(50), 600),
+        ("🦀\u{e0061}".repeat(50), 50 * (4 + 12)),
+    ] {
+        let exact = format!("{prefix}{}", "a".repeat(room - bytes));
         let allowed = client.describe(&call(&exact)).unwrap();
         assert_eq!(allowed.arguments.len(), MAX_ARGUMENTS);
         let oversized = call(&format!("{exact}x"));
@@ -551,11 +579,14 @@ async fn catalog_limits_apply_to_rendered_tools_before_dispatch() {
 
 #[tokio::test]
 async fn invalid_catalogs_and_connection_failures_do_not_report_the_size_limit() {
-    let fixture = Fixture::start(vec![tool("bad\u{202e}name")]).await;
-    assert_eq!(
-        fixture.connect("demo").await.err(),
-        Some("This MCP server has no usable tools or its catalog is invalid.")
-    );
+    for name in ["bad\u{202e}name", "se\u{200b}nd", "se\u{e0061}nd"] {
+        let fixture = Fixture::start(vec![tool("send"), tool(name)]).await;
+        assert_eq!(
+            fixture.connect("demo").await.err(),
+            Some("This MCP server has no usable tools or its catalog is invalid.")
+        );
+        assert_eq!(fixture.requests.lock().unwrap().len(), 2);
+    }
     // A duplicate tool is refused by the plugin before the Assistant can render it.
     let fixture = Fixture::start(vec![tool("duplicate"), tool("duplicate")]).await;
     assert_eq!(fixture.connect("demo").await.err(), Some(UNAVAILABLE));
@@ -564,6 +595,12 @@ async fn invalid_catalogs_and_connection_failures_do_not_report_the_size_limit()
 #[test]
 fn names_must_display_the_exact_target() {
     assert!(valid_name("Demo-server"));
+    assert!(valid_name("Équipe.東京.🦀"));
+    for mark in [
+        '\u{ad}', '\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}', '\u{feff}',
+    ] {
+        assert!(!valid_name(&format!("se{mark}nd")));
+    }
     for name in ["", " ", " other", "demo\n", "a\u{202e}b", "tool\u{2067}"] {
         assert!(!valid_name(name));
     }

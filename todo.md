@@ -3,11 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — show invisible controls in MCP approvals
+## Next story — keep the original duration when a reply is replayed
 
-Make hidden formatting visible in reviewed keys and values. Block
-ambiguous server/tool names. Keep JSON exact and account for escaped
-bytes before dispatch. Use -2 target/mcp-tags/visible-after-mixed.patch.
+If a reply arrives after reload, Worked for must show how long the
+turn took. Freeze elapsed time on completion and include approval waits.
+Use -1 target/registry/terminal/elapsed.patch and live.mjs.
 
 ## Architecture checkpoint
 
@@ -28,13 +28,16 @@ runs desktop/live tests, updates contracts, commits and tracks CI.
 
 ## Queue after architectural prerequisites
 
-Mixed activity UI followed the steering and catalog pair. Next MCP
-approvals, stable elapsed time (-1 target/registry/terminal), then
-Reveal open file UI (-3). Check trailing slashes from ListDir, Delete
-recovery, MCP aliases and Add to chat on a blank draft. History deferred.
+MCP approvals then elapsed time cover the loop pair. Reveal open file
+UI is staged in -3 with target/file-reveal-shared.patch. Follow with
+ListDir trailing slashes, recovery on Delete, first-action quotes,
+MCP alias clarity. Earlier transcript history deferred.
 
 ## Verified state
 
+- MCP review displays hidden formatting in JSON keys and values as
+  escapes. Reject ambiguous names. Check 64 KiB after escaping including
+  surrogate pairs. Test assistant-mcp and desktop mcp.
 - Completed actions show the configured integration alongside counts
   of local work. Failed, declined and interrupted calls stay distinct.
   Test mcp at 390 px, shell-output, read-preview.
@@ -44,9 +47,6 @@ recovery, MCP aliases and Add to chat on a blank draft. History deferred.
 - Stopped/failed turns retain accepted steering in the retry draft
   unless it would overwrite a newer draft. Test steer, steer-reconnect,
   queue-reload. Oversize retries must be shortened manually.
-- Click the composer notice to return to a pending review in another
-  chat. Offline clears it, reconnect restores it. Test approval-interrupted,
-  command-grant, reconnect, file-mentions and read-grant.
 - README.md indexes features and suites. Compare the Codex screenshot in
   Temp, `codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png`.
   At 1121 × 758 CSS pixels, sidebar 250 px, header 34 px, conversation
@@ -58,15 +58,15 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-approved scoped Glob and a one-line Read in one turn, then denied
-a fresh Grep. MCP uses isolated fixtures because model settings
-share its vault. Always use --select.
+reviewed and denied a Read and approved a scoped Grep, verifying
+arguments and outcomes. Use isolated MCP fixtures because live model
+settings share its vault. Always use --select.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `1afeac5`. Check mixed activity commit.
+Push CI passed through `1afeac5`. Check 666aabe, MCP visibility commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `ab85eb8` (150), all seven outlines.

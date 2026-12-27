@@ -22,8 +22,15 @@ const FAILED: &str = "The MCP call failed. Check the server before repeating the
 const MAX_ARGUMENTS: usize = 64 * 1024;
 
 fn hidden(c: char) -> bool {
+    // These formatting controls can make distinct labels or JSON keys look
+    // identical. Keep ordinary Unicode text intact.
     c.is_control()
-        || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        || matches!(
+            c,
+            '\u{00ad}' | '\u{061c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
+                | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}' | '\u{feff}'
+                | '\u{e0001}' | '\u{e0020}'..='\u{e007f}'
+        )
 }
 
 fn valid_name(name: &str) -> bool {
@@ -73,7 +80,7 @@ pub struct Review {
     pub server: String,
     /// Remote tool name, independent of the model's wire alias.
     pub tool: String,
-    /// Complete, formatted JSON with directional controls escaped.
+    /// Complete, formatted JSON with invisible and directional controls escaped.
     pub arguments: String,
 }
 
@@ -137,7 +144,7 @@ impl Client {
             return Err(INVALID);
         }
         let route = self.routes.get(&call.name).ok_or(INVALID)?;
-        // Serialize into a bounded buffer. Escape directional controls inside
+        // Serialize into a bounded buffer. Escape hidden controls inside
         // keys as well as values without changing the JSON the user approves.
         let mut buffer = vec![0; MAX_ARGUMENTS];
         let mut remaining = buffer.as_mut_slice();
@@ -154,9 +161,15 @@ impl Client {
         let mut text = String::with_capacity(json.len());
         for c in json.chars() {
             if c != '\n' && hidden(c) {
-                // Each escaped control replaces its UTF-8 bytes with six ASCII bytes.
-                spare = spare.checked_sub(6 - c.len_utf8()).ok_or(TOO_LARGE)?;
-                write!(text, "\\u{:04x}", u32::from(c)).map_err(|_| INVALID)?;
+                // Unicode tags require a pair of JSON escapes, one per UTF-16 unit.
+                let mut buf = [0; 2];
+                let units = c.encode_utf16(&mut buf);
+                spare = spare
+                    .checked_sub(6 * units.len() - c.len_utf8())
+                    .ok_or(TOO_LARGE)?;
+                for unit in units {
+                    write!(text, "\\u{unit:04x}").map_err(|_| INVALID)?;
+                }
             } else {
                 text.push(c);
             }
