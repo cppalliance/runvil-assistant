@@ -8,7 +8,7 @@ declare global {
 }
 
 const message = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("ready"), model: z.string().nullable() }),
+  z.object({ kind: z.literal("ready"), models: z.record(z.string(), z.string()) }),
   z.object({ kind: z.literal("preview"), id: z.string(), text: z.string() }),
   z.object({ kind: z.literal("answer"), id: z.string(), text: z.string(), partial: z.boolean() }),
   z.object({ kind: z.literal("failed"), id: z.string(), message: z.string() }),

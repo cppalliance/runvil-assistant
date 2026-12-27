@@ -58,6 +58,9 @@ let active: Chat | undefined;
 let pending: Pending | undefined;
 let online = false;
 let defaultModel = "";
+let saved: Partial<Record<string, string>> = {};
+const recent = new Set<string>();
+const choices = element("choices", HTMLElement);
 
 function refresh() {
   const stopping = pending?.stopping === true;
@@ -121,22 +124,67 @@ prompt.oninput = () => {
   refresh();
 };
 
+function useModel(selector: string) {
+  active ??= addChat();
+  active.model = selector;
+  recent.delete(selector);
+  recent.add(selector);
+  if (recent.size > 5) {
+    const oldest = recent.values().next();
+    if (!oldest.done) recent.delete(oldest.value);
+  }
+  picker.close();
+  refresh();
+  prompt.focus();
+}
+
 function openPicker() {
   model.value = active?.model || defaultModel;
+  choices.replaceChildren();
+  const options = new Map<string, string[]>();
+  for (const [role, selector] of Object.entries(saved)) {
+    if (!selector) continue;
+    const roles = options.get(selector) ?? [];
+    roles.push(role);
+    options.set(selector, roles);
+  }
+  for (const selector of [...recent].reverse()) {
+    if (!options.has(selector)) options.set(selector, []);
+  }
+  for (const [selector, roles] of options) {
+    const button = document.createElement("button");
+    button.type = "button";
+    const name = document.createElement("span");
+    name.textContent = selector;
+    const label = document.createElement("small");
+    label.textContent = roles.join(", ") || "Recent";
+    button.append(name, label);
+    button.setAttribute("aria-pressed", String(selector === model.value));
+    button.onclick = () => { useModel(selector); };
+    choices.append(button);
+  }
   picker.showModal();
-  model.select();
+  const choice = choices.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')
+    ?? choices.querySelector("button");
+  if (choice) choice.focus();
+  else model.select();
 }
+
+choices.onkeydown = event => {
+  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+  event.preventDefault();
+  const buttons = Array.from(choices.querySelectorAll("button"));
+  const current = buttons.findIndex(button => button === document.activeElement);
+  const delta = event.key === "ArrowDown" ? 1 : -1;
+  buttons[(current + delta + buttons.length) % buttons.length]?.focus();
+};
 
 choose.onclick = openPicker;
 element("cancel", HTMLButtonElement).onclick = () => { picker.close(); };
 element("model-form", HTMLFormElement).onsubmit = event => {
   event.preventDefault();
   if (!model.value.trim()) return;
-  active ??= addChat();
-  active.model = model.value.trim();
-  picker.close();
-  refresh();
-  prompt.focus();
+  useModel(model.value.trim());
 };
 
 function submit() {
@@ -183,7 +231,8 @@ function finish(label: string, restore: boolean) {
 function receive(event: Event) {
   if (event.kind === "ready") {
     online = true;
-    defaultModel = event.model ?? "";
+    saved = event.models;
+    defaultModel = saved.default ?? "";
     refresh();
     return;
   }

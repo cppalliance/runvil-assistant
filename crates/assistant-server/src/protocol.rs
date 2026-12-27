@@ -23,7 +23,7 @@ pub(super) enum Command {
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub(super) enum Event {
     Ready {
-        model: Option<String>,
+        models: std::collections::BTreeMap<String, String>,
     },
     Preview {
         id: String,

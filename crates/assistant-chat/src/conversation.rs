@@ -1,19 +1,22 @@
 //! Keep only completed exchanges. Dropping a request discards its pending prompt.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
 use runvil_client::Model;
 use runvil_keys::KeyStore;
-use runvil_types::{InferenceStopReason, Message, ModelRole, StreamDelta};
+use runvil_types::{InferenceStopReason, Message, StreamDelta};
 
-/// The local user may have already picked a default model in Runvil.
-/// Missing settings leave the picker editable.
-pub async fn default_model() -> Option<String> {
-    tokio::task::spawn_blocking(|| KeyStore::open_default().role(ModelRole::Default))
+/// Saved role names and model selectors. Reading the settings does not
+/// contact providers or load their API keys. Empty settings leave manual
+/// selection available.
+pub async fn saved_models() -> BTreeMap<String, String> {
+    tokio::task::spawn_blocking(|| KeyStore::open_default().roles())
         .await
-        .ok()?
-        .ok()?
+        .ok()
+        .and_then(Result::ok)
+        .unwrap_or_default()
 }
 
 /// History for one chat in the current desktop session.

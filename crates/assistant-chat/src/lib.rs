@@ -2,4 +2,4 @@
 
 mod conversation;
 
-pub use conversation::{Answer, Conversation, default_model};
+pub use conversation::{Answer, Conversation, saved_models};

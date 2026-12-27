@@ -63,5 +63,6 @@ jobs:
           }
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --locked --workspace --all-features
-      - name: Exercise the desktop window
-        run: npm test --prefix ui
+      - run: cargo build --locked --quiet
+      - name: Exercise the desktop window as a standard user
+        run: ./.github/scripts/window-test.ps1

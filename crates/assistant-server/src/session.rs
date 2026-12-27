@@ -56,10 +56,10 @@ async fn session(socket: &mut WebSocket, chats: Histories, token: String) -> Opt
     if !matches!(hello, Message::Text(value) if value.as_str() == token) {
         return None;
     }
-    let model = time::timeout(Duration::from_secs(3), assistant_chat::default_model())
+    let models = time::timeout(Duration::from_secs(3), assistant_chat::saved_models())
         .await
         .unwrap_or_default();
-    send(socket, &Event::Ready { model }).await?;
+    send(socket, &Event::Ready { models }).await?;
     loop {
         // A stop can arrive just after its answer. It must never affect the next turn.
         let Command::Ask {

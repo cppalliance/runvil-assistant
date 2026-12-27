@@ -7,8 +7,10 @@ last until the window closes.
 ## Chat
 
 Runvil Assistant reads your Runvil default model and provider settings. To
-override the model for a chat, click the model name below the message and
-enter its Runvil selector, such as `openrouter/vendor/model`. Configure
+override the model for a chat, click the model name below the message.
+Choose a saved or recent model, or enter a Runvil selector such as
+`openrouter/vendor/model`. Use the arrow keys and Enter to select a model,
+or Escape to dismiss the picker. Configure
 credentials in Runvil. The picker accepts a model name only.
 
 Press **Enter** to send or **Shift+Enter** for a new line. The button becomes

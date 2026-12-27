@@ -209,13 +209,28 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   assert.equal(await prompt.inputValue(), "Already writing");
   assert.doesNotMatch(await page.locator("body").textContent(), /sensitive test error/);
   await checkFormattedReply(page, prompt, fixture);
+  await page.getByRole("button", { name: "New chat" }).click();
+  await page.getByTitle("Select model").click();
+  await page.getByRole("button", { name: /vendor\/fixture.*Recent/i }).click();
+  assert.equal(await page.locator("#model-name").textContent(), "openrouter/vendor/fixture");
   let failNext = true;
   await page.routeWebSocket("**/socket", socket => {
     if (failNext) {
       failNext = false;
       return socket.close();
     }
-    socket.connectToServer();
+    const server = socket.connectToServer();
+    server.onMessage(message => {
+      const event = JSON.parse(message);
+      if (event.kind === "ready") {
+        event.models = {
+          default: "openrouter/vendor/fixture",
+          fast: "openrouter/vendor/swift",
+          small: "openrouter/vendor/swift",
+        };
+      }
+      socket.send(JSON.stringify(event));
+    });
   });
   await page.reload();
   const reconnect = page.getByRole("button", { name: "Reconnect" });
@@ -224,6 +239,20 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   await reconnect.click();
   await page.waitForFunction(() => document.querySelector('[role="status"]')?.textContent === "");
   assert.equal(await prompt.inputValue(), "Written while offline");
+  await page.getByTitle("Select model").click();
+  const group = page.getByRole("group", { name: "Available models" });
+  assert.equal(await group.getByRole("button").count(), 2);
+  assert.equal(await group.getByRole("button", { name: /fast, small/ }).count(), 1);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  assert.equal(await page.locator("#model-name").textContent(), "openrouter/vendor/swift");
+  assert.equal(await prompt.inputValue(), "Written while offline");
+  await page.getByTitle("Select model").click();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator("#model-name").textContent(), "openrouter/vendor/swift");
+  await page.getByRole("button", { name: "New chat" }).click();
+  assert.equal(await page.locator("#model-name").textContent(), "openrouter/vendor/fixture");
   execFileSync("powershell.exe", ["-NoProfile", "-Command",
     `if (-not (Get-Process -Id ${app.pid}).CloseMainWindow()) { exit 1 }`],
     { windowsHide: true });

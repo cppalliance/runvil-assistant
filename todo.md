@@ -6,22 +6,23 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Select a configured Runvil model by name without typing the slug. Use the
-saved role choices from KeyStore::roles() and the last choices in this
-session. Keep manual entry for other configured models. Exercise selection,
-cancellation, missing settings, keyboard use and switching chats. Never send
-credentials to the renderer.
+Attach a small source file from the composer so a question can refer to real
+code. Show its name and remove action. Send only on explicit submission.
+Keep it with its chat. Clear on success or restore after failure. Validate
+size, UTF-8, cancellation and thread isolation against the local fixture.
+Use a Runvil message for the input. Never send the local path.
 
 ## Where to resume
 
 The desktop can send and stop streaming requests, switch drafts, keep
 completed exchanges in memory and recover the composer on errors. The
-model field takes a Runvil selector. Completed answers support Markdown,
+picker lists saved Runvil roles and recent choices as well as manual entry. Completed answers support Markdown,
 tables and code with copy and wrapping. Links and images stay inert. Tests use a local HTTP provider via
 the actual Runvil client. No live provider calls. See README.md for commands.
-Check Actions and PR feedback after each commit. First two hosted runs passed
-Rust checks but could not find the WebView2 port file. The runner has a
-runtime. Follow up on the direct port connection in the chat commit.
+Check Actions and PR feedback after each commit. The first hosted runs passed
+Rust but WebView2 did not open its debugger on the elevated runner.
+Check the basic-user test launcher on the model selector push. Keep full
+desktop coverage. The same real window test passes locally.
 
 VibeLight reviewed both outlines at 7c15d22. Next run at 50 commits after
 7c15d22 (commit 51), then every 50. The wire protocol now generates TS
@@ -47,7 +48,7 @@ and transitions in the running app.
 ## Candidates
 
 - Resume a conversation and recover drafts after relaunch.
-- Attach relevant workspace context.
+- Improve per-turn activity, copy answers and inspect model usage.
 - Run a plugin with permission, inspect grouped activity and shell output.
 - Leave GitHub login and other expensive optional integrations until late.
 

@@ -35,7 +35,7 @@
           <label class="sr-only" for="prompt">Message</label>
           <textarea id="prompt" rows="2" placeholder="Ask Runvil to do anything" autofocus></textarea>
           <div class="actions">
-            <button type="button" id="choose" aria-haspopup="dialog" title="Choose a model">
+            <button type="button" id="choose" aria-haspopup="dialog" title="Select model">
               <span id="model-name">Choose model</span>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4"/></svg>
             </button>
@@ -50,7 +50,8 @@
     </main>
     <dialog id="picker" aria-labelledby="picker-title">
       <form id="model-form">
-        <h2 id="picker-title">Choose model</h2>
+        <h2 id="picker-title">Select model</h2>
+        <div id="choices" role="group" aria-label="Available models"></div>
         <label for="model">Runvil model</label>
         <input id="model" autofocus required maxlength="256" placeholder="provider/model" autocomplete="off">
         <p>Use a provider configured in Runvil. This choice applies to this chat.</p>
