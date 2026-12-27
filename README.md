@@ -147,8 +147,8 @@ history keep the original Markdown.
 
 For a known virtual path, paste it into **Filter files** or enter
 `@/project/docs/release notes.md`. This looks up the filename or prefix
-inside that folder only, even if other folders have many matches. The
-1,000-entry limit still applies to the selected folder.
+inside that folder only, even if other folders have many matches. You can
+search a path even when the folder is too large to expand in Files.
 
 Other text uses Runvil’s **Glob** plugin and returns up to 12 results
 from the first 15,000 bytes of matches. Both lookups are case-sensitive

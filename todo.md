@@ -3,12 +3,12 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — find a file inside a large project folder
+## Next story — tell similar paths apart when reviewing tools
 
-Filter a known /project/ prefix before limiting the results. In a folder
-with 1,000 files and .GiT, the tree cap currently blocks even a precise
-query. Keep the tree capped and exclude links and metadata. See -2
-target/project-approval. Run VibeLight immediately after commit 200.
+Complete VibeLight at 200 first. Review a search for Team  Notes next
+to Team Notes. Show differences in approvals and results, including
+Glob's directory. Open and copy using original paths. Apply -3 target/
+glob-scope.patch then -2 target/project-approval/tool-paths-after-glob.patch.
 
 ## Architecture checkpoint
 
@@ -29,22 +29,16 @@ updates contracts, commits and tracks CI.
 
 ## Queue after architectural prerequisites
 
-One loop outcome since preview. After large folder lookup, land approval
-labels (-2 tool-paths-after-glob.patch with -3 glob-scope.patch).
-Then reconcile draft removal (-1 target/delete-recheck and target/registry/
-terminal/writer/atomic.patch with -3 UUID handling). Earlier history deferred.
+Two loop outcomes since preview. Land approval labels next, then
+reconcile draft removal (-1 target/delete-recheck and target/registry/
+terminal/writer/atomic.patch with -3 draft-identity.patch). Defer earlier
+history. Add coverage for recovery after external plugin errors.
 
 ## Verified state
 
-- /project/ queries in Files and @ search a single parent folder.
-  Test project-prefix, file-mentions, file-filter, draft-mentions,
-  mention-spaces and project-files. Only preview or Read accesses contents.
-- Editing another draft link before the open file preserves its
-  preview and does not reread contents. Test draft-mentions,
-  file-mentions, file-reveal and mention-spaces.
-- A superseded socket can no longer replace the received draft list.
-  Delete and its list update remain separate. A reload before the list
-  arrives can lose a deletion. Test server, window, recovery, reconnect.
+- Direct /project/ paths work beyond 1,000 entries with no change
+  to the tree cap. Test project-prefix, file-filter, file-mentions,
+  project-files and Rust prefix_results_stay_sorted_in_oversized_folders.
 - README.md indexes features and suites. Compare the Codex screenshot in
   Temp, `codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png`.
   At 1121 × 758 CSS pixels, sidebar 250 px, header 34 px, conversation
@@ -56,16 +50,16 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-found a path beyond 12 decoys, approved only line one and denied
-another path without dispatch. First attempt blocked on an unexpected
-approval. Strict rerun passed. Use --select. Release built at b5e1ebb.
-Model switches and MCP use isolated fixtures.
+checked a 1,001-entry folder, Files and @. First attempt blocked
+on an omitted line range. With explicit scopes, approved one line and
+denied a whole-file Read without dispatch. Use --select. Release built
+at b5e1ebb. Model switches and MCP use isolated fixtures.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `b5e1ebb`. Check project path lookup commit.
+Push CI passed through `5594ead`. Check large folder search commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `ab85eb8` (150), all seven outlines.

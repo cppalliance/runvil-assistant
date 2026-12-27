@@ -39,6 +39,14 @@ impl Project {
     /// Returns an error for invalid or unavailable folders, timeouts and
     /// folders with more than 1,000 entries, including hidden entries.
     pub async fn list_folder(&self, path: &str) -> Result<Vec<FolderEntry>, &'static str> {
+        self.with_listing(path, children).await
+    }
+
+    pub(super) async fn with_listing<T: Send + 'static>(
+        &self,
+        path: &str,
+        select: impl FnOnce(&str, Vec<Entry>) -> Result<T, &'static str> + Send + 'static,
+    ) -> Result<T, &'static str> {
         if !project::directory(path) {
             return Err(UNAVAILABLE);
         }
@@ -49,7 +57,7 @@ impl Project {
             let access = folder
                 .acquire(Origin::new("project-panel"))
                 .map_err(|_| UNAVAILABLE)?;
-            children(&path, access.list(&path).map_err(|_| UNAVAILABLE)?)
+            select(&path, access.list(&path).map_err(|_| UNAVAILABLE)?)
         })
         .await
     }

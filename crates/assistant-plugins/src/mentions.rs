@@ -1,17 +1,18 @@
 //! Project filename suggestions for an explicit query in the local composer.
 //! Only listing grants are used. No model is involved.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::LazyLock;
 use std::time::Duration;
 
 use runvil_plugin::{ToolCallOrigin, ToolContext};
 use runvil_types::ToolCaller;
-use runvil_vfs::Origin;
+use runvil_vfs::{FileType, Origin};
 use tokio::sync::{Semaphore, oneshot};
 
 use crate::project::{self, Project, Scope};
-use crate::{Files, plugins};
+use crate::{Files, listing, plugins};
 
 const UNAVAILABLE: &str = "Unable to search files";
 const MAX_MATCHES: usize = 12;
@@ -44,13 +45,13 @@ impl Project {
             if !project::directory(folder) || matches!(prefix, "." | "..") {
                 return Ok(Vec::new());
             }
-            let children = self.list_folder(folder).await.map_err(|_| UNAVAILABLE)?;
-            return Ok(children
-                .into_iter()
-                .filter(|entry| !entry.directory && entry.name.starts_with(prefix))
-                .take(MAX_MATCHES)
-                .map(|entry| format!("{folder}/{}", entry.name))
-                .collect());
+            let prefix = prefix.to_owned();
+            return self
+                .with_listing(folder, move |folder, entries| {
+                    Ok(matching_paths(folder, &prefix, entries))
+                })
+                .await
+                .map_err(|_| UNAVAILABLE);
         }
         let grant = self.grant(Scope::Listing("/project".into()));
         let query = query.to_owned();
@@ -83,6 +84,27 @@ impl Project {
             .await
             .map_err(|_| UNAVAILABLE)?
     }
+}
+
+fn matching_paths(folder: &str, prefix: &str, entries: Vec<runvil_vfs::Entry>) -> Vec<String> {
+    // The tree must show every child. Suggestions only need the
+    // first twelve files in the same case-insensitive order.
+    let mut names = BTreeSet::new();
+    for entry in entries {
+        if entry.stat.file_type == FileType::File
+            && entry.name.starts_with(prefix)
+            && listing::visible_child(folder, &entry)
+        {
+            names.insert((entry.name.to_lowercase(), entry.name));
+            if names.len() > MAX_MATCHES {
+                names.pop_last();
+            }
+        }
+    }
+    names
+        .into_iter()
+        .map(|(_, name)| format!("{folder}/{name}"))
+        .collect()
 }
 
 async fn search(
@@ -133,6 +155,42 @@ async fn search(
 mod tests {
     use super::*;
     use std::fs;
+
+    #[tokio::test]
+    async fn prefix_results_stay_sorted_in_oversized_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let project = Project::new("Local".into(), root.clone());
+        for i in 0..985 {
+            fs::write(root.join(format!("other-{i}")), "").unwrap();
+        }
+        for i in 0..11 {
+            fs::write(root.join(format!("Guide-x-{i:02}")), "").unwrap();
+        }
+        for name in ["Guide", "Guide-B", "Guide-a"] {
+            fs::write(root.join(name), "private").unwrap();
+        }
+        fs::create_dir(root.join("Guide-folder")).unwrap();
+        assert_eq!(project.list_folder("/project").await.unwrap().len(), 1000);
+        fs::write(root.join(".GiT"), "metadata").unwrap();
+        assert!(project.list_folder("/project").await.is_err());
+
+        let matches = project.mention_files("/project/Guide").await.unwrap();
+        assert_eq!(matches.len(), 12);
+        assert_eq!(
+            &matches[..3],
+            ["/project/Guide", "/project/Guide-a", "/project/Guide-B"]
+        );
+        assert_eq!(matches[11], "/project/Guide-x-08");
+        assert_eq!(
+            project.mention_files("/project/Guide-x-10").await.unwrap(),
+            ["/project/Guide-x-10"]
+        );
+        assert_eq!(
+            project.mention_files("/project/.GiT").await.unwrap(),
+            Vec::<String>::new()
+        );
+    }
 
     #[tokio::test]
     async fn absolute_prefix_searches_only_one_project_folder() {

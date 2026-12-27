@@ -58,6 +58,12 @@ test("find a known project path beyond the first twelve matches without sharing 
   await panel.getByText("No matching files").waitFor();
   await filter.fill("/project/linked/Gui");
   await panel.getByText("Unable to search files").waitFor();
+  // The folder now exceeds the tree's 1,000-entry limit, including .GiT.
+  for (let start = 0; start < 998; start += 50) {
+    const length = Math.min(50, 998 - start);
+    await Promise.all(Array.from({ length }, (_, i) =>
+      writeFile(join(root, folder, "other-" + (start + i)), "")));
+  }
   await filter.fill(path);
   await panel.getByRole("treeitem", { name: relative, exact: true }).waitFor();
   assert.equal(await items.count(), 1);
