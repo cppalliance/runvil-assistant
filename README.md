@@ -304,6 +304,13 @@ keeps the previous options.
 A selection applies to each request in the turn,
 including tool follow-ups. Switching models resets the override.
 
+You can continue ordinary text and tool exchanges on a different model.
+If a provider returns private data needed to resume the exchange, the
+app keeps that chat on its original Runvil server and model ID. Sending
+with another ID restores your draft before inference or MCP discovery.
+Switch back to continue, or start a new chat. If a server is repointed
+to a different endpoint under the same ID, start a new chat yourself.
+
 Press **Enter** to send or **Shift+Enter** for a new line. The button becomes
 **Stop** while a reply streams. Press **Escape** to stop a reply in the
 current chat. Escape dismisses an open menu, dialog or Find first.

@@ -1,7 +1,7 @@
 //! Keep returned answers, including partial text. Dropping an unfinished request discards its prompt.
 
 use assistant_plugins::{ThreadPlugins, Tools};
-use runvil_types::Message;
+use runvil_types::{BlockContent, Message, ModelId};
 use tokio::sync::mpsc;
 
 use crate::{Activity, ModelSettings, Question, Steering, inference::Inference, turn};
@@ -12,7 +12,24 @@ use crate::{Activity, ModelSettings, Question, Steering, inference::Inference, t
 #[derive(Default)]
 pub struct Conversation {
     history: Vec<Message>,
+    replay_model: Option<ModelId>,
     plugins: ThreadPlugins,
+}
+
+struct Prompt {
+    model: ModelId,
+    messages: Vec<Message>,
+}
+
+fn needs_original_model(message: &Message) -> bool {
+    message.replay.is_some()
+        || message.blocks.iter().any(|block| {
+            block.replay.is_some()
+                || matches!(
+                    block.kind,
+                    BlockContent::Reasoning { .. } | BlockContent::Opaque(_)
+                )
+        })
 }
 
 /// The final visible response, which supersedes any streaming preview.
@@ -36,6 +53,7 @@ impl Conversation {
     /// and continue. Dropping its decision sender aborts the turn.
     ///
     /// Every returned answer enters history, including a partial answer.
+    /// Reasoning or private replay data binds that history to the original model.
     /// Dropping this future cancels local work but cannot undo provider
     /// usage. Retrying starts a fresh turn with fresh tool approvals.
     ///
@@ -71,35 +89,51 @@ impl Conversation {
         let input = question.prepare()?;
         let model = settings.open().await?;
         let mut tools = self.plugins.turn(&input.snapshot, input.project).await?;
-        let messages = self.prompt(input.message, input.instructions, &tools);
+        let prompt = self.prompt(
+            model.model.model_info().id(),
+            input.message,
+            input.instructions,
+            &tools,
+        )?;
         if let Some(server) = input.mcp_server {
             // Discovery can launch a process or contact a server. Reject an
             // oversized prompt first, before touching the selected server.
-            turn::check_initial(model.input_limit(), &messages)?;
+            turn::check_initial(model.input_limit(), &prompt.messages)?;
             tools = tools
                 .with_mcp_server(server, model.model.model_info())
                 .await?;
         }
-        self.execute(messages, model, tools, progress, steering)
-            .await
+        self.execute(prompt, model, tools, progress, steering).await
     }
 
     fn prompt(
         &self,
+        model: &ModelId,
         message: Message,
         instructions: Option<Message>,
         tools: &Tools,
-    ) -> Vec<Message> {
+    ) -> Result<Prompt, &'static str> {
+        // Runvil requires provider data to stay intact on its original blocks.
+        if let Some(owner) = &self.replay_model
+            && owner != model
+        {
+            return Err(
+                "This chat contains private model data. Switch back to the previous model or start a new chat.",
+            );
+        }
         let mut messages = self.history.clone();
         messages.push(Message::user(tools.workspace_context()));
         messages.extend(instructions);
         messages.push(message);
-        messages
+        Ok(Prompt {
+            model: model.clone(),
+            messages,
+        })
     }
 
     async fn execute(
         &mut self,
-        mut messages: Vec<Message>,
+        prompt: Prompt,
         model: impl Inference,
         tools: Tools,
         progress: mpsc::Sender<Activity>,
@@ -107,8 +141,16 @@ impl Conversation {
     ) -> Result<Answer, &'static str> {
         // The loop appends exchanges. Keep the workspace and reviewed
         // instructions in every request this turn, outside saved history.
+        let Prompt {
+            model: target,
+            mut messages,
+        } = prompt;
         let prompt_index = messages.len() - 1;
         let answer = turn::run(&mut messages, model, tools, progress, steering).await?;
+        if self.replay_model.is_none() && messages[prompt_index..].iter().any(needs_original_model)
+        {
+            self.replay_model = Some(target);
+        }
         self.history.extend(messages.into_iter().skip(prompt_index));
         Ok(answer)
     }
@@ -136,9 +178,90 @@ mod tests {
             progress: mpsc::Sender<Activity>,
             steering: mpsc::Receiver<Steering>,
         ) -> Result<Answer, &'static str> {
-            let messages = self.prompt(message, instructions, &tools);
-            self.execute(messages, model, tools, progress, steering)
+            let prompt = self.prompt(&test_model(), message, instructions, &tools)?;
+            self.execute(prompt, model, tools, progress, steering).await
+        }
+    }
+
+    fn test_model() -> ModelId {
+        ModelId::new("local", "fixture").unwrap()
+    }
+
+    async fn ask_model(
+        chat: &mut Conversation,
+        target: &ModelId,
+        reply: Message,
+        requests: &mut Vec<Vec<Message>>,
+    ) -> Result<Answer, &'static str> {
+        let tools = chat.plugins.turn(&Snapshot::default(), None).await.unwrap();
+        let question = Message::user("What can you access now?");
+        let prompt = chat.prompt(target, question, None, &tools)?;
+        let response =
+            InferenceResponse::new("fixture", vec![reply], InferenceStopReason::Stop).unwrap();
+        let model = Capture(requests, Script([response].into()));
+        chat.execute(prompt, model, tools, mpsc::channel(1).0, mpsc::channel(1).1)
+            .await
+    }
+
+    #[tokio::test]
+    async fn private_history_stays_with_the_original_server_and_model() {
+        use runvil_types::MessageBlock;
+        let mut chat = Conversation::default();
+        let mut seen = Vec::new();
+        let original = test_model();
+        let other = ModelId::new("other", "fixture").unwrap();
+        let public = Message::assistant("Public");
+        ask_model(&mut chat, &other, public.clone(), &mut seen)
+            .await
+            .unwrap();
+        let hidden = MessageBlock::new(BlockContent::Reasoning {
+            text: Some("synthetic marker".into()),
+        });
+        let mut reply = Message::assistant("Ready");
+        reply.blocks.insert(0, hidden);
+        let answer = ask_model(&mut chat, &original, reply, &mut seen)
+            .await
+            .unwrap();
+        assert_eq!(answer.text, "Ready");
+        assert_eq!(seen[1][1], public);
+        let saved = chat.history.clone();
+        for target in [other, ModelId::new("local", "other").unwrap()] {
+            let unused = Message::assistant("Unused");
+            let error = ask_model(&mut chat, &target, unused, &mut seen)
                 .await
+                .unwrap_err();
+            assert!(error.contains("Switch back"));
+            assert_eq!(chat.history, saved);
+            assert_eq!(seen.len(), 2);
+        }
+        let reply = Message::assistant("Resumed");
+        let resumed = ask_model(&mut chat, &original, reply, &mut seen)
+            .await
+            .unwrap();
+        assert_eq!(resumed.text, "Resumed");
+        assert_eq!(seen[2][..saved.len()], saved);
+        assert_eq!(chat.replay_model, Some(original));
+    }
+
+    #[test]
+    fn even_visible_blocks_can_carry_private_replay_data() {
+        use runvil_types::{MessageBlock, ProviderReplayData};
+        let data = ProviderReplayData {
+            provider: "fixture".into(),
+            format: "test".into(),
+            payload: "synthetic marker".into(),
+        };
+        let mut reply = Message::assistant("Ready");
+        reply.replay = Some(data.clone());
+        assert!(needs_original_model(&reply));
+        for block in [
+            MessageBlock::text("Ready").with_replay(data.clone()),
+            MessageBlock::new(BlockContent::Opaque(data)),
+        ] {
+            assert!(needs_original_model(&Message::new(
+                MessageRole::Assistant,
+                vec![block]
+            )));
         }
     }
 
@@ -243,20 +366,17 @@ mod tests {
             .unwrap();
         let mut requests = Vec::new();
         let model = Capture(&mut requests, Script([].into()));
-        let mut messages = chat.prompt(input.message, input.instructions, &tools);
+        let mut prompt = chat
+            .prompt(&test_model(), input.message, input.instructions, &tools)
+            .unwrap();
+        let messages = &mut prompt.messages;
         // The draft and history fit until the workspace is included.
-        let refusal = turn::check_initial(model.input_limit(), &messages).unwrap_err();
+        let refusal = turn::check_initial(model.input_limit(), messages).unwrap_err();
         let workspace = messages.remove(previous.len());
-        turn::check_initial(model.input_limit(), &messages).unwrap();
+        turn::check_initial(model.input_limit(), messages).unwrap();
         messages.insert(previous.len(), workspace);
         let result = chat
-            .execute(
-                messages,
-                model,
-                tools,
-                mpsc::channel(1).0,
-                mpsc::channel(1).1,
-            )
+            .execute(prompt, model, tools, mpsc::channel(1).0, mpsc::channel(1).1)
             .await;
         assert_eq!(result.unwrap_err(), refusal);
         assert_eq!(requests.len(), 0);
@@ -315,16 +435,14 @@ mod tests {
         assert_eq!(chat.history[2..6], requests[1][4..]);
         assert_eq!(chat.history[6..], [Message::assistant("Checked")]);
 
+        // Ordinary text and tool exchanges can move to a different model intact.
         let previous = chat.history.clone();
-        let tools = chat.plugins.turn(&Snapshot::default(), None).await.unwrap();
-        let reply = InferenceResponse::text("test", "No project").unwrap();
-        chat.run(
-            Message::user("What can you access now?"),
-            None,
-            Capture(&mut requests, Script([reply].into())),
-            tools,
-            mpsc::channel(1).0,
-            mpsc::channel(1).1,
+        let target = ModelId::new("other", "fixture").unwrap();
+        ask_model(
+            &mut chat,
+            &target,
+            Message::assistant("No project"),
+            &mut requests,
         )
         .await
         .unwrap();
