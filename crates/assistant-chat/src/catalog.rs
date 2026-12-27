@@ -8,7 +8,10 @@ use std::time::Duration;
 use crate::inference::Runvil;
 use runvil_client::{Client, Model};
 use runvil_keys::{KeyStore, ModelSourceState};
-use runvil_types::{InferenceOptions, ModelControlSupport, ModelDescriptor, ModelWorkload};
+use runvil_types::{
+    InferenceOptions, ModelControlSupport, ModelDescriptor, ModelWorkload, ThinkingRequest,
+    ThinkingSupport,
+};
 
 /// Saved role names and model selectors. Reading the settings does not
 /// contact providers or load their API keys. Empty settings leave manual
@@ -80,6 +83,32 @@ fn available(info: &ModelDescriptor) -> &[String] {
     }
 }
 
+fn tool_options(
+    info: &ModelDescriptor,
+    effort: Option<String>,
+) -> Result<InferenceOptions, &'static str> {
+    let mut options = InferenceOptions::default();
+    if let Some(level) = effort {
+        if !available(info).contains(&level) {
+            return Err(
+                "This reasoning effort is unavailable. Choose a different level or Default.",
+            );
+        }
+        options = options.with_effort(level);
+    } else if info.controls.tools == ModelControlSupport::WithoutThinking
+        && info.thinking == Some(ThinkingSupport::Switchable)
+        && info.controls.default_thinking != Some(false)
+    {
+        options = options.with_thinking(ThinkingRequest::Disabled);
+    }
+    // Check compatibility before opening plugins. Runvil applies transport
+    // defaults when it prepares each request, including tool follow-ups.
+    options.resolve_for(info, true).map_err(|_| {
+        "These model settings cannot be used with tools. Choose another model or reasoning level."
+    })?;
+    Ok(options)
+}
+
 async fn resolve(
     selector: String,
     profile: Option<ModelDescriptor>,
@@ -117,15 +146,7 @@ impl ModelSettings {
 
     pub(crate) async fn open(self) -> Result<Runvil, &'static str> {
         let model = resolve(self.selector, self.profile).await?;
-        let mut options = InferenceOptions::default();
-        if let Some(level) = self.effort {
-            if !available(model.model_info()).contains(&level) {
-                return Err(
-                    "This reasoning effort is unavailable. Choose a different level or Default.",
-                );
-            }
-            options = options.with_effort(level);
-        }
+        let options = tool_options(model.model_info(), self.effort)?;
         Ok(Runvil { model, options })
     }
 }
@@ -274,3 +295,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "tool_options_tests.rs"]
+mod tool_options_tests;

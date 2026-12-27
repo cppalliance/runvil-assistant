@@ -215,8 +215,13 @@ without another provider request. Restarting the app clears discovery.
 Other models continue to use their local profiles.
 
 When Runvil knows the model's supported reasoning levels, a **Reasoning
-effort** selector appears next to the model. **Default** leaves the
-choice to the provider. Switching back to a model immediately restores
+effort** selector appears next to the model. **Default** uses the
+provider's setting when it supports tools. If the selected model requires
+thinking off for tools and can switch it off, the app requests that mode
+for the whole turn. It checks compatibility before starting MCP. An explicit
+effort choice is never silently replaced.
+
+Switching back to a model immediately restores
 its known options. After reconnecting or successfully loading a catalog,
 the app disables the saved choice until the model confirms it. If the
 level is no longer supported, choose **Default** or another available
@@ -617,6 +622,7 @@ checks long clipboard text, `files` checks on-request sharing,
 `mcp` checks server selection, discovery and approvals with a local fixture,
 `project-instructions` checks the reviewed copy, tool isolation and follow-ups,
 `diff-preview` checks numbered changes, literal fallback, Find and source copy,
+`model-tools` checks compatible defaults during a tool call and its follow-up,
 `catalog-reconnect` checks deployment limits and effort after a dropped socket,
 `effort-refresh` checks reasoning choices during provider updates,
 `image-copy` checks the clipboard at different zoom levels,

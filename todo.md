@@ -3,15 +3,16 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — use tools on switchable models that require thinking off
+## Next story — rank passages in one approved project file
 
-Choose Default on a model with controls.tools WithoutThinking, thinking
-Switchable and default_thinking true. Ask for a command. Expect one review,
-one tool result and a successful answer. The default now fails locally.
-Resolve with Runvil InferenceOptions before MCP. Keep explicit incompatible
-effort rejected. Test synthetic descriptors with resolve_for plus a loopback
-fixture using pinned runvil-providers profiles/native.rs:216. No provider
-names in app code. Keep defaults for other models. Recheck tool-budget.
+Ask for the relevant passages of a long @-mentioned document. Add a
+project-only SearchProjectFile offer beside SearchAttachment. Require an
+exact /project/file and a short query, show project label, path and query
+before approval. Only after approval use Scope::File + Grant::open_preview
+and the existing bounded Runvil RAG ranking. Never expose neighboring files
+or a host path. Block .git, directories, aliases and ambiguous names.
+Verify denial, successful output, oversized input and attachment isolation.
+See passages.rs, project.rs, projects.test.mjs and project-attachment.
 
 ## Architecture checkpoint
 
@@ -37,11 +38,16 @@ stage stale snapshots, commit in a worktree or create branches.
 
 ## Queue after architectural prerequisites
 
-Cycle 1 UI (MCP configuration). Next two loops. Then preserve drafts when
+Cycle 1 UI (MCP configuration), 1 loop (model defaults). One loop left.
+Then preserve drafts when
 a selected effort disappears. Revisit public dynamic tool discovery.
 See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
 
 ## Verified state
+
+- Default turns thinking off only as required on switchable tool routes.
+  Tested model-tools against a local Chat Completions fixture. Approval
+  timed out on old code and works after the fix, no live model calls.
 
 - Reload uses only two UUIDs in sessionStorage. Rust restores the exact
   input and activity of the latest pending turn, including a missed answer.
@@ -88,7 +94,8 @@ provider calls. Full desktop suite for shared test infrastructure or
 unclear scope, PRs, nightly, manual runs and portable ZIP. All 55 scenarios
 passed on ZIP `c649b1d` in 405s. See `tools/build-portable.ps1`.
 
-Push CI passed through `685860c`. Check MCP picker next. No open PR at last check. Monitor each push and PR feedback. Never wait for CI.
+Push CI passed through `685860c`. Check `686b438` and model defaults.
+No open PR at last check. Monitor Actions without waiting.
 
 VibeLight ran at `fd16e28` (offset 100 from `7c15d22`). Next due at 150. Recount with `git rev-list --count 7c15d22..HEAD`.
 Reproduce slow storage before changing startup.
