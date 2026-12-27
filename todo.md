@@ -14,9 +14,9 @@ and UI checks. No live provider calls. Use `ui/test/<suite>.test.mjs`.
 
 ## Current story
 
-Enlarge an attached screenshot in Image preview. Match the Zoom menu
-(56613, 182679), drag and arrow-key panning (uHQz). Check Fit, resize,
-switching images and returning to the same thumbnail.
+Zoom a screenshot around the pointer with Ctrl+wheel, scroll to pan,
+step through zoom levels from the keyboard and reset to Fit with Ctrl+0.
+Keep shortcuts inside the viewer. Check clamping and cursor position.
 
 ## Verified state
 
@@ -27,6 +27,9 @@ All 28 passed on the extracted ZIP 983961d, including Close tab (224s).
 One old 8s smoke startup timeout. Readiness now uses timer polling and
 safe diagnostics. Five repeats and the full rerun passed, cause uncertain.
 
+Image preview has Zoom to fit, presets, arrow and drag panning (uHQz,
+56613 and 182679). See zoom and target/zoom.png for focus, resize and
+switching. Use a decorative checkmark outside the accessible name.
 Click text and paste chips to inspect the local snapshot (196114).
 See file-viewer, paste and file-options tests for keyboard, Escape,
 disposal, Word wrap and copying original text. Rich preview defaults
@@ -69,7 +72,7 @@ See recovery and reconnect suites for interruptions and offline edits.
 Drafts, registered projects and appearance persist locally. Completed
 chats, attachments and quotes stay in memory.
 
-GitHub Actions green through 983961d. Check HEAD (reopen) and open
+GitHub Actions green through 687a4c1. Check HEAD (zoom) and open
 PRs between changes. No PR at last check. Never wait for CI.
 
 ## VibeLight

@@ -1713,6 +1713,7 @@
     max-width: none;
     max-height: none;
     background: transparent;
+    overflow: clip;
     border: 0;
     box-shadow: none;
     padding: 0;
@@ -1731,9 +1732,19 @@
     max-width: 100%;
     max-height: 100dvh;
     object-fit: contain;
+    user-select: none;
+    touch-action: none;
   }
 
-  #image-preview button {
+  #image-preview img[tabindex] { cursor: grab; }
+  #image-preview img.dragging { cursor: grabbing; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    #image-preview img.animate { transition: transform 150ms ease-out; }
+  }
+
+  #image-preview > button {
+    z-index: 1;
     position: absolute;
     background: var(--paper);
     color: var(--ink);
@@ -1743,7 +1754,50 @@
     justify-content: center;
     border-radius: 50%;
   }
-  #image-preview button:where(:hover) { background: var(--panel); }
+  #image-preview > button:where(:hover) { background: var(--panel); }
+
+  #image-preview #image-zoom {
+    anchor-name: --image-zoom;
+    top: 16px;
+    left: 50%;
+    translate: -50%;
+    width: auto;
+    height: 32px;
+    gap: 4px;
+    padding-inline: 12px 8px;
+    border-radius: 99px;
+    font-size: 12px;
+    line-height: 20px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  #image-preview #image-zoom svg {
+    width: 16px;
+    height: 16px;
+    stroke-width: 1.05;
+  }
+
+  #zoom-menu {
+    position-anchor: --image-zoom;
+    top: calc(anchor(bottom) + 4px);
+    left: 50%;
+    translate: -50%;
+    width: min(146px, 90vw);
+    max-height: calc(100dvh - 64px);
+  }
+
+  #zoom-menu hr {
+    border: 0;
+    border-top: 1px solid var(--line);
+    margin: 4px;
+  }
+
+  #image-preview #zoom-menu svg {
+    width: 16px;
+    height: 16px;
+    stroke-width: 1.05;
+    margin-inline-start: auto;
+  }
 
   #image-preview .close {
     top: 12px;

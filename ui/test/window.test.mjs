@@ -901,7 +901,8 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   await page.locator(".question img").last().click();
   await gallery.getByRole("img", { name: "paste.png" }).waitFor();
   // Neither another message's screenshot nor the failed turn is in this group.
-  assert.equal(await gallery.getByRole("button").count(), 1);
+  assert.ok(await gallery.getByRole("button", { name: "Next image" }).isHidden());
+  assert.ok(await gallery.getByRole("button", { name: "Previous image" }).isHidden());
   await gallery.getByRole("button", { name: "Close image preview" }).click();
   await gallery.waitFor({ state: "hidden" });
   assert.ok(await page.locator("#selected").isHidden());

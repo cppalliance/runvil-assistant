@@ -171,6 +171,12 @@ Click a thumbnail or press Enter on it to see the whole image. Use the
 left and right arrows to step through images in the same draft or message.
 Escape returns to the thumbnail.
 
+Choose **Zoom** at the top of the preview. Select a percentage to read
+small details, or **Zoom to fit** to see the whole screenshot. At 100%,
+one image pixel takes up one CSS pixel, up to a limit of five times the
+fitted size. Drag a zoomed image or use the arrow keys while it has focus
+to pan. Use the side buttons to change images. Each image opens at Fit.
+
 Click an attached text file in the composer or a sent message to open
 its original text on the right. In a narrow window the preview fills the
 chat area. Choose **Close tab**, or press **Ctrl+W** or **Ctrl+F4** while
