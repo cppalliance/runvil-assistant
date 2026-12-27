@@ -1,5 +1,6 @@
 import { fileList, fileTransfers, read } from "./attachment";
 import { imagePreview } from "./image-preview";
+import { desktopMenus } from "./menus";
 import type { Picked, Selection } from "./attachment";
 import type { Drafts } from "./protocol";
 import { connect } from "./connection";
@@ -594,6 +595,11 @@ const search = chatSearch(
   })),
 );
 searchButton.onclick = search;
+desktopMenus(
+  element("menus", HTMLElement), prompt,
+  element("keyboard", HTMLDialogElement), element("edit-notice", HTMLElement),
+  { create: () => { select(); }, search, sidebar: () => { setSidebar(!!sidebar.hidden); } },
+);
 element("close-search", HTMLButtonElement).onclick = () => { switcher.close(); };
 
 function moveInSidebar(previous: boolean) {

@@ -6,10 +6,11 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Implement Windows File, Edit, View, Help with keyboard and pointer
-access, dark and light choice, and shortcuts help. Match the user's
-real Codex screenshot. Next implement native minimize, maximize, close and
-dragging, then a project sidebar and activity timeline.
+Move minimize, maximize, restore, drag and close into the Windows
+title bar. Limit Tauri capabilities to the exact loopback origin and
+main window. Keep native controls on startup failure. Test controls
+while the chat socket is unavailable. Follow with a project sidebar and
+activity timeline using the user's real Codex screenshot.
 
 ## Where to resume
 
@@ -54,8 +55,8 @@ Delete via the sidebar or Ctrl+Shift+Delete with confirmation. The Rust
 server acknowledges removal, then the UI updates draft storage.
 Use tools/build-portable.ps1 to build and exercise the Windows ZIP from
 an isolated directory. Last verified with app features through 12aa185.
-Check Actions and PR feedback after each commit. Green through eeec1c0.
-Check the Read and desktop layout commits.
+Check Actions and PR feedback after each commit. Green through 65a5635.
+Check the desktop layout and menu commits.
 The real WebView2 test uses a temporary standard
 user on disposable GitHub runners, with its own profile. Verify each push.
 
@@ -76,8 +77,8 @@ Measure against the user's real Codex screenshot in Temp named
 codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png. At 1121 × 758
 CSS pixels (half size) the sidebar is 250 px, header 34 px, conversation
 708 px wide with its composer 14 px above the bottom. Test both 1121
-and 390 wide. The first pass matches colors, content and title position,
-with Runvil branding. Use target/chat.png after a local desktop test.
+and 390 wide. First pass includes window menus and Runvil branding. Ctrl+/ lists
+shortcuts. View switches the current window's theme. Use target/chat.png after a local desktop test.
 Either installed Codex bundle is suitable. In app/resources/webview.asar
 look up sidebarElectron.newThread, home.hero.workModeWhatShouldWeWorkOn
 and --font-sans-default. See copyButton.copyCode and codeSnippet.wrap.enable

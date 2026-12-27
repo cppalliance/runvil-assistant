@@ -23,6 +23,7 @@
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg>
       </button>
       <div id="shortcuts"></div>
+      <div id="menus" role="group" aria-label="Application menus"></div>
     </header>
     <nav id="sidebar" aria-label="Chats">
       <div id="brand">
@@ -63,6 +64,7 @@
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.5v13M4.5 11l5.5 5.5 5.5-5.5"/></svg>
           </button>
           <p id="draft-warning" class="draft-warning" role="alert" hidden></p>
+          <p id="edit-notice" role="status"></p>
           <div id="selected" aria-live="polite" hidden></div>
           <template id="remove-file">
             <button type="button" class="icon"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M6 14l8-8"/></svg></button>
@@ -101,6 +103,24 @@
         </div>
       </section>
     </main>
+    <dialog id="keyboard" aria-labelledby="keyboard-title">
+      <form method="dialog">
+        <h2 id="keyboard-title">Keyboard Shortcuts</h2>
+        <dl>
+          <dt>New chat</dt><dd><kbd>Ctrl+N</kbd></dd>
+          <dt>Search chats</dt><dd><kbd>Ctrl+K</kbd></dd>
+          <dt>Toggle sidebar</dt><dd><kbd>Ctrl+B</kbd></dd>
+          <dt>Previous chat</dt><dd><kbd>Ctrl+Alt+←</kbd></dd>
+          <dt>Next chat</dt><dd><kbd>Ctrl+Alt+→</kbd></dd>
+          <dt>Review approval</dt><dd><kbd>Ctrl+Alt+A</kbd></dd>
+          <dt>Rename chat</dt><dd><kbd>Ctrl+Alt+R</kbd></dd>
+          <dt>Delete chat</dt><dd><kbd>Ctrl+Shift+Del</kbd></dd>
+          <dt>Send message</dt><dd><kbd>Enter</kbd></dd>
+          <dt>Insert line break</dt><dd><kbd>Shift+Enter</kbd></dd>
+        </dl>
+        <div class="dialog-actions"><button type="submit" autofocus>Done</button></div>
+      </form>
+    </dialog>
     <dialog id="image-preview" aria-label="Image preview">
       <button type="button" class="close" aria-label="Close image preview" autofocus>
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M5 15 15 5"/></svg>

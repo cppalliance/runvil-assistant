@@ -123,6 +123,41 @@ async function provider(t) {
   };
 }
 
+async function checkMenus(page, prompt) {
+  const bar = page.getByRole("group", { name: "Application menus" });
+  const menu = page.getByRole("menu");
+  await bar.getByRole("button", { name: "File" }).click();
+  await menu.getByRole("menuitem", { name: "New chat" }).waitFor();
+  await page.keyboard.press("ArrowRight");
+  await menu.getByRole("menuitem", { name: "Select All" }).click();
+  const original = await prompt.inputValue();
+  assert.equal(await prompt.evaluate(node => node.selectionEnd - node.selectionStart), original.length);
+  await bar.getByRole("button", { name: "Edit" }).click();
+  await menu.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  assert.equal(await prompt.inputValue(), "");
+  await bar.getByRole("button", { name: "Edit" }).click();
+  await menu.getByRole("menuitem", { name: "Undo" }).click();
+  assert.equal(await prompt.inputValue(), original);
+  const view = bar.getByRole("button", { name: "View" });
+  await view.click();
+  await menu.getByRole("menuitem", { name: "Light theme" }).click();
+  const paper = () => page.locator("main").evaluate(node => getComputedStyle(node).backgroundColor);
+  assert.equal(await paper(), "rgb(255, 255, 255)");
+  await page.keyboard.press("Alt+v");
+  await menu.getByRole("menuitem", { name: "Dark theme" }).click();
+  assert.equal(await paper(), "rgb(24, 24, 24)");
+  await bar.getByRole("button", { name: "Help" }).click();
+  await menu.getByRole("menuitem", { name: "Keyboard Shortcuts" }).click();
+  const help = page.getByRole("dialog", { name: "Keyboard Shortcuts" });
+  await help.getByText("Ctrl+Alt+A", { exact: true }).waitFor();
+  await help.getByRole("button", { name: "Done" }).click();
+  await page.keyboard.press("Control+/");
+  await help.waitFor();
+  await page.keyboard.press("Escape");
+  await help.waitFor({ state: "hidden" });
+  assert.equal(await prompt.inputValue(), original);
+}
+
 async function checkCatalog(page, fixture) {
   const provider = page.getByRole("combobox", { name: "Model provider" });
   const load = page.getByRole("button", { name: "Load models" });
@@ -742,7 +777,7 @@ async function start(cleanup, profile, fixture, binary) {
   page.setDefaultTimeout(8000);
   await page.waitForURL("http://127.0.0.1:*/");
   const origin = page.url();
-  await page.waitForFunction(() => document.querySelector('[role="status"]')?.textContent === "");
+  await page.waitForFunction(() => document.getElementById("connection")?.textContent === "");
   return { page, async close() {
     execFileSync("powershell.exe", ["-NoProfile", "-Command",
       `if (-not (Get-Process -Id ${app.pid}).CloseMainWindow()) { exit 1 }`],
@@ -770,6 +805,7 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   if (process.env.ASSISTANT_SCREENSHOT) await page.screenshot({ path: process.env.ASSISTANT_SCREENSHOT });
   await page.waitForFunction(() => document.activeElement?.id === "prompt");
   await prompt.fill("First draft\nline two");
+  await checkMenus(page, prompt);
   await page.getByRole("button", { name: "New chat" }).click();
   assert.equal(await prompt.inputValue(), "");
   await prompt.fill("<b>another draft</b>");
@@ -946,7 +982,7 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   await reconnect.waitFor();
   await prompt.fill("Written while offline");
   await reconnect.click();
-  await page.waitForFunction(() => document.querySelector('[role="status"]')?.textContent === "");
+  await page.waitForFunction(() => document.getElementById("connection")?.textContent === "");
   assert.equal(await prompt.inputValue(), "Written while offline");
   await page.getByTitle("Select model").click();
   const group = page.getByRole("group", { name: "Available models" });

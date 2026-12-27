@@ -106,6 +106,51 @@
   }
   #shortcuts { display: flex; }
 
+  #menus {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+
+  [aria-label="Application menus"] button {
+    display: block;
+    padding-inline: 10px;
+    min-block-size: 28px;
+  }
+
+  [aria-label="Application menus"] button::first-letter {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  #menus [aria-expanded="true"] { background: var(--hover); }
+
+  kbd {
+    color: var(--secondary);
+    font: inherit;
+    font-size: 13px;
+  }
+
+  #keyboard dl {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 10px;
+  }
+
+  #keyboard dd {
+    margin: 0;
+    text-align: end;
+  }
+
+  @media (width < 580px) {
+    #menus {
+      gap: 0;
+      font-size: 12px;
+    }
+
+    [aria-label="Application menus"] button { padding-inline: 5px; }
+  }
+
   .icon {
     justify-content: center;
     inline-size: 32px;
@@ -217,7 +262,7 @@
     li:is(:hover, :focus-within) .running::after { display: none; }
   }
 
-  .chat-menu {
+  .chat-menu, .app-menu {
     position: fixed;
     inset: auto;
     margin: 0;
@@ -231,6 +276,16 @@
   }
 
   .chat-menu button { width: 100%; }
+
+  .app-menu {
+    width: min(256px, 90vw);
+    color: var(--ink);
+  }
+
+  .app-menu button {
+    width: 100%;
+    justify-content: space-between;
+  }
 
   .destructive { color: light-dark(#b42318, #ff938a); }
 
@@ -437,7 +492,7 @@
   }
   .thumbnail .icon:where(:hover) { background: var(--secondary); }
 
-  .draft-warning {
+  .draft-warning, #edit-notice:not(:empty) {
     padding: 4px 6px 10px;
     color: var(--secondary);
     font-size: 13px;
