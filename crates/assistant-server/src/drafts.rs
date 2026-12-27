@@ -93,8 +93,27 @@ impl Store {
         }
         file.flush()?;
         file.as_file().sync_all()?;
-        file.persist(self.root.join("drafts.json"))?;
-        Ok(())
+        replace(file, &self.root.join("drafts.json"))
+    }
+}
+
+// Windows readers can briefly deny delete sharing. Retry only the atomic
+// replacement on the blocking writer, reusing the already synced file.
+fn replace(mut file: NamedTempFile, path: &Path) -> io::Result<()> {
+    let mut delays = [20, 40, 80, 160].into_iter();
+    loop {
+        let Err(failure) = file.persist(path) else {
+            return Ok(());
+        };
+        // ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION.
+        if !cfg!(windows) || !matches!(failure.error.raw_os_error(), Some(5 | 32 | 33)) {
+            return Err(failure.error);
+        }
+        let Some(ms) = delays.next() else {
+            return Err(failure.error);
+        };
+        file = failure.file;
+        std::thread::sleep(std::time::Duration::from_millis(ms));
     }
 }
 
@@ -374,6 +393,37 @@ mod tests {
         task.await.unwrap().unwrap();
         let (_, drafts) = Store::open(dir.path().into()).unwrap();
         assert_eq!(drafts.items[0].text, "latest");
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn deletion_survives_a_brief_reader_lock_without_another_edit() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("drafts.json");
+        fs::write(
+            &path,
+            r#"{"items":[{"text":"delete me","model":"one"}],"selected":0}"#,
+        )
+        .unwrap();
+        let (store, state) = Store::open(dir.path().into()).unwrap();
+        assert_eq!(state.items.len(), 1);
+        // FILE_SHARE_READ allows reading but temporarily denies replacement.
+        let reader = File::options()
+            .read(true)
+            .share_mode(1)
+            .open(&path)
+            .unwrap();
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(60));
+            drop(reader);
+        });
+        let saved = store.save(&State::default());
+        release.join().unwrap();
+        saved.unwrap();
+        drop(store);
+        assert!(Store::open(dir.path().into()).unwrap().1.items.is_empty());
     }
 
     #[test]

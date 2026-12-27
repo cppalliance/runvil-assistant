@@ -6,11 +6,9 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Keep a draft deletion across relaunch even if the file is briefly busy.
-Reproduce the Windows replacement failure with a file held open, retry
-transient failures within the shutdown budget and keep the warning for
-permanent failures. Then add Show sections (Pinned and Projects) to
-the filter menu beside Search. See sidebar.recents.showSections.
+Use the filter beside Search to show or hide Pinned and Projects.
+Leave the open chat, project access and search results alone. Check
+mouse, keyboard and narrow layout. See sidebar.recents.showSections.
 
 ## Where to resume
 
@@ -65,7 +63,11 @@ Check Actions and PR feedback after each commit. Green through dbdc93b.
 0edb135 timed out waiting for Windows exit on CI, no server deadline in
 the log. 18bc306 checks the listener deadline separately. 3d2b164
 timed out waiting for a draft deletion on disk. Retry both older runs
-only when newer CI is idle (concurrency cancels). Check 18bc306 and pins.
+only when newer CI is idle (concurrency cancels). Check 18bc306 and 71a1c58.
+A local reader denying delete sharing for 60 ms reproduced stale drafts
+on Windows. Atomic replacement now retries for 300 ms total in the
+blocking writer. Permanent failures still warn and keep earlier data.
+No proof of what held the file on CI.
 The real WebView2 test uses a temporary standard
 user on disposable GitHub runners, with its own profile. Verify each push.
 
@@ -108,7 +110,7 @@ and transitions in the running app.
 - Resume a full conversation and recover after a broken socket.
 - Read larger attached text files on demand, keeping them out of the initial prompt.
 - Search a scoped project folder via the Runvil standard plugin.
-- Quote selected answer text in a follow-up.
+- Find in chat with Ctrl+F. Quote selected answer text in a follow-up.
 - Leave GitHub login and other expensive optional integrations until late.
 
 Re-rank after each delivery and remove completed items.
