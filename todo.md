@@ -3,11 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — prevent stale approvals from starting a tool
+## Next story — check the prompt before starting MCP discovery
 
-A delayed decision must not run a command after its five-minute deadline,
-even if the executor wakes with both the decision and timeout ready.
-Verify with assistant-chat and short Stop + retry checks.
+Send a prompt that exceeds the selected model's input limit. Neither
+the selected MCP server nor inference should receive a request. Preserve
+the draft, allow retry on another model and require fresh MCP selection.
 
 ## Architecture checkpoint
 
@@ -21,21 +21,24 @@ loader directly until Runvil exposes its engine-independent PluginSet.
 
 Main orchestrates on master. Check all three roles every 30 minutes, at
 each handoff and after compaction per AGENTS.md. Preserve active diffs.
-threads (-1) prepared approval expiry (chat/activity.rs), removal.ts
-(target/delete-caller.patch) and target/read-grant. Desktop (-3)
-prepared approval focus, Grep paths including copied Markdown and
-target/read-grant-ui.patch. Both investigating target/history recovery.
-Main owns live-grep label. agent_loop (-2) prepared pre-MCP admission
-(chat conversation.rs, turn.rs + input-limit test), fixes stale MCP packs.
+threads (-1) prepared removal.ts (target/delete-caller.patch) and
+target/read-grant. desktop (-3) prepared approval focus, Grep paths
+and target/read-grant-ui.patch. Both prototype earlier turn restoration.
+Main owns live-grep label and live tests. agent_loop (-2) prepared
+pre-MCP admission (chat conversation.rs, turn.rs + input-limit test)
+and stale catalog recovery (assistant-mcp). Prepares Read grant check.
 
 ## Queue after architectural prerequisites
 
-@ spaces UI landed after two MCP loop fixes. Next approval expiry,
-pre-MCP admission and approval focus UI. Then stale MCP pack recovery,
-one-file Read grant and Grep paths UI. Also delete and transcript recovery.
+Approval expiry is the first loop story after @ spaces UI. Next pre-MCP
+admission and approval focus UI. Then stale MCP pack recovery, one-file
+Read grant and Grep paths UI. Also delete and transcript recovery.
 
 ## Verified state
 
+- Review expiry at five minutes wins even if the decision is queued.
+  No toolStarted on timeout. Test assistant-chat, command-grant,
+  escape-stop and reconnect.
 - @release notes matches filenames containing spaces. Escape and @ plus
   immediate space keep text literal. Test mention-spaces (390px),
   file-mentions, file-filter, model-command and prompt-history.
@@ -51,9 +54,6 @@ one-file Read grant and Grep paths UI. Also delete and transcript recovery.
 - Whole Read over 16 MiB fails based on a filled extra byte in std
   c3826b4. Text can retry a range. PDFs must fit even with ranges.
   Test large-read, tool-errors, search-recovery, project-attachment.
-- Working for… ticks after one second and catches up on reload from
-  elapsedMs. The opt-in CLI reports wait phase every 20s. Test working-time,
-  live-progress, projects, reload, reconnect, mcp, command-grant.
 - README.md indexes features and suites. Compare the Codex screenshot in
   Temp, `codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png`.
   At 1121 × 758 CSS pixels, sidebar 250 px, header 34 px, conversation
@@ -65,15 +65,15 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-selected docs/release notes.md via @ and verified a denied Read plus
-an approved first line. One initial argument mismatch got no approval.
-Only the matching case was rerun and confirmed the exact path and range.
+stopped a Read with no decision or result. A fresh prompt in the same
+chat asked again and returned only the approved first line. Rust covered
+the expired but queued decision without sleeping five minutes.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `e37f799`. Check d116b1c, mentions commit.
+Push CI passed through `d116b1c`. Check 59c4203, expiry commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `ab85eb8` (150), all seven outlines.

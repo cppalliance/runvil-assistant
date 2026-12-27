@@ -602,6 +602,9 @@ shorter excerpt sent back to the model.
 If you're in another chat, the composer and sidebar tooltip identify
 the pending request, such as **File read approval** or **Command approval**.
 Press **Ctrl+Alt+A** to focus it without submitting or discarding your draft.
+An unanswered review expires after five minutes. A decision processed
+after that deadline cannot start the tool.
+Check earlier results before asking again.
 **Allow once** applies to that request. **Deny** returns the refusal to the
 model. On a Shell request, open **Approval options** next to **Allow once**
 and choose **Allow commands for this turn** to approve this and subsequent

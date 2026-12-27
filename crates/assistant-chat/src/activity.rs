@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 use assistant_plugins::{Operation, Tools};
 use runvil_types::{ToolCall, ToolExecutor, ToolReply};
 use tokio::sync::{mpsc, oneshot};
+use tokio::time;
 
 /// Public progress for a single request.
 pub enum Activity {
@@ -101,6 +102,32 @@ fn correction(tools: &Tools, call: &ToolCall) -> &'static str {
     }
 }
 
+const APPROVAL_TIMEOUT: &str = "Tool approval timed out.";
+
+async fn await_approval(
+    progress: &mpsc::Sender<Activity>,
+    step: u32,
+    wait: oneshot::Receiver<bool>,
+    deadline: time::Instant,
+) -> Result<bool, &'static str> {
+    let approved = time::timeout_at(deadline, wait)
+        .await
+        .map_err(|_| APPROVAL_TIMEOUT)?
+        .map_err(|_| "Approval canceled.")?;
+    // Tokio polls the receiver first when the decision and timer are both
+    // ready. Require a live review before announcing or starting any tool.
+    if time::Instant::now() >= deadline {
+        return Err(APPROVAL_TIMEOUT);
+    }
+    if approved {
+        progress
+            .send(Activity::Started { step })
+            .await
+            .map_err(|_| "Tool start could not be displayed.")?;
+    }
+    Ok(approved)
+}
+
 // Report the size of the full Output retained for replay, even when the
 // model sees only an excerpt. A blocked call produces no Output.
 pub(super) async fn review(
@@ -141,15 +168,9 @@ pub(super) async fn review(
         })
         .await
         .map_err(|_| "Approval unavailable.")?;
-    let approved = tokio::time::timeout(Duration::from_secs(300), wait)
-        .await
-        .map_err(|_| "Tool approval timed out.")?
-        .map_err(|_| "Approval canceled.")?;
+    let deadline = time::Instant::now() + Duration::from_secs(300);
+    let approved = await_approval(progress, step, wait, deadline).await?;
     let (result, duration_ms) = if approved {
-        progress
-            .send(Activity::Started { step })
-            .await
-            .map_err(|_| "Tool start could not be displayed.")?;
         let start = Instant::now();
         let result = tools.run(call).await;
         let elapsed = u32::try_from(start.elapsed().as_millis()).unwrap_or(u32::MAX);
@@ -184,6 +205,19 @@ mod tests {
     use assistant_plugins::{Snapshot, ThreadPlugins};
 
     use super::*;
+
+    #[tokio::test]
+    async fn a_ready_but_expired_approval_cannot_start_a_tool() {
+        let (tx, mut rx) = mpsc::channel(1);
+        let (decision, wait) = oneshot::channel();
+        let deadline = time::Instant::now();
+        decision.send(true).unwrap();
+        assert_eq!(
+            await_approval(&tx, 1, wait, deadline).await,
+            Err(APPROVAL_TIMEOUT)
+        );
+        assert!(rx.try_recv().is_err());
+    }
 
     #[tokio::test]
     async fn invalid_calls_report_one_failure_without_an_approval() {
