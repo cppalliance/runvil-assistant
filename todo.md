@@ -3,14 +3,14 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — read only the project file named in the approval
+## Next story — tell the model what files are available this turn
 
-Ask to read a file. A request to read .git metadata should be rejected
-without review. An alias to a different file should fail after approval
-even inside the project. An ordinary file still works. Unify Read,
-SearchProjectFile and preview in project::Grant. Preserve the separate
-temporary workspace. Test projects, file-mentions, project-passages,
-project-attachment, project-files, project-instructions and tool-errors.
+Ask what the model can access in a project, then after removing it.
+Send the current virtual workspace and approval boundaries once per
+request. No local roots, labels, directory scans or new grants. Keep it
+through tools and steering. Keep earlier workspace facts out of future
+turns. See Codex core/tests/suite/model_visible_layout.rs:268. Test
+projects, project-instructions, project-attachment, failures and window.
 
 ## Architecture checkpoint
 
@@ -36,8 +36,8 @@ stage stale snapshots, commit in a worktree or create branches.
 
 ## Queue after architectural prerequisites
 
-Effort UI complete. Two loop stories next, project reads and context
-enrichment. Revisit public dynamic tool discovery when available. Check the raw Markdown in automatic
+Effort UI and exact project reads complete. One loop story remains.
+Revisit public dynamic tool discovery when available. Check raw Markdown in automatic
 chat titles after @ mentions against Codex before changing them.
 See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
 
@@ -46,9 +46,10 @@ See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
 - Send and Resume hold unconfirmed reasoning choices. Stop stays live.
   Test effort-refresh and queue-effort. See target/effort-unavailable.png
   and Codex app-server model_list.rs (withdrawn High).
-- SearchProjectFile uses the same scoped Grant::open_document as preview
-  and Runvil's existing bounded RAG search. Test project-passages, passages,
-  projects and project-attachment. Inspect target/project-passages.png.
+- Read, SearchProjectFile and preview share Grant::open. Exclude .git
+  before review. Check regular file and aliases after approval, including
+  inside the root. Test projects, project-passages, project-attachment.
+  See target/project-read.png. Atomic reads still need Runvil support.
 - Default turns thinking off only as required on switchable tool routes.
   The model-tools loopback test reproduced failure before the change.
 - Reload uses two session UUIDs. Rust restores the latest pending turn
@@ -88,7 +89,7 @@ provider calls. Full desktop suite for shared test infrastructure or
 unclear scope, PRs, nightly, manual runs and portable ZIP. All 55 scenarios
 passed on ZIP `c649b1d` in 405s. See `tools/build-portable.ps1`.
 
-Push CI passed through `00ad00e`. Check effort UI next.
+Push CI passed through `00ad00e`. Check `368fecc` and exact project reads.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight ran at `fd16e28` (offset 100 from `7c15d22`). Next due at 150. Recount with `git rev-list --count 7c15d22..HEAD`.

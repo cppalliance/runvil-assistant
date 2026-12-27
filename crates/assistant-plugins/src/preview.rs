@@ -21,7 +21,7 @@ impl Project {
         let path = path.to_owned();
         let grant = self.grant(Scope::File(path.clone()));
         project::local(move || {
-            let files = grant.open_document()?;
+            let files = grant.open()?;
             let access = files
                 .acquire(Origin::new("preview"))
                 .map_err(|_| UNAVAILABLE)?;

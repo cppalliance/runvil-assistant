@@ -81,19 +81,13 @@ pub(super) fn directory(path: &str) -> bool {
 
 // Syntactic check only. The filesystem is examined after approval.
 pub(super) fn document(path: &str) -> bool {
-    valid(path)
-        && !path
-            .split('/')
-            .any(|part| part.eq_ignore_ascii_case(".git"))
-}
-
-pub(super) fn valid(path: &str) -> bool {
     if path.len() > 4096 || !crate::operation::visible(path) {
         return false;
     }
     path.strip_prefix("/project/").is_some_and(|relative| {
         relative.split('/').all(|part| {
             !matches!(part, "" | "." | "..")
+                && !part.eq_ignore_ascii_case(".git")
                 && !part.contains(['\\', ':'])
                 && !part.ends_with([' ', '.'])
         })
@@ -111,40 +105,29 @@ impl Grant {
         Ok(target)
     }
 
-    pub(super) fn open_document(self) -> Result<VfsRef, &'static str> {
-        let Scope::File(path) = &self.scope else {
-            return Err(UNAVAILABLE);
-        };
-        if !document(path) || !self.canonical_target(path)?.is_file() {
-            return Err(UNAVAILABLE);
-        }
-        self.open()
-    }
-
     pub(super) fn open(self) -> Result<VfsRef, &'static str> {
         let missing = "The project folder is unavailable. Reopen it and try again.";
-        let allowed = match &self.scope {
-            Scope::File(path) => valid(path),
-            Scope::Listing(path) | Scope::Search(path) => directory(path),
+        let path = match &self.scope {
+            Scope::File(path) if document(path) => path,
+            Scope::Listing(path) | Scope::Search(path) if directory(path) => path,
+            _ => return Err(UNAVAILABLE),
         };
-        if !allowed {
-            return Err(UNAVAILABLE);
-        }
         if !self.root.is_dir() || !self.root.canonicalize().is_ok_and(|path| path == self.root) {
             return Err(missing);
         }
-        // Confine directory searches to their approved physical root.
-        let (mount, root) = match &self.scope {
-            Scope::File(_) => ("/project", self.root),
-            Scope::Search(path) | Scope::Listing(path) => {
-                let target = self.canonical_target(path)?;
-                if target.is_dir() {
-                    (path.as_str(), target)
-                } else if matches!(self.scope, Scope::Search(_)) && target.is_file() {
-                    ("/project", self.root)
-                } else {
-                    return Err(UNAVAILABLE);
-                }
+        let (mount, root) = if path == "/project" {
+            ("/project", self.root)
+        } else {
+            let target = self.canonical_target(path)?;
+            let kind = target
+                .symlink_metadata()
+                .map_err(|_| UNAVAILABLE)?
+                .file_type();
+            match &self.scope {
+                Scope::File(_) | Scope::Search(_) if kind.is_file() => ("/project", self.root),
+                // Confine directory searches to their approved physical root.
+                Scope::Listing(_) | Scope::Search(_) if kind.is_dir() => (path.as_str(), target),
+                _ => return Err(UNAVAILABLE),
             }
         };
         let backend = RealBackend::rooted(root)
@@ -211,29 +194,35 @@ mod tests {
     }
 
     #[test]
-    fn local_preview_grants_only_the_selected_regular_file() {
+    fn file_grants_reject_directories_git_metadata_and_missing_files() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap();
-        std::fs::create_dir(root.join(".git")).unwrap();
-        for file in ["one", "two", ".git/config"] {
-            std::fs::write(root.join(file), file).unwrap();
-        }
+        std::fs::create_dir_all(root.join("src/.GiT")).unwrap();
+        std::fs::write(root.join(".git"), b"gitdir: private").unwrap();
+        std::fs::write(root.join("src/.GiT/config"), b"private").unwrap();
         let project = Project::new("Sample".into(), root);
-        let preview = |path: &str| project.grant(Scope::File(path.into())).open_document();
         for path in [
             "/project",
-            "/project/../one",
-            "/project/.git/config",
+            "/project/src",
+            "/project/.git",
+            "/project/src/.GiT/config",
             "/project/missing",
         ] {
-            assert!(preview(path).is_err());
+            let grant = project.grant(Scope::File(path.into()));
+            assert_eq!(grant.open().err(), Some(UNAVAILABLE), "{path}");
         }
-        let file = preview("/project/one").unwrap();
-        let access = file.acquire(Origin::new("preview")).unwrap();
-        assert_eq!(access.read("/project/one").unwrap(), b"one");
-        assert!(access.read("/project/two").is_err());
-        assert!(access.list("/project").is_err());
-        assert!(access.write("/project/one", b"changed").is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn file_grants_reject_aliases_even_inside_the_project() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        std::fs::write(root.join("private"), b"private").unwrap();
+        std::os::unix::fs::symlink("private", root.join("alias")).unwrap();
+        let project = Project::new("Sample".into(), root);
+        let grant = project.grant(Scope::File("/project/alias".into()));
+        assert_eq!(grant.open().err(), Some(UNAVAILABLE));
     }
 
     #[test]
@@ -244,6 +233,8 @@ mod tests {
         }
         let project = Project::new("Test".into(), dir.path().canonicalize().unwrap());
         for path in [
+            "/project/.git",
+            "/project/src/.GiT/config",
             "/project/",
             "/project/../out",
             "/project/sub//file",
@@ -252,6 +243,7 @@ mod tests {
             "/project/a\\b",
             "/project/one.",
         ] {
+            assert!(!document(path), "{path}");
             assert!(project.grant(Scope::File(path.into())).open().is_err());
         }
         let files = project
@@ -261,6 +253,7 @@ mod tests {
         let access = files.acquire(Origin::new("Read")).unwrap();
         assert_eq!(access.read("/project/one").unwrap(), b"one");
         assert!(access.read("/project/two").is_err());
+        assert!(access.list("/project").is_err());
         assert!(access.write("/project/one", b"changed").is_err());
         assert_eq!(std::fs::read(dir.path().join("one")).unwrap(), b"one");
     }

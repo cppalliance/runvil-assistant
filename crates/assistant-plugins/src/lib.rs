@@ -61,7 +61,6 @@ enum Workspace {
     Temporary,
     Attachment(String),
     Project(project::Grant),
-    ProjectPassages(project::Grant),
 }
 
 impl Workspace {
@@ -73,7 +72,6 @@ impl Workspace {
                 .policy(project::Scope::File(path))
                 .build()),
             Self::Project(grant) => grant.open(),
-            Self::ProjectPassages(grant) => grant.open_document(),
         }
     }
 }
@@ -318,9 +316,9 @@ impl Tools {
                 path,
                 project: Some(_),
                 ..
-            } => Workspace::Project(grant(project::Scope::File(path))?),
-            Operation::SearchProjectFile { path, .. } => {
-                Workspace::ProjectPassages(grant(project::Scope::File(path))?)
+            }
+            | Operation::SearchProjectFile { path, .. } => {
+                Workspace::Project(grant(project::Scope::File(path))?)
             }
             Operation::ListDir { path, .. } | Operation::Glob { path, .. } => {
                 Workspace::Project(grant(project::Scope::Listing(path))?)
@@ -393,7 +391,7 @@ fn describe_tools(offers: &mut Vec<ToolOffer>, project: bool, attachments: &[Str
                 offer.input_schema["additionalProperties"] = false.into();
                 if project {
                     offer.description.push_str(
-                        " For files in the current project use /project/ followed by the relative path. Each project read requires approval. Other paths refer to temporary files.",
+                        " For files in the current project use /project/ followed by the relative path. Use the file's own path. Aliases and .git metadata are unavailable. Each project read requires approval. Other paths refer to temporary files.",
                     );
                 }
             }
@@ -727,7 +725,7 @@ mod tests {
             assert!(describe(&call(&format!("cat {path}"))).is_none());
             assert!(describe(&directory(&path)).is_none());
             assert!(describe(&read).is_none());
-            assert!(!project::valid(&format!("/project{path}")));
+            assert!(!project::document(&format!("/project{path}")));
             assert!(Snapshot::new(vec![(name, String::new())]).is_err());
         }
         for path in ["\n", "/x\ny", "/\t", &"x".repeat(4097)] {

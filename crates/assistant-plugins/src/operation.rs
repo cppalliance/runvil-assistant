@@ -302,7 +302,7 @@ impl Operation {
                     },
                 };
                 let label = match project.filter(|_| path.starts_with("/project/")) {
-                    Some(folder) if crate::project::valid(path) => Some(folder.review_label()?),
+                    Some(folder) if crate::project::document(path) => Some(folder.review_label()?),
                     Some(_) => return None,
                     None => None,
                 };
@@ -314,6 +314,56 @@ impl Operation {
                 })
             }
             _ => None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn review_read(path: &str) -> Option<Operation> {
+        // Review must not require an existing project or an open file.
+        let project = crate::Project::new("Example".into(), "unmounted".into());
+        let call = ToolCall::from_parts("id", "Read", json!({"path": path})).unwrap();
+        Operation::describe(
+            &call,
+            Some(&project),
+            &["/notes.txt".into(), "/project".into()],
+        )
+    }
+
+    #[test]
+    fn project_read_rejects_metadata_and_unsafe_paths_before_approval() {
+        for path in [
+            "/project/.git",
+            "/project/.git/config",
+            "/project/sub/.GiT/HEAD",
+            "/project/sub/.GIT",
+            "/project/",
+            "/project/../notes.txt",
+            "/project//notes.txt",
+            "/project/sub\\notes.txt",
+        ] {
+            assert!(review_read(path).is_none(), "{path}");
+        }
+    }
+
+    #[test]
+    fn read_review_distinguishes_project_documents_from_temporary_files() {
+        for requested in ["/project/notes.txt", "/project/.gitignore"] {
+            assert!(matches!(
+                review_read(requested),
+                Some(Operation::Read { project: Some(label), path, .. })
+                    if label == "Example" && path == requested
+            ));
+        }
+        for requested in ["/notes.txt", "/project"] {
+            assert!(matches!(
+                review_read(requested),
+                Some(Operation::Read { project: None, path, .. }) if path == requested
+            ));
         }
     }
 }

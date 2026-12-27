@@ -294,8 +294,15 @@ async function checkProjectRead(page, fixture, project, profile) {
   await mkdir(outside);
   await writeFile(join(outside, "other.txt"), "outside file");
   await symlink(outside, join(project.path, "linked"), "junction");
+  const docs = join(project.path, "docs");
+  await mkdir(join(docs, ".git"), { recursive: true });
+  await writeFile(join(docs, ".git", "config"), "hidden repository settings");
+  await writeFile(join(docs, "notes.txt"), "unapproved junction contents");
+  await symlink(docs, join(project.path, "alias"), "junction");
+  const unavailable = ["/project/linked/other.txt", "/project/alias/notes.txt", "/project/docs"];
   fixture.requestCommands(
-    { path: "/project/linked/other.txt" },
+    { path: "/project/docs/.git/config" },
+    ...unavailable.map(path => ({ path })),
     { path: "/project/note.txt", offset: 2, limit: 1 },
     { path: "/project/skip.txt" },
     "cat /project/note.txt",
@@ -303,9 +310,13 @@ async function checkProjectRead(page, fixture, project, profile) {
   const prompt = page.locator("#prompt");
   await prompt.fill("Check line two in note.txt");
   await prompt.press("Enter");
+  const row = page.locator("article").last();
+  await row.getByText("Tool request blocked", { exact: true }).waitFor();
   const card = page.getByRole("region", { name: "File read approval" });
-  await card.getByText("/project/linked/other.txt", { exact: true }).waitFor();
-  await card.getByRole("button", { name: "Allow once" }).click();
+  for (const path of unavailable) {
+    await card.getByText(path, { exact: true }).waitFor();
+    await card.getByRole("button", { name: "Allow once" }).click();
+  }
   await card.getByText("/project/note.txt", { exact: true }).waitFor();
   await card.getByText(/Project Runvil · Read-only · Offset 2 · Limit 1/).waitFor();
   await card.getByText(/result will be sent to the model/).waitFor();
@@ -334,12 +345,15 @@ async function checkProjectRead(page, fixture, project, profile) {
   assert.equal(await waiting.count(), 0);
   await page.getByRole("button").and(page.getByTitle("Command approval (Ctrl+Alt+A)")).waitFor();
   await shell.getByRole("button", { name: "Allow once" }).click();
-  const row = page.locator("article").last();
   await row.locator(".answer").getByText("Hello", { exact: true }).waitFor();
   const sent = fixture.exchanges.at(-1).messages;
-  assert.equal(sent.at(-4).role, "tool");
-  assert.match(JSON.stringify(sent.at(-4)), /Could not read this file/);
-  assert.doesNotMatch(JSON.stringify(sent), /outside file/);
+  assert.equal(sent.at(-7).role, "tool");
+  assert.match(JSON.stringify(sent.at(-7)), /Project reads exclude \.git metadata/);
+  for (const reply of sent.slice(-6, -3)) {
+    assert.equal(reply.role, "tool");
+    assert.match(JSON.stringify(reply), /The requested project path is unavailable\. Check the path and try again\./);
+  }
+  assert.doesNotMatch(JSON.stringify(sent), /outside file|unapproved junction contents|hidden repository settings/);
   assert.match(JSON.stringify(sent.at(-3)), /approved content/);
   assert.match(JSON.stringify(sent.at(-2)), /declined/);
   assert.doesNotMatch(JSON.stringify(sent.at(-1)), /approved content/);
@@ -347,7 +361,7 @@ async function checkProjectRead(page, fixture, project, profile) {
   assert.ok(!JSON.stringify(sent).includes(profile.split("\\").at(-1)));
   fixture.finish(" from the approved line.");
   await row.getByText(/Worked for/).click();
-  await row.getByText("Read failed · /project/linked/other.txt", { exact: true }).waitFor();
+  for (const path of unavailable) await row.getByText("Read failed · " + path, { exact: true }).waitFor();
   await row.getByText("Read a file", { exact: true }).click();
   await row.getByText("Read · /project/note.txt", { exact: true }).click();
   await row.locator(".output").getByText("approved content").waitFor();
