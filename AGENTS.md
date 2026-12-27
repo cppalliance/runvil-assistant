@@ -347,6 +347,32 @@ Work on the current branch. Never create topical branches or merge commits.
 Integrate by fast-forward only. Stop on divergence. Rebase or squash requires
 explicit authorization.
 
+### Two live Qwen turns before every commit
+
+**Before every commit, the main context runs at least two real user turns
+through the integrated desktop harness** with the local Runvil model
+`unsloth/unsloth/Qwen4-35B-A3B-GGUF`. Count separate submitted prompts
+with observed outcomes. Multiple tool calls or inference requests within
+one turn still count as one. Run the pair once per candidate commit across
+the team. Keep CI and the regular regression suites on fixtures.
+
+Choose two short scenarios relevant to the change. Prefer one ordinary
+tool call and one denial or recovery. For example, from the repository root
+after building the current desktop binary, run
+
+```powershell
+node --test-name-pattern='^(grepCheck|recoverRead) with ' ui/test/live.mjs unsloth/unsloth/Qwen4-35B-A3B-GGUF
+```
+
+Confirm both scenarios ran and the exact selector matched in the UI and
+each outgoing request. Use disposable files and approve only expected
+operations. Inspect arguments, approvals, execution, tool results and the
+final response for harness bugs. Reproduce suspected defects with a
+deterministic fixture. Avoid grading the model or running the full live
+suite routinely. Record both outcomes briefly in `todo.md`. If the local
+model is unavailable or mismatched, record the blocker and hold the commit.
+Never substitute a different provider, model or fixture for these turns.
+
 ## Continuous delivery and review
 
 Start GitHub Actions with the first runnable story. Push each locally tested

@@ -5,20 +5,25 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { session } from "./desktop.mjs";
 
-test("block invalid project searches and review only the corrected request", {
-  skip: process.platform !== "win32", timeout: 45000,
-}, async t => {
+async function projectSearch(t, text, contents) {
   const { profile, fixture, launch } = await session(t);
   const project = { name: "Runvil", id: "demo", path: toNamespacedPath(join(profile, "Runvil")) };
   await mkdir(project.path);
-  await writeFile(join(project.path, "notes.md"), "unrelated line\nheron at dawn\nheron at dusk\n");
-  const draft = { text: "Find the first sighting", project: project.id, model: "openrouter/vendor/fixture" };
+  await writeFile(join(project.path, "notes.md"), contents);
+  const draft = { text, project: project.id, model: "openrouter/vendor/fixture" };
   await mkdir(join(profile, "state"));
   await writeFile(join(profile, "state", "drafts.json"), JSON.stringify({
     projects: [project], items: [draft], selected: 0,
   }));
 
-  const desktop = await launch();
+  return { fixture, desktop: await launch() };
+}
+
+test("block invalid project searches and review only the corrected request", {
+  skip: process.platform !== "win32", timeout: 45000,
+}, async t => {
+  const { fixture, desktop } = await projectSearch(t, "Find the first sighting",
+    "unrelated line\nheron at dawn\nheron at dusk\n");
   const { page } = desktop;
   const log = page.getByRole("log");
   const grep = { path: "/project", pattern: "HERON", "-i": true, head_limit: 1 };
@@ -74,5 +79,70 @@ test("block invalid project searches and review only the corrected request", {
   fixture.finish(" found");
   await page.getByText("Hello found", { exact: true }).waitFor();
   assert.doesNotMatch(await log.textContent(), privateArgs);
+  await desktop.close(true);
+});
+
+test("review and copy literal multiline project searches with distinct LF and CRLF counts", {
+  skip: process.platform !== "win32", timeout: 45000,
+}, async t => {
+  // Keep a literal backslash-n alongside each real line break. Grep counts touched lines.
+  const lf = "east\\nest\nwest";
+  const crlf = "east\\nest\r\nwest";
+  const { fixture, desktop } = await projectSearch(t, "Count both line endings",
+    [lf, crlf, crlf].join("\n"));
+  const { page } = desktop;
+  const log = page.getByRole("log");
+  const grep = { path: "/project/notes.md", literal: true, output_mode: "count" };
+  const searches = [
+    { shown: JSON.stringify(lf), count: grep.path + ":2" },
+    { shown: JSON.stringify(crlf), count: grep.path + ":4" },
+  ];
+  fixture.requestCommands(
+    { ...grep, pattern: "missing-flag\nprivate" },
+    { ...grep, pattern: "hidden-control\n\u202eprivate", multiline: true },
+    { ...grep, pattern: lf, multiline: true },
+    { ...grep, pattern: crlf, multiline: true },
+  );
+  const prompt = page.getByRole("textbox", { name: "Message" });
+  await prompt.click();
+  await prompt.press("Enter");
+  const card = log.getByRole("region", { name: "Content search approval" });
+  const hidden = /missing-flag|hidden-control/;
+  for (const { shown } of searches) {
+    await card.getByText(shown, { exact: true }).waitFor();
+    assert.equal(await card.locator("pre code").textContent(), shown);
+    await card.getByText(/Project Runvil.*\/project\/notes\.md.*multiline=true/).waitFor();
+    await card.getByText(/literal=true/).waitFor();
+    await card.getByText(/output_mode="count"/).waitFor();
+    assert.equal(await log.getByText("Tool request blocked", { exact: true }).count(), 2);
+    assert.doesNotMatch(await log.textContent(), hidden);
+    assert.equal(fixture.exchanges.length, 1);
+    await card.getByRole("button", { name: "Allow once" }).click();
+  }
+  await page.locator(".answer").getByText("Hello", { exact: true }).waitFor();
+  const replies = fixture.exchanges[1].messages.filter(m => m.role === "tool");
+  assert.deepEqual(replies.map(r => r.tool_call_id), ["call0", "call1", "call2", "call3"]);
+  for (const reply of replies.slice(0, 2)) assert.match(JSON.parse(reply.content).error, /Grep.*multiline=true/);
+  assert.doesNotMatch(JSON.stringify(replies), hidden);
+  for (const [i, { count }] of searches.entries()) assert.ok(replies[i + 2].content.includes(count));
+  fixture.finish(" counted");
+  await page.getByText("Hello counted", { exact: true }).waitFor();
+
+  await log.getByText(/^Worked for /).click();
+  await log.getByText("Searched files 2 times", { exact: true }).click();
+  for (const [i, { shown, count }] of searches.entries()) {
+    const item = log.locator(".tool-group details").nth(i);
+    await item.getByText("Grep · " + shown, { exact: true }).click();
+    assert.deepEqual(await item.locator("pre code:visible").allTextContents(), [shown, count]);
+  }
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async text => { window.copied = text; };
+  });
+  await page.getByRole("button", { name: "Current chat options" }).click();
+  await page.getByRole("menuitem", { name: "Copy as Markdown", exact: true }).click();
+  await page.getByText("Copied conversation as Markdown", { exact: true }).waitFor();
+  const markdown = await page.evaluate(() => window.copied);
+  for (const { shown } of searches) assert.ok(markdown.includes("Grep `" + shown + "`"));
+  assert.doesNotMatch(markdown, hidden);
   await desktop.close(true);
 });

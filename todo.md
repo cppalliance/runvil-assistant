@@ -3,11 +3,12 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — search for a pattern across lines
+## Next story — respect Grep filters on project directories
 
-Grep in a project with `multiline=true` should accept actual LF or CRLF,
-show the exact reviewed pattern and return matching lines. Keep controls
-and unintended multiline calls blocked. Verify with fixtures and local Qwen.
+Pinned Grep ignores glob/type on named files. Refuse filtered attachments
+before approval and reject a filtered project file during approved scope
+validation before any read. Keep directory searches working. Test a
+contradictory filter and a directory match, then test two live turns.
 
 ## Architecture checkpoint
 
@@ -19,24 +20,25 @@ loader directly until Runvil exposes its engine-independent PluginSet.
 
 ## Team
 
-Main integrates on master, owns contracts, tests the desktop and monitors
-pushes. Every 30 minutes and at each handoff check the three workers in
-AGENTS.md. Refill idle roles immediately. Current Grep assignments in
-the detached worktrees are threads (-1) search-recovery.test.mjs,
-agent_loop (-2) plugin validation and tests, desktop (-3) activity.ts.
-Keep next-story probes separate. In -1 check oversized Grep diagnostics.
-In -2 check filtered project scope. In -3 verify filtered approvals.
+Main orchestrates. See AGENTS.md for the three worktrees. Check roster,
+diffs and assignments on the 30-minute heartbeat and after compaction.
+-1 threads has oversized Grep tests in tests/grep.rs for later. -2
+agent_loop owns filtered scope in project.rs and filter validation.
+-3 desktop owns search-filters.test.mjs. Preserve these through sync.
 
 ## Queue after architectural prerequisites
 
-Two loop fixes (clipped results, uncertain MCP outcomes) then draft
-recovery UI. Next pair starts with multiline Grep. Pinned plugin ignores
-glob/type on single files. Require a directory for active filters. After
-both fixes, preserve paused queued texts through reload (Codex thread_queue.rs).
+Multiline Grep was the first loop fix after draft recovery. Finish
+filtered Grep, then UI for ordered, paused text queues across reload.
+See Codex thread_queue.rs and -3 target/check-queue-reload.mjs.
+Then handle oversized Grep on named files. Probe under -1 target.
 Revisit public dynamic tool discovery when available.
 See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
 
 ## Verified state
+
+- Grep accepts real LF and CRLF with multiline=true. Review and copy
+  the exact pattern as JSON. Test search-recovery and operation.rs.
 
 - Webview reload restores up to 64 KiB of unsent follow-up text for the
   same turn from Rust memory. No queue, file, quote or process recovery.
@@ -49,14 +51,6 @@ See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
   the grant across reconnects. It expires with the turn. Other tools
   still ask. Bundle 509236. Test command-grant, reload, reconnect,
   steer. See target/command-grant.png.
-- Long batches preserve every completed result and pair skipped tool
-  replies by ID. Stop offering tools after 64 attempts, 12 errors or
-  4 MiB public intermediate text plus tool output. Count the full result
-  before excerpting it. Steering preserves all counters. Test tool-budget,
-  tool-errors, steer, turn_tests and large-output.
-- Bashkit syntax errors now return corrective tool errors. Nonzero exits
-  keep their exit status and show Command failed in nested history.
-  Compare 509236. Test shell-parse, shell-time, large-output and window.
 - WebView reload of a blank project used to lose its tools. Keep only
   the registered ID in window session storage. See projects, reload and
   bundle 509236 activeWorkspaceRoot. Read requests no longer encourage
@@ -74,17 +68,19 @@ See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
 ## Checks and delivery
 
 Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
-affected gesture, including desktop smoke. Keep automated runs on fixtures.
-Find implementation bugs with live calls. Reproduce with fixtures before
-changing behavior. For live diagnosis use only the user's authorized local model with
-`npm run test:live --prefix ui -- unsloth/unsloth/Qwen4-35B-A3B-GGUF`.
-Check the selector. No fallback. Full desktop suite for shared infrastructure,
+affected gesture, including desktop smoke. For each commit, run at least
+two real local Qwen turns on the integrated build per AGENTS.md. Keep
+fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
+passed attachment Grep and recovery from a missing project file.
+Copying older worktree files preserves timestamps. Refresh mtimes of
+integrated sources before rebuilding to avoid stale embedded assets.
+Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `ba00427`. Check follow-up recovery.
+Push CI passed through `6f97d8b`. Check the multiline Grep commit.
 No open PR at last check. Monitor Actions without waiting.
 
-VibeLight ran at `fd16e28` (offset 100 from `7c15d22`). Next due at 150. Recount with `git rev-list --count 7c15d22..HEAD`.
+VibeLight at `fd16e28` (100). Run immediately after multiline Grep (150), then at 200. Recount with `git rev-list --count 7c15d22..HEAD`.
 
 ## Runvil gaps for the owner
 

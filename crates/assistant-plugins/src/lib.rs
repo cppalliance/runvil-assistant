@@ -417,6 +417,8 @@ fn describe_tools(offers: &mut Vec<ToolOffer>, project: bool, attachments: &[Str
                 for key in ["-A", "-B", "-C", "offset", "head_limit"] {
                     offer.input_schema["properties"][key]["minimum"] = 0.into();
                 }
+                offer.input_schema["properties"]["pattern"]["description"] =
+                    "Nonblank regex or literal text, up to 1024 UTF-8 bytes. LF or CRLF line breaks require multiline=true. Other control characters are blocked.".into();
                 offer.description.push_str(" Specify an exact path. Searches require approval.");
                 if collision {
                     offer.description.push_str(" For project files use a narrower path such as /project/src.");

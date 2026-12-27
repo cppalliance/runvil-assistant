@@ -195,7 +195,17 @@ fn grep(
     } else {
         return None;
     };
-    if pattern.trim().is_empty() || !visible(pattern) || pattern.len() > 1024 {
+    if pattern.len() > 1024 || pattern.trim().is_empty() {
+        return None;
+    }
+    // Inspect each line without rewriting the submitted pattern. Only LF
+    // and CRLF separate lines, so a bare CR still fails the visibility check.
+    let reviewable = if args.get("multiline").and_then(serde_json::Value::as_bool) == Some(true) {
+        pattern.lines().all(visible)
+    } else {
+        visible(pattern)
+    };
+    if !reviewable {
         return None;
     }
     let mut options = Vec::new();
@@ -407,6 +417,81 @@ mod tests {
         ] {
             assert!(review(key, value).is_none(), "{key}");
         }
+    }
+
+    #[tokio::test]
+    async fn grep_runs_the_exact_multiline_pattern_shown_for_approval() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        std::fs::write(
+            root.join("notes.md"),
+            b"a\nb\nc\na\\nb\\nc\na\r\nb\r\na\r\nb\r\n",
+        )
+        .unwrap();
+        let project = crate::Project::new("Example".into(), root);
+        let tools = crate::ThreadPlugins::default()
+            .turn(&crate::Snapshot::default(), Some(project))
+            .await
+            .unwrap();
+        // Runvil counts lines touched by a match. Literal backslashes occur
+        // on just one line, and the two CRLF pairs each span two lines.
+        for (pattern, literal, count) in [
+            ("a\nb\nc", false, 3),
+            ("a\nb\nc", true, 3),
+            (r"a\nb\nc", false, 3),
+            (r"a\nb\nc", true, 1),
+            ("a\r\nb", true, 4),
+        ] {
+            let call = ToolCall::from_parts(
+                "id",
+                "Grep",
+                json!({
+                    "path": "/project/notes.md", "pattern": pattern, "multiline": true,
+                    "literal": literal, "output_mode": "count"
+                }),
+            )
+            .unwrap();
+            assert!(matches!(
+                tools.describe(&call),
+                Some(Operation::Grep { pattern: shown, .. }) if shown == pattern
+            ));
+            assert_eq!(
+                tools.run(&call).await.unwrap().output,
+                format!("/project/notes.md:{count}")
+            );
+        }
+    }
+
+    #[test]
+    fn grep_allows_only_explicit_multiline_breaks_in_patterns() {
+        let mut args = json!({"path":"/project", "pattern":"a\nb"});
+        assert!(review_search("Grep", args.clone()).is_none());
+        for flag in [json!(false), json!(null), json!("true")] {
+            args["multiline"] = flag;
+            assert!(review_search("Grep", args.clone()).is_none());
+        }
+        args["multiline"] = json!(true);
+        for pattern in [
+            " \r\n ",
+            "a\rb",
+            "a\nb\r",
+            "a\r\r\nb",
+            "a\n\tb",
+            "a\n\0",
+            "a\n\u{202e}b",
+            "a\u{2028}b",
+        ] {
+            args["pattern"] = json!(pattern);
+            assert!(review_search("Grep", args.clone()).is_none(), "{pattern:?}");
+        }
+        let exact = format!("{}\r\n", "é".repeat(511));
+        args["pattern"] = json!(exact);
+        assert!(review_search("Grep", args.clone()).is_some());
+        args["pattern"] = json!(format!("{exact}x"));
+        assert!(review_search("Grep", args.clone()).is_none());
+        args["pattern"] = json!("a\nb");
+        args["glob"] = json!("*.md\nhidden");
+        assert!(review_search("Grep", args).is_none());
     }
 
     #[tokio::test]

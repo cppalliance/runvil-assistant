@@ -642,6 +642,10 @@ To find a definition, ask “Find render in the Rust files under src”.
 path, search pattern and options. A directory search includes subfolders
 and files ignored by Git. Results can include file names, matching lines,
 and context lines. Approving this search gives Shell no project access.
+For a pattern spanning lines, use `multiline=true`. Approval, history and
+Markdown copies show the pattern as a quoted JSON string so you can tell
+a line break (`\n` or `\r\n`) from a literal backslash followed by n (`\\n`).
+The search receives the original pattern. Counts refer to lines touched.
 If the requested path is unavailable, check the subfolder or ask for
 a listing of its parent. Reopen the project only if the project folder
 itself is unavailable.

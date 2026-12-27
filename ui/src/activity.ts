@@ -29,7 +29,10 @@ function describe(event: Review) {
   if (event.kind === "grep") {
     const scope = event.project === null ? "In-memory file only" : "Project " + event.project;
     const detail = [scope, event.path, ...event.options].join(" · ");
-    return { tool: "Grep", target: event.pattern, detail };
+    // Keep line endings distinct from literal escapes, even in a one-line summary.
+    const multiline = event.options.includes("multiline=true");
+    const target = multiline ? JSON.stringify(event.pattern) : event.pattern;
+    return { tool: "Grep", target, detail, multiline };
   }
   if (event.kind === "glob") {
     const detail = "Project " + event.project + " · " + event.path + " · Include subfolders";
@@ -465,7 +468,7 @@ export function activity(model: string, filenames: string[], source: TurnSource)
   function output(event: Output) {
     if (!pending || pending.event.step !== event.step) return;
     const { event: request } = pending;
-    const { tool, target, detail } = describe(request);
+    const { tool, target, detail, multiline } = describe(request);
     source.tool(tool, target, event.outcome, event.exit);
     dismiss();
     pending = undefined;
@@ -490,7 +493,7 @@ export function activity(model: string, filenames: string[], source: TurnSource)
       const result = document.createElement("div");
       result.className = "shell-result";
       if (request.kind === "passages") result.classList.add("passages");
-      if (request.kind === "mcp") result.append(block(target));
+      if (request.kind === "mcp" || multiline) result.append(block(target));
       result.append(shellLine(event.text, false));
       item.group.append(result);
     } else {
