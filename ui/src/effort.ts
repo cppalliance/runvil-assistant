@@ -21,8 +21,8 @@ export function effortPicker(
   const known = new Map<string, string[]>();
   let selector = "";
   let selected: string | null = null;
-  let choices: string[] = [];
   function render() {
+    const choices = known.get(selector) ?? [];
     picker.hidden = !selector || (!choices.length && !selected);
     const options = choices.map(level => new Option(effortLabel(level), level));
     if (selected && !choices.includes(selected)) {
@@ -33,14 +33,16 @@ export function effortPicker(
     picker.replaceChildren(new Option("Default", ""), ...options);
     picker.value = selected ?? "";
   }
+  function clear() {
+    known.clear();
+    render();
+  }
   picker.onchange = () => { change(picker.value || null); };
   return {
     supports: (model, level) => known.get(model)?.includes(level) ?? false,
-    clear() {
-      known.clear();
-    },
+    clear,
     reload() {
-      known.clear();
+      clear();
       if (selector) inspect(selector);
     },
     show(model, effort, busy) {
@@ -48,8 +50,7 @@ export function effortPicker(
       if (model === selector && effort === selected) return;
       if (selector !== model) {
         selector = model;
-        choices = known.get(model) ?? [];
-        if (model && !choices.length) inspect(model);
+        if (model && !known.has(model)) inspect(model);
       }
       selected = effort;
       render();
@@ -62,8 +63,7 @@ export function effortPicker(
           if (!first.done) known.delete(first.value);
         }
         known.set(model, levels);
-      }
-      choices = levels;
+      } else known.delete(model);
       render();
     },
   };

@@ -14,10 +14,10 @@ and UI checks. No live provider calls. Use `ui/test/<suite>.test.mjs`.
 
 ## Current story
 
-E. On successful catalog refresh, drop old model inspections and remove
-stale reasoning levels from the composer immediately. Keep the last
-choice visible but disabled until confirmed. Failed listings keep the
-previous working choices.
+Copy image. Right-click a draft or sent thumbnail or the image in
+the gallery. Copy the PNG or convert the full JPEG to PNG. Leave
+the draft, focus and zoom intact on failure and retry. See Byei,
+842199 and 509236. Mock clipboard writes in the WebView2 test.
 
 ## Verified state
 
@@ -45,6 +45,7 @@ rich-preview, file-find and find-options for text files. See file-note for
 Add to chat (996625, 868743). Ctrl+Alt+B toggles the side panel, Ctrl+W
 or Ctrl+F4 closes a focused tab, Ctrl+Shift+T reopens (182679, yA04).
 See model-keys, recent-models and model-command for model shortcuts.
+See effort-refresh for pending, failed and changed model inspections.
 Shell approval shows the whole script. See shell-command, shell-output
 and shell-time. Bashkit e4c3ed6 has block_until_ms, 30s cap, timeout
 envelope distinct from regular output. See passages for plugin-rag
@@ -61,7 +62,7 @@ See recovery and reconnect suites for interruptions and offline edits.
 Drafts, registered projects and appearance persist locally. Completed
 chats, attachments and quotes stay in memory.
 
-GitHub Actions green through 1e73054. Check 638edf4 and HEAD (project labels).
+GitHub Actions green through 638edf4. Check b91a654 and HEAD (effort).
 No PR at last check.
 Never wait for CI. Check pushed SHAs and PRs between local changes.
 
@@ -69,7 +70,8 @@ Never wait for CI. Check pushed SHAs and PRs between local changes.
 
 Ran cargo vibelight at fd16e28 (offset 100 from 7c15d22). Four outlines
 complete plus architectural pass and challenge. Next at offset 150.
-F, D/G, A/I, C and B/H addressed. Next E for effort refresh. Reproduce slow storage before startup changes.
+F, D/G, A/I, C, B/H and E addressed. Reproduce slow storage before
+startup changes.
 
 ## Runvil gaps for the owner
 

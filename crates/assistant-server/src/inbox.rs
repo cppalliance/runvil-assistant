@@ -48,7 +48,12 @@ impl Inbox {
                 }
                 Some(result) = self.listing.join_next() => {
                     let (id, loaded) = result.ok()?;
-                    let models = loaded.map(|list| self.catalog.update(list));
+                    let models = loaded.map(|list| {
+                        // An inspection owns a snapshot of its deployment. No
+                        // result from that snapshot may follow the new catalog.
+                        self.inspection = JoinSet::new();
+                        self.catalog.update(list)
+                    });
                     return Some(Incoming::Notify(Event::Catalog { id, models }));
                 }
                 Some(result) = self.inspection.join_next() => return Some(Incoming::Notify(result.ok()?)),

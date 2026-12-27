@@ -141,8 +141,11 @@ Other models continue to use their local profiles.
 When Runvil knows the model's supported reasoning levels, a **Reasoning
 effort** selector appears next to the model. **Default** leaves the
 choice to the provider. Switching back to a model immediately restores
-its known options. Reconnecting or refreshing the catalog clears the
-cached options. A selection applies to each request in the turn,
+its known options. After reconnecting or successfully loading a catalog,
+the app disables the saved choice until the model confirms it. If the
+level is no longer supported, choose **Default** or another available
+level. A failed catalog refresh keeps the previous options.
+A selection applies to each request in the turn,
 including tool follow-ups. Switching models resets the override.
 
 Press **Enter** to send or **Shift+Enter** for a new line. The button becomes
@@ -482,6 +485,7 @@ npm test --prefix ui -- paste
 
 Choose the desktop suites that cover the change. For example, `paste`
 checks long clipboard text, `files` checks on-request sharing,
+`effort-refresh` checks reasoning choices during provider updates,
 `bookmarks` checks message navigation, `failures` checks provider errors,
 `sidebar` covers collapsed sections, `unread`
 checks background replies,
