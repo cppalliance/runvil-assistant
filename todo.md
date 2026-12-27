@@ -14,10 +14,10 @@ and UI checks. No live provider calls. Use `ui/test/<suite>.test.mjs`.
 
 ## Current story
 
-D/G. Report an approved short Shell timeout as failed, preserving
-exit code 1 and regular output. Compare only the exact outer timeout
-for the approved duration before extracting program output. Cover both
-host and plugin deadlines and tell the user to inspect before retrying.
+A/I. Never open default drafts when RUNVIL_ASSISTANT_DATA_DIR is
+set but relative or empty. Preserve the default for no override.
+Test the unavailable-storage warning, isolated startup and relaunch.
+Explain when to relaunch vs use Reconnect in the README.
 
 ## Verified state
 
@@ -50,7 +50,9 @@ See side-panel and reopen. Model shortcuts Ctrl+Shift+M, Alt+M and
 /model are covered by model-keys, recent-models and model-command.
 Shell approval always shows the whole script. See shell-command and
 shell-output for folded history, scroll fade and copy. See shell-time for
-Bashkit e4c3ed6 block_until_ms, 30s cap and validation. target/timeout.png.
+Bashkit e4c3ed6 block_until_ms, 30s cap, failed 50ms sleep and separate
+exit code 1. Compare only the exact timeout envelope for the approved
+duration. Printing that text is a successful command. target/timeout.png.
 SearchAttachment uses plugin-rag 678a09a in lexical mode on one approved
 temporary copy, up to 3 × 900 characters. The passages desktop test checks
 scope, denial, no hits and provider text against visible results.
@@ -71,15 +73,14 @@ See recovery and reconnect suites for interruptions and offline edits.
 Drafts, registered projects and appearance persist locally. Completed
 chats, attachments and quotes stay in memory.
 
-GitHub Actions green through fd16e28. Check HEAD (Read). No PR.
+GitHub Actions green through fd16e28. Check 921d0d6, HEAD (timeouts). No PR.
 Never wait for CI. Check pushed SHAs and PRs between local changes.
 
 ## VibeLight
 
 Ran cargo vibelight at fd16e28 (offset 100 from 7c15d22). Four outlines
 complete plus architectural pass and challenge. Next at offset 150.
-F addressed. Next D/G timeouts and Activity::Output.failed docs, A/I
-reject relative draft overrides and clarify startup vs reconnect,
+F, D and G addressed. Next A/I relative draft overrides and startup,
 C align /project collision guidance and offers while preserving Read,
 B/H validate new project labels using the shared predicate and document
 idempotent removal. E drop old effort inspections and clear stale choices

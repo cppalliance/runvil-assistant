@@ -20,6 +20,7 @@ pub use project::Project;
 // The host bounds every dispatch. Bashkit can also accept a shorter
 // command deadline, which must be visible before the user approves it.
 const MAX_TOOL_MS: u32 = 30_000;
+const SHELL_TIMEOUT: &str = "Shell reached its time limit. Changes to temporary files may remain. Check the files before retrying.";
 
 struct Files {
     access: Access,
@@ -79,6 +80,15 @@ pub struct Execution {
     pub output: String,
     /// Absent for an unrecognized format. In that case output is the full reply.
     pub exit_code: Option<i32>,
+}
+
+// Bashkit e4c3ed6 returns failures as text for model callers. Its timeout
+// is an entire reply, outside the exit status and output envelope. Never
+// inspect the command's own output for failure messages.
+fn shell_timed_out(text: &str, limit: u32) -> bool {
+    text == format!(
+        "Shell: the command was stopped at its time limit of {limit} ms, before it finished."
+    )
 }
 
 fn execution(call: &ToolCall, text: String) -> Execution {
@@ -232,6 +242,10 @@ impl Tools {
     /// shell exit status is part of the plugin's normal text response.
     pub async fn run(&self, call: &ToolCall) -> Result<Execution, &'static str> {
         let operation = self.describe(call).ok_or("Unsupported tool request.")?;
+        let shell_limit = match &operation {
+            Operation::Shell { timeout_ms, .. } => Some(*timeout_ms),
+            _ => None,
+        };
         let project = |scope| {
             self.project
                 .as_ref()
@@ -271,6 +285,9 @@ impl Tools {
             .await
             .map_err(|_| "Workspace closed.")?;
         let text = response.await.map_err(|_| "Workspace closed.")??;
+        if shell_limit.is_some_and(|ms| shell_timed_out(&text, ms)) {
+            return Err(SHELL_TIMEOUT);
+        }
         Ok(execution(call, text))
     }
 }
@@ -419,11 +436,16 @@ async fn execute(request: Request, handlers: &[Handler], vfs: &VfsRef) {
         read: AtomicBool::new(false),
         listed: AtomicBool::new(false),
     };
+    let timeout = if call.name == "Shell" {
+        SHELL_TIMEOUT
+    } else {
+        "Tool timed out."
+    };
     let answer = tokio::select! {
         biased;
         () = result.closed() => return,
         output = tokio::time::timeout(Duration::from_millis(u64::from(MAX_TOOL_MS)), dispatch(handlers, call, &files)) =>
-            output.unwrap_or(Err("Tool timed out.")),
+            output.unwrap_or(Err(timeout)),
     };
     let _ = result.send(answer);
 }
@@ -550,6 +572,18 @@ mod tests {
         for path in ["\n", "/x\ny", "/\t", &"x".repeat(4097)] {
             assert!(describe(&directory(path)).is_none());
         }
+    }
+
+    #[test]
+    fn only_the_complete_shell_deadline_reply_for_this_limit_is_a_timeout() {
+        let text = "Shell: the command was stopped at its time limit of 50 ms, before it finished.";
+        assert!(shell_timed_out(text, 50));
+        assert!(!shell_timed_out(text, 500));
+        assert!(!shell_timed_out(
+            &format!("Exit code: 0\n\nCommand output:\n\n```\n{text}\n```"),
+            50
+        ));
+        assert!(!shell_timed_out(&format!("{text}\nmore"), 50));
     }
 
     #[test]

@@ -35,7 +35,9 @@ pub enum Activity {
         step: u32,
         /// Whether permission was granted.
         approved: bool,
-        /// Permission was granted but the plugin could not complete the call.
+        /// True for an approved call that returned a tool error. False also
+        /// covers denial, nonzero exits and errors reported only in plugin
+        /// text. Check `approved` and `exit` separately.
         failed: bool,
         /// Shell status when the plugin supplied one.
         exit: Option<i32>,
