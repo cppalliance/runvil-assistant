@@ -202,6 +202,11 @@ Use **Enter**, **F3** or **↓** for the next match. **Shift+Enter**,
 The chat keeps its own search. Switching files or changing the preview
 mode clears the file search.
 
+Use **Match case** (**Aa**) or **Whole word** (underlined **ab**) to
+narrow a file search. With both on, `cat` matches `(cat)` and skips
+`Cat`, `cat_id` and `catch`. Punctuation such as the plus signs in
+`C++` is literal. Opening another file resets both filters.
+
 Select a passage in a file and choose **Add to chat**. Write an optional
 comment. Press **Enter** to attach it, **Shift+Enter** for a line break,
 or **Escape** to cancel. The selection includes the filename and, in

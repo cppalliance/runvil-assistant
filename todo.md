@@ -14,9 +14,9 @@ and UI checks. No live provider calls. Use `ui/test/<suite>.test.mjs`.
 
 ## Current story
 
-Narrow a file search with Match case and Whole word (154702).
-Check Unicode, whole identifiers, toggling while a match is selected,
-narrow layout and switching back to the existing chat search.
+Close a focused file tab with Ctrl+W or Ctrl+F4 (182679). Keep the
+chat open and return focus to the file chip. Verify file search cleanup,
+narrow overlay and draft preservation. Check the visible Close tab label.
 
 ## Verified state
 
@@ -36,6 +36,8 @@ Ctrl+F searches either the chat or the focused file (154702). The
 file-find suite covers separate queries, F3, Enter, arrows, switching
 files and narrow overlays. See target/file-find.png. Activate the
 editor after file selection before sending shortcuts in desktop tests.
+File-only Match case and Whole word (154702 and 279239) preserve literal
+punctuation. See find-options and target/find-options.png.
 Select a file passage, Add to chat, then attach an optional comment
 (996625, 868743). The file-note suite checks selection, cancellation,
 oversize retry and what reaches the provider. See target/file-note.png.
@@ -64,7 +66,7 @@ See recovery and reconnect suites for interruptions and offline edits.
 Drafts, registered projects and appearance persist locally. Completed
 chats, attachments and quotes stay in memory.
 
-GitHub Actions green through 843b3f0. Check 3e9e160, HEAD (side panel) and open
+GitHub Actions green through 3e9e160. Check 6ab41cd, HEAD (find options) and open
 PRs between changes. No PR at last check. Never wait for CI.
 
 ## VibeLight

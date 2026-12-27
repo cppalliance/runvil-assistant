@@ -1,10 +1,17 @@
 const limit = 1000;
 
+function literalPattern(query: string, matchCase: boolean, wholeWord: boolean): RegExp {
+  const literal = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  // For a punctuation edge such as the end of "C++", there is no
+  // adjoining word character inside the query to test against.
+  const left = wholeWord && /^[\p{L}\p{M}\p{N}_]/u.test(query) ? String.raw`(?<![\p{L}\p{M}\p{N}_])` : "";
+  const right = wholeWord && /[\p{L}\p{M}\p{N}_]$/u.test(query) ? String.raw`(?![\p{L}\p{M}\p{N}_])` : "";
+  return new RegExp(left + literal + right, matchCase ? "gu" : "giu");
+}
+
 // A paragraph can span several inline Markdown nodes. Use DOM ranges
 // across those nodes so highlighting never rewrites the chat or selection.
-function matches(root: HTMLElement, query: string): Range[] {
-  if (!query) return [];
-  const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "giu");
+function matches(root: HTMLElement, pattern: RegExp): Range[] {
   const results: Range[] = [];
   const nodes: Text[] = [];
   let block: Element | null = null;
@@ -78,8 +85,12 @@ export function findInView(bar: HTMLElement, transcript: HTMLElement, editor: HT
   const previous = bar.querySelector<HTMLButtonElement>(".previous");
   const next = bar.querySelector<HTMLButtonElement>(".next");
   const dismiss = bar.querySelector<HTMLButtonElement>(".close");
+  const matchCase = bar.querySelector<HTMLButtonElement>(".match-case");
+  const wholeWord = bar.querySelector<HTMLButtonElement>(".whole-word");
   const home = bar.nextElementSibling;
-  if (!input || !count || !previous || !next || !dismiss || !home) throw new Error("Missing find controls");
+  if (!input || !count || !previous || !next || !dismiss || !home || !matchCase || !wholeWord) {
+    throw new Error("Missing find controls");
+  }
 
   // One visible search bar and one set of highlights. Move the bar into
   // the panel so it stays accessible when the chat is inert on narrow screens.
@@ -106,7 +117,9 @@ export function findInView(bar: HTMLElement, transcript: HTMLElement, editor: HT
 
   const search = (changed: boolean) => {
     const empty = !results.length;
-    results = matches(root, input.value);
+    const file = root !== transcript;
+    results = input.value ? matches(root, literalPattern(input.value,
+      file && matchCase.ariaPressed === "true", file && wholeWord.ariaPressed === "true")) : [];
     capped = results.length > limit;
     if (capped) results.length = limit;
     CSS.highlights.set("chat-match", new Highlight(...results));
@@ -140,11 +153,13 @@ export function findInView(bar: HTMLElement, transcript: HTMLElement, editor: HT
     input.placeholder = file ? "Find in file…" : "Search chat…";
     input.ariaLabel = bar.ariaLabel = file ? "Find in file" : "Find in chat";
     input.setAttribute("aria-controls", root.id);
+    matchCase.hidden = wholeWord.hidden = !file;
     input.value = file ? fileQuery : chatQuery;
   };
   const releaseFile = () => {
     target(transcript);
     fileQuery = "";
+    matchCase.ariaPressed = wholeWord.ariaPressed = "false";
   };
   const close = () => {
     hide();
@@ -167,6 +182,13 @@ export function findInView(bar: HTMLElement, transcript: HTMLElement, editor: HT
   };
   previous.onclick = () => { show(active - 1, true); };
   next.onclick = () => { show(active + 1, true); };
+  for (const button of [matchCase, wholeWord]) {
+    button.onclick = () => {
+      button.ariaPressed = String(button.ariaPressed !== "true");
+      search(true);
+      input.focus();
+    };
+  }
   dismiss.onclick = close;
   return {
     isOpen: () => !bar.hidden,
