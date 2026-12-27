@@ -208,10 +208,7 @@ impl Tools {
                     || (offer.name == "Grep" && !attachments.is_empty())
             });
         }
-        describe_tools(&mut offers, project.is_some(), !attachments.is_empty());
-        if !attachments.is_empty() {
-            offers.push(passages::offer());
-        }
+        describe_tools(&mut offers, project.is_some(), &attachments);
         Ok(Self {
             offers,
             requests: tx,
@@ -292,7 +289,17 @@ impl Tools {
     }
 }
 
-fn describe_tools(offers: &mut [ToolOffer], project: bool, attachments: bool) {
+fn describe_tools(offers: &mut Vec<ToolOffer>, project: bool, attachments: &[String]) {
+    // Keep every name in Tools. Removing the ambiguous attachment there
+    // would turn a blocked Grep into a search of the whole project.
+    let searchable = attachments
+        .iter()
+        .filter(|path| operation::unambiguous(path, project))
+        .count();
+    let collision = searchable < attachments.len();
+    if searchable > 0 {
+        offers.push(passages::offer());
+    }
     for offer in offers {
         // Require an explicit scope for the approval card even when the
         // standard plugin accepts a default filesystem root.
@@ -322,10 +329,12 @@ fn describe_tools(offers: &mut [ToolOffer], project: bool, attachments: bool) {
             }
             "Grep" => {
                 offer.description.push_str(" Specify an exact path. Searches require approval.");
-                if project {
+                if collision {
+                    offer.description.push_str(" For project files use a narrower path such as /project/src.");
+                } else if project {
                     offer.description.push_str(" Use /project or a narrower path for project files.");
                 }
-                if attachments {
+                if searchable > 0 {
                     offer.description.push_str(" For an attachment, use its exact temporary path. Only one attached file per search.");
                 }
             }
@@ -340,6 +349,9 @@ fn describe_tools(offers: &mut [ToolOffer], project: bool, attachments: bool) {
                 " Always set target_directory to /project or a subdirectory such as /project/src. Searches file names only and requires approval.",
             ),
             _ => {}
+        }
+        if collision && matches!(offer.name.as_str(), "Grep" | passages::NAME) {
+            offer.description.push_str(" Do not search /project. That path is ambiguous. Use Read at /project for the attachment named project.");
         }
     }
 }
@@ -597,6 +609,60 @@ mod tests {
         let result = execution(&call, warning.clone());
         assert_eq!(result.exit_code, None);
         assert_eq!(result.output, warning);
+    }
+
+    #[tokio::test]
+    async fn offer_only_searches_that_have_an_unambiguous_attachment() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = || Project::new("Chosen".into(), dir.path().canonicalize().unwrap());
+        std::fs::write(dir.path().join("note"), "disk-only data").unwrap();
+        let named = ("project".to_owned(), "in-memory text".to_owned());
+        let single = Snapshot::new(vec![named.clone()]).unwrap();
+        let rank = |path: &str| {
+            ToolCall::from_parts("s", "SearchAttachment", json!({"path":path,"query":"text"}))
+                .unwrap()
+        };
+        let grep =
+            ToolCall::from_parts("g", "Grep", json!({"path":"/project","pattern":"data"})).unwrap();
+        let read = ToolCall::from_parts("r", "Read", json!({"path":"/project"})).unwrap();
+        let alone = Tools::open(&single, Some(project())).await.unwrap();
+        assert!(
+            !alone
+                .offers()
+                .iter()
+                .any(|offer| offer.name == passages::NAME)
+        );
+        assert!(alone.describe(&rank("/project")).is_none());
+        assert!(alone.run(&grep).await.is_err());
+        let text = alone.run(&read).await.unwrap().output;
+        assert!(text.contains("in-memory text") && !text.contains("disk-only"));
+
+        let both = Snapshot::new(vec![named, ("other.txt".into(), "more text".into())]).unwrap();
+        let mixed = Tools::open(&both, Some(project())).await.unwrap();
+        for name in ["Grep", passages::NAME] {
+            let offer = mixed
+                .offers()
+                .iter()
+                .find(|offer| offer.name == name)
+                .unwrap();
+            assert!(offer.description.contains("Do not search /project."));
+        }
+        assert!(mixed.describe(&rank("/other.txt")).is_some());
+        assert!(mixed.describe(&rank("/project")).is_none());
+        assert!(mixed.describe(&grep).is_none());
+
+        let outside = Tools::open(&single, None).await.unwrap();
+        assert!(
+            outside
+                .offers()
+                .iter()
+                .any(|offer| offer.name == passages::NAME)
+        );
+        assert!(outside.describe(&rank("/project")).is_some());
+        assert!(matches!(
+            outside.describe(&grep),
+            Some(Operation::Grep { project: None, .. })
+        ));
     }
 
     #[tokio::test]

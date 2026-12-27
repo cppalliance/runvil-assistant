@@ -69,7 +69,7 @@ pub(super) fn visible(value: &str) -> bool {
     })
 }
 
-fn unambiguous(path: &str, project: bool) -> bool {
+pub(super) fn unambiguous(path: &str, project: bool) -> bool {
     visible(path) && !(project && path == "/project")
 }
 

@@ -123,7 +123,7 @@ impl Question {
             if self.on_request.contains(name) {
                 blocks.push(MessageBlock::text(format!(
                     "\n\nAttached file: {name} ({} bytes)\nAvailable this turn at /{name}. \
-                     Use SearchAttachment to rank passages by keywords, Grep to find matches or Read with offset and limit for specific lines. Tools require approval.",
+                     Use Read with offset and limit for specific lines. Tools require approval.",
                     contents.len()
                 )));
                 continue;

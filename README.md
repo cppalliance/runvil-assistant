@@ -255,7 +255,10 @@ on one named text attachment. Review the temporary path, search pattern
 and context options. Matching lines and surrounding text can be shared.
 The search sees the current copy, including edits made by approved shell
 commands. A project folder and an attachment named `project` share
-`/project`, so Assistant refuses a search at that ambiguous path.
+`/project`, so Assistant refuses a content search at that ambiguous path.
+Use **Read** at `/project` for the attachment or search a narrower project
+path such as `/project/src`. Other attachments remain searchable. Outside
+a project chat the name `project` works like any other file name.
 **Shell** can read all copies, and its output goes to the model. Removing another file leaves the **On request** label in place.
 Files without this label send their full text with your prompt.
 
@@ -478,7 +481,8 @@ checks long clipboard text, `files` checks on-request sharing,
 `bookmarks` checks message navigation, `failures` checks provider errors,
 `sidebar` covers collapsed sections, `unread`
 checks background replies,
-`projects` covers folders and project tools,
+`projects` covers folders and project tools, `project-attachment` checks
+when a temporary path has the same name as the project root,
 and `window` covers chat, attachments, approvals and recovery. Pass multiple
 names to cover a change across features. Every selection includes `smoke`,
 which opens the app, sends a message, verifies both a partial and a final
