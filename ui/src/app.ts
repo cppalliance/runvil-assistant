@@ -580,6 +580,10 @@ function receive(event: Event) {
     case "output":
       view.activity.output(event);
       break;
+    case "update":
+      view.answer.replaceChildren();
+      view.activity.update(event.text);
+      break;
     case "preview":
       view.answer.append(event.text);
       break;

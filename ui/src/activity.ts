@@ -1,3 +1,4 @@
+import { renderAnswer } from "./markdown";
 import { copyButton } from "./clipboard";
 import type { Event } from "./protocol";
 
@@ -48,7 +49,7 @@ function details(label: string) {
   summary.textContent = label;
   group.append(summary);
   group.ontoggle = () => {
-    if (!group.open || !group.isConnected) return;
+    if (summary.hidden || !group.open || !group.isConnected) return;
     const scroll = group.closest(".transcript");
     if (!scroll) return;
     const viewport = scroll.getBoundingClientRect();
@@ -58,6 +59,37 @@ function details(label: string) {
     if (offset > 0) scroll.scrollTop += offset;
   };
   return { group, summary };
+}
+
+function toolGroup(first: Review) {
+  const { group, summary } = details("");
+  group.className = "tool-group";
+  const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const path = document.createElementNS(icon.namespaceURI, "path");
+  icon.setAttribute("viewBox", "0 0 20 20");
+  icon.classList.add("tool-icon");
+  icon.setAttribute("aria-hidden", "true");
+  path.setAttribute("d", first.kind === "read"
+    ? "M6 2h6l4 4v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2ZM11 2v5h5M7 10h6M7 13h4"
+    : "M4.5 3.5h11A2.5 2.5 0 0 1 18 6v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 2 14V6a2.5 2.5 0 0 1 2.5-2.5ZM5.5 7l3 3-3 3m5 0h4");
+  icon.append(path);
+  const label = document.createTextNode("");
+  summary.append(icon, label);
+  const paths = new Set<string>();
+  let commands = 0;
+
+  function append(request: Review, item: HTMLDetailsElement) {
+    if (request.kind === "read") paths.add(request.path);
+    else commands++;
+    const read = paths.size === 1 ? "Read a file" : "Read " + paths.size.toString() + " files";
+    const ran = commands === 1 ? "Ran a command" : "Ran " + commands.toString() + " commands";
+    if (!commands) label.textContent = read;
+    else if (!paths.size) label.textContent = ran;
+    else label.textContent = first.kind === "read"
+      ? read + ", " + ran.toLowerCase() : ran + ", " + read.toLowerCase();
+    group.append(item);
+  }
+  return { group, append };
 }
 
 function action(label: string, respond: () => void) {
@@ -71,6 +103,7 @@ function action(label: string, respond: () => void) {
 export function activity(filenames: string[]): {
   element: HTMLElement;
   status: HTMLElement;
+  update: (text: string) => void;
   review: (event: Review, decide: (allow: boolean) => boolean) => HTMLElement;
   output: (event: Output) => void;
   end: () => void;
@@ -79,13 +112,26 @@ export function activity(filenames: string[]): {
   const status = document.createElement("p");
   status.className = "activity";
   const history = details("");
-  const commands = details("");
-  const reads = details("");
   history.group.className = "history";
-  commands.group.hidden = true;
+  history.group.open = true;
+  history.summary.hidden = true;
+  let batch: ReturnType<typeof toolGroup> | undefined;
   element.append(status);
-  let approved = 0;
-  const paths = new Set<string>();
+
+  function append(item: HTMLElement) {
+    if (!history.group.parentElement) status.before(history.group);
+    history.group.append(item);
+  }
+
+  function update(text: string) {
+    if (!text.trim()) return;
+    batch = undefined;
+    const message = document.createElement("div");
+    message.className = "progress-message";
+    renderAnswer(message, text);
+    append(message);
+  }
+
   let pending: { event: Review; card: HTMLElement } | undefined;
 
   function review(event: Review, decide: (allow: boolean) => boolean) {
@@ -137,22 +183,15 @@ export function activity(filenames: string[]): {
       item.group.append(shellResult(target, event));
     }
     if (event.approved) {
-      const group = request.kind === "read" ? reads : commands;
-      if (request.kind === "read") {
-        paths.add(request.path);
-        reads.summary.textContent = paths.size === 1 ? "Read a file" : "Read " + paths.size.toString() + " files";
-      } else {
-        approved++;
-        commands.summary.textContent = approved === 1 ? "Ran a command" : "Ran " + approved.toString() + " commands";
+      if (!batch) {
+        batch = toolGroup(request);
+        append(batch.group);
       }
-      if (!group.group.parentElement) history.group.append(group.group);
-      group.group.hidden = false;
-      group.group.append(item.group);
+      batch.append(request, item.group);
     } else {
-      history.group.append(item.group);
+      batch = undefined;
+      append(item.group);
     }
-    if (!element.contains(history.group)) element.append(history.group);
-    history.summary.textContent = "Activity";
   }
 
   function end() {
@@ -164,9 +203,12 @@ export function activity(filenames: string[]): {
       history.summary.textContent = status.textContent;
       history.summary.title = status.title;
       history.summary.className = "activity";
+      history.summary.hidden = false;
+      // Never fold away a result the user opened while the turn was running.
+      history.group.open = !!history.group.querySelector("details[open], :focus");
       status.remove();
     }
   }
 
-  return { element, status, review, output, end };
+  return { element, status, update, review, output, end };
 }

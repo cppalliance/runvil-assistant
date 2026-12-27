@@ -159,7 +159,7 @@ async fn turn(
         tokio::select! {
             result = &mut answer => {
                 while let Ok(update) = rx.try_recv() {
-                    if matches!(update, Activity::Output { .. }) {
+                    if matches!(update, Activity::Output { .. } | Activity::Update(_)) {
                         forward(socket, &id, update, &mut review).await?;
                     }
                 }
@@ -205,6 +205,7 @@ async fn forward(
     let id = id.to_owned();
     let event = match update {
         Activity::Preview(text) => Event::Preview { id, text },
+        Activity::Update(text) => Event::Update { id, text },
         Activity::Review {
             step,
             operation,

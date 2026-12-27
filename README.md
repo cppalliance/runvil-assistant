@@ -111,6 +111,12 @@ Intermediate shell requests are excluded from this measurement.
 
 ## Inspect a tool call
 
+While a turn is running, each public update appears above the tools it
+introduced. Select a dimmed count to inspect its calls in order. A mixed
+group might say **Ran 2 commands, read a file**. An open result stays open
+when the answer arrives. Reopen the timeline with **Worked for …**.
+Only public model text and actual tool activity appear here.
+
 When a model requests **Shell**, review the command and its working directory.
 If you're in another chat, **Ctrl+Alt+A** jumps to the waiting command
 without submitting or discarding your current draft.

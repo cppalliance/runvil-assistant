@@ -87,6 +87,12 @@ impl Conversation {
                     |_| "The model request failed. Check your connection and model settings.",
                 )?;
             let calls = response.pending_calls();
+            if !calls.is_empty() {
+                progress
+                    .send(Activity::Update(response.visible_text()))
+                    .await
+                    .map_err(|_| "Progress could not be displayed.")?;
+            }
             let mut replies = Vec::with_capacity(calls.len());
             for call in calls {
                 if step == 12 {

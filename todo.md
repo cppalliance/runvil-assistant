@@ -6,19 +6,24 @@ missing capabilities here for the owner.
 
 ## Current story
 
-See each public assistant update in order with its dimmed tool summary,
-then Thinking while the next answer streams. Reopen Worked for to see
-the timeline after the turn. Keep tool groups expandable, approvals visible,
-and never include private reasoning. Use the real screenshot and check
-localConversation.agentActivity.summary and workedFor in webview.asar.
-Next let Read inspect approved project files via runvil-vfs RealBackend::rooted
-read-only. Keep Bashkit isolated.
+First reproduce the shutdown timeout on Actions 52063062958 (project test passed,
+first desktop timed out after closing via the title bar). Rerun started. Check
+closing with pending HTTP, a live socket and unsaved drafts. Then ask for a
+line from a project file. The user reviews the exact project,
+virtual path and line range. Only the approved Read sees the rooted,
+read-only file. Never expose the host path to the provider. Keep Shell and
+nonproject chats isolated. Verify failure, refusal and success with a
+temporary file, the real standard plugin and a local provider. Use
+runvil-vfs RealBackend::rooted, Writability::ReadOnly, VfsRef::builder
+and an exact path policy. Use only the selected project's server-side ID.
 
 ## Where to resume
 
 Add new project via the sidebar or Ctrl+O. The native picker chooses a
 folder. The webview receives its ID and label. Chats and saved drafts group
-beneath it, and search reveals a collapsed group. No project access yet.
+beneath it, and search reveals a collapsed group. No project access yet. Public text accompanying tool calls now appears
+between dimmed groups. Expand one during a turn and it stays open even
+after the final answer. See target/timeline.png.
 Rust socket tests inject the picker. The desktop test uses a saved folder.
 The desktop can send and stop streaming requests, switch drafts, keep
 completed exchanges in memory and recover the composer on errors.
@@ -62,7 +67,7 @@ server acknowledges removal, then the UI updates draft storage.
 Use tools/build-portable.ps1 to build and exercise the Windows ZIP from
 an isolated directory. Last verified at d2f8ff8.
 Check Actions and PR feedback after each commit. Green through d2f8ff8.
-Check project folders.
+Check project folders and timeline.
 The real WebView2 test uses a temporary standard
 user on disposable GitHub runners, with its own profile. Verify each push.
 

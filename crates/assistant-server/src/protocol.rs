@@ -126,6 +126,10 @@ pub(super) enum Event {
         exit: Option<i32>,
         text: String,
     },
+    Update {
+        id: String,
+        text: String,
+    },
     Preview {
         id: String,
         text: String,

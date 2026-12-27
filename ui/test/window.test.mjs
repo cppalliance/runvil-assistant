@@ -62,6 +62,8 @@ async function provider(t) {
   const exchanges = [];
   const listings = [];
   let commands = [];
+  let progress;
+  let pauseNext = false;
   const server = createServer(async (req, res) => {
     if (req.method === "GET" && req.url === "/v1/models") {
       listings.push(res);
@@ -97,12 +99,20 @@ async function provider(t) {
           : { name: "Read", arguments: JSON.stringify(command) },
       }));
       commands = [];
+      if (progress) {
+        const update = { choices: [{ index: 0, delta: { content: progress }, finish_reason: null }] };
+        res.write("data: " + JSON.stringify(update) + "\n\n");
+        progress = undefined;
+      }
       const end = { choices: [{ index: 0, delta: { tool_calls }, finish_reason: "tool_calls" }] };
       end.usage = { prompt_tokens: 9950, completion_tokens: 50, total_tokens: 10000 };
       res.end("data: " + JSON.stringify(end) + "\n\ndata: [DONE]\n\n");
       return;
     }
-    res.write('data: {"choices":[{"index":0,"delta":{"content":"Hello"},"finish_reason":null}]}\n\n');
+    if (pauseNext) {
+      pauseNext = false;
+      res.flushHeaders();
+    } else res.write('data: {"choices":[{"index":0,"delta":{"content":"Hello"},"finish_reason":null}]}\n\n');
   });
   const port = await listen(server);
   t.after(() => { server.close(); server.closeAllConnections(); });
@@ -111,6 +121,8 @@ async function provider(t) {
     exchanges,
     listings,
     requestCommands(...scripts) { commands = scripts; },
+    announce(message, ...scripts) { progress = message; commands = scripts; },
+    pause() { pauseNext = true; },
     preview(content) {
       const chunk = { choices: [{ index: 0, delta: { content }, finish_reason: null }] };
       exchanges.at(-1).res.write("data: " + JSON.stringify(chunk) + "\n\n");
@@ -416,14 +428,13 @@ async function checkShell(page, prompt, fixture) {
   await meter.focus();
   await tooltip.getByText("64% full").waitFor();
   await row.getByText(/Worked for/).click();
-  await row.getByText("Ran 2 commands", { exact: true }).click();
+  await row.getByText("Ran 2 commands, read a file", { exact: true }).click();
   assert.equal(await row.locator("details details details").count(), 3);
   await row.getByText("Shell · printf pear > /note", { exact: true }).click();
   await row.getByText("No output", { exact: true }).waitFor();
   assert.equal(await row.getByRole("button", { name: "Copy output" }).count(), 0);
   await row.getByText("Shell · cat /note; cat /report.txt", { exact: true }).click();
   await row.getByText(/^Exit code [1-9]/).waitFor();
-  await row.getByText("Read a file", { exact: true }).click();
   await row.getByText("Read · /note", { exact: true }).press("Enter");
   await row.getByText("Offset 1 · Limit 1", { exact: true }).waitFor();
   await row.locator(".output code").filter({ hasText: /^pear\s*$/ }).waitFor();
@@ -1103,9 +1114,55 @@ test("group project drafts and reopen the selected chat", { skip: process.platfo
   const second = await start(cleanup, profile, fixture, binary);
   const group = second.page.getByRole("group", { name: "Runvil", exact: true });
   assert.equal(await group.locator("[aria-current]").textContent(), "runvil-assistant");
+  await checkTimeline(second.page, fixture);
   await group.getByText("Teachpad").click();
   assert.equal(await second.page.locator("#prompt").inputValue(), "Teachpad");
   await second.page.keyboard.press("Control+n");
   assert.ok(await second.page.locator("#project-name").isHidden());
   await second.close(true);
 });
+
+async function checkTimeline(page, fixture) {
+  await page.setViewportSize({ width: 1121, height: 758 });
+  await page.getByTitle("Select model").click();
+  await page.getByRole("textbox", { name: "Runvil model" }).fill("openrouter/vendor/fixture");
+  await page.getByRole("button", { name: "Use model" }).click();
+  fixture.announce("I’ll write a sample file and check the result.", "printf 'first line' > /sample");
+  await page.locator("#prompt").press("Enter");
+  const row = page.locator("article").last();
+  const allow = row.getByRole("button", { name: "Allow once" });
+  await allow.waitFor();
+  fixture.announce("The file is ready. I’ll use `Read` to verify its contents.", { path: "/sample" });
+  await allow.click();
+  await row.getByText("Allow Runvil to read this file?").waitFor();
+  await row.getByText("Ran a command", { exact: true }).waitFor();
+  fixture.pause();
+  await allow.click();
+  await row.getByText("Thinking", { exact: true }).waitFor();
+  const timeline = row.locator(".history");
+  const events = timeline.locator(":scope > .progress-message, :scope > details > summary");
+  assert.deepEqual(await events.allTextContents(), [
+    "I’ll write a sample file and check the result.", "Ran a command",
+    "The file is ready. I’ll use Read to verify its contents.", "Read a file",
+  ]);
+  assert.equal(await timeline.locator(".progress-message code").textContent(), "Read");
+  assert.equal(await row.locator(".answer").textContent(), "");
+  if (process.env.ASSISTANT_SCREENSHOT) {
+    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../timeline.png"), scale: "css" });
+  }
+  await row.getByText("Read a file", { exact: true }).press("Enter");
+  await row.getByText("Read · /sample", { exact: true }).click();
+  await row.locator(".output").last().getByText("first line").waitFor();
+  for (let i = 0; i < 150 && fixture.exchanges.length < 3; i++) await delay(30);
+  assert.equal(fixture.exchanges.length, 3);
+  fixture.finish("The first line matches.");
+  const worked = row.getByText(/Worked for/);
+  await worked.waitFor();
+  assert.ok(await row.locator(".output").last().isVisible());
+  assert.equal(await row.locator(".answer").textContent(), "The first line matches.");
+  await worked.click();
+  assert.ok(await timeline.getByText("Read a file", { exact: true }).isHidden());
+  await worked.press("Enter");
+  assert.ok(await row.locator(".output").last().isVisible());
+  assert.equal(await events.count(), 4);
+}

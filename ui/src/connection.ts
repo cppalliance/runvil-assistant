@@ -40,6 +40,7 @@ const message = z.discriminatedUnion("kind", [
     kind: z.literal("output"), id: z.string(), step: z.int().positive(),
     approved: z.boolean(), exit: z.int32().nullable(), text: z.string(),
   }),
+  z.object({ kind: z.literal("update"), id: z.string(), text: z.string() }),
   z.object({ kind: z.literal("preview"), id: z.string(), text: z.string() }),
   z.object({
     kind: z.literal("answer"), id: z.string(), text: z.string(), partial: z.boolean(),
