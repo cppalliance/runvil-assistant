@@ -539,9 +539,11 @@ error restores the last completed turn's usage.
 
 When the deployment has a known input limit, Runvil estimates whether
 the chat and your message fit before sending them. If the estimate is
-too high, shorten the message, remove a file or choose a larger model.
-Your draft and earlier conversation stay available. This estimate can
-differ from the provider's count, particularly for images.
+too high, the app skips the selected MCP server and inference. Shorten
+the message, remove a file or choose a larger model. Your draft and
+earlier conversation stay available. Select the server again if needed.
+The estimate covers messages, including reviewed project instructions.
+Tool definitions and images can make the provider's count differ.
 
 The same check runs before a follow-up with tool results or steering.
 If it fails, check the activity before retrying. Tools may already

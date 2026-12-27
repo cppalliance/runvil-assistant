@@ -71,38 +71,43 @@ impl Conversation {
         let input = question.prepare()?;
         let model = settings.open().await?;
         let mut tools = self.plugins.turn(&input.snapshot, input.project).await?;
+        let messages = self.prompt(input.message, input.instructions, &tools);
         if let Some(server) = input.mcp_server {
+            // Discovery can launch a process or contact a server. Reject an
+            // oversized prompt first, before touching the selected server.
+            turn::check_initial(model.input_limit(), &messages)?;
             tools = tools
                 .with_mcp_server(server, model.model.model_info())
                 .await?;
         }
-        self.run(
-            input.message,
-            input.instructions,
-            model,
-            tools,
-            progress,
-            steering,
-        )
-        .await
+        self.execute(messages, model, tools, progress, steering)
+            .await
     }
 
-    async fn run(
-        &mut self,
+    fn prompt(
+        &self,
         message: Message,
         instructions: Option<Message>,
+        tools: &Tools,
+    ) -> Vec<Message> {
+        let mut messages = self.history.clone();
+        messages.push(Message::user(tools.workspace_context()));
+        messages.extend(instructions);
+        messages.push(message);
+        messages
+    }
+
+    async fn execute(
+        &mut self,
+        mut messages: Vec<Message>,
         model: impl Inference,
         tools: Tools,
         progress: mpsc::Sender<Activity>,
         steering: mpsc::Receiver<Steering>,
     ) -> Result<Answer, &'static str> {
-        let mut messages = self.history.clone();
-        messages.push(Message::user(tools.workspace_context()));
-        messages.extend(instructions);
         // The loop appends exchanges. Keep the workspace and reviewed
         // instructions in every request this turn, outside saved history.
-        let prompt_index = messages.len();
-        messages.push(message);
+        let prompt_index = messages.len() - 1;
         let answer = turn::run(&mut messages, model, tools, progress, steering).await?;
         self.history.extend(messages.into_iter().skip(prompt_index));
         Ok(answer)
@@ -119,6 +124,23 @@ mod tests {
     use tokio::sync::oneshot;
 
     use super::*;
+
+    impl Conversation {
+        // Run a scripted inference with the same turn context as a real request.
+        async fn run(
+            &mut self,
+            message: Message,
+            instructions: Option<Message>,
+            model: impl Inference,
+            tools: Tools,
+            progress: mpsc::Sender<Activity>,
+            steering: mpsc::Receiver<Steering>,
+        ) -> Result<Answer, &'static str> {
+            let messages = self.prompt(message, instructions, &tools);
+            self.execute(messages, model, tools, progress, steering)
+                .await
+        }
+    }
 
     struct Script(std::collections::VecDeque<InferenceResponse>);
 
@@ -200,6 +222,45 @@ mod tests {
             self.0.push(messages.to_vec());
             self.1.request(messages, offers, progress)
         }
+    }
+
+    #[tokio::test]
+    async fn admission_includes_history_workspace_and_reviewed_instructions() {
+        let previous = vec![Message::user("a".repeat(8000)), Message::assistant("Done")];
+        let mut chat = Conversation {
+            history: previous.clone(),
+            ..Conversation::default()
+        };
+        let input = Question::new("b".repeat(4100))
+            .with_project(crate::Project::new("Example".into(), "unused".into()))
+            .with_project_instructions("/project/AGENTS.md".into(), "c".repeat(4000))
+            .prepare()
+            .unwrap();
+        let tools = chat
+            .plugins
+            .turn(&input.snapshot, input.project)
+            .await
+            .unwrap();
+        let mut requests = Vec::new();
+        let model = Capture(&mut requests, Script([].into()));
+        let mut messages = chat.prompt(input.message, input.instructions, &tools);
+        // The draft and history fit until the workspace is included.
+        let refusal = turn::check_initial(model.input_limit(), &messages).unwrap_err();
+        let workspace = messages.remove(previous.len());
+        turn::check_initial(model.input_limit(), &messages).unwrap();
+        messages.insert(previous.len(), workspace);
+        let result = chat
+            .execute(
+                messages,
+                model,
+                tools,
+                mpsc::channel(1).0,
+                mpsc::channel(1).1,
+            )
+            .await;
+        assert_eq!(result.unwrap_err(), refusal);
+        assert_eq!(requests.len(), 0);
+        assert_eq!(chat.history, previous);
     }
 
     #[tokio::test]

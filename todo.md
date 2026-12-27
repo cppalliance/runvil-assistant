@@ -3,11 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — check the prompt before starting MCP discovery
+## Next story — reach a waiting approval behind Files
 
-Send a prompt that exceeds the selected model's input limit. Neither
-the selected MCP server nor inference should receive a request. Preserve
-the draft, allow retry on another model and require fresh MCP selection.
+In a narrow window press Ctrl+Alt+A during file preview. The overlay
+should yield to the actual review without deciding, refetching the file
+or losing the draft. Keep wide side-by-side previews visible.
 
 ## Architecture checkpoint
 
@@ -24,18 +24,20 @@ each handoff and after compaction per AGENTS.md. Preserve active diffs.
 threads (-1) prepared removal.ts (target/delete-caller.patch) and
 target/read-grant. desktop (-3) prepared approval focus, Grep paths
 and target/read-grant-ui.patch. Both prototype earlier turn restoration.
-Main owns live-grep label and live tests. agent_loop (-2) prepared
-pre-MCP admission (chat conversation.rs, turn.rs + input-limit test)
-and stale catalog recovery (assistant-mcp). Prepares Read grant check.
+Main owns live-grep label and live tests. agent_loop (-2) prepared stale
+MCP recovery, target/live-read-grant.mjs and investigates tool failures.
 
 ## Queue after architectural prerequisites
 
-Approval expiry is the first loop story after @ spaces UI. Next pre-MCP
-admission and approval focus UI. Then stale MCP pack recovery, one-file
-Read grant and Grep paths UI. Also delete and transcript recovery.
+Two loop fixes landed after @ spaces UI. Next approval focus UI, then
+stale MCP pack recovery, one-file Read grant and Grep paths UI. Also
+delete and transcript recovery.
 
 ## Verified state
 
+- Model input admission includes history, workspace and instructions
+  before MCP discovery. Tool schemas are outside Runvil's estimate.
+  Test assistant-chat, input-limit, mcp, project-instructions, model-tools.
 - Review expiry at five minutes wins even if the decision is queued.
   No toolStarted on timeout. Test assistant-chat, command-grant,
   escape-stop and reconnect.
@@ -51,9 +53,6 @@ Read grant and Grep paths UI. Also delete and transcript recovery.
 - Reconnect unlocks an unconfirmed Steer without repeating it. Exact
   ID and text reconcile a late confirmation without losing edited drafts.
   Test steer-reconnect, steer, queue-reload, queue-edit, reconnect, reload.
-- Whole Read over 16 MiB fails based on a filled extra byte in std
-  c3826b4. Text can retry a range. PDFs must fit even with ranges.
-  Test large-read, tool-errors, search-recovery, project-attachment.
 - README.md indexes features and suites. Compare the Codex screenshot in
   Temp, `codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png`.
   At 1121 × 758 CSS pixels, sidebar 250 px, header 34 px, conversation
@@ -65,15 +64,15 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-stopped a Read with no decision or result. A fresh prompt in the same
-chat asked again and returned only the approved first line. Rust covered
-the expired but queued decision without sleeping five minutes.
+read an approved random first line from the project and recalled the
+same value from history on a second prompt with zero tools. A fixture
+checked no MCP discovery or inference on a rejected prompt.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `d116b1c`. Check 59c4203, expiry commit.
+Push CI passed through `d116b1c`. Check 59c4203, d157821, admission commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `ab85eb8` (150), all seven outlines.

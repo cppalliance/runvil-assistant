@@ -72,6 +72,12 @@ impl Steering {
     pub const LIMIT: usize = 8;
 }
 
+// Use the same Runvil admission rule before optional discovery and when
+// the turn's tools are ready. The estimate covers messages, not schemas.
+pub(super) fn check_initial(limit: Option<u32>, messages: &[Message]) -> Result<(), &'static str> {
+    budget::check_input(limit, messages, None, false)
+}
+
 pub(super) async fn run(
     messages: &mut Vec<Message>,
     mut model: impl Inference,
@@ -82,7 +88,7 @@ pub(super) async fn run(
     let mut tool_budget = ToolBudget::default();
     let mut remaining = Steering::LIMIT;
     let limit = model.input_limit();
-    budget::check_input(limit, messages, None, false)?;
+    check_initial(limit, messages)?;
     let mut anchor = None;
     loop {
         // Let the model finish with the results it has once the budget is spent.
