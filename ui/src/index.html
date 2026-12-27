@@ -206,6 +206,15 @@
         </div>
       </section>
     </main>
+    <aside id="file-viewer" aria-labelledby="file-title" hidden>
+      <div class="file-bar">
+        <h2 id="file-title"></h2>
+        <button type="button" class="icon" title="Close tab" aria-label="Close tab">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M5 15 15 5"/></svg>
+        </button>
+      </div>
+      <pre class="file-source" aria-labelledby="file-title" tabindex="0"></pre>
+    </aside>
     <div id="recent-models" class="chat-menu" role="menu" aria-labelledby="recent-title" popover>
       <p><span id="recent-title">Recent models</span><kbd>Alt+M</kbd></p>
       <div role="none"></div>

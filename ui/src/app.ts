@@ -1,5 +1,6 @@
 import { fileList, fileTransfers, pastedText, read } from "./attachment";
 import { imagePreview } from "./image-preview";
+import { fileViewer } from "./file-viewer";
 import { projectGroups } from "./projects";
 import { desktopMenus } from "./menus";
 import { titlebar } from "./titlebar";
@@ -142,6 +143,7 @@ function showQuotes() {
   }));
 }
 imagePreview(element("image-preview", HTMLDialogElement));
+const syncFileViewer = fileViewer(element("file-viewer", HTMLElement));
 const showFiles = fileList(selected, element("remove-file", HTMLTemplateElement), prompt, files => {
   if (!active) return;
   if (files.length) active.selection = { kind: "ready", files };
@@ -294,6 +296,7 @@ function refresh() {
   send.classList.toggle("stop", running);
   const selection = active?.selection;
   showFiles(selection);
+  syncFileViewer();
   attach.disabled = selection?.kind === "reading";
   const blocked = selection && selection.kind !== "ready";
   send.disabled = !online || (pending ? !running || stopping : !!blocked || !prompt.value.trim());

@@ -60,6 +60,7 @@
     --sidebar: 250px;
     --titlebar: 34px;
     --thread: 708px;
+    --viewer-width: clamp(330px, 39vw, 780px);
   }
 
   :root[data-theme="light"] { color-scheme: light; }
@@ -741,6 +742,72 @@
   }
   .file button, #attach { flex: none; }
   #attach:disabled { opacity: 0.5; }
+
+  .file .open-file {
+    flex: 0 1 auto;
+    min-width: 0;
+    min-block-size: 24px;
+    padding: 0;
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+
+  .file .open-file:hover { text-decoration: underline; }
+
+  #file-viewer {
+    position: fixed;
+    inset: var(--titlebar) 0 0 auto;
+    width: var(--viewer-width);
+    color: var(--ink);
+    background: var(--paper);
+    border-block-start: 1px solid var(--edge);
+    border-inline-start: 1px solid var(--line);
+  }
+
+  #file-viewer:not([hidden]) {
+    display: grid;
+    grid-template-rows: 44px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .file-bar {
+    display: flex;
+    align-items: center;
+    padding-inline: 16px 8px;
+    border-block-end: 1px solid var(--edge);
+    gap: 8px;
+  }
+
+  :where(.file-bar) h2 {
+    flex: 1;
+    font-size: 13px;
+    font-weight: 600;
+    margin: 0;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+
+  .file-source {
+    margin: 0;
+    padding: 16px;
+    font: 13px/1.6 Consolas, monospace;
+    overflow: auto;
+    tab-size: 4;
+    outline-offset: -2px;
+    user-select: text;
+  }
+
+  @media (width >= 940px) {
+    main:has(+ #file-viewer:not([hidden])) { margin-inline-end: var(--viewer-width); }
+  }
+
+  @media (width < 940px) {
+    #file-viewer {
+      width: 100%;
+      z-index: 2;
+    }
+  }
 
   .on-request {
     flex: none;

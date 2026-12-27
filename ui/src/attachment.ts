@@ -1,4 +1,5 @@
 import type { Attachment } from "./protocol";
+import { openFileButton } from "./file-viewer";
 
 // Only the attachment payload crosses the loopback socket. Image names stay local.
 export type Picked = { name: string; size: number; payload: Attachment; pasted?: boolean };
@@ -158,7 +159,7 @@ function onRequest(): HTMLElement {
   const badge = document.createElement("small");
   badge.className = "on-request";
   badge.textContent = "On request";
-  badge.title = "Only the name, size and temporary path go to the model. Approving Read, Grep or Shell can share contents during this turn.";
+  badge.title = "Only the name, size and temporary path go to the model. Approving SearchAttachment, Read, Grep or Shell can share contents during this turn.";
   badge.setAttribute("aria-description", badge.title);
   return badge;
 }
@@ -216,9 +217,8 @@ export function fileChip(file: Picked | string, restore?: () => void): HTMLEleme
     chip.append(open);
   } else {
     chip.className = "file";
-    const name = document.createElement("span");
-    name.textContent = label;
-    chip.append(name);
+    if (payload) chip.append(openFileButton(label, payload.text));
+    else chip.append(label);
     if (payload?.kind === "toolFile") chip.append(onRequest());
   }
   return chip;

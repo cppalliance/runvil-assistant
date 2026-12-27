@@ -283,7 +283,7 @@ async function checkShell(page, prompt, fixture) {
   fixture.requestCommands("cat /report.txt /tail.txt", "printf denied");
   await source.setInputFiles([...files, file("omit.txt", "removed text")]);
   await selected.getByText("omit.txt", { exact: true }).waitFor();
-  await selected.locator(".file").filter({ hasText: "omit.txt" }).getByRole("button").click();
+  await selected.locator(".file").filter({ hasText: "omit.txt" }).getByRole("button", { name: "Remove attachment" }).click();
   assert.equal(await selected.locator(".file").count(), 2);
   await source.setInputFiles([file("ignore.txt", "bad batch"), file("REPORT.TXT", "duplicate")]);
   await selected.getByText("Choose files with different names.").waitFor();

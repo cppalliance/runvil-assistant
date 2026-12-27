@@ -20,7 +20,7 @@ test("large files supply only approved lines and remain on request after removin
   ]);
   await selected.getByText("large.txt", { exact: true }).waitFor();
   assert.equal(await limited.count(), 2);
-  await selected.locator(".file").filter({ hasText: "first.txt" }).getByRole("button").click();
+  await selected.locator(".file").filter({ hasText: "first.txt" }).getByRole("button", { name: "Remove attachment" }).click();
   assert.equal(await limited.count(), 2);
   await source.setInputFiles(file("inline.txt", "include this short file"));
   await selected.getByText("inline.txt", { exact: true }).waitFor();

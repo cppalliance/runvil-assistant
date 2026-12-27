@@ -18,11 +18,10 @@ and portable ZIP. On this machine ~3s smoke, ~7s smoke plus paste,
 
 ## Current story
 
-Click a text file in the composer or sent message to inspect the local
-snapshot in the right panel. Codex 196114 opens workspace attachments
-in openInSidePanel, 509236 shows Open file, 417083 has File viewer options.
-Keep the draft, show literal text, never send it or open a host path on
-preview. Test narrow windows, Escape, removal and switching chats.
+Open File viewer options on a text preview. Choose Word wrap or Copy
+file contents. Codex 417083 review.fileSource.options has a menu item to
+copy file contents and a close-on-select Word wrap checkbox. Confirm
+keyboard, Escape, error feedback and exact source text at narrow widths.
 
 ## Verified state
 
@@ -34,6 +33,9 @@ One 8s smoke readiness timeout in full desktop testing. Five immediate
 repeats passed. Test readiness now uses timer polling with safe diagnostics
 instead of waiting on paint. Root cause unconfirmed. All 21 passed on rerun.
 
+Click a text attachment to preview the local snapshot. Codex 196114
+opens attachments in the side panel. The file-viewer suite checks literal
+text, Escape, disposal, same draft and narrow layout. See target/text-viewer.png.
 Ctrl+Shift+M opens Select model. Alt+M recalls confirmed model/effort
 pairs in this window with three numbered choices. See target/recent-models.png.
 The recent-models and model-keys tests cover draft selection, dismissal,
@@ -65,7 +67,7 @@ See recovery and reconnect suites for interruptions and offline edits.
 Drafts, registered projects and appearance persist locally. Completed
 chats, attachments and quotes stay in memory.
 
-GitHub Actions green through 48cc470. Check HEAD (passages) and open
+GitHub Actions green through 48cc470. Check 1d93b8e and HEAD (file viewer) and open
 PRs between changes. No PR at last check. Never wait for CI.
 
 ## VibeLight

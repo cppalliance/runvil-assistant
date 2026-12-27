@@ -170,6 +170,14 @@ total up to 4 MB. Paste a screenshot to see its thumbnail before sending.
 Click a thumbnail or press Enter on it to see the whole image. Use the
 left and right arrows to step through images in the same draft or message.
 Escape returns to the thumbnail.
+
+Click an attached text file in the composer or a sent message to open
+its original text on the right. In a narrow window the preview fills the
+chat area. Press Escape in the preview or choose **Close tab** to return.
+The viewer uses the local copy. It never reads the file again or sends
+its contents to a provider. Changes made later by Shell affect only the
+temporary workspace for that turn.
+
 If a batch fails, the earlier selections stay in place. Use **×** to remove one.
 
 Use **Ctrl+V** or **Edit → Paste** with 5,000 characters or more to attach the text as
