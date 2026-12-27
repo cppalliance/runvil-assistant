@@ -181,6 +181,21 @@
               <button type="button" title="Delete queued message" class="icon">
                 <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.75 3.75 8.5 8.5m0-8.5-8.5 8.5"/></svg>
               </button>
+              <button type="button" class="icon" aria-label="Queued message actions" aria-haspopup="menu" hidden>
+                <svg viewBox="0 0 21 21" aria-hidden="true"><g fill="currentColor" stroke="none">
+                  <circle cx="4.7" cy="10.55" r="1.5"/><circle cx="10.2" cy="10.55" r="1.5"/><circle cx="15.7" cy="10.55" r="1.5"/>
+                </g></svg>
+              </button>
+              <div class="chat-menu" role="menu" aria-label="Queued message actions" popover>
+                <button type="button" role="menuitem" value="up">
+                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13.34V2.8M3.34 7.46 8 2.8l4.66 4.66"/></svg>
+                  Move up
+                </button>
+                <button type="button" role="menuitem" value="down">
+                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.66V13.2M3.34 8.54 8 13.2l4.66-4.66"/></svg>
+                  Move down
+                </button>
+              </div>
             </li>
           </template>
           <p id="draft-warning" class="draft-warning" role="alert" hidden></p>

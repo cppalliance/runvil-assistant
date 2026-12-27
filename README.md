@@ -281,8 +281,9 @@ that chat and choose **Queue** or press **Ctrl+Enter**. You can queue up to
 eight messages with their own attachments and selected passages. To read
 clipped text, hover over the message, click it or focus it and press **Enter**.
 Press **Esc** to close the preview. Remove a waiting message with its **×**.
-Each starts after the previous reply finishes,
-even if you switch chats. You can keep drafting in either chat.
+To change the order, open **…** and choose **Move up** or **Move down**.
+Files and passages move with the message. Each starts after the previous
+reply finishes, even if you switch chats. You can keep drafting in either chat.
 
 Stop, a provider error, an incomplete answer or a disconnect pauses the
 remaining messages. Choose **Resume** to continue with the model selected in

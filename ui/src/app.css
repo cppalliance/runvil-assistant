@@ -684,6 +684,7 @@
   }
 
   .queued-message span {
+    flex: 1;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -693,6 +694,14 @@
   }
 
   .queued-message span:where(:has(+ :popover-open)) { anchor-name: --queued; }
+
+  .queued-message [aria-haspopup]:where(:has(+ :popover-open)) { anchor-name: --queue-actions; }
+
+  .queued-message .chat-menu {
+    position-anchor: --queue-actions;
+    right: min(anchor(right), 100vw - 178px);
+    bottom: anchor(top);
+  }
 
   .queue-preview {
     --preview-width: min(432px, 100vw - 20px);

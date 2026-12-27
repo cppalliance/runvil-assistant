@@ -1,6 +1,7 @@
 import { copyNotice } from "./clipboard";
 import type { findInView } from "./find";
 import { renderMarkdown } from "./markdown";
+import { menuNavigation } from "./menus";
 
 // A text attachment always opens the exact snapshot shown on its chip.
 // Never resolve the provider-facing path against the local machine.
@@ -189,15 +190,7 @@ function fileOptions(
     wrap.setAttribute("aria-checked", String(source.classList.toggle("wrapped")));
     dismiss();
   };
-  menu.onkeydown = event => {
-    if (event.key === "Tab") menu.hidePopover();
-    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
-    event.preventDefault();
-    const items = [copy, rich, wrap].filter(item => !item.hidden);
-    const index = items.findIndex(item => item === document.activeElement);
-    const step = event.key === "ArrowUp" ? -1 : 1;
-    items[(index + step + items.length) % items.length]?.focus();
-  };
+  menuNavigation(menu, [copy, rich, wrap]);
   return (file?: Snapshot) => {
     if (menu.matches(":popover-open")) menu.hidePopover();
     clipboard.clear();

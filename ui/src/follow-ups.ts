@@ -1,4 +1,5 @@
 import type { Picked } from "./attachment";
+import { menuNavigation } from "./menus";
 
 // Capture the contents of the composer at the time the user queued it.
 // The next draft can change independently, including its attachments.
@@ -17,6 +18,15 @@ export class FollowUps {
   remove(message: Outgoing): void {
     this.messages = this.messages.filter(item => item !== message);
     if (!this.messages.length) this.paused = "";
+  }
+
+  move(message: Outgoing, destination: number): void {
+    const index = this.messages.indexOf(message);
+    if (index < 0 || index === destination || destination < 0 || destination >= this.messages.length) return;
+    const reordered = [...this.messages];
+    reordered.splice(index, 1);
+    reordered.splice(destination, 0, message);
+    this.messages = reordered;
   }
 
   pause(interrupted: boolean): void {
@@ -88,6 +98,23 @@ function previewMessage(label: HTMLElement, message: string, position: number) {
   };
 }
 
+function messageActions(row: HTMLLIElement, index: number, count: number, move: (to: number) => void) {
+  if (count === 1) return;
+  const trigger = row.querySelector<HTMLButtonElement>("[aria-haspopup]");
+  const menu = row.querySelector<HTMLElement>('[role="menu"]');
+  const up = menu?.querySelector<HTMLButtonElement>('[value="up"]');
+  const down = menu?.querySelector<HTMLButtonElement>('[value="down"]');
+  if (!trigger || !menu || !up || !down) throw new Error("Missing queued message actions");
+  trigger.hidden = false;
+  trigger.popoverTargetElement = menu;
+  up.hidden = index === 0;
+  down.hidden = index === count - 1;
+  (up.hidden ? down : up).autofocus = true;
+  menuNavigation(menu, [up, down]);
+  up.onclick = () => { move(index - 1); };
+  down.onclick = () => { move(index + 1); };
+}
+
 export function queueView(
   host: HTMLElement, template: HTMLTemplateElement, editor: HTMLTextAreaElement, resume: () => void, refresh: () => void,
 ): (queue: FollowUps | undefined, idle: boolean) => void {
@@ -118,6 +145,12 @@ export function queueView(
       if (message.quotes.length) context.push(message.quotes.length.toString() + " selected");
       text.textContent = [...context, message.prompt].join(" · ");
       previewMessage(text, message.prompt, index + 1);
+      messageActions(row, index, queue.messages.length, to => {
+        if (!row.isConnected) return;
+        queue.move(message, to);
+        refresh();
+        list.children[to]?.querySelector<HTMLButtonElement>("[aria-haspopup]")?.focus();
+      });
       remove.setAttribute("aria-label", "Delete queued message " + (index + 1).toString());
       remove.onclick = () => {
         queue.remove(message);

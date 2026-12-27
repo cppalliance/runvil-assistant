@@ -2,6 +2,18 @@ type Item = { label: string; keys?: string; run: () => void };
 
 type Section = { label: string; items: () => Item[] };
 
+export function menuNavigation(menu: HTMLElement, actions: HTMLButtonElement[]): void {
+  menu.onkeydown = event => {
+    if (event.key === "Tab") menu.hidePopover();
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    event.preventDefault();
+    const items = actions.filter(item => !item.hidden && !item.disabled);
+    const index = items.findIndex(item => item === document.activeElement);
+    const step = event.key === "ArrowUp" ? -1 : 1;
+    items[(index + step + items.length) % items.length]?.focus();
+  };
+}
+
 type PasteTarget = {
   chatId: () => string | undefined;
   attachPaste: (text: string) => boolean;
