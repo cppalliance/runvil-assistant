@@ -322,9 +322,15 @@ impl Operation {
             }
             "Read" => {
                 let path = args.get("path")?.as_str()?;
-                if !path.starts_with('/')
-                    || path.len() > 4096
+                // Runvil normalizes separators and dot segments before its
+                // policy check. Review only the exact spelling it will open.
+                let relative = path.strip_prefix('/')?;
+                if path.len() > 4096
                     || !visible(path)
+                    || relative.contains('\\')
+                    || relative
+                        .split('/')
+                        .any(|part| matches!(part, "" | "." | ".."))
                     || args
                         .keys()
                         .any(|key| !matches!(key.as_str(), "path" | "offset" | "limit"))

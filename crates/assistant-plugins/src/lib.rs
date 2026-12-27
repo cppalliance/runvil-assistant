@@ -117,7 +117,7 @@ impl ToolFiles for Files {
 
 enum Workspace {
     Temporary,
-    Attachment(String),
+    TemporaryFile(String),
     Project(project::Grant),
 }
 
@@ -129,7 +129,7 @@ impl Workspace {
         };
         let copies = match self {
             Self::Temporary => temporary.clone(),
-            Self::Attachment(path) => VfsRef::builder()
+            Self::TemporaryFile(path) => VfsRef::builder()
                 .mount("/", temporary.clone())
                 .policy(project::Scope::File(path))
                 .build(),
@@ -396,8 +396,13 @@ impl Tools {
                 project: None,
                 ..
             }
-            | Operation::SearchAttachment { path, .. } => Workspace::Attachment(path),
-            Operation::Read { project: None, .. } | Operation::Shell { .. } => Workspace::Temporary,
+            | Operation::Read {
+                path,
+                project: None,
+                ..
+            }
+            | Operation::SearchAttachment { path, .. } => Workspace::TemporaryFile(path),
+            Operation::Shell { .. } => Workspace::Temporary,
         };
         let deadline = Instant::now() + Duration::from_millis(u64::from(MAX_TOOL_MS));
         let text = self.local(call, workspace, deadline).await?;
@@ -505,6 +510,8 @@ fn describe_tools(offers: &mut Vec<ToolOffer>, project: bool, attachments: &[Str
                 }
                 let schema = &mut offer.input_schema;
                 schema["additionalProperties"] = false.into();
+                schema["properties"]["path"]["description"] =
+                    "Exact absolute file path with / separators and no empty, . or .. segments.".into();
                 schema["properties"]["offset"]["description"] =
                     "Starting line. 1 and 0 mean the first line. Negative values count back from the end, with -1 for the last line.".into();
                 schema["properties"]["limit"]["description"] = "Maximum number of lines to read.".into();
@@ -1128,17 +1135,18 @@ mod tests {
     }
 
     #[test]
-    fn attachment_grant_permits_no_listing_or_other_file() {
+    fn temporary_file_grant_permits_no_listing_or_other_file() {
         let memory = VfsRef::default();
         let access = memory.acquire(Origin::new("fixture")).unwrap();
         access.write("/one", b"allowed").unwrap();
         access.write("/two", b"private").unwrap();
         drop(access);
-        let access = Workspace::Attachment("/one".into())
+        let access = Workspace::TemporaryFile("/one".into())
             .open(&memory, Origin::new("test"))
             .unwrap()
             .access;
         assert_eq!(access.read("/one").unwrap(), b"allowed");
+        assert!(access.stat("/two").is_err());
         assert!(access.read("/two").is_err());
         assert!(access.list("/").is_err());
         assert!(access.write("/one", b"change").is_err());

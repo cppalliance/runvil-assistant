@@ -87,7 +87,7 @@ fn correction(tools: &Tools, call: &ToolCall) -> &'static str {
             "Grep needs an exact attachment or project path and a nonblank pattern of at most 1024 bytes. Set multiline=true for LF or CRLF line breaks. Remove other control characters. Use glob and type only on project directories. Omit both for a single file. Use boolean flags, nonnegative counts and a supported output_mode (content, files_with_matches or count). Omit unknown options."
         }
         "Read" => {
-            "Read needs an absolute file path. Project reads exclude .git metadata. Only path, offset and limit are accepted. Use an integer offset and a positive integer limit if supplied. Paths must be free of control and text direction characters."
+            "Read needs an absolute file path. Use / separators without empty, . or .. segments. Project reads exclude .git metadata. Omit control and text direction characters. Only path, offset and limit are accepted. Use an integer offset and a positive integer limit if supplied."
         }
         "ListDir" => {
             "ListDir needs target_directory under /project. Only ignore_globs, an array of exclusion patterns, is optional."

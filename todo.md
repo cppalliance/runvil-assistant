@@ -3,12 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — restrict temporary Read to the file shown in review
+## Next story — allow later Reads of an approved project file for this turn
 
-Reject noncanonical paths before approval and use the same exact-file
-scope as Grep. -2 target/temporary-read.patch and temporary-read-ui.patch
-apply in main. Preserve nested Shell files and valid attachment names.
-Verify the alias cannot expose a sibling.
+Offer this choice only on project Read, never on temporary files.
+Scope to the exact reviewed path, allow all ranges and recheck the VFS
+on every call. Keep new paths, new turns and other tools separate.
 
 ## Architecture checkpoint
 
@@ -26,18 +25,22 @@ threads (-1) owns removal.ts + target/delete-caller.patch, prepared
 target/stop-reconnect/stop-reconnect.patch, live-stop-reconnect.mjs and
 target/read-grant. desktop (-3) prepared Tab completion, grant UI and
 diff folding + opening. Prototypes Files resizing. agent_loop (-2)
-handles typed passage errors (passages.rs). Main runs live tests, integrates and reports
+owns typed passage errors (passages.rs). Main runs live tests, integrates and reports
 each commit.
 
 ## Queue after architectural prerequisites
 
-Grep paths UI after MCP refresh and listing. Next temporary Read fix,
-one-file Read grants (target/read-grant in -1, read-grant-ui.patch in
--3, live-read-grant.mjs in -2), Tab selection UI. Then dropped Stop,
-delete recovery, diff folding + opening. Earlier history deferred.
+Temporary Read is first after Grep paths UI. Next project Read grant
+(-1 target/read-grant + read-stop.rs, -3 read-grant-ui.patch + test,
+-2 live-read-grant.mjs). Then Tab completion UI. Follow with dropped
+Stop, passage errors, diff folding, delete recovery and Files resizing.
+Earlier transcript history deferred.
 
 ## Verified state
 
+- Temporary Read rejects aliases and limits VFS access to the exact
+  reviewed file, including files created by Shell. Test temporary-read,
+  project-attachment, files, large-read, tool-errors and assistant-plugins.
 - Grep entries include the virtual path in collapsed activity and
   Copy as Markdown. Hover to read a long path. Test search-recovery,
   search-filters, files and projects.
@@ -48,9 +51,6 @@ delete recovery, diff folding + opening. Earlier history deferred.
 - On ToolTransport, reselecting the server refreshes that chat's pack
   on the same RunHandle. No call replay. Ordinary errors keep the pack.
   Test assistant-mcp and mcp.
-- Ctrl+Alt+A hides an overlay, keeps a side-by-side preview, and focuses
-  a waiting approval. Ctrl+Alt+B reopens it without refetch. Reproduced
-  before fix, passed file-mentions, chat-keys and side-panel after.
 - README.md indexes features and suites. Compare the Codex screenshot in
   Temp, `codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png`.
   At 1121 × 758 CSS pixels, sidebar 250 px, header 34 px, conversation
@@ -62,16 +62,15 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-passed Grep on /sample.txt and recovery from /project/missing.txt to
-/project/note.txt with two separate offset 1, limit 1 approvals. The
-first recovery run proposed mismatched arguments at step 2. No approval
-was sent for them. Only that case was repeated. Use --select.
+approved a Shell copy to /nested/note.txt, then approved and received
+only its first line. A second prompt declined Read of /sample.txt
+without exposing the file. Use --select in disposable profiles.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `a942ca8`. Check b8592ab, Grep paths commit.
+Push CI passed through `41b0e45`. Check temporary Read commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `ab85eb8` (150), all seven outlines.

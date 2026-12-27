@@ -731,7 +731,10 @@ disk read can still describe a problem such as an out-of-range offset.
 
 For temporary files, the linked Runvil Bashkit and standard plugins share an
 in-memory filesystem for that turn. The **Read** approval
-shows the path plus any requested line offset and limit. Under **Worked
+shows the path plus any requested line offset and limit. Read can open
+only the exact file shown. A path such as `/notes/../other.txt` is
+blocked before review. A new request can use the direct path
+`/other.txt` and ask for its own approval. Under **Worked
 for …**, open **Read a file** to inspect the call and its output. Declined
 reads return a refusal to the model.
 Files can pass between commands in one turn. They disappear at the end.
