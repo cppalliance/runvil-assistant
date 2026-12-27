@@ -501,6 +501,7 @@ function select(chat?: Chat, project = chat?.project ?? null) {
   remember();
   const approval = pending && pending.chat === chat ? pending.view.activity.approval : undefined;
   if (approval) {
+    viewer.revealChat();
     approval.scrollIntoView({ block: "nearest" });
     approval.focus({ preventScroll: true });
   } else {

@@ -120,12 +120,13 @@ test("mention and preview project files locally, cancel old matches and approve 
   const open = actions.getByRole("menuitem", { name: "Open file" });
   const copy = actions.getByRole("menuitem", { name: "Copy path" });
   const focused = control => control.evaluate(node => document.activeElement === node);
+  const source = page.locator("#file-source");
+  const panel = page.locator("#file-viewer");
   const checkPreview = async (reference, text) => {
-    const source = page.locator("#file-source");
     await source.waitFor();
     assert.equal(await source.textContent(), text);
     await page.keyboard.press("Escape");
-    await page.locator("#file-viewer").waitFor({ state: "hidden" });
+    await panel.waitFor({ state: "hidden" });
     assert.ok(await focused(reference));
   };
   assert.equal(await sent.locator(".prompt-text").textContent(), "Inspect main.rs please");
@@ -161,7 +162,22 @@ test("mention and preview project files locally, cancel old matches and approve 
   await open.waitFor();
   assert.ok(await focused(open));
   await page.keyboard.press("Enter");
+  // A side-by-side preview can stay open. An overlay must give the
+  // waiting approval focus without closing the file or deciding for us.
+  await source.waitFor();
+  await source.press("Control+Alt+a");
+  assert.ok(await focused(approval));
+  assert.ok(await source.isVisible());
+  await page.setViewportSize({ width: 390, height: 680 });
+  await page.waitForFunction(() => document.querySelector("main").inert);
+  await source.press("Control+Alt+a");
+  assert.ok(await panel.isHidden());
+  assert.ok(await focused(approval));
+  assert.equal(await prompt.inputValue(), followUp);
+  assert.equal(fixture.exchanges.length, 1);
+  await page.keyboard.press("Control+Alt+b");
   await checkPreview(mention, "approved contents");
+  await page.setViewportSize({ width: 1121, height: 758 });
   assert.deepEqual(previews, ["/project/src/main.rs"]);
   assert.equal(await prompt.inputValue(), followUp);
   assert.ok(await approval.isVisible());
@@ -242,9 +258,8 @@ test("mention and preview project files locally, cancel old matches and approve 
   // A reference opens today's file, even when the sent message is older.
   await writeFile(join(root, "src", "main.rs"), "binary\0data");
   await mention.click();
-  const panel = page.locator("#file-viewer");
   await panel.getByText("Only UTF-8 text files can be previewed.").waitFor();
-  assert.equal(await page.locator("#file-source").textContent(), "");
+  assert.equal(await source.textContent(), "");
   await panel.getByRole("button", { name: "Back to Files" }).click();
   await panel.getByRole("treeitem", { name: "src", exact: true }).waitFor();
   await page.keyboard.press("Escape");
