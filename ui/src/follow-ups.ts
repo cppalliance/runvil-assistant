@@ -1,5 +1,6 @@
 import type { Picked } from "./attachment";
 import { menuNavigation } from "./menus";
+import { reorderMessages } from "./queue-reorder";
 
 // Capture the contents of the composer at the time the user queued it.
 // The next draft can change independently, including its attachments.
@@ -47,6 +48,10 @@ export class FollowUps {
   }
 }
 
+function summary(message: string) {
+  return message.length > 80 ? message.slice(0, 79) + "…" : message;
+}
+
 function previewMessage(label: HTMLElement, message: string, position: number) {
   const preview = document.createElement("div");
   preview.popover = "auto";
@@ -60,8 +65,7 @@ function previewMessage(label: HTMLElement, message: string, position: number) {
   label.after(preview);
   label.role = "group";
   label.tabIndex = 0;
-  const summary = message.length > 80 ? message.slice(0, 79) + "…" : message;
-  label.setAttribute("aria-label", "Preview queued message " + position.toString() + ": " + summary);
+  label.setAttribute("aria-label", "Preview queued message " + position.toString() + ": " + summary(message));
   let timer: number | undefined;
   let hovering = false;
   const show = (hover: boolean) => {
@@ -124,6 +128,7 @@ export function queueView(
   if (!list || !status || !button) throw new Error("Missing queue controls");
   button.onclick = resume;
   let displayed: readonly Outgoing[] | undefined;
+  let stopReordering: (() => void) | undefined;
   return (queue, idle) => {
     host.hidden = !queue?.messages.length;
     status.hidden = !queue?.paused;
@@ -132,24 +137,31 @@ export function queueView(
     const label = queue?.paused ?? "";
     if (status.textContent !== label) status.textContent = label;
     if (displayed === queue?.messages) return;
+    stopReordering?.();
+    stopReordering = undefined;
     displayed = queue?.messages;
     list.replaceChildren();
     if (!queue) return;
-    queue.messages.forEach((message, index) => {
+    const move = (message: Outgoing, to: number, focus: string) => {
+      queue.move(message, to);
+      refresh();
+      list.children[to]?.querySelector<HTMLButtonElement>(focus)?.focus();
+    };
+    const rows = queue.messages.map((message, index) => {
       const row = template.content.firstElementChild?.cloneNode(true);
       if (!(row instanceof HTMLLIElement)) throw new Error("Missing queued message");
       const text = row.querySelector("span");
-      const remove = row.querySelector("button");
-      if (!text || !remove) throw new Error("Missing queue row controls");
+      const remove = row.querySelector<HTMLButtonElement>(".remove");
+      const grip = row.querySelector<HTMLButtonElement>(".grip");
+      if (!text || !remove || !grip) throw new Error("Missing queue row controls");
       const context = message.files.map(file => file.name);
       if (message.quotes.length) context.push(message.quotes.length.toString() + " selected");
       text.textContent = [...context, message.prompt].join(" · ");
       previewMessage(text, message.prompt, index + 1);
+      grip.hidden = queue.messages.length < 2;
+      grip.setAttribute("aria-label", "Reorder queued message " + (index + 1).toString() + ": " + summary(message.prompt));
       messageActions(row, index, queue.messages.length, to => {
-        if (!row.isConnected) return;
-        queue.move(message, to);
-        refresh();
-        list.children[to]?.querySelector<HTMLButtonElement>("[aria-haspopup]")?.focus();
+        if (row.isConnected) move(message, to, "[aria-haspopup]");
       });
       remove.setAttribute("aria-label", "Delete queued message " + (index + 1).toString());
       remove.onclick = () => {
@@ -159,6 +171,8 @@ export function queueView(
         editor.focus();
       };
       list.append(row);
+      return { row, grip, drop: (to: number) => { move(message, to, ".grip"); } };
     });
+    if (rows.length > 1) stopReordering = reorderMessages(host, rows);
   };
 }

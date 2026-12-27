@@ -14,9 +14,9 @@ and UI checks. No live provider calls. Use `ui/test/<suite>.test.mjs`.
 
 ## Current story
 
-Drag a queued message into place (227463, APJO). Support keyboard pickup,
-move, drop and Escape. Cancel stale drags when a turn finishes. Verify
-the actual send order, keyboard focus, scroll and narrow windows.
+Edit a queued message (227463, 774610, 509236). Remove it for editing
+in the composer. Restore the user's other draft, selection and files.
+Check cancellation, switching chats and a reply finishing while editing.
 
 ## Verified state
 
@@ -32,6 +32,8 @@ See queued-text and target/queued-text.png for 700 ms hover, click and
 Enter previews (227463) with plain text, preserved selection and Escape.
 See queue-menu for Move up/down (227463), focus, order at the provider,
 paused queues and exact anchoring at both widths. See target/queue-menu.png.
+See queue-grip for pointer and keyboard moves, cancellation during
+completion and scrolling (227463, APJO). See target/queue-grip.png.
 
 Image preview has Zoom to fit, presets, arrow and drag panning (uHQz,
 56613 and 182679). See zoom and target/zoom.png for focus, resize and
@@ -75,7 +77,7 @@ See recovery and reconnect suites for interruptions and offline edits.
 Drafts, registered projects and appearance persist locally. Completed
 chats, attachments and quotes stay in memory.
 
-GitHub Actions green through 6e65070. Check 4c94e97, HEAD (queue menu)
+GitHub Actions green through 4c94e97. Check 4f8f751, HEAD (grip)
 and open PRs between changes. No PR at last check. Never wait for CI.
 
 ## VibeLight
@@ -105,6 +107,6 @@ codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png. At 1121 × 758
 CSS pixels, sidebar 250 px, header 34 px, conversation 708 px wide,
 composer 14 px from bottom. Compare both 1121 and 390 wide. Either
 installed Codex bundle works. Check exact icons and fonts. Runvil branding.
-Re-rank after each delivery. Check editing queued follow-ups (774610
-beginEdit, restore prior draft), image copy and practical project context.
+Re-rank after each delivery. Check keyboard recall with an empty composer
+(774610, cK.Y), image copy and practical project context.
 Leave GitHub login until late.

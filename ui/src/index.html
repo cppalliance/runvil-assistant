@@ -174,11 +174,18 @@
           <section id="follow-ups" aria-label="Queued messages" aria-live="polite" hidden>
             <div class="queue-status"><p hidden></p><button type="button" hidden>Resume</button></div>
             <ol></ol>
+            <div class="sr-only" role="status" id="reorder-status"></div>
           </section>
           <template id="follow-up">
             <li class="queued-message">
+              <button type="button" class="grip" hidden aria-description="Press Space to pick up the message, use the arrow keys to move it, then press Space to drop it or Escape to cancel">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor" stroke="none">
+                  <circle cx="9.5" cy="5.5" r="1.5"/><circle cx="9.5" cy="12" r="1.5"/><circle cx="9.5" cy="18.5" r="1.5"/>
+                  <circle cx="14.5" cy="5.5" r="1.5"/><circle cx="14.5" cy="12" r="1.5"/><circle cx="14.5" cy="18.5" r="1.5"/>
+                </g></svg>
+              </button>
               <span></span>
-              <button type="button" title="Delete queued message" class="icon">
+              <button type="button" title="Delete queued message" class="icon remove">
                 <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.75 3.75 8.5 8.5m0-8.5-8.5 8.5"/></svg>
               </button>
               <button type="button" class="icon" aria-label="Queued message actions" aria-haspopup="menu" hidden>

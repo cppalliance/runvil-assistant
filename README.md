@@ -281,7 +281,10 @@ that chat and choose **Queue** or press **Ctrl+Enter**. You can queue up to
 eight messages with their own attachments and selected passages. To read
 clipped text, hover over the message, click it or focus it and press **Enter**.
 Press **Esc** to close the preview. Remove a waiting message with its **×**.
-To change the order, open **…** and choose **Move up** or **Move down**.
+To change the order, drag a message by its six dots or open **…** and
+choose **Move up** or **Move down**. With the handle focused, press
+**Space**, move with the up and down arrows, then press **Space** to drop
+or **Esc** to cancel. Until you drop, the original order still applies.
 Files and passages move with the message. Each starts after the previous
 reply finishes, even if you switch chats. You can keep drafting in either chat.
 
