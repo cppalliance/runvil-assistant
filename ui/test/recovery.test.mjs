@@ -10,10 +10,12 @@ test("recover a committed reply if only its final frame is lost", {
   const { page } = desktop;
   const asks = [];
   const requests = [];
+  const dropped = new Set();
   let release;
   let hold = false;
   await page.routeWebSocket("**/socket", socket => {
     const server = socket.connectToServer();
+    const held = [];
     socket.onMessage(message => {
       const data = JSON.parse(message);
       if (data.kind === "ask") asks.push({ id: data.id, thread: data.thread });
@@ -22,10 +24,16 @@ test("recover a committed reply if only its final frame is lost", {
     });
     server.onMessage(async message => {
       const data = JSON.parse(message);
-      if (data.kind === "answer") {
+      if (data.kind === "answer" && !dropped.has(data.id)) {
+        dropped.add(data.id);
         await Promise.all([socket.close(), server.close()]);
-      } else if (data.kind === "ready" && hold) {
-        release = () => { socket.send(message); };
+      } else if (held.length || (data.kind === "ready" && hold)) {
+        // Preserve ordering when holding back the handshake. A completed
+        // turn now follows Ready on the same stream as an active turn.
+        held.push(message);
+        release = () => {
+          for (const frame of held.splice(0)) socket.send(frame);
+        };
       } else socket.send(message);
     });
   });
@@ -80,5 +88,52 @@ test("recover a committed reply if only its final frame is lost", {
   assert.equal(await page.getByText(/Connection lost/).count(), 0);
   assert.equal(fixture.exchanges.length, 2);
   assert.deepEqual(requests, asks);
+  await desktop.close(true);
+});
+
+test("editing a queued follow-up offline does not restore the running prompt after reconnect", {
+  skip: process.platform !== "win32", timeout: 35000,
+}, async t => {
+  const { fixture, launch } = await session(t);
+  const desktop = await launch();
+  const { page } = desktop;
+  let drop;
+  let release;
+  const hold = new Promise(resolve => { release = resolve; });
+  await page.routeWebSocket("**/socket", socket => {
+    const server = socket.connectToServer();
+    drop = () => Promise.all([socket.close(), server.close()]);
+    socket.onMessage(async message => {
+      if (JSON.parse(message).recover) await hold;
+      server.send(message);
+    });
+  });
+  await page.reload();
+  await page.waitForFunction(() => document.getElementById("connection")?.textContent === "");
+  await chooseModel(page);
+  const prompt = page.getByRole("textbox", { name: "Message" });
+  const queue = page.getByRole("region", { name: "Queued messages" });
+  await prompt.fill("Running prompt");
+  await prompt.press("Enter");
+  await page.locator(".answer").getByText("Hello", { exact: true }).waitFor();
+  await prompt.fill("Queued draft");
+  await prompt.press("Control+Enter");
+  await queue.getByText("Queued draft").waitFor();
+  await drop();
+  await page.getByText("Connection lost. The request may have completed.").waitFor();
+  await queue.getByRole("button", { name: "Queued message actions" }).click();
+  await queue.getByRole("menuitem", { name: "Edit message" }).click();
+  assert.equal(await prompt.inputValue(), "Queued draft");
+  release();
+  await page.waitForFunction(() => document.getElementById("connection")?.textContent === "");
+  assert.equal(await prompt.inputValue(), "Queued draft");
+  await prompt.fill("Revised follow-up");
+  await prompt.press("Control+Enter");
+  await queue.getByText("Revised follow-up").waitFor();
+  assert.equal(await prompt.inputValue(), "");
+  fixture.finish(" finished");
+  await page.locator(".answer").getByText("Hello finished", { exact: true }).waitFor();
+  await queue.getByRole("button", { name: "Resume" }).waitFor();
+  assert.equal(fixture.exchanges.length, 1);
   await desktop.close(true);
 });

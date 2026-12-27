@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Command, Event, Hello, Reply, TurnKey } from "./protocol";
+import type { Command, Event, Hello, Reply } from "./protocol";
 
 declare global {
   interface Window {
@@ -16,7 +16,7 @@ const reply = z.object({
 const message = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("ready"),
-    recovered: reply.nullable(),
+    resume: z.object({ id: z.string(), approval: z.uint32().positive().nullable() }).nullable(),
     projects: z.array(project),
     unsaved: z.boolean(),
     providers: z.array(z.string()),
@@ -77,13 +77,14 @@ const message = z.discriminatedUnion("kind", [
 ]) satisfies z.ZodType<Event>;
 
 type Send = (command: Command) => boolean;
+type Recovery = Pick<Hello, "recover" | "seen">;
 export type Offline = "waiting" | "connecting" | "disconnected";
 
 // Retry only the local handshake. Never buffer commands for a later socket.
 export function connect(
   onEvent: (event: Event) => void,
   onOffline: (state: Offline) => void,
-  recover: () => TurnKey | null,
+  recover: () => Recovery,
 ): { transmit: Send; reconnect: () => void } {
   const delays = [600, 1200, 2400];
   let timer: number | undefined;
@@ -116,14 +117,14 @@ export function connect(
     send = openSocket(receive, closed, recover());
   }
 
-  send = openSocket(receive, closed, null);
+  send = openSocket(receive, closed, { recover: null, seen: 0 });
   return { transmit: command => send?.(command) ?? false, reconnect };
 }
 
 function openSocket(
   onEvent: (event: Event) => void,
   onDisconnect: () => void,
-  recover: TurnKey | null,
+  recovery: Recovery,
 ): Send {
   const socket = new WebSocket(new URL("/socket", location.href));
   let ready = false;
@@ -134,7 +135,7 @@ function openSocket(
       socket.close();
       return;
     }
-    socket.send(JSON.stringify({ token, recover } satisfies Hello));
+    socket.send(JSON.stringify({ token, ...recovery } satisfies Hello));
   };
   socket.onmessage = (frame: MessageEvent<unknown>) => {
     let raw: unknown;

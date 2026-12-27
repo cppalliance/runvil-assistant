@@ -207,12 +207,13 @@ connect or the retries run out, use **Reconnect**. If the app reports
 that it could not open, dismiss the message and launch it again.
 Reconnecting never resends a prompt or repeats a tool decision.
 
-If the server finished but the final reply never reached the window,
-reconnection can recover it. The server keeps one last reply in memory
-and checks both the chat and turn before returning it. Recovery replaces
-the preview and clears an untouched retry draft. It keeps edits made while
-offline. Deleting the chat drops the saved reply. Closing the app ends
-recovery.
+If the connection drops, the current turn keeps running in the app.
+Reconnect to catch up on missed output or see the same unanswered approval.
+If a click never reached the server, the original question returns. Check
+the command and choose again. **Stop** explicitly cancels the turn.
+Queued messages stay paused and edits made offline stay in the composer.
+The server checks both the chat and turn before returning activity. It keeps
+the latest turn in memory until the next request, deletion or app shutdown.
 
 Use **+**, drop files on the chat, or paste files into the composer.
 Select up to eight files together or in batches. Text files must use UTF-8,
@@ -567,5 +568,5 @@ loopback fixture with a temporary credentials directory.
 
 The Rust protocol test compares the generated TypeScript declarations to
 `ui/src/protocol.ts`. After editing the Rust message types, set
-`UPDATE_ASSISTANT_TYPES=1` for `cargo test --locked -p assistant-server
+`UPDATE_ASSISTANT_TYPES=1` for `cargo test --locked -p assistant-protocol
 frontend_contract_is_current` and update the runtime validator.

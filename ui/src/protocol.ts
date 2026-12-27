@@ -1,12 +1,499 @@
-// Generated from assistant-server/src/protocol.rs.
-export type TurnKey = { thread: string, id: string, };
-export type Hello = { token: string, recover: TurnKey | null, };
-export type Reply = { id: string, text: string, partial: boolean, tokens: number | null, window: number | null, };
+// Generated from assistant-protocol/src/lib.rs.
+export type TurnKey = {
+/**
+ * Conversation selected at submission.
+ */
+thread: string,
+/**
+ * Unique request id within that thread.
+ */
+id: string, };
+export type Hello = {
+/**
+ * Per-launch credential, never placed in a URL.
+ */
+token: string,
+/**
+ * Previously active turn, if the window lost its connection.
+ */
+recover: TurnKey | null,
+/**
+ * Number of non-preview turn events already applied by this window.
+ */
+seen: number, };
+export type Reply = {
+/**
+ * Originating turn.
+ */
+id: string,
+/**
+ * Final public answer, replacing streamed previews.
+ */
+text: string,
+/**
+ * Whether generation stopped before a normal end.
+ */
+partial: boolean,
+/**
+ * Last inference usage, when the provider reports it.
+ */
+tokens: number | null,
+/**
+ * Effective context capacity for this deployment.
+ */
+window: number | null, };
 export type Outcome = "completed" | "failed" | "declined";
-export type Project = { id: string, name: string, };
-export type Appearance = { light: boolean, hidePinned: boolean, hideProjects: boolean, pinnedProjects: Array<string>, };
-export type Draft = { text: string, model: string, title: string | null, effort: string | null, project: string | null, pinned: boolean, };
-export type Drafts = { items: Array<Draft>, selected: number | null, appearance: Appearance, };
-export type Attachment = { "kind": "text", name: string, text: string, } | { "kind": "toolFile", name: string, text: string, } | { "kind": "image", data: string, };
-export type Command = { "kind": "inspect", model: string, } | { "kind": "browse", id: string, provider: string, } | { "kind": "cancelBrowse" } | { "kind": "findFiles", id: string, project: string, query: string, } | { "kind": "cancelFindFiles" } | { "kind": "addProject" } | { "kind": "renameProject", id: string, name: string, } | { "kind": "removeProject", id: string, } | { "kind": "remember", drafts: Drafts, } | { "kind": "delete", thread: string, } | { "kind": "ask", thread: string, project: string | null, id: string, model: string, effort: string | null, prompt: string, quotes: Array<string>, files: Array<Attachment>, } | { "kind": "decide", id: string, step: number, allow: boolean, } | { "kind": "stop", id: string, };
-export type Event = { "kind": "fileMatches", id: string, paths: Array<string> | null, } | { "kind": "levels", model: string, levels: Array<string>, } | { "kind": "projectPicked", project: Project | null, failed: boolean, } | { "kind": "projectRenamed", project: Project | null, } | { "kind": "projectRemoved", id: string, removed: boolean, } | { "kind": "ready", recovered: Reply | null, projects: Array<Project>, drafts: Drafts | null, unsaved: boolean, providers: Array<string>, models: { [key in string]?: string }, } | { "kind": "catalog", id: string, models: { [key in string]?: number | null } | null, } | { "kind": "storage", unsaved: boolean, } | { "kind": "deletion", thread: string, removed: boolean, } | { "kind": "review", id: string, step: number, command: string, directory: string, timeoutMs: number, } | { "kind": "passages", id: string, step: number, path: string, query: string, } | { "kind": "grep", id: string, step: number, project: string | null, path: string, pattern: string, options: Array<string>, } | { "kind": "glob", id: string, step: number, project: string, path: string, pattern: string, } | { "kind": "listDir", id: string, step: number, project: string, path: string, ignore: Array<string>, } | { "kind": "read", id: string, step: number, project: string | null, path: string, offset: number | null, limit: number | null, } | { "kind": "blocked", id: string, step: number, reason: string, } | { "kind": "output", id: string, step: number, outcome: Outcome, exit: number | null, text: string, } | { "kind": "update", id: string, text: string, } | { "kind": "preview", id: string, text: string, } | { "kind": "answer" } & Reply | { "kind": "failed", id: string, message: string, } | { "kind": "stopped", id: string, };
+export type Project = {
+/**
+ * Opaque registration id.
+ */
+id: string,
+/**
+ * Display label approved for use in permission dialogs.
+ */
+name: string, };
+export type Appearance = {
+/**
+ * Use the light color scheme.
+ */
+light: boolean,
+/**
+ * Collapse the pinned chats.
+ */
+hidePinned: boolean,
+/**
+ * Collapse project folders.
+ */
+hideProjects: boolean,
+/**
+ * Project identifiers in sidebar order.
+ */
+pinnedProjects: Array<string>, };
+export type Draft = {
+/**
+ * Unsent prompt.
+ */
+text: string,
+/**
+ * Selected Runvil model.
+ */
+model: string,
+/**
+ * Optional name assigned by the user.
+ */
+title: string | null,
+/**
+ * Requested reasoning level.
+ */
+effort: string | null,
+/**
+ * Registered project identifier, if any.
+ */
+project: string | null,
+/**
+ * Whether to show the draft in the pinned list.
+ */
+pinned: boolean, };
+export type Drafts = {
+/**
+ * Unsent chats in display order.
+ */
+items: Array<Draft>,
+/**
+ * Index of the selected draft.
+ */
+selected: number | null,
+/**
+ * Persistent window preferences.
+ */
+appearance: Appearance, };
+export type Attachment = { "kind": "text",
+/**
+ * Display name.
+ */
+name: string,
+/**
+ * Visible text.
+ */
+text: string, } | { "kind": "toolFile",
+/**
+ * Display name.
+ */
+name: string,
+/**
+ * Visible text.
+ */
+text: string, } | { "kind": "image",
+/**
+ * Image data URL.
+ */
+data: string, };
+export type Command = { "kind": "inspect",
+/**
+ * Runvil model selector.
+ */
+model: string, } | { "kind": "browse",
+/**
+ * Identifier of the corresponding request or resource.
+ */
+id: string,
+/**
+ * Configured provider.
+ */
+provider: string, } | { "kind": "cancelBrowse" } | { "kind": "findFiles",
+/**
+ * Identifier of the corresponding request or resource.
+ */
+id: string,
+/**
+ * Project scope for this operation.
+ */
+project: string,
+/**
+ * Search string.
+ */
+query: string, } | { "kind": "cancelFindFiles" } | { "kind": "addProject" } | { "kind": "renameProject",
+/**
+ * Identifier of the corresponding request or resource.
+ */
+id: string,
+/**
+ * Display name.
+ */
+name: string, } | { "kind": "removeProject",
+/**
+ * Identifier of the corresponding request or resource.
+ */
+id: string, } | { "kind": "remember",
+/**
+ * Saved editor state.
+ */
+drafts: Drafts, } | { "kind": "delete",
+/**
+ * Conversation identifier.
+ */
+thread: string, } | { "kind": "ask",
+/**
+ * Conversation identifier.
+ */
+thread: string,
+/**
+ * Project scope for this operation.
+ */
+project: string | null,
+/**
+ * Identifier of the corresponding request or resource.
+ */
+id: string,
+/**
+ * Runvil model selector.
+ */
+model: string,
+/**
+ * Requested reasoning level.
+ */
+effort: string | null,
+/**
+ * User message.
+ */
+prompt: string,
+/**
+ * Quoted excerpts.
+ */
+quotes: Array<string>,
+/**
+ * Explicit input copies.
+ */
+files: Array<Attachment>, } | { "kind": "decide",
+/**
+ * Identifier of the corresponding request or resource.
+ */
+id: string,
+/**
+ * One-based tool step within this turn.
+ */
+step: number,
+/**
+ * Permission for this call only.
+ */
+allow: boolean, } | { "kind": "stop",
+/**
+ * Identifier of the corresponding request or resource.
+ */
+id: string, };
+export type Resume = {
+/**
+ * The matching turn id.
+ */
+id: string,
+/**
+ * An unanswered tool request. A decision never needs to be resent.
+ */
+approval: number | null, };
+export type ServerEvent = { "kind": "fileMatches",
+/**
+ * Identifier of the corresponding request or resource.
+ */
+id: string,
+/**
+ * Matching paths, or null on failure.
+ */
+paths: Array<string> | null, } | { "kind": "levels",
+/**
+ * Runvil model selector.
+ */
+model: string,
+/**
+ * Supported reasoning levels.
+ */
+levels: Array<string>, } | { "kind": "projectPicked",
+/**
+ * Project scope for this operation.
+ */
+project: Project | null,
+/**
+ * Whether registration failed.
+ */
+failed: boolean, } | { "kind": "projectRenamed",
+/**
+ * Project scope for this operation.
+ */
+project: Project | null, } | { "kind": "projectRemoved",
+/**
+ * Identifier of the corresponding request or resource.
+ */
+id: string,
+/**
+ * Whether the resource is now absent.
+ */
+removed: boolean, } | { "kind": "ready",
+/**
+ * Matching turn available for continued delivery.
+ */
+resume: Resume | null,
+/**
+ * Registered workspace labels.
+ */
+projects: Array<Project>,
+/**
+ * Saved editor state.
+ */
+drafts: Drafts | null,
+/**
+ * Whether the latest save failed.
+ */
+unsaved: boolean,
+/**
+ * Configured Runvil providers.
+ */
+providers: Array<string>,
+/**
+ * Model settings reported for this request.
+ */
+models: { [key in string]?: string }, } | { "kind": "catalog",
+/**
+ * Identifier of the corresponding request or resource.
+ */
+id: string,
+/**
+ * Model settings reported for this request.
+ */
+models: { [key in string]?: number | null } | null, } | { "kind": "storage",
+/**
+ * Whether the latest save failed.
+ */
+unsaved: boolean, } | { "kind": "deletion",
+/**
+ * Conversation identifier.
+ */
+thread: string,
+/**
+ * Whether the resource is now absent.
+ */
+removed: boolean, };
+export type TurnEvent = { "kind": "review",
+/**
+ * Identifier of the corresponding request or resource.
+ */
+id: string,
+/**
+ * One-based tool step within this turn.
+ */
+step: number,
+/**
+ * Entire script requiring approval.
+ */
+command: string,
+/**
+ * Requested working directory.
+ */
+directory: string,
+/**
+ * Execution time limit in milliseconds.
+ */
+timeoutMs: number, } | { "kind": "passages",
+/**
+ * Identifier of the corresponding request or resource.
+ */
+id: string,
+/**
+ * One-based tool step within this turn.
+ */
+step: number,
+/**
+ * Selected path.
+ */
+path: string,
+/**
+ * Search string.
+ */
+query: string, } | { "kind": "grep",
+/**
+ * Identifier of the corresponding request or resource.
+ */
+id: string,
+/**
+ * One-based tool step within this turn.
+ */
+step: number,
+/**
+ * Project scope for this operation.
+ */
+project: string | null,
+/**
+ * Selected path.
+ */
+path: string,
+/**
+ * Search pattern.
+ */
+pattern: string,
+/**
+ * Search flags presented for approval.
+ */
+options: Array<string>, } | { "kind": "glob",
+/**
+ * Identifier of the corresponding request or resource.
+ */
+id: string,
+/**
+ * One-based tool step within this turn.
+ */
+step: number,
+/**
+ * Project scope for this operation.
+ */
+project: string,
+/**
+ * Selected path.
+ */
+path: string,
+/**
+ * Search pattern.
+ */
+pattern: string, } | { "kind": "listDir",
+/**
+ * Identifier of the corresponding request or resource.
+ */
+id: string,
+/**
+ * One-based tool step within this turn.
+ */
+step: number,
+/**
+ * Project scope for this operation.
+ */
+project: string,
+/**
+ * Selected path.
+ */
+path: string,
+/**
+ * Excluded entries.
+ */
+ignore: Array<string>, } | { "kind": "read",
+/**
+ * Identifier of the corresponding request or resource.
+ */
+id: string,
+/**
+ * One-based tool step within this turn.
+ */
+step: number,
+/**
+ * Project scope for this operation.
+ */
+project: string | null,
+/**
+ * Selected path.
+ */
+path: string,
+/**
+ * Requested starting line.
+ */
+offset: number | null,
+/**
+ * Requested line count.
+ */
+limit: number | null, } | { "kind": "blocked",
+/**
+ * Identifier of the corresponding request or resource.
+ */
+id: string,
+/**
+ * One-based tool step within this turn.
+ */
+step: number,
+/**
+ * Safe explanation for the user.
+ */
+reason: string, } | { "kind": "output",
+/**
+ * Identifier of the corresponding request or resource.
+ */
+id: string,
+/**
+ * One-based tool step within this turn.
+ */
+step: number,
+/**
+ * Reported execution status.
+ */
+outcome: Outcome,
+/**
+ * Exit code when available.
+ */
+exit: number | null,
+/**
+ * Visible text.
+ */
+text: string, } | { "kind": "update",
+/**
+ * Identifier of the corresponding request or resource.
+ */
+id: string,
+/**
+ * Visible text.
+ */
+text: string, } | { "kind": "preview",
+/**
+ * Identifier of the corresponding request or resource.
+ */
+id: string,
+/**
+ * Visible text.
+ */
+text: string, } | { "kind": "answer" } & Reply | { "kind": "failed",
+/**
+ * Identifier of the corresponding request or resource.
+ */
+id: string,
+/**
+ * User-facing diagnosis.
+ */
+message: string, } | { "kind": "stopped",
+/**
+ * Identifier of the corresponding request or resource.
+ */
+id: string, };
+export type Event = ServerEvent | TurnEvent;

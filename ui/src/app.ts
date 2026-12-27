@@ -29,7 +29,7 @@ import { sidebarOptions } from "./sections";
 import { windowAppearance } from "./appearance";
 import { chatMenu, markUnread, renameDialog, sectionActivity, sidebarRow } from "./sidebar";
 import type { ChatActions } from "./sidebar";
-import type { Event, Reply } from "./protocol";
+import type { Event, Reply, Resume } from "./protocol";
 import { duration, turn } from "./transcript";
 import { contextMeter } from "./context";
 import type { Usage } from "./context";
@@ -114,7 +114,7 @@ function collapsible(heading: HTMLButtonElement, list: HTMLElement) {
   heading.onclick = () => {
     list.hidden = !list.hidden;
     heading.setAttribute("aria-expanded", String(!list.hidden));
-    if (pending) showSectionActivity(pending.chat.button, pending.stopping ? null : pending.approval?.ariaLabel ?? null);
+    if (pending) showSectionActivity(pending.chat.button, pending.view.activity.approval?.ariaLabel ?? null);
   };
 }
 collapsible(recents, chats);
@@ -222,8 +222,9 @@ type Pending = Outgoing & {
   chat: Chat;
   started: number;
   view: ReturnType<typeof turn>;
-  approval?: HTMLElement;
+  retryDraft?: boolean;
   stopping: boolean;
+  seen: number;
 };
 
 let active: Chat | undefined;
@@ -250,7 +251,6 @@ function openFolder() {
 }
 addProject.onclick = openFolder;
 let pending: Pending | undefined;
-let interrupted: { turn: Pending; elapsed: string; restored: boolean } | undefined;
 let online = false;
 let offlineLabel = "Connecting…";
 let defaultModel = "";
@@ -331,7 +331,7 @@ const effort = effortPicker(element("effort", HTMLSelectElement), model => {
 });
 
 function canStopFromEscape() {
-  return pending !== undefined && pending.chat === active && !pending.stopping && !pending.approval;
+  return online && pending !== undefined && pending.chat === active && !pending.stopping && !pending.view.activity.approval;
 }
 
 function refresh() {
@@ -368,7 +368,7 @@ function refresh() {
   modelName.textContent = selector || "Choose model";
   effort.show(online ? selector : "", active?.effort ?? null, running);
   showContext(active && active.usage?.model === active.model ? active.usage : undefined);
-  const approval = stopping ? null : pending?.approval?.ariaLabel ?? null;
+  const approval = pending?.view.activity.approval?.ariaLabel ?? null;
   if (pending) {
     markApproval(pending.chat, approval);
     pending.chat.button.classList.add("running");
@@ -435,9 +435,10 @@ function select(chat?: Chat, project = chat?.project ?? null) {
   transcript.scrollTop = chat?.scroll ?? transcript.scrollHeight;
   syncLatest();
   remember();
-  if (chat && pending?.chat === chat && pending.approval && !pending.stopping) {
-    pending.approval.scrollIntoView({ block: "nearest" });
-    pending.approval.focus({ preventScroll: true });
+  const approval = pending && pending.chat === chat ? pending.view.activity.approval : undefined;
+  if (approval) {
+    approval.scrollIntoView({ block: "nearest" });
+    approval.focus({ preventScroll: true });
   } else {
     prompt.focus();
   }
@@ -590,7 +591,7 @@ function addChat(draft?: Draft): Chat {
 
 prompt.oninput = () => {
   prompt.setCustomValidity("");
-  if (interrupted && interrupted.turn.chat === active) interrupted.restored = false;
+  if (pending && pending.chat === active && !active.queue.editing) delete pending.retryDraft;
   if (!active && prompt.value.trim()) active = addChat();
   if (active) {
     active.history.reset();
@@ -743,13 +744,17 @@ function submit() {
   transcript.scrollTop = transcript.scrollHeight;
 }
 
+function composerContents(chat: Chat): Outgoing {
+  return { prompt: chat.text, files: chat.selection?.files ?? [], quotes: chat.quotes };
+}
+
 function draft(chat: Chat): Outgoing | undefined {
   if (new TextEncoder().encode(chat.text).length > 65536) {
     prompt.setCustomValidity("Shorten your message to 64 KB or less.");
     prompt.reportValidity();
     return;
   }
-  return { prompt: chat.text, files: chat.selection?.files ?? [], quotes: chat.quotes };
+  return composerContents(chat);
 }
 
 function clearDraft(chat: Chat) {
@@ -783,7 +788,7 @@ function loadComposer(chat: Chat, message: Outgoing) {
 function editQueued(message: Outgoing) {
   if (!active || !canEditQueued()) return;
   if (!active.queue.beginEdit(message, {
-    prompt: active.text, files: active.selection?.files ?? [], quotes: active.quotes,
+    ...composerContents(active),
     start: prompt.selectionStart, end: prompt.selectionEnd, direction: prompt.selectionDirection,
   })) return;
   loadComposer(active, message);
@@ -841,7 +846,7 @@ function startTurn(chat: Chat, message: Outgoing): boolean {
   chat.model = model;
   const view = turn(text, model, files, quotes);
   pending = {
-    ...message, id, chat, model, effort: chat.effort, started: performance.now(), view, stopping: false,
+    ...message, id, chat, model, effort: chat.effort, started: performance.now(), view, stopping: false, seen: 0,
   };
   chat.body.append(view.row);
   if (chat === active) {
@@ -859,24 +864,27 @@ function releaseTurn() {
   refresh();
 }
 
-function interrupt(label: string) {
-  if (!pending) return false;
+function restorePrompt(turn: Pending) {
+  const { chat } = turn;
+  if (chat.queue.editing || chat.text || chat.selection || chat.quotes.length) return false;
+  chat.text = turn.prompt;
+  chat.quotes = turn.quotes;
+  if (turn.files.length) chat.selection = { kind: "ready", files: turn.files };
+  if (chat === active) {
+    prompt.value = chat.text;
+    showQuotes();
+  }
+  return true;
+}
+
+function interrupt(label: string, restore = true) {
+  if (!pending) return;
   const { view, chat } = pending;
   chat.queue.pause(pending.stopping || label === "Stopped");
   view.activity.end(label);
   view.finish(label);
-  const restored = !chat.queue.editing && !chat.text && !chat.selection && !chat.quotes.length;
-  if (restored) {
-    chat.text = pending.prompt;
-    chat.quotes = pending.quotes;
-    if (pending.files.length) chat.selection = { kind: "ready", files: pending.files };
-    if (chat === active) {
-      prompt.value = chat.text;
-      showQuotes();
-    }
-  }
+  if (restore) restorePrompt(pending);
   releaseTurn();
-  return restored;
 }
 
 function showReply(turn: Pending, event: Reply, elapsed: string) {
@@ -897,28 +905,45 @@ function showReply(turn: Pending, event: Reply, elapsed: string) {
   if (chat !== active) markUnread(chat.button, true);
 }
 
-function recoverReply(reply: Reply | null) {
-  const lost = interrupted;
-  interrupted = undefined;
-  if (!lost || lost.turn.id !== reply?.id) return;
-  const { turn, elapsed, restored } = lost;
+function retractRetryDraft(turn: Pending) {
+  if (!turn.retryDraft) return;
+  delete turn.retryDraft;
   const { chat } = turn;
-  const follow = chat === active && atBottom() && !find.hasMatch();
-  // Only retract our untouched retry draft. A new edit, quote or selection
-  // while offline belongs to the user, even if the text happens to match.
-  const sameFiles = turn.files.length
-    ? chat.selection?.kind === "ready" && chat.selection.files === turn.files
-    : !chat.selection;
-  if (restored && sameFiles && chat.quotes === turn.quotes && chat.text === turn.prompt) {
-    chat.text = "";
-    chat.quotes = [];
-    delete chat.selection;
-    if (chat === active) {
-      prompt.value = "";
-      showQuotes();
-    }
+  // Editing a queued message temporarily stores the composer behind it.
+  // Retract only the untouched retry, wherever it is now.
+  const { editing } = chat.queue;
+  if (!editing && chat.selection && chat.selection.kind !== "ready") return;
+  const current = editing?.draft ?? composerContents(chat);
+  if (current.prompt !== turn.prompt || current.quotes !== turn.quotes) return;
+  if (turn.files.length ? current.files !== turn.files : current.files.length > 0) return;
+  if (editing) {
+    editing.draft = { prompt: "", files: [], quotes: [], start: 0, end: 0, direction: "none" };
+    return;
   }
-  showReply(turn, reply, elapsed);
+  chat.text = "";
+  chat.quotes = [];
+  delete chat.selection;
+  if (chat === active) {
+    prompt.value = "";
+    showQuotes();
+  }
+}
+
+function resumeTurn(resume: Resume | null) {
+  if (!pending) return;
+  if (!resume || pending.id !== resume.id) {
+    // The prompt was already offered at disconnect and may have been cleared.
+    interrupt("Connection lost. The request may have completed.", false);
+    return;
+  }
+  const { chat, view } = pending;
+  const follow = chat === active && atBottom() && !find.hasMatch();
+  retractRetryDraft(pending);
+  // The server streams any missed items and a fresh preview. Keep the
+  // completed activity nodes and their disclosure state intact.
+  view.answer.replaceChildren();
+  pending.stopping = false;
+  view.activity.resume(resume.approval);
   if (follow) transcript.scrollTop = transcript.scrollHeight;
 }
 
@@ -969,7 +994,7 @@ function receive(event: Event) {
   if (event.kind === "ready") {
     online = true;
     retry.hidden = true;
-    recoverReply(event.recovered);
+    resumeTurn(event.resume);
     catalog.configure(event.providers);
     unsaved = event.unsaved;
     saved = event.models;
@@ -983,6 +1008,7 @@ function receive(event: Event) {
     return;
   }
   if (!pending || event.id !== pending.id) return;
+  if (event.kind !== "preview") pending.seen++;
   const follow = pending.chat === active && atBottom() && !find.hasMatch();
   const { view, started } = pending;
   switch (event.kind) {
@@ -992,20 +1018,21 @@ function receive(event: Event) {
     case "listDir":
     case "read":
     case "review":
-      pending.approval = view.activity.review(event, allow => {
-        if (!pending || pending.id !== event.id || pending.stopping) return false;
+      view.activity.review(event, allow => {
+        if (!pending || pending.id !== event.id || pending.stopping || !online) return false;
         const ok = transmit({ kind: "decide", id: event.id, step: event.step, allow });
         if (ok) {
-          delete pending.approval;
           refresh();
           prompt.focus();
         }
         return ok;
       });
+      if (pending.stopping) view.activity.stop();
       refresh();
       break;
     case "output":
       view.activity.output(event);
+      refresh();
       break;
     case "blocked":
       view.activity.blocked(event.reason);
@@ -1047,18 +1074,18 @@ function disconnected(state: Offline) {
     deletion.disconnected();
     removeProject.disconnected();
     if (pending) {
-      const turn = pending;
-      const elapsed = duration(turn.started);
-      const restored = interrupt("Connection lost. The request may have completed.");
-      interrupted = { turn, elapsed, restored };
+      pending.chat.queue.pause(pending.stopping);
+      pending.view.activity.suspend();
+      pending.retryDraft = restorePrompt(pending);
     }
   }
   refresh();
 }
 
-const { transmit, reconnect } = connect(receive, disconnected, () => interrupted
-  ? { thread: interrupted.turn.chat.id, id: interrupted.turn.id }
-  : null);
+const { transmit, reconnect } = connect(receive, disconnected, () => ({
+  recover: pending ? { thread: pending.chat.id, id: pending.id } : null,
+  seen: pending?.seen ?? 0,
+}));
 retry.onclick = () => {
   reconnect();
   prompt.focus();
@@ -1226,7 +1253,7 @@ document.addEventListener("keydown", event => {
     } else if (previous || next) {
       event.preventDefault();
       moveInSidebar(previous);
-    } else if (event.code === "KeyA" && pending?.approval && !pending.stopping) {
+    } else if (event.code === "KeyA" && pending?.view.activity.approval) {
       event.preventDefault();
       select(pending.chat);
     }

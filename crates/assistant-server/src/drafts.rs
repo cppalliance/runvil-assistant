@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use tempfile::NamedTempFile;
 use tokio::sync::watch;
 
-use crate::protocol::{Appearance, Draft, Drafts, Project};
+use assistant_protocol::{Appearance, Draft, Drafts, Project};
 
 const LIMIT: u64 = 1024 * 1024;
 

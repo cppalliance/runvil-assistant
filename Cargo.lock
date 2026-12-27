@@ -151,10 +151,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "assistant-protocol"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "ts-rs",
+]
+
+[[package]]
 name = "assistant-server"
 version = "0.1.0"
 dependencies = [
  "assistant-chat",
+ "assistant-protocol",
+ "assistant-threads",
  "axum",
  "futures-util",
  "serde",
@@ -162,8 +172,16 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-tungstenite",
- "ts-rs",
  "uuid",
+]
+
+[[package]]
+name = "assistant-threads"
+version = "0.1.0"
+dependencies = [
+ "assistant-chat",
+ "assistant-protocol",
+ "tokio",
 ]
 
 [[package]]

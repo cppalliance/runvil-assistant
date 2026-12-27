@@ -166,6 +166,80 @@ async fn project_server(root: &std::path::Path) -> Server {
 
 type Socket = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<TcpStream>>;
 
+#[tokio::test]
+async fn reconnect_only_returns_the_matching_turn_and_forget_removes_it() {
+    time::timeout(Duration::from_secs(12), async {
+        let server = Server::bind().await.unwrap();
+        let origin = server.origin();
+        let token = server.window_token();
+        let (stop, stopped) = oneshot::channel();
+        let task = tokio::spawn(server.serve(async move { stopped.await.unwrap() }));
+        let address = origin.strip_prefix("http://").unwrap();
+        let mut socket = authenticated_window(address, &origin, &token).await;
+        // Invalid local input completes deterministically without a provider.
+        socket
+            .send(Message::text(
+                r#"{"kind":"ask","thread":"chat","id":"a","prompt":"","model":" "}"#,
+            ))
+            .await
+            .unwrap();
+        let original = frame(&mut socket).await;
+        assert_eq!(original["kind"], "failed");
+        socket.close(None).await.unwrap();
+
+        for (thread, id, seen, expected) in [
+            ("other", "a", 0, false),
+            ("chat", "b", 0, false),
+            ("chat", "a", 2, false),
+            ("chat", "a", 0, true),
+            ("chat", "a", 0, false),
+        ] {
+            let mut request = format!("ws://{address}/socket")
+                .into_client_request()
+                .unwrap();
+            request
+                .headers_mut()
+                .insert("origin", origin.parse().unwrap());
+            let (mut socket, _) = tokio_tungstenite::connect_async(request).await.unwrap();
+            socket
+                .send(Message::text(
+                    serde_json::json!({
+                        "token": token, "recover": {"thread": thread, "id": id}, "seen": seen,
+                    })
+                    .to_string(),
+                ))
+                .await
+                .unwrap();
+            let ready = frame(&mut socket).await;
+            assert_eq!(ready["kind"], "ready");
+            if expected {
+                assert_eq!(
+                    ready["resume"],
+                    serde_json::json!({"id":"a", "approval":null})
+                );
+                assert_eq!(frame(&mut socket).await, original);
+                socket
+                    .send(Message::text(r#"{"kind":"delete","thread":"chat"}"#))
+                    .await
+                    .unwrap();
+                assert_eq!(frame(&mut socket).await["removed"], true);
+            } else {
+                assert!(ready["resume"].is_null());
+            }
+            socket.close(None).await.unwrap();
+        }
+        stop.send(()).unwrap();
+        task.await.unwrap().unwrap();
+    })
+    .await
+    .unwrap();
+}
+
+async fn frame(socket: &mut Socket) -> serde_json::Value {
+    let text = socket.next().await.unwrap().unwrap().into_text().unwrap();
+    serde_json::from_str(&text).unwrap()
+}
+
 async fn authenticated_window(address: &str, origin: &str, token: &str) -> Socket {
     let url = format!("ws://{address}/socket");
     for bad in [None, Some("http://example.org"), Some("http://127.0.0.1:0")] {
@@ -204,7 +278,7 @@ async fn authenticated_window(address: &str, origin: &str, token: &str) -> Socke
     let ready = socket.next().await.unwrap().unwrap().into_text().unwrap();
     let event: serde_json::Value = serde_json::from_str(&ready).unwrap();
     assert_eq!(event["kind"], "ready");
-    assert!(event["recovered"].is_null());
+    assert_eq!(event.get("resume"), Some(&serde_json::Value::Null));
     assert_eq!(event["projects"], serde_json::json!([]));
     socket
 }

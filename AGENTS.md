@@ -54,12 +54,66 @@ Keep decisions in progress, priorities and handoffs in the tracked root
 `design-and-review.mdc`. Apply them to **every interface** in every language,
 including Rust, TypeScript, plugins, protocols, build tools and the GUI.
 
+## Highest priority — Codex harness architecture
+
+**Codex is the architectural and behavioral specification. Runvil is the
+implementation foundation.** Audit the existing harness before building
+more features on it. Resolve architectural mismatches before adding work
+that depends on them. Recheck each new or changed boundary against Codex.
+
+1. Start with the user interaction and predict how it behaves on success,
+   interruption and recovery. Trace it through the read-only local clone
+   at `../codex` (`C:\Users\Vinnie\cursor\codex`, [upstream](https://github.com/openai/codex)).
+   Use `codex-rs/core` for orchestration, `codex-rs/app-server` for session
+   lifetimes and `codex-rs/app-server-protocol` for messages and events.
+   Check the integration tests in `codex-rs/app-server/tests/suite/v2`.
+2. Use [Unlocking the Codex harness](https://openai.com/index/unlocking-the-codex-harness/)
+   for the reasoning behind the server and client responsibilities. Use
+   [Unrolling the Codex agent loop](https://openai.com/index/unrolling-the-codex-agent-loop/)
+   for prompt construction, tool calls, context management and caching.
+3. Implement the same responsibilities, state transitions and observable
+   behavior independently in Rust. **Do not depend on Codex crates**, vendor
+   their code or require a Codex checkout to build, test or run. Use the
+   reference tests to design our own checks. Explain necessary differences
+   with a concrete user or Runvil constraint and a test for the outcome.
+
+Keep inference provider agnostic. Use Runvil's model, message, capability
+and plugin abstractions. Derive available behavior from the selected
+provider's capabilities. Keep provider-specific authentication, wire formats
+and model assumptions out of the shared harness and UI.
+
+### Conversation lifecycle
+
+- A **thread** is the durable conversation. Rust owns its history and active
+  work independently of a window or socket. A **turn** is one unit of work
+  initiated by user input. Its ordered, typed **items** include messages,
+  tool calls, approval requests and diffs. Preserve stable identities through
+  streaming, cancellation and resume.
+- Use a bidirectional application protocol over the existing WebSocket.
+  Translate internal events into UI updates for start, incremental changes
+  and completion. Support server requests for decisions. The UI renders
+  these events and sends user actions. Keep tool execution in Rust.
+- Treat disconnect and explicit Stop as distinct actions. On reconnect,
+  restore the current turn, unfinished items and outstanding questions.
+  Show the same pending approval with its original identity. Never resubmit
+  a prompt, replay a decision or execute a tool again just to rebuild the UI.
+- Use the Runvil MCP client to connect the harness to tools. The harness
+  checks permissions before dispatching a call through a plugin. For progressive
+  tool discovery, consult `../lean/crates-engine/runvil-engine/` read-only
+  alongside Codex's `codex-rs/core/src/mcp_tool_exposure.rs`. Let the model
+  find relevant tools on demand. Discovery alone grants no permission.
+
 ## Codex is the product specification
 
-Reproduce the look and behavior of the working Codex desktop app exactly,
-one interaction at a time. Implement it independently in the stack below.
+For in-scope features, reproduce the look and behavior of the working Codex
+desktop app exactly, one interaction at a time. Keep Runvil branding.
+Use [ChatGPT Learn](https://learn.chatgpt.com/docs/features) for feature
+descriptions and intended workflows alongside the local references.
 **When in doubt, look in the Codex bundle.** Let Codex answer routine design
 questions, including what appears on first launch and what happens on return.
+
+**Out of scope** are Dots (including ChatGPT Dots), ChatGPT Spaces, Pets,
+Codex Micro and Sites. Skip them even when they appear in a reference.
 
 1. Start with the visible control. Record what you think it does, then try it
    in Codex. Observe the states before, during and after the action, including
@@ -132,12 +186,21 @@ story, its observable acceptance criteria, the last verified state, the next
 action, open decisions or blockers, and a short ranked list of other outcomes.
 Delete completed work, stale guesses and superseded plans. Git holds the history.
 
-After each story, whenever priorities change and periodically during longer
-work, reconsider the remaining user journeys. **Do the easiest high-value
-features first.** Weigh benefit, frequency and what each unlocks against
-implementation and verification effort. Choose a small useful result that can
-ship on its own. Defer expensive integrations until a priority story needs them.
-Keep speculative infrastructure out of the current story.
+After addressing the architectural prerequisites, prioritize Codex agent
+loop parity. **Land one UI feature for every two agent-loop features.**
+When a UI feature gates agent work, deliver it first and count it toward
+that balance. Track delivered features in `todo.md` across handoffs.
+Count user-visible outcomes, independent of how many commits they took.
+
+- For the loop, prioritize context enrichment, steering, tool calls and
+  results, compaction and efficient inference. Expand Runvil plugin coverage,
+  especially the MCP client and progressive tool discovery.
+- For the UI, prioritize project file access through `@` mentions and the
+  right-side panel's folder view, Markdown previews and diffs. Selecting a
+  filename grants no access to its contents.
+- Within those priorities, choose the easiest high-value outcome that can
+  ship on its own. Re-rank after each story, when priorities change and
+  periodically during longer work. Defer GitHub sign-in until late.
 
 ## Architecture and ownership
 
@@ -162,12 +225,25 @@ missing service here.
   owner's inference implementation through a narrow adapter. Tools execute via
   plugins. Keep provider and plugin details behind those boundaries. Never infer
   that a tool succeeded from a closed socket or a finished animation.
-- **Crates.** Keep the desktop entry point small. Isolate the server so it can
-  run under tests without a window. Keep the harness independent of Tauri,
-  Axum and the DOM. Extract crates when they enforce dependency direction,
-  isolate a heavy dependency or support independent testing or reuse. Use
-  focused private modules within each. Keep the workspace graph shallow and
-  acyclic. Introduce each boundary when its first real caller needs it.
+
+### Strong crate decomposition
+
+Keep crates small and cohesive. Give each crate one responsibility you can
+state in a sentence, a narrow public API and tests for the decisions it owns.
+Split unrelated responsibilities early, before a server, harness or shared
+utility crate becomes a catch-all. Keep details that change together in
+private modules. Keep dependencies shallow and acyclic.
+
+Look at `../codex/codex-rs/` for ideas. For example, `app-server-protocol`
+defines messages, `app-server-transport` handles connections and `thread-store`
+abstracts persistence. Adopt the separation of responsibilities. Choose our
+crate boundaries from real Runvil Assistant callers and dependencies. Avoid
+reproducing Codex's crate layout or internal machinery wholesale.
+
+Keep the desktop entry point small. Test the server without a window and
+the harness without Tauri, Axum or the DOM. When reviewing a boundary, try
+changing one policy. A change to how threads are stored should leave the
+WebSocket transport and inference adapter untouched.
 
 ## Delivery and data
 

@@ -1,26 +1,10 @@
 //! Keep returned answers, including partial text. Dropping an unfinished request discards its prompt.
 
-use std::collections::BTreeMap;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
-
-use crate::{Activity, ModelSettings, Question, activity};
 use assistant_plugins::Tools;
-use runvil_keys::KeyStore;
-use runvil_types::{Error, ErrorCode, InferenceStopReason, Message, StreamDelta};
+use runvil_types::Message;
 use tokio::sync::mpsc;
 
-/// Saved role names and model selectors. Reading the settings does not
-/// contact providers or load their API keys. Empty settings leave manual
-/// selection available.
-pub async fn saved_models() -> BTreeMap<String, String> {
-    tokio::task::spawn_blocking(|| KeyStore::open_default().roles())
-        .await
-        .ok()
-        .and_then(Result::ok)
-        .unwrap_or_default()
-}
+use crate::{Activity, ModelSettings, Question, inference::Inference, turn};
 
 /// History for one chat in the current desktop session.
 #[derive(Default)]
@@ -40,37 +24,6 @@ pub struct Answer {
     pub tokens: Option<u32>,
     /// Effective context window in tokens, if known for this deployment.
     pub window: Option<u32>,
-}
-
-const TIMEOUT: &str = "The model timed out. The provider may have processed the request.";
-
-// Only fixed messages cross the socket. Runvil's diagnostic can include
-// provider response bodies, URLs, or fragments of the original prompt.
-fn request_failure(error: &Error) -> &'static str {
-    if error.provider_rejection_status().is_some() {
-        return "The provider denied access. Check your credentials and model access in Runvil.";
-    }
-    match error.code {
-        ErrorCode::ContextOverflow | ErrorCode::ContextExhausted => {
-            "This chat reached the model’s context limit. Shorten your request, choose a model with a larger context window or start a new chat."
-        }
-        ErrorCode::QuotaExhausted => {
-            "You’ve reached the provider’s usage limit. Check your quota or choose another provider."
-        }
-        ErrorCode::RateLimited => "The provider is rate limiting requests. Try again later.",
-        ErrorCode::Overloaded => "The provider is at capacity. Try again later or switch models.",
-        ErrorCode::Refused => {
-            "The provider declined this request. Revise your message before trying again."
-        }
-        ErrorCode::Timeout => TIMEOUT,
-        ErrorCode::Transport => {
-            "The connection to the provider failed. Check your connection before trying again."
-        }
-        ErrorCode::Rejected => {
-            "The model request failed. Check your message, attachments and model settings."
-        }
-        _ => "The model request failed. Check your connection and model settings.",
-    }
 }
 
 impl Conversation {
@@ -94,98 +47,141 @@ impl Conversation {
     ) -> Result<Answer, &'static str> {
         let project = question.project.take();
         let (message, snapshot) = question.prepare()?;
-        let (model, options) = settings.open().await?;
+        let model = settings.open().await?;
+        let tools = Tools::open(&snapshot, project).await?;
+        self.run(message, model, tools, progress).await
+    }
 
+    async fn run(
+        &mut self,
+        message: Message,
+        model: impl Inference,
+        tools: Tools,
+        progress: mpsc::Sender<Activity>,
+    ) -> Result<Answer, &'static str> {
+        // Only a returned answer commits the prompt and all its tool exchanges.
         let mut messages = self.history.clone();
         messages.push(message);
-        let tools = Tools::open(&snapshot, project).await?;
-        let mut step = 0;
-        loop {
-            let events = progress.clone();
-            let saturated = AtomicBool::new(false);
-            let request = model
-                .infer(&messages)
-                .options(options.clone())
-                .tools(tools.offers())
-                .on_event(Arc::new(move |event| {
-                    // Stop sending previews on overflow. The authoritative response
-                    // replaces them, and tool decisions always use a reliable send.
-                    if let Some(StreamDelta::Text(text)) = event.into_delta()
-                        && !text.is_empty()
-                        && !saturated.load(Ordering::Relaxed)
-                        && events.try_send(Activity::Preview(text)).is_err()
-                    {
-                        saturated.store(true, Ordering::Relaxed);
-                    }
-                }));
-            let response = tokio::time::timeout(Duration::from_secs(300), request)
-                .await
-                .map_err(|_| TIMEOUT)?
-                .map_err(|error| request_failure(&error))?;
-            let calls = response.pending_calls();
-            if !calls.is_empty() {
-                progress
-                    .send(Activity::Update(response.visible_text()))
-                    .await
-                    .map_err(|_| "Progress could not be displayed.")?;
-            }
-            let mut replies = Vec::with_capacity(calls.len());
-            for call in calls {
-                if step == 12 {
-                    return Err("Tool limit reached. Try a smaller task.");
-                }
-                step += 1;
-                replies.push(activity::review(&progress, &tools, call, step).await?);
-            }
-            let finished = replies.is_empty();
-            messages.extend(
-                response
-                    .exchange(replies)
-                    .map_err(|_| "The model returned an invalid tool request.")?,
-            );
-            if finished {
-                let text = response.visible_text();
-                if text.trim().is_empty() {
-                    return Err("The model returned no visible answer.");
-                }
-                let partial = !matches!(response.stop_reason(), InferenceStopReason::Stop);
-                self.history = messages;
-                // Intermediate requests share the prompt. Summing them would
-                // give cumulative usage instead of the size of this context.
-                return Ok(Answer {
-                    text,
-                    partial,
-                    tokens: response.usage().map(|usage| usage.total_tokens),
-                    window: model.model_info().context.map(std::num::NonZeroU32::get),
-                });
-            }
-        }
+        let answer = turn::run(&mut messages, model, tools, progress).await?;
+        self.history = messages;
+        Ok(answer)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use assistant_plugins::Snapshot;
+    use runvil_types::{
+        InferenceResponse, InferenceStopReason, MessageRole, ToolCall, ToolExecutor, ToolOffer,
+    };
+    use tokio::sync::oneshot;
+
     use super::*;
 
-    #[test]
-    fn recovery_guidance_uses_codes_without_repeating_provider_text() {
-        for (code, advice) in [
-            (ErrorCode::ContextOverflow, "context limit"),
-            (ErrorCode::ContextExhausted, "context limit"),
-            (ErrorCode::QuotaExhausted, "quota"),
-            (ErrorCode::RateLimited, "later"),
-            (ErrorCode::Overloaded, "switch models"),
-            (ErrorCode::Refused, "Revise"),
-            (ErrorCode::Timeout, "may have processed"),
-            (ErrorCode::Transport, "connection"),
-            (ErrorCode::Rejected, "attachments"),
-            (ErrorCode::Unavailable, "settings"),
-        ] {
-            let error = Error::from_text(code, "private provider text containing context length");
-            let message = request_failure(&error);
-            assert!(message.contains(advice));
-            assert!(!message.contains("private"));
+    struct SingleResponse(Option<InferenceResponse>);
+
+    impl Inference for SingleResponse {
+        fn window(&self) -> Option<u32> {
+            Some(8192)
         }
+
+        fn request(
+            &mut self,
+            messages: &[Message],
+            _offers: &[ToolOffer],
+            _progress: &mpsc::Sender<Activity>,
+        ) -> impl Future<Output = Result<InferenceResponse, &'static str>> {
+            if self.0.is_none() {
+                assert_eq!(messages.last().unwrap().role(), MessageRole::Tool);
+            }
+            std::future::ready(self.0.take().ok_or("Inference failed."))
+        }
+    }
+
+    fn shell_request() -> SingleResponse {
+        let call = ToolCall {
+            id: "first".into(),
+            name: "Shell".into(),
+            arguments: [("command".to_owned(), "pwd".into())].into_iter().collect(),
+            executor: ToolExecutor::Client,
+        };
+        SingleResponse(Some(
+            InferenceResponse::tool_calls("test", vec![call]).unwrap(),
+        ))
+    }
+
+    async fn review(rx: &mut mpsc::Receiver<Activity>) -> oneshot::Sender<bool> {
+        assert!(matches!(rx.recv().await, Some(Activity::Update(_))));
+        let Some(Activity::Review {
+            step: 1, decision, ..
+        }) = rx.recv().await
+        else {
+            panic!("expected review");
+        };
+        decision
+    }
+
+    #[tokio::test]
+    async fn stopping_at_review_discards_the_prompt_and_invalidates_the_decision() {
+        let previous = vec![Message::user("First"), Message::assistant("Done")];
+        let mut chat = Conversation {
+            history: previous.clone(),
+        };
+        let tools = Tools::open(&Snapshot::default(), None).await.unwrap();
+        let (tx, mut rx) = mpsc::channel(2);
+        let decision = tokio::select! {
+            result = chat.run(Message::user("Second"), shell_request(), tools, tx) => {
+                panic!("finished before approval: {result:?}");
+            }
+            decision = review(&mut rx) => decision,
+        };
+        assert!(decision.send(true).is_err());
+        assert!(rx.try_recv().is_err());
+        assert_eq!(chat.history, previous);
+    }
+
+    #[tokio::test]
+    async fn failed_followup_discards_tool_exchanges_but_keeps_the_last_partial_answer() {
+        let mut chat = Conversation::default();
+        let partial = InferenceResponse::new(
+            "test",
+            vec![Message::assistant("Part")],
+            InferenceStopReason::Length,
+        )
+        .unwrap();
+        let tools = Tools::open(&Snapshot::default(), None).await.unwrap();
+        let answer = chat
+            .run(
+                Message::user("First"),
+                SingleResponse(Some(partial)),
+                tools,
+                mpsc::channel(1).0,
+            )
+            .await
+            .unwrap();
+        assert!(answer.partial);
+        assert_eq!(answer.window, Some(8192));
+
+        let tools = Tools::open(&Snapshot::default(), None).await.unwrap();
+        let (tx, mut rx) = mpsc::channel(1);
+        let turn = chat.run(Message::user("Second"), shell_request(), tools, tx);
+        let decline = async {
+            review(&mut rx).await.send(false).unwrap();
+            assert!(matches!(
+                rx.recv().await,
+                Some(Activity::Output {
+                    step: 1,
+                    approved: false,
+                    ..
+                })
+            ));
+        };
+        let (result, ()) = tokio::join!(turn, decline);
+        assert_eq!(result.unwrap_err(), "Inference failed.");
+        assert_eq!(
+            chat.history,
+            [Message::user("First"), Message::assistant("Part")]
+        );
     }
 
     #[tokio::test]

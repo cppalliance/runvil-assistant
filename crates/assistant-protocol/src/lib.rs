@@ -1,0 +1,513 @@
+//! The wire contract for the embedded chat client.
+
+use serde::{Deserialize, Serialize};
+
+/// First frame from the authorized webview.
+#[derive(Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub struct Hello {
+    /// Per-launch credential, never placed in a URL.
+    pub token: String,
+    /// Previously active turn, if the window lost its connection.
+    pub recover: Option<TurnKey>,
+    #[serde(default)]
+    /// Number of non-preview turn events already applied by this window.
+    pub seen: u32,
+}
+
+/// Identity of a turn within a conversation.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub struct TurnKey {
+    /// Conversation selected at submission.
+    pub thread: String,
+    /// Unique request id within that thread.
+    pub id: String,
+}
+
+/// The authoritative visible answer, including partial completions.
+#[derive(Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Reply {
+    /// Originating turn.
+    pub id: String,
+    /// Final public answer, replacing streamed previews.
+    pub text: String,
+    /// Whether generation stopped before a normal end.
+    pub partial: bool,
+    /// Last inference usage, when the provider reports it.
+    pub tokens: Option<u32>,
+    /// Effective context capacity for this deployment.
+    pub window: Option<u32>,
+}
+
+/// Unsent text and its composer settings.
+#[derive(Clone, Deserialize, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub struct Draft {
+    /// Unsent prompt.
+    pub text: String,
+    /// Selected Runvil model.
+    pub model: String,
+    /// Optional name assigned by the user.
+    pub title: Option<String>,
+    /// Requested reasoning level.
+    pub effort: Option<String>,
+    /// Registered project identifier, if any.
+    pub project: Option<String>,
+    #[serde(default)]
+    /// Whether to show the draft in the pinned list.
+    pub pinned: bool,
+}
+
+/// Window preferences saved alongside drafts.
+#[derive(Clone, Default, Deserialize, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub struct Appearance {
+    /// Use the light color scheme.
+    pub light: bool,
+    /// Collapse the pinned chats.
+    pub hide_pinned: bool,
+    /// Collapse project folders.
+    pub hide_projects: bool,
+    /// Project identifiers in sidebar order.
+    pub pinned_projects: Vec<String>,
+}
+
+/// The saved workspace summary, excluding attachment contents.
+#[derive(Clone, Default, Deserialize, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub struct Drafts {
+    /// Unsent chats in display order.
+    pub items: Vec<Draft>,
+    /// Index of the selected draft.
+    pub selected: Option<u32>,
+    #[serde(default)]
+    /// Persistent window preferences.
+    pub appearance: Appearance,
+}
+
+/// An opaque project handle with a display name. Paths stay in Rust.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Project {
+    /// Opaque registration id.
+    pub id: String,
+    /// Display label approved for use in permission dialogs.
+    pub name: String,
+}
+
+/// An explicit in-memory copy sent with a prompt.
+#[derive(Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Attachment {
+    /// Include a text copy directly in the model input.
+    Text {
+        /// Display name.
+        name: String,
+        /// Visible text.
+        text: String,
+    },
+    /// Share only the name until a tool is approved.
+    ToolFile {
+        /// Display name.
+        name: String,
+        /// Visible text.
+        text: String,
+    },
+    /// Include inline image data.
+    Image {
+        /// Image data URL.
+        data: String,
+    },
+}
+
+/// Requests from the UI after the authenticated handshake.
+#[derive(Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Command {
+    /// Inspect reasoning levels for one model.
+    Inspect {
+        /// Runvil model selector.
+        model: String,
+    },
+    /// Fetch models for a provider.
+    Browse {
+        /// Identifier of the corresponding request or resource.
+        id: String,
+        /// Configured provider.
+        provider: String,
+    },
+    /// Cancel the pending catalog request.
+    CancelBrowse,
+    /// Search file names in the selected project.
+    FindFiles {
+        /// Identifier of the corresponding request or resource.
+        id: String,
+        /// Project scope for this operation.
+        project: String,
+        /// Search string.
+        query: String,
+    },
+    /// Stop searching for mentions.
+    CancelFindFiles,
+    /// Ask the user to choose a folder.
+    AddProject,
+    /// Change the display label without touching the folder.
+    RenameProject {
+        /// Identifier of the corresponding request or resource.
+        id: String,
+        /// Display name.
+        name: String,
+    },
+    /// Unregister a folder without deleting files.
+    RemoveProject {
+        /// Identifier of the corresponding request or resource.
+        id: String,
+    },
+    /// Replace the saved draft snapshot.
+    Remember {
+        /// Saved editor state.
+        drafts: Drafts,
+    },
+    /// Forget a conversation and its replay data.
+    Delete {
+        /// Conversation identifier.
+        thread: String,
+    },
+    /// Submit a fresh turn.
+    Ask {
+        /// Conversation identifier.
+        thread: String,
+        /// Project scope for this operation.
+        project: Option<String>,
+        /// Identifier of the corresponding request or resource.
+        id: String,
+        /// Runvil model selector.
+        model: String,
+        /// Requested reasoning level.
+        effort: Option<String>,
+        /// User message.
+        prompt: String,
+        #[serde(default)]
+        /// Quoted excerpts.
+        quotes: Vec<String>,
+        #[serde(default)]
+        /// Explicit input copies.
+        files: Vec<Attachment>,
+    },
+    /// Answer a single outstanding approval.
+    Decide {
+        /// Identifier of the corresponding request or resource.
+        id: String,
+        /// One-based tool step within this turn.
+        step: u32,
+        /// Permission for this call only.
+        allow: bool,
+    },
+    /// Cancel one turn explicitly.
+    Stop {
+        /// Identifier of the corresponding request or resource.
+        id: String,
+    },
+}
+
+/// Reported tool result after approval or denial.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum Outcome {
+    /// The plugin returned normally.
+    Completed,
+    /// The operation ended with an error.
+    Failed,
+    /// The user denied execution.
+    Declined,
+}
+
+/// Session and workspace updates independent of turn progress.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ServerEvent {
+    /// Results for a local mention search.
+    FileMatches {
+        /// Identifier of the corresponding request or resource.
+        id: String,
+        /// Matching paths, or null on failure.
+        paths: Option<Vec<String>>,
+    },
+    /// Available reasoning options for the model.
+    Levels {
+        /// Runvil model selector.
+        model: String,
+        /// Supported reasoning levels.
+        levels: Vec<String>,
+    },
+    /// Result of the native directory picker.
+    ProjectPicked {
+        /// Project scope for this operation.
+        project: Option<Project>,
+        /// Whether registration failed.
+        failed: bool,
+    },
+    /// Result of changing a display label.
+    ProjectRenamed {
+        /// Project scope for this operation.
+        project: Option<Project>,
+    },
+    /// Result of unregistering a folder.
+    ProjectRemoved {
+        /// Identifier of the corresponding request or resource.
+        id: String,
+        /// Whether the resource is now absent.
+        removed: bool,
+    },
+    /// Authentication succeeded. Missed activity follows this frame.
+    Ready {
+        /// Matching turn available for continued delivery.
+        resume: Option<Resume>,
+        /// Registered workspace labels.
+        projects: Vec<Project>,
+        /// Saved editor state.
+        drafts: Option<Drafts>,
+        /// Whether the latest save failed.
+        unsaved: bool,
+        /// Configured Runvil providers.
+        providers: Vec<String>,
+        /// Model settings reported for this request.
+        models: std::collections::BTreeMap<String, String>,
+    },
+    /// Provider model list or a failed lookup.
+    Catalog {
+        /// Identifier of the corresponding request or resource.
+        id: String,
+        /// Model settings reported for this request.
+        models: Option<std::collections::BTreeMap<String, Option<u32>>>,
+    },
+    /// An update about the last draft save.
+    Storage {
+        /// Whether the latest save failed.
+        unsaved: bool,
+    },
+    /// Result of forgetting a thread.
+    Deletion {
+        /// Conversation identifier.
+        thread: String,
+        /// Whether the resource is now absent.
+        removed: bool,
+    },
+}
+
+/// A matching turn can continue delivering events on the new connection.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Resume {
+    /// The matching turn id.
+    pub id: String,
+    /// An unanswered tool request. A decision never needs to be resent.
+    pub approval: Option<u32>,
+}
+
+/// Ordered public events for one turn. Preview text is provisional.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum TurnEvent {
+    /// Request shell execution in the private workspace.
+    Review {
+        /// Identifier of the corresponding request or resource.
+        id: String,
+        /// One-based tool step within this turn.
+        step: u32,
+        /// Entire script requiring approval.
+        command: String,
+        /// Requested working directory.
+        directory: String,
+        #[serde(rename = "timeoutMs")]
+        /// Execution time limit in milliseconds.
+        timeout_ms: u32,
+    },
+    /// Request passage retrieval from an attachment.
+    Passages {
+        /// Identifier of the corresponding request or resource.
+        id: String,
+        /// One-based tool step within this turn.
+        step: u32,
+        /// Selected path.
+        path: String,
+        /// Search string.
+        query: String,
+    },
+    /// Request content search in the specified scope.
+    Grep {
+        /// Identifier of the corresponding request or resource.
+        id: String,
+        /// One-based tool step within this turn.
+        step: u32,
+        /// Project scope for this operation.
+        project: Option<String>,
+        /// Selected path.
+        path: String,
+        /// Search pattern.
+        pattern: String,
+        /// Search flags presented for approval.
+        options: Vec<String>,
+    },
+    /// Request a file name search.
+    Glob {
+        /// Identifier of the corresponding request or resource.
+        id: String,
+        /// One-based tool step within this turn.
+        step: u32,
+        /// Project scope for this operation.
+        project: String,
+        /// Selected path.
+        path: String,
+        /// Search pattern.
+        pattern: String,
+    },
+    /// Request a directory listing.
+    ListDir {
+        /// Identifier of the corresponding request or resource.
+        id: String,
+        /// One-based tool step within this turn.
+        step: u32,
+        /// Project scope for this operation.
+        project: String,
+        /// Selected path.
+        path: String,
+        /// Excluded entries.
+        ignore: Vec<String>,
+    },
+    /// Request the specified file and range.
+    Read {
+        /// Identifier of the corresponding request or resource.
+        id: String,
+        /// One-based tool step within this turn.
+        step: u32,
+        /// Project scope for this operation.
+        project: Option<String>,
+        /// Selected path.
+        path: String,
+        /// Requested starting line.
+        offset: Option<i32>,
+        /// Requested line count.
+        limit: Option<u32>,
+    },
+    /// A rejected tool call that never reached approval.
+    Blocked {
+        /// Identifier of the corresponding request or resource.
+        id: String,
+        /// One-based tool step within this turn.
+        step: u32,
+        /// Safe explanation for the user.
+        reason: String,
+    },
+    /// Terminal tool result, matched by turn and step.
+    Output {
+        /// Identifier of the corresponding request or resource.
+        id: String,
+        /// One-based tool step within this turn.
+        step: u32,
+        /// Reported execution status.
+        outcome: Outcome,
+        /// Exit code when available.
+        exit: Option<i32>,
+        /// Visible text.
+        text: String,
+    },
+    /// Final intermediate text that replaces the preceding previews.
+    Update {
+        /// Identifier of the corresponding request or resource.
+        id: String,
+        /// Visible text.
+        text: String,
+    },
+    /// Append provisional public text to the current response.
+    Preview {
+        /// Identifier of the corresponding request or resource.
+        id: String,
+        /// Visible text.
+        text: String,
+    },
+    /// Commit the final answer.
+    Answer(Reply),
+    /// The operation ended with an error.
+    Failed {
+        /// Identifier of the corresponding request or resource.
+        id: String,
+        /// User-facing diagnosis.
+        message: String,
+    },
+    /// The turn ended after an explicit cancellation.
+    Stopped {
+        /// Identifier of the corresponding request or resource.
+        id: String,
+    },
+}
+
+impl TurnEvent {
+    /// No more events will follow this outcome.
+    #[must_use]
+    pub fn is_terminal(&self) -> bool {
+        matches!(
+            self,
+            Self::Answer(_) | Self::Failed { .. } | Self::Stopped { .. }
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ts_rs::TS as _;
+
+    use super::*;
+
+    #[test]
+    fn frontend_contract_is_current() {
+        let mut source = String::from("// Generated from assistant-protocol/src/lib.rs.\n");
+        for declaration in [
+            TurnKey::decl(),
+            Hello::decl(),
+            Reply::decl(),
+            Outcome::decl(),
+            Project::decl(),
+            Appearance::decl(),
+            Draft::decl(),
+            Drafts::decl(),
+            Attachment::decl(),
+            Command::decl(),
+            Resume::decl(),
+            ServerEvent::decl(),
+            TurnEvent::decl(),
+        ] {
+            source.push_str("export ");
+            for line in declaration.lines() {
+                source.push_str(line.trim_end());
+                source.push('\n');
+            }
+        }
+        source.push_str("export type Event = ServerEvent | TurnEvent;\n");
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ui/src/protocol.ts");
+        if std::env::var_os("UPDATE_ASSISTANT_TYPES").is_some() {
+            std::fs::write(path, &source).unwrap();
+        }
+        assert_eq!(
+            std::fs::read_to_string(path)
+                .unwrap_or_default()
+                .replace("\r\n", "\n"),
+            source,
+            "set UPDATE_ASSISTANT_TYPES=1 and rerun this test to regenerate"
+        );
+    }
+}

@@ -1,0 +1,15 @@
+[package]
+name = "assistant-threads"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+assistant-chat.workspace = true
+assistant-protocol.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

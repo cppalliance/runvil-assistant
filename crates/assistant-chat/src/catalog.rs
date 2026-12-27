@@ -4,9 +4,21 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use crate::inference::Runvil;
 use runvil_client::{Client, Model};
 use runvil_keys::{KeyStore, ModelSourceState};
 use runvil_types::{InferenceOptions, ModelControlSupport, ModelDescriptor, ModelWorkload};
+
+/// Saved role names and model selectors. Reading the settings does not
+/// contact providers or load their API keys. Empty settings leave manual
+/// selection available.
+pub async fn saved_models() -> BTreeMap<String, String> {
+    tokio::task::spawn_blocking(|| KeyStore::open_default().roles())
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .unwrap_or_default()
+}
 
 /// The user's model choice for one turn, including its tool follow-ups.
 pub struct ModelSettings {
@@ -98,7 +110,7 @@ impl ModelSettings {
             .unwrap_or_default()
     }
 
-    pub(crate) async fn open(self) -> Result<(Model, InferenceOptions), &'static str> {
+    pub(crate) async fn open(self) -> Result<Runvil, &'static str> {
         let model = resolve(self.selector, self.profile).await?;
         let mut options = InferenceOptions::default();
         if let Some(level) = self.effort {
@@ -109,7 +121,7 @@ impl ModelSettings {
             }
             options = options.with_effort(level);
         }
-        Ok((model, options))
+        Ok(Runvil { model, options })
     }
 }
 

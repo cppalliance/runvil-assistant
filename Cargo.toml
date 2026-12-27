@@ -27,6 +27,8 @@ serde_json = "1"
 tempfile = "3"
 uuid = { version = "1", features = ["v4"] }
 ts-rs = { version = "11", features = ["no-serde-warnings"] }
+assistant-protocol = { path = "crates/assistant-protocol", version = "0.1.0" }
+assistant-threads = { path = "crates/assistant-threads", version = "0.1.0" }
 assistant-server = { path = "crates/assistant-server", version = "0.1.0" }
 axum = { version = "0.8", features = ["ws"] }
 futures-util = "0.3"

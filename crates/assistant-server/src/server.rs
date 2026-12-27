@@ -107,7 +107,10 @@ impl Server {
             tcp: self.listener,
             stopped: stopped.clone(),
         };
-        let chats = Arc::default();
+        let threads = Arc::new(tokio::sync::Mutex::new(
+            assistant_threads::Threads::default(),
+        ));
+        let chats = Arc::clone(&threads);
         drafts.pick = self.pick;
         let app = assets::routes()
             .route(SOCKET_PATH, routing::get(move |ws: WebSocketUpgrade| async move {
@@ -138,6 +141,7 @@ impl Server {
             })
             .await;
         drain(stop).await;
+        threads.lock().await.shutdown().await;
         writer.await??;
         result
     }
@@ -184,7 +188,7 @@ mod tests {
         })
         .to_string();
         assert!(command.len() <= MAX_COMMAND);
-        serde_json::from_str::<crate::protocol::Command>(&command).unwrap();
+        serde_json::from_str::<assistant_protocol::Command>(&command).unwrap();
     }
 
     #[tokio::test]
@@ -196,7 +200,7 @@ mod tests {
 
         let server = Server::bind().await.unwrap().with_unavailable_drafts();
         let (unavailable, task) = drafts::start(server.storage).await;
-        unavailable.remember(crate::protocol::Drafts::default());
+        unavailable.remember(assistant_protocol::Drafts::default());
         assert!(unavailable.initial().0.is_none());
         assert!(!*unavailable.failure.borrow());
         task.await.unwrap().unwrap();

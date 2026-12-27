@@ -200,6 +200,10 @@ function indicator(model: string) {
     stopping = true;
     show();
   }
+  function resume(label?: string) {
+    stopping = false;
+    show(label);
+  }
   function finish(label: string) {
     observer.disconnect();
     document.removeEventListener("visibilitychange", refresh);
@@ -208,20 +212,23 @@ function indicator(model: string) {
     status.textContent = label;
   }
   show();
-  return { status, show, finish, stop };
+  return { status, show, finish, stop, resume };
 }
 
 export function activity(model: string, filenames: string[], source: TurnSource): {
   element: HTMLElement;
+  readonly approval: HTMLElement | undefined;
   stop: () => void;
+  suspend: () => void;
+  resume: (approval: number | null) => void;
   update: (text: string) => void;
   blocked: (reason: string) => void;
-  review: (event: Review, decide: (allow: boolean) => boolean) => HTMLElement;
+  review: (event: Review, decide: (allow: boolean) => boolean) => void;
   output: (event: Output) => void;
   end: (label: string, explanation?: string) => void;
 } {
   const element = document.createElement("div");
-  const { status, show, finish, stop } = indicator(model);
+  const { status, show, finish, stop: showStopping, resume: reset } = indicator(model);
   const history = details("");
   history.group.className = "history";
   history.group.open = true;
@@ -244,7 +251,31 @@ export function activity(model: string, filenames: string[], source: TurnSource)
     append(message);
   }
 
-  let pending: { event: Review; card: HTMLElement } | undefined;
+  let pending: { event: Review; card: HTMLElement; decide: (allow: boolean) => boolean } | undefined;
+  // Keep the request for its eventual output even after its buttons expire.
+  let approval: HTMLElement | undefined;
+
+  function dismiss() {
+    approval = undefined;
+    pending?.card.remove();
+  }
+
+  function stop() {
+    dismiss();
+    showStopping();
+  }
+
+  function suspend() {
+    dismiss();
+    reset("Connection lost. The request may have completed.");
+  }
+
+  function resume(step: number | null) {
+    reset();
+    // A click might have been lost with the old socket. Only offer the
+    // decision again if the server still has that exact question open.
+    if (pending && pending.event.step === step) review(pending.event, pending.decide);
+  }
 
   function blocked(reason: string) {
     batch = undefined;
@@ -257,6 +288,7 @@ export function activity(model: string, filenames: string[], source: TurnSource)
   }
 
   function review(event: Review, decide: (allow: boolean) => boolean) {
+    dismiss();
     const { tool, target, detail } = describe(event);
     const copy = {
       review: ["Command approval", "Allow Runvil to run this command?", "Running command…"],
@@ -298,7 +330,12 @@ export function activity(model: string, filenames: string[], source: TurnSource)
     const actions = document.createElement("div");
     actions.className = "dialog-actions";
     function respond(allow: boolean) {
-      if (!decide(allow)) return;
+      if (approval !== card) return;
+      approval = undefined;
+      if (!decide(allow)) {
+        approval = card;
+        return;
+      }
       actions.replaceChildren();
       heading.textContent = allow ? running : "Declined";
     }
@@ -306,19 +343,19 @@ export function activity(model: string, filenames: string[], source: TurnSource)
     allow.className = "allow";
     actions.append(action("Deny", () => { respond(false); }), allow);
     card.append(heading, block(target), note, actions);
-    pending = { event, card };
+    pending = { event, card, decide };
+    approval = card;
     show("Waiting for approval");
     element.append(card);
-    return card;
   }
 
   function output(event: Output) {
     if (!pending || pending.event.step !== event.step) return;
-    const { card, event: request } = pending;
+    const { event: request } = pending;
     const { tool, target, detail } = describe(request);
     source.tool(tool, target, event.outcome, event.exit);
+    dismiss();
     pending = undefined;
-    card.remove();
     show();
     const outcome = { completed: tool, failed: tool + " failed", declined: "Declined" };
     const item = details(outcome[event.outcome] + " · " + target);
@@ -348,10 +385,8 @@ export function activity(model: string, filenames: string[], source: TurnSource)
 
   function end(label: string, explanation?: string) {
     finish(label);
-    if (pending) {
-      pending.card.remove();
-      pending = undefined;
-    }
+    dismiss();
+    pending = undefined;
     const disclosure = element.contains(history.group);
     if (disclosure) {
       history.summary.textContent = status.textContent;
@@ -369,5 +404,5 @@ export function activity(model: string, filenames: string[], source: TurnSource)
     }
   }
 
-  return { element, stop, update, blocked, review, output, end };
+  return { element, get approval() { return approval; }, stop, suspend, resume, update, blocked, review, output, end };
 }

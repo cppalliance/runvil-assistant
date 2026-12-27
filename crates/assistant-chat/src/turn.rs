@@ -1,0 +1,57 @@
+//! Drive one turn through model responses and ordered tool reviews.
+
+use assistant_plugins::Tools;
+use runvil_types::{InferenceStopReason, Message};
+use tokio::sync::mpsc;
+
+use crate::{Activity, Answer, activity, inference::Inference};
+
+const TOOL_LIMIT: u32 = 12;
+
+pub(super) async fn run(
+    messages: &mut Vec<Message>,
+    mut model: impl Inference,
+    tools: Tools,
+    progress: mpsc::Sender<Activity>,
+) -> Result<Answer, &'static str> {
+    let mut step = 0;
+    loop {
+        let response = model.request(messages, tools.offers(), &progress).await?;
+        let calls = response.pending_calls();
+        if !calls.is_empty() {
+            progress
+                .send(Activity::Update(response.visible_text()))
+                .await
+                .map_err(|_| "Progress could not be displayed.")?;
+        }
+        let mut replies = Vec::with_capacity(calls.len());
+        for call in calls {
+            if step == TOOL_LIMIT {
+                return Err("Tool limit reached. Try a smaller task.");
+            }
+            step += 1;
+            replies.push(activity::review(&progress, &tools, call, step).await?);
+        }
+        let finished = replies.is_empty();
+        messages.extend(
+            response
+                .exchange(replies)
+                .map_err(|_| "The model returned an invalid tool request.")?,
+        );
+        if finished {
+            let text = response.visible_text();
+            if text.trim().is_empty() {
+                return Err("The model returned no visible answer.");
+            }
+            let partial = !matches!(response.stop_reason(), InferenceStopReason::Stop);
+            // Intermediate requests share the prompt. Summing them would
+            // give cumulative usage instead of the size of this context.
+            return Ok(Answer {
+                text,
+                partial,
+                tokens: response.usage().map(|usage| usage.total_tokens),
+                window: model.window(),
+            });
+        }
+    }
+}

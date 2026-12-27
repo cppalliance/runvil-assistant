@@ -5,7 +5,7 @@ use axum::extract::ws::{Message, WebSocket};
 use tokio::task::JoinSet;
 
 use crate::drafts::Updates;
-use crate::protocol::{Command, Event};
+use assistant_protocol::{Command, ServerEvent as Event};
 
 pub(super) enum Incoming {
     Command(Command),
