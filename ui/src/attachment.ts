@@ -1,6 +1,6 @@
 import type { Attachment } from "./protocol";
 
-// Only the provider payload crosses the socket. Screenshot names stay local.
+// Only the attachment payload crosses the loopback socket. Image names stay local.
 export type Picked = { name: string; size: number; payload: Attachment; pasted?: boolean };
 export type Selection = { files: Picked[] } & (
   | { kind: "reading" }
@@ -8,7 +8,8 @@ export type Selection = { files: Picked[] } & (
   | { kind: "failed"; message: string }
 );
 
-const maxBytes = 64 * 1024;
+const inlineBytes = 64 * 1024;
+const maxBytes = 1024 * 1024;
 const maxImages = 4 * 1024 * 1024;
 
 function isImage(file: Pick<File, "type">): boolean {
@@ -100,11 +101,20 @@ function checkBatch(files: Picked[], batch: Pick<File, "name" | "type" | "size">
     const key = file.name.toLowerCase();
     if (names.has(key)) return "Choose files with different names.";
     names.add(key);
-    if (file.size > maxBytes) return "Choose a file of 64 KB or less.";
+    if (file.size > maxBytes) return "Choose a text file of 1 MB or less.";
     size += file.size;
-    if (size > maxBytes) return "Choose files totaling 64 KB or less.";
+    if (size > maxBytes) return "Choose text files totaling 1 MB or less.";
   }
   return undefined;
+}
+
+// Decide once when attaching. Removing a different file must never
+// upgrade an on-request attachment to direct sharing.
+function textFile(files: Picked[], name: string, size: number, text: string): Picked {
+  let direct = size;
+  for (const file of files) if (file.payload.kind === "text") direct += file.size;
+  const kind = direct > inlineBytes ? "toolFile" : "text";
+  return { name, size, payload: { kind, name, text } };
 }
 
 // Fall through to the editor's normal paste unless the entire text fits.
@@ -116,7 +126,7 @@ export function pastedText(files: Picked[], text: string): Picked | undefined {
     name = "Pasted text (" + i.toString() + ").txt";
   }
   if (checkBatch(files, [{ name, size, type: "text/plain" }])) return undefined;
-  return { name, size, pasted: true, payload: { kind: "text", name, text } };
+  return { ...textFile(files, name, size, text), pasted: true };
 }
 
 // Reject the entire new batch on error. Files already shown stay selected.
@@ -136,7 +146,7 @@ export async function read(files: Picked[], batch: File[]): Promise<Selection> {
       const bytes = await file.arrayBuffer();
       const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
       if (text.includes("\0")) return failed("Choose a readable UTF-8 text file.");
-      result.push({ name, size, payload: { kind: "text", name, text } });
+      result.push(textFile(result, name, size, text));
     } catch {
       return failed(isImage(file) ? "Choose a readable PNG or JPEG image." : "Choose a readable UTF-8 text file.");
     }
@@ -144,7 +154,16 @@ export async function read(files: Picked[], batch: File[]): Promise<Selection> {
   return { kind: "ready", files: result };
 }
 
-function pasteChip(text: string, restore?: () => void): HTMLElement {
+function onRequest(): HTMLElement {
+  const badge = document.createElement("small");
+  badge.className = "on-request";
+  badge.textContent = "On request";
+  badge.title = "Only the name, size and temporary path go to the model. Approving Read or Shell can share contents during this turn.";
+  badge.setAttribute("aria-description", badge.title);
+  return badge;
+}
+
+function pasteChip(text: string, limited: boolean, restore?: () => void): HTMLElement {
   const chip = document.createElement("span");
   chip.className = "file paste";
   const normalized = text.trim().replace(/\s+/gu, " ") || "Pasted text";
@@ -159,6 +178,7 @@ function pasteChip(text: string, restore?: () => void): HTMLElement {
   const caption = document.createElement("span");
   caption.className = "paste-caption";
   caption.append(preview);
+  if (limited) caption.append(onRequest());
   if (restore) {
     const button = document.createElement("button");
     button.className = "restore-paste";
@@ -178,7 +198,9 @@ function pasteChip(text: string, restore?: () => void): HTMLElement {
 export function fileChip(file: Picked | string, restore?: () => void): HTMLElement {
   const label = typeof file === "string" ? file : file.name;
   const payload = typeof file === "string" ? undefined : file.payload;
-  if (typeof file !== "string" && file.pasted && payload?.kind === "text") return pasteChip(payload.text, restore);
+  if (typeof file !== "string" && file.pasted && payload && payload.kind !== "image") {
+    return pasteChip(payload.text, payload.kind === "toolFile", restore);
+  }
   const chip = document.createElement("span");
   if (payload?.kind === "image") {
     chip.className = "thumbnail";
@@ -197,6 +219,7 @@ export function fileChip(file: Picked | string, restore?: () => void): HTMLEleme
     const name = document.createElement("span");
     name.textContent = label;
     chip.append(name);
+    if (payload?.kind === "toolFile") chip.append(onRequest());
   }
   return chip;
 }
@@ -219,7 +242,7 @@ export function fileList(
       const file = index === undefined ? undefined : files[index];
       const discard = () => { update(files.filter((_, i) => index !== i)); };
       const chip = fileChip(file ?? label, () => {
-        if (file?.payload.kind !== "text") return;
+        if (!file || file.payload.kind === "image") return;
         editor.setRangeText(file.payload.text, editor.selectionStart, editor.selectionEnd, "end");
         editor.dispatchEvent(new Event("input", { bubbles: true }));
         discard();

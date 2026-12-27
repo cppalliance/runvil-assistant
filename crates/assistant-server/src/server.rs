@@ -15,9 +15,9 @@ use tokio::sync::watch;
 use crate::{assets, drafts, session};
 
 const SOCKET_PATH: &str = "/socket";
-// Prompt, quotes and files can each use 64 KiB before JSON escaping,
-// plus 4 MiB of images before base64 encoding.
-const MAX_COMMAND: usize = 7 * 1024 * 1024;
+// Prompt and quotes each allow 64 KiB, text snapshots 1 MiB before
+// JSON escaping, plus 4 MiB of images before base64 encoding.
+const MAX_COMMAND: usize = 13 * 1024 * 1024;
 
 /// A reserved loopback address for one desktop session.
 pub struct Server {
@@ -178,6 +178,7 @@ mod tests {
             "prompt": text, "quotes": [text],
             "files": [
                 {"kind": "text", "name": "Pasted text.txt", "text": text},
+                {"kind": "toolFile", "name": "large.txt", "text": text.repeat(15)},
                 {"kind": "image", "data": format!("data:image/png;base64,{encoded}")}
             ]
         })

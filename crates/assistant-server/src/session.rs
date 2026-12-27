@@ -187,6 +187,7 @@ async fn session(
         for file in files {
             question = match file {
                 Attachment::Text { name, text } => question.with_file(name, text),
+                Attachment::ToolFile { name, text } => question.with_tool_file(name, text),
                 Attachment::Image { data } => question.with_image(data),
             };
         }

@@ -741,6 +741,16 @@
   .file button, #attach { flex: none; }
   #attach:disabled { opacity: 0.5; }
 
+  .on-request {
+    flex: none;
+    color: var(--frame-text);
+    font-size: 12px;
+    font-weight: 400;
+    white-space: nowrap;
+  }
+
+  .file > .on-request { margin-inline-start: 8px; }
+
   .paste:not([hidden]) {
     gap: 8px;
     width: min(100%, 256px);

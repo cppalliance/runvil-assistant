@@ -136,7 +136,7 @@ recovery.
 
 Use **+**, drop files on the chat, or paste files into the composer.
 Select up to eight files together or in batches. Text files must use UTF-8,
-have distinct names and total at most 64 KB. PNG and JPEG images can
+have distinct names and total at most 1 MB. PNG and JPEG images can
 total up to 4 MB. Paste a screenshot to see its thumbnail before sending.
 Click a thumbnail or press Enter on it to see the whole image. Use the
 left and right arrows to step through images in the same draft or message.
@@ -150,8 +150,16 @@ attachment would exceed the file count or byte limit, the paste goes
 straight into the text field. Text in a first-message draft can be saved
 locally. Attached text stays in memory until you send or remove it.
 
-For screenshots choose a vision model. Sending includes text names and
-contents plus the selected images as Runvil image blocks. Image filenames
+Text files and pasted text share a 64 KB prompt allowance. A file that
+would exceed it gets an **On request** label. Sending shares that file’s
+name, size and temporary path with the model. For example, it can request
+line 2 of `/large.txt` with **Read**. Review the path and range before
+approving. **Shell** can read all copies, and its output goes to the
+model. Removing another file leaves the **On request** label in place.
+Files without this label send their full text with your prompt.
+
+For screenshots choose a vision model. Sending includes selected images as
+Runvil image blocks. Image filenames
 stay in the window. The provider may reject images on unsupported models.
 
 Hover over your message or tab to **Copy message** for the original prompt,
@@ -285,7 +293,8 @@ npm test --prefix ui -- paste
 ```
 
 Choose the desktop suites that cover the change. For example, `paste`
-checks long clipboard text, `sidebar` covers collapsed sections, `unread`
+checks long clipboard text, `files` checks on-request sharing,
+`sidebar` covers collapsed sections, `unread`
 checks background replies,
 `projects` covers folders and project tools,
 and `window` covers chat, attachments, approvals and recovery. Pass multiple

@@ -223,7 +223,12 @@ export function activity(model: string, filenames: string[]): {
     } else if (event.kind === "read" && event.project !== null) {
       note.textContent = "Read · " + detail + ". The result will be sent to the model.";
     } else note.textContent = tool + " · In-memory files only · " + detail;
-    if (event.kind === "review") for (const filename of filenames) note.append(" · File copy /" + filename);
+    if (event.kind === "review") {
+      for (const filename of filenames) note.append(" · File copy /" + filename);
+      if (filenames.length) note.append(". Shell can read all these copies and share command output with the model.");
+    } else if (event.kind === "read" && event.project === null) {
+      note.append(". The requested text will be sent to the model.");
+    }
     const actions = document.createElement("div");
     actions.className = "dialog-actions";
     function respond(allow: boolean) {

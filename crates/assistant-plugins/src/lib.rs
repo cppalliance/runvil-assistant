@@ -101,13 +101,13 @@ impl Snapshot {
     ///
     /// # Errors
     /// Rejects invalid or ambiguous names, binary data and selections
-    /// larger than eight files or 64 KB combined.
+    /// larger than eight files or 1 MiB combined.
     pub fn new(files: Vec<(String, String)>) -> Result<Self, &'static str> {
         if files.len() > 8 {
             return Err("Choose up to 8 files.");
         }
         let mut names = std::collections::HashSet::new();
-        let mut remaining: usize = 64 * 1024;
+        let mut remaining: usize = 1024 * 1024;
         for (name, contents) in &files {
             if name.trim().is_empty()
                 || matches!(name.as_str(), "." | "..")
@@ -125,7 +125,7 @@ impl Snapshot {
             }
             remaining = remaining
                 .checked_sub(contents.len())
-                .ok_or("Choose files totaling 64 KB or less.")?;
+                .ok_or("Choose text files totaling 1 MB or less.")?;
         }
         Ok(Self { files })
     }

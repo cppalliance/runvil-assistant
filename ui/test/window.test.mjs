@@ -289,8 +289,8 @@ async function checkShell(page, prompt, fixture) {
   await selected.getByText("Choose files with different names.").waitFor();
   await selected.getByRole("button", { name: "Dismiss" }).click();
   assert.equal(await selected.locator(".file").count(), 2);
-  await source.setInputFiles(file("too-big", "x".repeat(65534)));
-  await selected.getByText("Choose files totaling 64 KB or less.").waitFor();
+  await source.setInputFiles(file("too-big", "x".repeat(1024 * 1024)));
+  await selected.getByText("Choose text files totaling 1 MB or less.").waitFor();
   await selected.getByRole("button", { name: "Dismiss" }).click();
   await prompt.fill(question);
   await prompt.press("Enter");
@@ -577,8 +577,8 @@ async function checkAttachment(page, fixture, profile) {
   await attach(Buffer.from([0xff, 0x00]));
   await page.getByText("Choose a readable UTF-8 text file.").waitFor();
   assert.ok(await send.isDisabled());
-  await attach(Buffer.alloc(65537));
-  await page.getByText("Choose a file of 64 KB or less.").waitFor();
+  await attach(Buffer.alloc(1024 * 1024 + 1));
+  await page.getByText("Choose a text file of 1 MB or less.").waitFor();
   await page.getByRole("button", { name: "Dismiss" }).click();
   const selected = page.locator("#selected");
   await attach(Buffer.from("wrong file"));

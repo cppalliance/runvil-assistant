@@ -17,7 +17,7 @@ export function turn(prompt: string, model: string, files: Picked[], quotes: str
   const filenames: string[] = [];
   if (quotes.length) question.append(quoteChip(quotes));
   for (const file of files) {
-    if (file.payload.kind === "text") filenames.push(file.name);
+    if (file.payload.kind !== "image") filenames.push(file.name);
     question.append(fileChip(file));
   }
   const text = document.createElement("span");

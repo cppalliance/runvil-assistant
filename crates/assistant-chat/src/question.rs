@@ -1,5 +1,7 @@
 //! A user message and the files the user explicitly chose to include.
 
+use std::collections::HashSet;
+
 use assistant_plugins::Snapshot;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use runvil_types::{BlockContent, ImageSource, Message, MessageBlock, MessageRole};
@@ -37,6 +39,7 @@ pub struct Question {
     quotes: Vec<String>,
     pub(super) project: Option<crate::Project>,
     files: Vec<(String, String)>,
+    on_request: HashSet<String>,
     images: Vec<String>,
 }
 
@@ -49,6 +52,7 @@ impl Question {
             quotes: Vec::new(),
             project: None,
             files: Vec::new(),
+            on_request: HashSet::new(),
             images: Vec::new(),
         }
     }
@@ -60,11 +64,20 @@ impl Question {
         self
     }
 
-    /// Append a named text file to the selected attachments.
+    /// Include a named text file in both the prompt and the tool workspace.
     #[must_use]
     pub fn with_file(mut self, name: String, contents: String) -> Self {
         self.files.push((name, contents));
         self
+    }
+
+    /// Provide a private copy for approved tools. Initially the model
+    /// receives only its name, virtual path and size. Approving a Read or
+    /// Shell request can send any part of this file to the model.
+    #[must_use]
+    pub fn with_tool_file(mut self, name: String, contents: String) -> Self {
+        self.on_request.insert(name.clone());
+        self.with_file(name, contents)
     }
 
     /// Include a selected passage as context for the model only.
@@ -105,7 +118,19 @@ impl Question {
                 "\n\nSelected text:\n> {quoted}"
             )));
         }
+        let mut remaining = 64_usize * 1024;
         for (name, contents) in snapshot.files() {
+            if self.on_request.contains(name) {
+                blocks.push(MessageBlock::text(format!(
+                    "\n\nAttached file: {name} ({} bytes)\nAvailable this turn at /{name}. \
+                     Request Read with offset and limit for the lines you need. Tools require approval.",
+                    contents.len()
+                )));
+                continue;
+            }
+            remaining = remaining
+                .checked_sub(contents.len())
+                .ok_or("Choose files totaling 64 KB or less for direct sharing.")?;
             blocks.push(MessageBlock::text(format!(
                 "\n\nAttached file: {name}\nShell path for this turn: /{name}\n{contents}"
             )));
@@ -180,6 +205,38 @@ mod tests {
         assert_eq!(
             file.visible_text(),
             "Read this\n\nAttached file: hello.rs\nShell path for this turn: /hello.rs\nfn main() {}"
+        );
+    }
+
+    #[test]
+    fn tool_files_only_expose_metadata_before_review() {
+        let question = || Question::new("Compare".into());
+        let (prompt, snapshot) = question()
+            .with_file("small.txt".into(), "included".into())
+            .with_tool_file("large.txt".into(), "private\n".repeat(81920))
+            .prepare()
+            .unwrap();
+        let text = prompt.visible_text();
+        assert!(text.contains("included"));
+        assert!(text.contains("655360 bytes"));
+        assert!(text.contains("/large.txt"));
+        assert!(!text.contains("private"));
+        assert_eq!(snapshot.files().last().unwrap().1.len(), 655_360);
+
+        let max = || question().with_tool_file("notes".into(), "é".repeat(512 * 1024));
+        assert!(max().prepare().is_ok());
+        assert!(
+            max()
+                .with_file("more".into(), "a".into())
+                .prepare()
+                .is_err()
+        );
+        assert!(
+            question()
+                .with_tool_file("Text".into(), "private".into())
+                .with_file("text".into(), "public".into())
+                .prepare()
+                .is_err()
         );
     }
 

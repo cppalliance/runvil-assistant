@@ -73,6 +73,7 @@ pub(super) struct Project {
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub(super) enum Attachment {
     Text { name: String, text: String },
+    ToolFile { name: String, text: String },
     Image { data: String },
 }
 

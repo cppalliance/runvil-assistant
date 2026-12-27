@@ -77,7 +77,10 @@ test("restore, remove and send long pastes", { skip: process.platform !== "win32
   assert.equal(await pasteText(prompt, text), false);
   assert.equal(await prompt.inputValue(), "Before selection after");
   assert.equal(await selected.locator(".paste > span > span").textContent(), "Header Body ".padEnd(79, "x") + "…");
-  assert.ok(await pasteText(prompt, "é".repeat(31_000)));
+  assert.ok(await pasteText(prompt, "é".repeat(524_288)));
+  assert.equal(await pasteText(prompt, "é".repeat(31_000)), false);
+  await selected.getByText("On request", { exact: true }).waitFor();
+  await selected.getByRole("button", { name: "Remove pasted text attachment" }).last().click();
   assert.equal(await pasteText(prompt, text), false);
   const remove = selected.getByRole("button", { name: "Remove pasted text attachment" });
   assert.equal(await remove.count(), 2);

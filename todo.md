@@ -8,7 +8,7 @@ runvil-engine or runvil-harness. Record gaps for the owner here.
 
 For every commit run the AGENTS.md Rust and frontend checks, plus
 `npm test --prefix ui -- <suite>` for each changed gesture (see README).
-This includes the short real desktop smoke. Current suites: code, paste, sidebar, unread,
+This includes the short real desktop smoke. Current suites: code, files, paste, sidebar, unread,
 reconnect, recovery, projects, window, smoke. Add focused files instead of growing smoke.
 Full `npm test --prefix ui` for test infrastructure or unclear scope.
 CI push = smoke + Rust and UI checks. Full on PR, nightly, manual
@@ -17,11 +17,10 @@ and portable ZIP. On this machine ~3s smoke, ~7s smoke plus paste,
 
 ## Current story
 
-Let users attach long text files and paste over 64 KiB without putting
-the whole thing into the model context. Use the existing VFS snapshot,
-Read and Shell with approvals. Keep the small file experience intact.
-Make the per-turn scope and sharing rules visible, test approved and
-denied access through runvil-client and verify worst-case socket sizes.
+When a long request exceeds a model's context window, explain what
+the user can do without losing the prompt, attachments or prior turns.
+Inspect Codex wording and Runvil's typed failures. Exercise recovery
+in the desktop with the provider fixture. Never expose provider bodies.
 
 ## Verified state
 
@@ -29,6 +28,10 @@ See README.md for how to run the app and full features. Desktop tests
 redirect RUNVIL_ASSISTANT_DATA_DIR and use a local provider fixture
 through runvil-client. No live provider calls. Run tools/build-portable.ps1
 for an extracted ZIP test. All four suites passed at 8e1502a.
+The files suite proves that the first provider request receives only
+metadata for On request files. Only approved line 2 reached the provider.
+Denied Read and Shell, sticky privacy after removal and large pastes passed.
+Text limit 1 MiB, direct sharing up to 64 KiB. See target/large-files.png.
 The Hello handshake recovers one last committed reply by thread and
 turn ID. Restores only the matching data, preserves edits made offline.
 The recovery suite drops a final answer and verifies partial reply history
@@ -63,7 +66,7 @@ for all controls and activity. Attachments, quoted passages and completed
 exchanges stay in memory. First message drafts, theme, sidebar sections
 and registered projects persist locally.
 Never wait for GHA. Track exact SHAs while continuing development.
-Green through b07ee31, no PR. Check HEAD (recover completed replies).
+Green through ae23292, no PR. Check HEAD (large files on request).
 
 ## VibeLight
 
@@ -90,5 +93,5 @@ CSS pixels, sidebar 250 px, header 34 px, conversation 708 px wide,
 composer 14 px from bottom. Compare both 1121 and 390 wide. Either
 installed Codex bundle works. Check exact icons and fonts. Runvil branding.
 Re-rank after each delivery. Improve recovery
-after interrupted chats, larger attachments read on demand and easier
+after provider failures, context management and easier
 navigation of long threads. Leave GitHub login until late.
