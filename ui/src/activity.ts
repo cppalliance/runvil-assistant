@@ -9,6 +9,13 @@ import type { Decision, Event } from "./protocol";
 type Decide = (decision: Decision) => boolean;
 type Output = Extract<Event, { kind: "output" }>;
 
+// JSON preserves commas and spaces. Encode invisible formatting as JSON
+// escapes too, including the two UTF-16 units of a supplementary character.
+function exclusions(patterns: readonly string[]): string {
+  return JSON.stringify(patterns).replace(/\p{Cf}/gu, mark =>
+    mark.split("").map(unit => "\\u" + unit.charCodeAt(0).toString(16).padStart(4, "0")).join(""));
+}
+
 function describe(event: Review) {
   if (event.kind === "mcp") {
     const tool = event.server + " · " + event.tool;
@@ -40,7 +47,8 @@ function describe(event: Review) {
     return { tool: "Glob", target: event.pattern, detail };
   }
   if (event.kind === "listDir") {
-    const filters = event.ignore.length ? " · Exclude " + event.ignore.join(", ") : "";
+    // A comma can belong to one literal pattern. Keep the array intact in both views.
+    const filters = event.ignore.length ? " · Exclude " + exclusions(event.ignore) : "";
     return { tool: "ListDir", target: event.path, detail: "Project " + event.project + " · Include subfolders" + filters };
   }
   const range = [];
@@ -407,6 +415,7 @@ export function activity(model: string, filenames: string[], source: TurnSource,
     } else if (event.kind === "glob") {
       note.textContent = "Glob · " + detail + ". Matching file paths will be sent to the model.";
     } else if (event.kind === "listDir") {
+      if (event.ignore.length) note.className = "listing-filters";
       note.textContent = "ListDir · " + detail + ". File and folder names will be sent to the model.";
     } else if (event.kind === "read" && event.project !== null) {
       note.textContent = "Read · " + detail + ". The result will be sent to the model.";
@@ -493,7 +502,10 @@ export function activity(model: string, filenames: string[], source: TurnSource,
       limits.textContent = detail;
       location.append(name, " · ", limits);
       if (request.automatic) location.append(" · Allowed for this turn");
-    } else location.textContent = detail;
+    } else {
+      if (request.kind === "listDir" && request.ignore.length) location.className = "listing-filters";
+      location.textContent = detail;
+    }
     item.group.append(location);
     if (request.kind !== "review") {
       const result = document.createElement("div");

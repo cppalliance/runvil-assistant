@@ -257,6 +257,8 @@ fn grep(
     })
 }
 
+pub(super) const LISTING_FILTERS: &str = "ListDir needs target_directory under /project. Only ignore_globs is optional. Use one nonempty pattern per array entry. Commas are literal. Use at most 32 patterns of up to 1024 UTF-8 bytes each.";
+
 // ListDir labels directories with a final slash. ListDir and Glob may reuse
 // that spelling if the rest of the path is already canonical.
 fn listing_root(call: &ToolCall) -> Option<&str> {
@@ -282,9 +284,7 @@ pub(super) fn local_correction(call: &ToolCall) -> &'static str {
         "Read" => {
             "Read needs an absolute file path. Use / separators without empty, . or .. segments. Project reads exclude .git metadata. Omit control and text direction characters. Only path, offset and limit are accepted. Use an integer offset and a positive integer limit if supplied."
         }
-        "ListDir" => {
-            "ListDir needs target_directory under /project. Only ignore_globs, an array of exclusion patterns, is optional."
-        }
+        "ListDir" => LISTING_FILTERS,
         "Glob" => {
             "Glob needs target_directory under /project and a file name pattern in glob_pattern. No other options are allowed."
         }
@@ -344,7 +344,11 @@ impl Operation {
                 if let Some(values) = args.get("ignore_globs").filter(|v| !v.is_null()) {
                     for value in values.as_array()? {
                         let pattern = value.as_str()?;
-                        if pattern.len() > 1024 || ignore.len() >= 32 || !visible(pattern) {
+                        if pattern.is_empty()
+                            || pattern.len() > 1024
+                            || ignore.len() >= 32
+                            || !visible(pattern)
+                        {
                             return None;
                         }
                         ignore.push(pattern.to_owned());

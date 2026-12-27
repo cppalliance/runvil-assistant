@@ -1695,6 +1695,8 @@
 
   .history > :not(summary) { margin-block: 15px; }
 
+  .listing-filters { white-space: pre-wrap; }
+
   .progress-message {
     color: var(--ink);
     white-space: pre-wrap;

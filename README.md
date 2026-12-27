@@ -704,7 +704,10 @@ name, rename it and attach it again.
 
 Ask “What files are in this project?” to let the model request **ListDir**.
 Its approval shows the directory, whether subfolders are included and
-any exclusion patterns. Allowing a listing shares names with the model.
+any exclusion patterns. Each quoted entry is one pattern. For example,
+`["*.csv","*.txt"]` excludes both kinds of files, while `["*.csv, *.txt"]`
+uses a single pattern containing a comma. Empty patterns are blocked before
+approval. Allowing a listing shares names with the model.
 The Files panel, **@** picker and project tools skip `.git` in any
 letter case, links and names that cannot be displayed safely. Files
 such as `.gitignore` and folders such as `.github` are still available.

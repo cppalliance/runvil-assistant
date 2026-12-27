@@ -410,7 +410,7 @@ async function checkListing(page, fixture, project) {
   await page.locator("#prompt").press("Enter");
   const card = page.getByRole("region", { name: "Directory listing approval" });
   await card.getByText("/project", { exact: true }).waitFor();
-  await card.getByText(/Project Runvil · Include subfolders · Exclude \*\.txt/).waitFor();
+  await card.getByText('Project Runvil · Include subfolders · Exclude ["*.txt"]').waitFor();
   await card.getByText(/File and folder names will be sent to the model/).waitFor();
   const offered = fixture.exchanges.at(-1).tools.map(t => t.function.name);
   assert.deepEqual(offered, ["Shell", "Read", "ListDir", "Glob", "Grep", "SearchProjectFile"]);

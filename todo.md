@@ -3,11 +3,12 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — distinguish separate ListDir exclusions before approving
+## Next story — identify MCP tools by original names during discovery
 
-One pattern with a comma and two separate patterns can show the same
-label yet reveal different files. Keep exact filters and whitespace
-visible. Check -2 target/listing-filters/listing-filters.patch and live.mjs.
+A user can ask for contacts.read and distinguish it from contacts.write
+even with opaque provider names and identical descriptions. Deny write,
+allow read, verify one intended dispatch. Use -2 target/mcp-original and
+target/listing-filters/mcp/mcp-original-ui.patch.
 
 ## Architecture checkpoint
 
@@ -21,31 +22,26 @@ loader directly until Runvil exposes its engine-independent PluginSet.
 
 Main orchestrates on master. Check all three roles every 30 minutes, at
 each handoff and after compaction per AGENTS.md. Preserve active diffs.
-threads (-1) owns delayed queue saves and removal.ts. agent_loop (-2)
-owns ListDir approval filters. desktop (-3) owns file quotes, mentions
-and Glob history. Only main integrates, runs desktop/live tests, updates
-contracts, commits and tracks CI.
+threads (-1) owns deletion, stale workspace saves and model switches.
+agent_loop (-2) owns tool review labels and MCP discovery. desktop (-3)
+owns in-draft file previews and selection. Only main integrates,
+runs desktop/live tests, updates contracts, commits and tracks CI.
 
 ## Queue after architectural prerequisites
 
-Project quotes follow folder paths and draft recovery. Next protect
-ListDir approvals, clarify MCP aliases and show Glob scope in UI. Then
-Delete recovery and in-draft mentions. Earlier history deferred.
+ListDir filter review followed project quotes. Next MCP discovery,
+then open @ references in drafts (-3 draft-mentions.patch, WebView
+probe passed). Check model switch context and late workspace saves
+after Delete. Follow up with Glob scope. Earlier history deferred.
 
 ## Verified state
 
+- ListDir uses literal JSON exclusions in approvals and history.
+  Empty patterns need correction before approval. Test projects,
+  search-filters, model-tools.
 - A file selection can start a fresh project draft. Enter validates
   the selection plus comment before creating it. Nothing is sent until
   Send. Test project-quote, file-note, file-filter, file-viewer.
-- Only the most recent authenticated join can edit a turn's unsent
-  queue. Superseded saves cannot resurrect removed rows. Test threads,
-  server loopback, queue-reload, recovery, reload, steer-reconnect.
-- ListDir and Glob accept one final slash. Grant and invoke the exact
-  reviewed directory. File operations remain strict. Test projects,
-  search-filters and assistant-plugins.
-- Reveal open file in tree focuses the exact project file. Back keeps
-  filtering. Changing focus cancels navigation. Test file-reveal,
-  file-filter, project-files, read-preview, tree-to-chat, file-options.
 - README.md indexes features and suites. Compare the Codex screenshot in
   Temp, `codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png`.
   At 1121 × 758 CSS pixels, sidebar 250 px, header 34 px, conversation
@@ -57,15 +53,15 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-used a selection as the first action in a new chat. Only the chosen
-passage entered the prompt, and a later Read was denied. Use --select.
-MCP uses isolated fixtures because settings share a vault.
+approved separate ListDir patterns, then denied a combined pattern.
+Only the allowed name was returned. Use --select. MCP uses fixtures
+because model settings share its vault.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `af5b6b1`. Check ca7476e, project quote commit.
+Push CI passed through `24801dc`. Check ListDir approvals commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `ab85eb8` (150), all seven outlines.

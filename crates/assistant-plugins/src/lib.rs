@@ -570,9 +570,11 @@ fn describe_tools(offers: &mut Vec<ToolOffer>, project: bool, attachments: &[Str
             "Shell" => offer.description.push_str(
                 " Shell can only use temporary files. Use Read for project files.",
             ),
-            "ListDir" => offer.description.push_str(
-                " Use /project for the current project or /project/subdirectory for a smaller listing. Requires approval. Only project directories are available.",
-            ),
+            "ListDir" => {
+                offer.input_schema["properties"]["ignore_globs"]["description"] =
+                    operation::LISTING_FILTERS.into();
+                offer.description.push_str(" Only project directories are available. Requires approval.");
+            }
             "Glob" => offer.description.push_str(
                 " Always set target_directory to /project or a subdirectory such as /project/src. Searches file names only and requires approval.",
             ),
