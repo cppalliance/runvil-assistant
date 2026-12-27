@@ -59,6 +59,12 @@ test("queue follow-ups once, keep drafts separate and pause after interruptions"
   assert.deepEqual(await editor.evaluate(node => [node === document.activeElement, node.value,
     node.selectionStart, node.selectionEnd]), [true, "Another chat", 1, 5]);
   assert.equal(await page.locator("article").count(), 0);
+  // The first answer is unread while the next queued message runs in the background.
+  const sidebar = page.getByRole("navigation");
+  const recents = sidebar.getByRole("button", { name: "Recents", exact: true });
+  await recents.click();
+  assert.ok(await sidebar.getByRole("status", { name: "Working" }).isVisible());
+  await recents.click();
   await page.getByRole("button", { name: "First question", exact: true }).click();
   await live();
   await list.getByText("Summarize").waitFor();

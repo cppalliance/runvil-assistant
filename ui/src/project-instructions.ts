@@ -1,4 +1,4 @@
-export function projectInstructions(remove: () => void): (path: string | null) => void {
+export function projectInstructions(canEdit: () => boolean, remove: () => void): (path: string | null) => void {
   const chip = document.getElementById("project-instructions");
   const name = chip?.querySelector("bdi");
   const button = chip?.querySelector("button");
@@ -6,10 +6,12 @@ export function projectInstructions(remove: () => void): (path: string | null) =
   if (!chip || !name || !button || !prompt) throw new Error("Missing project instructions controls");
 
   button.onclick = () => {
+    if (!canEdit()) return;
     remove();
     prompt.focus();
   };
   return path => {
+    button.disabled = !canEdit();
     if (name.title === (path ?? "")) return;
     chip.hidden = path === null;
     name.title = path ?? "";

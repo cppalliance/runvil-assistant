@@ -3,11 +3,12 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — split the application shell and protect drafts during Delete
+## Next story — distinguish MCP names in tool review and copied Markdown
 
-Extract feature ownership from app.ts. One action policy for click,
-keyboard and rendering. Pending deletion must block editing even from
-attachment and queue controls. Tests and modules in -1/-2/-3 target/app-refactor.
+Apply -2 target/mcp-discovery-review/mcp-labels.patch, -3 target/
+activity-cleanup/activity-cleanup.patch, -2 target/mcp-display-review/
+mcp-markdown.patch in order. Remove final size allowance. Run full
+desktop suite against final local ZIP.
 
 ## Architecture checkpoint
 
@@ -21,33 +22,27 @@ loader directly until Runvil exposes its engine-independent PluginSet.
 
 Main orchestrates on master. Check all three roles every 30 minutes, at
 each handoff and after compaction per AGENTS.md. Preserve active diffs.
-threads (-1) owns queued sends and the turn controller. desktop (-3)
-owns Files, activity and chat navigation. agent_loop (-2) owns socket
-recovery, validation and shortcuts. Main owns composer, drafts, app.ts,
-contracts, integration, desktop/live tests, commits and rolling CI.
+threads (-1) checks direct steering validation. desktop (-3) adapts
+legacy rename hints to new project controls. agent_loop (-2) adapts
+passage grants to the activity split. Use scratch in each target.
+Main owns shared contracts, integration, desktop/live tests, commits and CI.
 
 ## Queue after architectural prerequisites
 
-Complete the user-requested TS refactor. App composition root, turn and
-draft ownership, models, sidebar, shortcuts. Then split activity and
-label MCP identities clearly (-2 target/mcp-discovery-review and -3
-target/activity-cleanup), lower remaining size exceptions to zero.
-Use fast isolated tests then full desktop suite on the final ZIP.
-Two loop outcomes since Files. UI next. Afterward project rename hint,
-passage grants and Copy path. SPA crash cleanup and VibeLight 200 direct
-steering validation still open. Earlier history deferred.
+TS refactor almost complete. Finish activity and full ZIP. Next two
+loop stories after composer. Direct steering validation from VibeLight
+200 (-1) and passage grants (-2). Then project rename hints (-3),
+Copy path and SPA cleanup after crashes. Earlier history deferred.
 
 ## Verified state
 
+- One composer policy covers keyboard, buttons and deletion. Keep previews
+  readable while deletion is uncertain. Test delete-ack, queue, sidebar,
+  draft-identity, project-instructions, chat-keys, approval-interrupted.
+  npm run test:unit --prefix ui includes offline Stop/replay and draft tests.
 - AskQueued saves the remaining draft and text rows outside the input.
   Test queue-reload, queue-effort, queue-edit, queue, queued-text,
   stop-reconnect, steer-reconnect. Live probe ui/test/live-queue.mjs.
-- Stop after three automatic reconnects without progress. Verify
-  reconnect, recovery, reload, steer-reconnect and stop-reconnect.
-  Run npm run test:unit --prefix ui for fast tests without a desktop.
-- Files owns the view after Back or Reveal. Removing the original draft
-  mention keeps later previews open. Test draft-mentions, file-reveal,
-  file-filter, file-mentions, tree-to-chat, file-viewer and project-files.
 - README.md indexes features and suites. Compare the Codex screenshot in
   Temp, `codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png`.
   At 1121 × 758 CSS pixels, sidebar 250 px, header 34 px, conversation
@@ -67,7 +62,7 @@ integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `0e28857`. Check atomic queue handoff commit.
+Push CI passed through `0c5efaa`. Check composer ownership commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `e6e39f0` (200), all seven outlines.

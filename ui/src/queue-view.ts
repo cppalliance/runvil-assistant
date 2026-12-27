@@ -57,7 +57,8 @@ function previewMessage(label: HTMLElement, message: string, position: number) {
 }
 
 function messageActions(
-  row: HTMLLIElement, index: number, count: number, canEdit: () => boolean, edit: () => void, move: (to: number) => void,
+  row: HTMLLIElement, index: number, count: number, writable: () => boolean,
+  canEdit: () => boolean, edit: () => void, move: (to: number) => void,
 ) {
   const trigger = row.querySelector<HTMLButtonElement>("[aria-haspopup]");
   const menu = row.querySelector<HTMLElement>('[role="menu"]');
@@ -68,14 +69,16 @@ function messageActions(
   trigger.popoverTargetElement = menu;
   up.hidden = index === 0;
   down.hidden = index === count - 1;
-  const syncEdit = () => {
-    change.disabled = !canEdit();
+  const syncEdit = (locked = !writable()) => {
+    trigger.disabled = up.disabled = down.disabled = locked;
+    change.disabled = locked || !canEdit();
     change.autofocus = !change.disabled;
-    (up.hidden ? down : up).autofocus = change.disabled;
+    (up.hidden ? down : up).autofocus = !locked && change.disabled;
+    if (locked && menu.matches(":popover-open")) menu.hidePopover();
   };
-  menu.onbeforetoggle = syncEdit;
+  menu.onbeforetoggle = event => { if (event.newState === "open") syncEdit(); };
   menuNavigation(menu, [change, up, down]);
-  change.onclick = edit;
+  change.onclick = () => { if (row.isConnected && writable() && canEdit()) edit(); };
   up.onclick = () => { move(index - 1); };
   down.onclick = () => { move(index + 1); };
   return syncEdit;
@@ -86,30 +89,33 @@ export function queueView(
   actions: {
     resume: () => void;
     refresh: () => void;
+    writable: () => boolean;
     canEdit: () => boolean;
     edit: (message: QueuedMessage) => void;
     steer: (message: QueuedMessage) => void;
   },
 ): (queue: FollowUps | undefined, idle: boolean, canSteer: boolean) => void {
-  const { resume, refresh, canEdit, edit, steer } = actions;
+  const { resume, refresh, writable, canEdit, edit, steer } = actions;
   const list = host.querySelector("ol");
   const status = host.querySelector("p");
   const button = host.querySelector("button");
   if (!list || !status || !button) throw new Error("Missing queue controls");
-  button.onclick = resume;
+  button.onclick = () => { if (writable()) resume(); };
   let displayed: readonly QueuedMessage[] | undefined;
-  let controls: ((canSteer: boolean) => void)[] = [];
+  let controls: ((canSteer: boolean, locked: boolean) => void)[] = [];
   let stopReordering: (() => void) | undefined;
   return (queue, idle, canSteer) => {
     host.hidden = !queue?.messages.length;
     status.hidden = !queue?.paused;
     button.hidden = status.hidden;
-    button.disabled = !idle || !!queue?.steering;
+    const locked = !writable();
+    button.disabled = locked || !idle || !!queue?.steering;
     const label = queue?.paused ?? "";
     if (status.textContent !== label) status.textContent = label;
     // Turn and connection changes affect buttons without replacing rows.
     if (displayed === queue?.messages) {
-      for (const sync of controls) sync(canSteer);
+      if (locked) stopReordering?.();
+      for (const sync of controls) sync(canSteer, locked);
       return;
     }
     stopReordering?.();
@@ -118,12 +124,15 @@ export function queueView(
     controls = [];
     list.replaceChildren();
     if (!queue) return;
+    const messages = queue.messages;
+    const current = () => messages === displayed && messages === queue.messages && writable();
     const move = (message: QueuedMessage, to: number, focus: string) => {
+      if (!current() || !messages[to] || messages[to] === message) return;
       queue.move(message, to);
       refresh();
-      list.children[to]?.querySelector<HTMLButtonElement>(focus)?.focus();
+      if (displayed === queue.messages && writable()) list.children[to]?.querySelector<HTMLButtonElement>(focus)?.focus();
     };
-    const rows = queue.messages.map((message, index) => {
+    const rows = messages.map((message, index) => {
       const row = template.content.firstElementChild?.cloneNode(true);
       if (!(row instanceof HTMLLIElement)) throw new Error("Missing queued message");
       const text = row.querySelector("span");
@@ -139,35 +148,38 @@ export function queueView(
       grip.hidden = queue.messages.length < 2;
       grip.setAttribute("aria-label", "Reorder queued message " + (index + 1).toString() + ": " + summary(message.prompt));
       const editable = () => queue.steering !== message && canEdit();
-      const syncEdit = messageActions(row, index, queue.messages.length, editable, () => { edit(message); }, to => {
+      const syncEdit = messageActions(row, index, messages.length, current, editable, () => { edit(message); }, to => {
         if (row.isConnected) move(message, to, "[aria-haspopup]");
       });
-      const sync = (enabled: boolean) => {
+      const sync = (enabled: boolean, readOnly: boolean) => {
         const pending = queue.steering === message;
         row.ariaBusy = pending ? "true" : null;
         sending.hidden = !pending;
         send.hidden = !enabled || context.length > 0 || pending;
-        send.disabled = !!queue.steering;
-        remove.disabled = pending;
-        syncEdit();
+        grip.disabled = readOnly;
+        send.disabled = readOnly || !!queue.steering;
+        remove.disabled = readOnly || pending;
+        syncEdit(readOnly);
       };
       controls.push(sync);
-      sync(canSteer);
+      sync(canSteer, locked);
       send.onclick = () => {
-        if (!row.isConnected || send.hidden || queue.steering) return;
+        if (!row.isConnected || !current() || send.hidden || queue.steering) return;
         steer(message);
         editor.focus({ preventScroll: true });
       };
       remove.setAttribute("aria-label", "Delete queued message " + (index + 1).toString());
       remove.onclick = () => {
+        if (!row.isConnected || !current() || queue.steering === message) return;
         queue.remove(message);
         refresh();
+        if (displayed !== queue.messages || !writable()) return;
         editor.setCustomValidity("");
         editor.focus();
       };
       list.append(row);
       return { row, grip, drop: (to: number) => { move(message, to, ".grip"); } };
     });
-    if (rows.length > 1) stopReordering = reorderMessages(host, rows);
+    if (rows.length > 1) stopReordering = reorderMessages(host, rows, current);
   };
 }

@@ -917,6 +917,19 @@ extracts the single executable into an isolated directory, verifies that
 it uses the Windows GUI subsystem and runs every desktop scenario. Use the ZIP
 after the script reports that verification passed.
 
+## Where UI behavior lives
+
+`ui/src/app.ts` connects the window, active chat and feature modules. For
+example, clicking Send and pressing Enter use the same decisions in
+`composer-actions.ts`. The editor and file controls apply those decisions.
+When Delete is unconfirmed you can still preview an attachment, but
+you cannot remove it or move pasted text into the locked draft.
+
+`turn-controller.ts` submits and reconnects a turn. `pending-turn.ts`
+renders it. `draft-storage.ts` projects unsent chats to disk using chat
+state. `follow-ups.ts` owns queued edits, ordering and steering. The queue
+view renders rows and `follow-up-sync.ts` sends recoverable text to Rust.
+
 ## Check a change
 
 ```powershell

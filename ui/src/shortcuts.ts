@@ -1,0 +1,167 @@
+import type { Chat, Workspace } from "./chat";
+import type { SidebarShortcuts } from "./chat-list";
+import { element } from "./element";
+import type { fileViewer } from "./file-viewer";
+import type { findInView } from "./find";
+import { desktopMenus } from "./menus";
+import { chatSearch } from "./search";
+
+type Actions = {
+  select: (chat?: Chat) => void;
+  turn: () => { approval: Chat | undefined; stop: (() => void) | undefined } | undefined;
+  find: Pick<ReturnType<typeof findInView>, "open" | "close" | "isOpen">;
+  viewer: Pick<ReturnType<typeof fileViewer>, "searchTarget" | "reopen" | "toggle">;
+  moveMessage: (next: boolean) => boolean;
+  copyLastCode: () => Promise<void>;
+  models: { recent: () => void; choose: () => void };
+  editor: { attachPaste: (text: string) => boolean; undoQueuedEdit: () => boolean };
+};
+
+export function desktopShortcuts(
+  workspace: Pick<Workspace, "active" | "chats">,
+  sidebar: SidebarShortcuts,
+  actions: Actions,
+): void {
+  const { select, find, viewer } = actions;
+  const { currentActions } = sidebar;
+  const prompt = element("prompt", HTMLTextAreaElement);
+  const switcher = element("switcher", HTMLDialogElement);
+  const create = () => { select(); };
+  const search = chatSearch(
+    switcher,
+    element("query", HTMLInputElement),
+    element("results", HTMLElement),
+    element("no-results", HTMLElement),
+    () => workspace.chats.slice().reverse().map(chat => ({
+      title: chat.button.textContent || "New chat",
+      detail: chat.text,
+      choose: () => { select(chat); },
+    })),
+  );
+  function openFind() {
+    sidebar.dismissSidebar();
+    find.open(viewer.searchTarget());
+  }
+  element("create", HTMLButtonElement).onclick = create;
+  element("search", HTMLButtonElement).onclick = search;
+  element("close-search", HTMLButtonElement).onclick = () => { switcher.close(); };
+  desktopMenus(
+    element("menus", HTMLElement), prompt,
+    element("keyboard", HTMLDialogElement), element("edit-notice", HTMLElement),
+    {
+      ...actions.editor,
+      chatId: () => workspace.active?.id,
+      create, search, find: openFind,
+      openFolder: sidebar.openFolder,
+      sidebar: sidebar.toggleSidebar,
+      toggleTheme: sidebar.toggleTheme,
+    },
+  );
+
+  // Observe Escape before a nested control can dismiss itself or move focus.
+  // A second press immediately after dismissal should not cancel the turn.
+  let ignoreStopUntil = 0;
+  window.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || !actions.turn()) return;
+    const nested = event.target instanceof Element && event.target.closest("#file-viewer, #message-nav, select, .moving");
+    if (event.repeat || event.timeStamp < ignoreStopUntil || nested || find.isOpen() || sidebar.overlayOpen()
+      || document.querySelector("dialog[open], :popover-open, #drop-target:not([hidden]), #context:not(.dismissed):is(:hover, :focus-within)")) {
+      ignoreStopUntil = event.timeStamp + 500;
+    }
+  }, true);
+
+  document.addEventListener("keydown", event => {
+    if (document.querySelector("dialog[open], :popover-open") || event.isComposing) return;
+    const primary = event.ctrlKey || event.metaKey;
+    const { active } = workspace;
+    function once(run: () => void) {
+      event.preventDefault();
+      if (!event.repeat) run();
+    }
+
+    if (event.key === "Escape" && find.isOpen()) {
+      event.preventDefault();
+      find.close();
+      return;
+    }
+    if (primary && event.altKey && !event.shiftKey) {
+      const previous = event.code === "BracketLeft" || event.code === "ArrowLeft";
+      const next = event.code === "BracketRight" || event.code === "ArrowRight";
+      if (event.code === "KeyB" && !event.getModifierState("AltGraph")) {
+        if (!event.repeat && viewer.toggle()) event.preventDefault();
+      } else if (event.code === "KeyP" && active && !event.getModifierState("AltGraph")) {
+        once(currentActions.togglePin);
+      } else if (event.code === "KeyR" && active) {
+        once(currentActions.rename);
+      } else if (previous || next) {
+        event.preventDefault();
+        sidebar.moveInSidebar(previous);
+      } else if (event.code === "KeyA") {
+        const chat = actions.turn()?.approval;
+        if (chat) {
+          event.preventDefault();
+          select(chat);
+        }
+      }
+      return;
+    }
+    if (event.key === "Escape") {
+      if (sidebar.overlayOpen()) {
+        sidebar.dismissSidebar();
+        prompt.focus();
+      } else if (!primary && !event.shiftKey && !event.altKey && !event.defaultPrevented
+        && event.timeStamp >= ignoreStopUntil && document.hasFocus()) {
+        const stop = actions.turn()?.stop;
+        if (stop) {
+          event.preventDefault();
+          stop();
+        }
+      }
+      return;
+    }
+    if (event.altKey) {
+      if (primary || event.shiftKey) return;
+      if (event.code === "KeyM") once(actions.models.recent);
+      else if (!event.defaultPrevented && (event.key === "ArrowUp" || event.key === "ArrowDown")
+        && !(event.target instanceof HTMLSelectElement) && !find.isOpen()
+        && actions.moveMessage(event.key === "ArrowDown")) event.preventDefault();
+      return;
+    }
+    if (!primary) return;
+    if (event.shiftKey) {
+      switch (event.code) {
+        case "KeyM":
+          if (event.ctrlKey && !event.metaKey) once(actions.models.choose);
+          break;
+        case "Semicolon":
+          once(() => { void actions.copyLastCode(); });
+          break;
+        case "KeyT":
+          once(viewer.reopen);
+          break;
+        case "KeyU":
+          once(() => { if (currentActions.unread() === false) currentActions.toggleUnread(); });
+          break;
+        case "Delete":
+          if (active) once(currentActions.remove);
+          break;
+        case "KeyS":
+          once(sidebar.toggleSidebar);
+          break;
+      }
+      return;
+    }
+    if (event.code === "KeyF") {
+      event.preventDefault();
+      openFind();
+    } else if (event.code === "KeyO") once(sidebar.openFolder);
+    else if (event.code === "KeyK") {
+      event.preventDefault();
+      search();
+    } else if (event.code === "KeyB") once(sidebar.toggleSidebar);
+    else if (event.key.toLowerCase() === "n") {
+      event.preventDefault();
+      create();
+    }
+  });
+}

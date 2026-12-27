@@ -1,0 +1,11 @@
+// The controller tests exercise replay and recovery without rendering a transcript.
+const noop = () => {};
+export function restoredFile() { throw new Error("Unexpected attachment"); }
+export const duration = String;
+export function turn() {
+  return {
+    answer: { append: noop, replaceChildren: noop },
+    activity: { blocked: noop, end: noop, resume: noop, stop: noop, suspend: noop },
+    finish: noop,
+  };
+}

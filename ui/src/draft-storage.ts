@@ -1,0 +1,81 @@
+import { hasMessage, type Chat, type Workspace } from "./chat";
+import { element } from "./element";
+import { selectedProject } from "./turn-recovery";
+import type { Appearance, Command, Drafts } from "./protocol";
+import type { chatList } from "./chat-list";
+
+// Persist only unsent text and preferences. An attachment, approval, MCP
+// selection or rendered transcript must never become a draft on disk.
+export function draftSnapshot({ active, chats }: Workspace, appearance: Appearance): Drafts {
+  const open = chats.filter(chat => !chat.hasTurns && hasMessage(chat.text));
+  const selected = active ? open.indexOf(active) : -1;
+  return {
+    appearance,
+    items: open.map(({ id, text, model, title, effort, project, pinned }) =>
+      ({ id, text, model, title, effort, project, pinned })),
+    selected: selected === -1 ? null : selected,
+  };
+}
+
+export function draftStorage(
+  workspace: Workspace,
+  list: Pick<ReturnType<typeof chatList>, "appearance" | "restore" | "hasProject">,
+  transmit: (command: Command) => boolean, select: (chat?: Chat, project?: string | null) => void,
+): {
+  readonly restored: boolean;
+  readonly writable: boolean;
+  remember: () => void;
+  restore: (drafts: Drafts | null, unsaved: boolean, reloaded?: Chat) => void;
+  report: (unsaved: boolean) => void;
+} {
+  const warning = element("draft-warning", HTMLElement);
+  let restored = false;
+  let writable = false;
+  let oversized = false;
+  let unsaved = false;
+
+  function draftWarning() {
+    let message = "";
+    if (!writable) message = "Drafts unavailable. This window will keep changes in memory.";
+    else if (oversized) message = "Drafts are too large to save. Shorten or clear a draft.";
+    else if (unsaved) message = "Couldn’t save drafts. Your next edit will retry. Copy any changes before closing.";
+    if (warning.textContent === message) return;
+    warning.hidden = !message;
+    warning.textContent = message;
+  }
+
+  function remember() {
+    if (!workspace.online || !restored || !writable) return;
+    const snapshot = draftSnapshot(workspace, list.appearance());
+    oversized = new TextEncoder().encode(JSON.stringify(snapshot)).length > 760 * 1024;
+    draftWarning();
+    if (!oversized) transmit({ kind: "remember", drafts: snapshot });
+  }
+
+  function report(failed: boolean) {
+    unsaved = failed;
+    draftWarning();
+  }
+
+  function restore(drafts: Drafts | null, failed: boolean, reloaded?: Chat) {
+    writable = drafts !== null;
+    report(failed);
+    if (!restored && drafts) {
+      // Keep text typed before Ready and reuse a draft recovered as a turn.
+      const current = workspace.active;
+      const saved = list.restore(drafts, reloaded);
+      const chat = current ?? reloaded ?? saved;
+      const project = selectedProject();
+      if (!chat && list.hasProject(project)) select(undefined, project);
+      else select(chat);
+    } else if (!workspace.active && reloaded) select(reloaded);
+    restored = true;
+    remember();
+  }
+
+  return {
+    get restored() { return restored; },
+    get writable() { return writable; },
+    remember, restore, report,
+  };
+}

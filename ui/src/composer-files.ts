@@ -1,0 +1,175 @@
+import { fileList, fileTransfers, pastedText, read, type Selection } from "./attachment";
+import { imagePreview } from "./image-preview";
+import { fileViewer } from "./file-viewer";
+import { projectFiles } from "./project-files";
+import { fileSearch } from "./file-search";
+import { projectInstructions } from "./project-instructions";
+import { mcpPicker } from "./mcp";
+import { fileMentions, insertProjectMention } from "./file-mentions";
+import { quoteSelection, quoteList } from "./quotes";
+import { element } from "./element";
+import type { Chat, Workspace } from "./chat";
+import type { findInView } from "./find";
+import type { ComposerActions } from "./composer-actions";
+import type { Command, Event } from "./protocol";
+
+type FileEvent = Extract<Event, { kind: "mcpServers" | "fileMatches" | "folder" | "filePreview" }>;
+
+export function composerFiles(
+  state: Workspace, prompt: HTMLTextAreaElement, transcript: HTMLElement, find: ReturnType<typeof findInView>,
+  { actions, ensureChat, transmit, refresh }: {
+    actions: () => ComposerActions;
+    ensureChat: () => Chat;
+    transmit: (command: Command) => boolean;
+    refresh: () => void;
+  },
+): {
+  viewer: ReturnType<typeof fileViewer>;
+  attachPaste: (text: string) => boolean;
+  dismissMentions: () => void;
+  sync: (available: ComposerActions) => void;
+  leave: (changed: boolean) => void;
+  receive: (event: FileEvent) => void;
+  disconnected: () => void;
+} {
+  const attach = element("attach", HTMLButtonElement);
+  const fileInput = element("source", HTMLInputElement);
+  const selected = element("selected", HTMLElement);
+  const quotes = element("quotes", HTMLElement);
+  const panel = element("file-viewer", HTMLElement);
+  const canEdit = () => actions().writable;
+  const clearSelection = quoteSelection(transcript, panel, element("add-quote", HTMLButtonElement), canEdit, (text, input = prompt) => {
+    const passages = [...(state.active?.quotes ?? []), text];
+    if (passages.length > 8 || new TextEncoder().encode(passages.join("")).length > 65536) {
+      input.setCustomValidity("Choose up to 8 passages totaling 64 KB or less.");
+      input.reportValidity();
+      return false;
+    }
+    prompt.setCustomValidity("");
+    // A project preview can be the first action in a new chat.
+    ensureChat().quotes = passages;
+    refresh();
+    viewer.revealChat();
+    prompt.focus();
+    return true;
+  });
+  const showQuotes = quoteList(quotes, canEdit, () => {
+    if (!state.active) return;
+    state.active.quotes = [];
+    refresh();
+    prompt.setCustomValidity("");
+    prompt.focus();
+  });
+  const clearImageCopy = imagePreview(element("image-preview", HTMLDialogElement));
+  const filesPanel = projectFiles(command => transmit(command));
+  const filenames = fileSearch(command => transmit(command));
+  const showInstructions = projectInstructions(canEdit, () => {
+    if (state.active) delete state.active.instructions;
+    refresh();
+    prompt.focus();
+  });
+  const viewer = fileViewer(panel, () => state.active, find, clearSelection, {
+    files: filesPanel,
+    search: filenames.inProject,
+    project: () => state.project,
+    addToChat(path) {
+      if (!actions().writable) return;
+      viewer.revealChat();
+      insertProjectMention(prompt, path);
+    },
+    canShare: () => !!state.project && actions().canShare,
+    share(instructions) {
+      ensureChat().instructions = instructions;
+      refresh();
+      viewer.revealChat();
+      prompt.focus();
+    },
+  });
+  const showFiles = fileList(selected, element("remove-file", HTMLTemplateElement), prompt, canEdit, files => {
+    if (!state.active) return;
+    if (files.length) state.active.selection = { kind: "ready", files };
+    else delete state.active.selection;
+    refresh();
+    prompt.focus();
+  });
+
+  // Only a fresh, explicit submission can use this selection. It is never
+  // persisted, inherited by a queued turn or restored on a failed turn.
+  const mcp = mcpPicker(name => {
+    if (!state.online || !actions().canShare) return;
+    if (name) {
+      ensureChat().mcp = name;
+    } else if (state.active) delete state.active.mcp;
+    refresh();
+  }, id => transmit({ kind: "listMcpServers", id }));
+
+  attach.onclick = () => { fileInput.click(); };
+  fileInput.onchange = () => {
+    const files = Array.from(fileInput.files ?? []);
+    fileInput.value = "";
+    addFiles(files);
+  };
+  fileTransfers(prompt, element("drop-target", HTMLElement), addFiles, attachPaste);
+
+  function attachPaste(text: string) {
+    if (!actions().writable) return false;
+    if (state.active?.selection && state.active.selection.kind !== "ready") return false;
+    const files = state.active?.selection?.files ?? [];
+    const paste = pastedText(files, text);
+    if (!paste) return false;
+    ensureChat().selection = { kind: "ready", files: [...files, paste] };
+    refresh();
+    return true;
+  }
+
+  function addFiles(files: File[]) {
+    if (!files.length || !actions().canAttach) return;
+    const chat = ensureChat();
+    const reading: Selection = { kind: "reading", files: chat.selection?.files ?? [] };
+    chat.selection = reading;
+    refresh();
+    prompt.focus();
+    void read(reading.files, files).then(selection => {
+      if (chat.selection !== reading) return;
+      chat.selection = selection;
+      if (chat === state.active) refresh();
+    });
+  }
+
+  const mentions = fileMentions(
+    prompt, element("file-mentions", HTMLElement), element("file-match", HTMLTemplateElement),
+    () => state.project ? filenames.inProject(state.project) : undefined,
+  );
+  return {
+    viewer, attachPaste, dismissMentions: mentions.dismiss,
+    sync(available) {
+      const { active, online } = state;
+      if (!available.writable) clearSelection();
+      showQuotes(active?.quotes);
+      showFiles(active?.selection);
+      viewer.sync();
+      attach.disabled = !available.canAttach;
+      const editing = active?.queue.editing;
+      mcp.sync(editing ? null : active?.mcp ?? null, online && available.canShare);
+      showInstructions(editing ? null : active?.instructions?.path ?? null);
+    },
+    leave(changed) {
+      mcp.close();
+      if (changed) viewer.leaveProject();
+      mentions.dismiss();
+      clearImageCopy();
+      clearSelection();
+    },
+    receive(event) {
+      if (event.kind === "mcpServers") mcp.receive(event.id, event.servers);
+      else if (event.kind === "fileMatches") filenames.receive(event.id, event.paths);
+      else filesPanel.receive(event);
+    },
+    disconnected() {
+      filesPanel.cancel();
+      mcp.close();
+      mentions.dismiss();
+      filenames.interrupt();
+    },
+  };
+}

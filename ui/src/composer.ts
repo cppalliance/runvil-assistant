@@ -1,0 +1,246 @@
+import { element } from "./element";
+import { hasMessage, labelDraft, type Chat, type Workspace } from "./chat";
+import { fitsPrompt, type Outgoing, type QueuedMessage } from "./follow-ups";
+import { queueView } from "./queue-view";
+import type { Pending } from "./pending-turn";
+import type { TurnController } from "./turn-controller";
+import type { ComposerActions } from "./composer-actions";
+
+function composerContents(chat: Chat): Outgoing {
+  return { prompt: chat.text, files: chat.selection?.files ?? [], quotes: chat.quotes };
+}
+
+type Host = {
+  actions: () => ComposerActions;
+  ensureChat: () => Chat;
+  chooseModel: () => void;
+  remember: () => void;
+  refresh: () => void;
+  scrollToEnd: () => void;
+};
+
+export function composer(
+  workspace: Workspace, prompt: HTMLTextAreaElement, controller: TurnController,
+  { actions, ensureChat, chooseModel, remember, refresh, scrollToEnd }: Host,
+): {
+  sync: (available: ComposerActions) => void;
+  undoQueuedEdit: () => boolean;
+  restorePrompt: (turn: Pending) => boolean;
+  retractRetryDraft: (turn: Pending) => void;
+} {
+  const send = element("send", HTMLButtonElement);
+  const queue = element("queue", HTMLButtonElement);
+  const showQueue = queueView(
+    element("follow-ups", HTMLElement), element("follow-up", HTMLTemplateElement), prompt,
+    {
+      refresh: controller.refreshFollowUps, canEdit: canEditQueued, edit: editQueued,
+      steer: controller.steerQueued, resume: controller.resumeQueue,
+      writable: () => actions().writable,
+    },
+  );
+  const effortNotice = element("effort-notice", HTMLElement);
+
+  function sync(available: ComposerActions) {
+    const { running, escapeStops: shortcut, problem } = available;
+    prompt.readOnly = !available.writable;
+    const action = running ? "Stop" : "Send";
+    send.title = shortcut ? "Stop (Esc)" : action;
+    send.setAttribute("aria-label", action);
+    if (shortcut) send.setAttribute("aria-keyshortcuts", "Escape");
+    else send.removeAttribute("aria-keyshortcuts");
+    send.classList.toggle("stop", running);
+    send.hidden = available.send === "hidden";
+    send.disabled = available.send === "hidden" || available.send === "disabled";
+    queue.hidden = available.queue === "hidden";
+    queue.disabled = available.queue === "disabled";
+    if (effortNotice.textContent !== problem) {
+      effortNotice.textContent = problem;
+      effortNotice.hidden = !problem;
+    }
+    showQueue(workspace.active?.queue, available.canResume, available.canSteer);
+  }
+
+  prompt.oninput = () => {
+    const { current: pending } = controller;
+    prompt.setCustomValidity("");
+    if (pending && pending.chat === workspace.active && !workspace.active.queue.editing) delete pending.retryDraft;
+    if (!workspace.active && hasMessage(prompt.value)) ensureChat();
+    if (workspace.active) {
+      workspace.active.history.reset();
+      workspace.active.text = prompt.value;
+      if (!workspace.active.hasTurns) {
+        labelDraft(workspace.active);
+      }
+    }
+    refresh();
+    if (pending && pending.chat === workspace.active) controller.rememberFollowUp();
+    else remember();
+  };
+
+  function submit() {
+    const chat = workspace.active;
+    if (!chat) return;
+    switch (actions().send) {
+      case "hidden": case "disabled": return;
+      case "stop": controller.stopTurn(); return;
+      case "choose": chooseModel(); return;
+      case "send": break;
+    }
+    const message = draft(chat);
+    if (!message || !controller.submit(chat, message)) return;
+    delete chat.mcp;
+    delete chat.instructions;
+    clearDraft(chat);
+    remember();
+    scrollToEnd();
+  }
+
+  function draft(chat: Chat): Outgoing | undefined {
+    if (!fitsPrompt(chat.text)) {
+      prompt.setCustomValidity("Shorten your message to 64 KB or less.");
+      prompt.reportValidity();
+      return;
+    }
+    return composerContents(chat);
+  }
+
+  function clearDraft(chat: Chat) {
+    const pending = controller.current;
+    if (pending?.chat === chat) delete pending.retryDraft;
+    chat.history.reset();
+    delete chat.selection;
+    chat.quotes = [];
+    prompt.value = chat.text = "";
+    prompt.setCustomValidity("");
+    controller.refreshFollowUps();
+    prompt.focus();
+  }
+
+  function canEditQueued() {
+    return actions().canEdit;
+  }
+
+  function loadComposer(chat: Chat, message: Outgoing) {
+    chat.history.reset();
+    prompt.value = chat.text = message.prompt;
+    chat.quotes = message.quotes;
+    if (message.files.length) chat.selection = { kind: "ready", files: message.files };
+    else delete chat.selection;
+    prompt.setCustomValidity("");
+    controller.refreshFollowUps();
+    prompt.focus();
+  }
+
+  function editQueued(message: QueuedMessage) {
+    if (!workspace.active || !canEditQueued()) return;
+    if (!workspace.active.queue.beginEdit(message, {
+      ...composerContents(workspace.active),
+      start: prompt.selectionStart, end: prompt.selectionEnd, direction: prompt.selectionDirection,
+    })) return;
+    loadComposer(workspace.active, message);
+    prompt.setSelectionRange(message.prompt.length, message.prompt.length);
+  }
+
+  function finishQueuedEdit(chat: Chat, message?: Outgoing) {
+    const saved = chat.queue.finishEdit(controller.current?.chat === chat, message);
+    loadComposer(chat, saved);
+    prompt.setSelectionRange(saved.start, saved.end, saved.direction);
+  }
+
+  function undoQueuedEdit() {
+    if (!actions().writable || !workspace.active || workspace.active.queue.editingPrompt !== prompt.value) return false;
+    finishQueuedEdit(workspace.active);
+    return true;
+  }
+
+  function queueDraft() {
+    const { queue } = actions();
+    if (!workspace.active || (queue !== "add" && queue !== "save")) return;
+    const message = draft(workspace.active);
+    if (!message) return;
+    if (workspace.active.queue.editing) {
+      finishQueuedEdit(workspace.active, message);
+      return;
+    }
+    if (!workspace.active.queue.add(message)) {
+      prompt.setCustomValidity("You can queue up to 8 messages.");
+      prompt.reportValidity();
+      return;
+    }
+    clearDraft(workspace.active);
+  }
+
+  function restorePrompt(turn: Pending) {
+    const { chat } = turn;
+    // A pending server or instruction file belongs to the next manual send.
+    // Never combine it with retry text from a different, queued turn.
+    if (chat.queue.editing || chat.text || chat.selection || chat.quotes.length || chat.mcp || chat.instructions) return false;
+    chat.text = turn.prompt;
+    chat.quotes = turn.quotes;
+    if (turn.files.length) chat.selection = { kind: "ready", files: turn.files };
+    if (chat === workspace.active) {
+      prompt.value = chat.text;
+    }
+    return true;
+  }
+
+  function retractRetryDraft(turn: Pending) {
+    if (!turn.retryDraft) return;
+    const { chat } = turn;
+    const current = chat.selection && chat.selection.kind !== "ready" ? undefined : composerContents(chat);
+    const result = chat.queue.retractRetry(turn, current);
+    if (result === "keep") return;
+    delete turn.retryDraft;
+    if (result === "hidden") return;
+    chat.text = "";
+    chat.quotes = [];
+    delete chat.selection;
+    if (chat === workspace.active) {
+      prompt.value = "";
+    }
+  }
+
+  function recall(event: KeyboardEvent) {
+    if (!workspace.active || workspace.active.queue.editing || event.defaultPrevented || event.isComposing
+      || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey
+      || prompt.selectionStart !== prompt.value.length) return;
+    const older = event.key === "ArrowUp";
+    if (!older && event.key !== "ArrowDown") return;
+    const last = workspace.active.queue.messages.at(-1);
+    if (older && !prompt.value && last) {
+      if (canEditQueued()) {
+        event.preventDefault();
+        editQueued(last);
+      }
+      return;
+    }
+    const text = workspace.active.history.step(prompt.value, older);
+    if (text === undefined) return;
+    event.preventDefault();
+    prompt.value = workspace.active.text = text;
+    prompt.setSelectionRange(text.length, text.length);
+    prompt.setCustomValidity("");
+    controller.refreshFollowUps();
+  }
+
+  send.onclick = submit;
+  queue.onclick = queueDraft;
+  prompt.onkeydown = event => {
+    if (!actions().writable) return;
+    recall(event);
+    if (!event.defaultPrevented && !event.isComposing && event.ctrlKey && !event.altKey && !event.shiftKey
+      && event.code === "KeyZ" && undoQueuedEdit()) {
+      event.preventDefault();
+      return;
+    }
+    if (!event.defaultPrevented && !event.isComposing && !event.shiftKey && event.key === "Enter") {
+      event.preventDefault();
+      if (event.repeat) return;
+      if (workspace.active?.queue.editing) queueDraft();
+      else if (!controller.current) submit();
+      else if (event.ctrlKey && !event.altKey && !event.metaKey) queueDraft();
+    }
+  };
+
+  return { sync, undoQueuedEdit, restorePrompt, retractRetryDraft };
+}

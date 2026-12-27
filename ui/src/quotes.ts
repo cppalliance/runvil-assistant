@@ -102,9 +102,9 @@ function fileNote(panel: HTMLElement, attach: Attach) {
 // Offer a quote only within one reply or one visible file. Keep the DOM
 // selection native so Ctrl+C still works as usual.
 export function quoteSelection(
-  transcript: HTMLElement, panel: HTMLElement, add: HTMLButtonElement, attach: Attach,
+  transcript: HTMLElement, panel: HTMLElement, add: HTMLButtonElement, canEdit: () => boolean, attach: Attach,
 ): () => void {
-  const note = fileNote(panel, attach);
+  const note = fileNote(panel, (text, input) => canEdit() && attach(text, input));
   let selected: { text: string; range: Range; file: HTMLElement | null; content: Element } | undefined;
   const hide = () => {
     selected = undefined;
@@ -112,7 +112,8 @@ export function quoteSelection(
   };
   const show = () => {
     const selection = window.getSelection();
-    if (!selection?.rangeCount || selection.isCollapsed || note.editing() || document.querySelector("dialog[open]")) {
+    if (!canEdit() || !selection?.rangeCount || selection.isCollapsed || note.editing()
+      || document.querySelector("dialog[open]")) {
       hide();
       return;
     }
@@ -157,7 +158,7 @@ export function quoteSelection(
     }
     if (event.code !== "Digit1" || !event.ctrlKey || event.altKey || event.metaKey || event.shiftKey
       || event.key.length !== 1 || /[a-z]/i.test(event.key) || event.repeat || event.isComposing || event.defaultPrevented
-      || add.disabled || !add.checkVisibility()
+      || !canEdit() || !add.checkVisibility()
       || document.querySelector("dialog[open], :popover-open:not(#add-quote)")) return;
     // Only the selected passage and its own toolbar can activate the shortcut.
     const { content, range } = selected;
@@ -175,6 +176,7 @@ export function quoteSelection(
   }, true);
   add.onmousedown = event => { event.preventDefault(); };
   add.onclick = () => {
+    if (!canEdit()) return;
     const quote = selected;
     hide();
     window.getSelection()?.removeAllRanges();
@@ -185,7 +187,7 @@ export function quoteSelection(
   return () => { hide(); note.cancel(); };
 }
 
-export function quoteChip(quotes: string[], remove?: () => void): HTMLElement {
+export function quoteChip(quotes: string[]): HTMLElement {
   const chip = document.createElement("span");
   chip.className = "quote-chip";
   const label = document.createElement("button");
@@ -209,13 +211,27 @@ export function quoteChip(quotes: string[], remove?: () => void): HTMLElement {
     preview.style.left = Math.max(6, Math.min(anchor.left, innerWidth - preview.offsetWidth - 6)).toString() + "px";
   };
   chip.append(label, preview);
-  if (remove) {
-    const clear = document.createElement("button");
-    clear.type = "button";
-    clear.setAttribute("aria-label", "Remove selected text attachment");
-    clear.textContent = "×";
-    clear.onclick = remove;
-    chip.append(clear);
-  }
   return chip;
+}
+
+export function quoteList(
+  host: HTMLElement, canEdit: () => boolean, remove: () => void,
+): (quotes?: string[]) => void {
+  let displayed: string[] | undefined;
+  const clear = document.createElement("button");
+  clear.type = "button";
+  clear.setAttribute("aria-label", "Remove selected text attachment");
+  clear.textContent = "×";
+  clear.onclick = () => { if (displayed?.length && canEdit()) remove(); };
+  return quotes => {
+    clear.disabled = !canEdit();
+    if (displayed === quotes) return;
+    displayed = quotes;
+    host.replaceChildren();
+    host.hidden = !quotes?.length;
+    if (!quotes?.length) return;
+    const chip = quoteChip(quotes);
+    chip.append(clear);
+    host.append(chip);
+  };
 }

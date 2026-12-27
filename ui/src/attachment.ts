@@ -246,21 +246,30 @@ export function fileList(
   host: HTMLElement,
   template: HTMLTemplateElement,
   editor: HTMLTextAreaElement,
+  canEdit: () => boolean,
   update: (files: Picked[]) => void,
 ): (selection?: Selection) => void {
   let displayed: Selection | undefined;
+  // Keep preview buttons mounted when a pending deletion locks this draft.
+  const edits: HTMLButtonElement[] = [];
+  const sync = () => {
+    const disabled = !canEdit();
+    for (const button of edits) button.disabled = disabled;
+  };
   return selection => {
-    if (selection === displayed) return;
+    if (selection === displayed) { sync(); return; }
     displayed = selection;
+    edits.length = 0;
     host.replaceChildren();
     host.hidden = !selection;
     if (!selection) return;
     const files = selection.files;
+    const editable = () => displayed === selection && canEdit();
     const item = (label: string, index?: number) => {
       const file = index === undefined ? undefined : files[index];
-      const discard = () => { update(files.filter((_, i) => index !== i)); };
+      const discard = () => { if (editable()) update(files.filter((_, i) => index !== i)); };
       const chip = fileChip(file ?? label, () => {
-        if (!file || file.payload.kind === "image") return;
+        if (!editable() || !file || file.payload.kind === "image") return;
         editor.setRangeText(file.payload.text, editor.selectionStart, editor.selectionEnd, "end");
         editor.dispatchEvent(new Event("input", { bubbles: true }));
         discard();
@@ -272,11 +281,15 @@ export function fileList(
       remove.setAttribute("aria-label", index === undefined ? "Dismiss" : action);
       remove.setAttribute("aria-description", label);
       remove.onclick = discard;
+      const restore = chip.querySelector<HTMLButtonElement>(".restore-paste");
+      if (restore) edits.push(restore);
+      edits.push(remove);
       chip.append(remove);
       host.append(chip);
     };
     files.forEach((file, index) => { item(file.name, index); });
     if (selection.kind === "failed") item(selection.message);
     if (selection.kind === "reading") item("Reading files…");
+    sync();
   };
 }

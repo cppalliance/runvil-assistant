@@ -1,0 +1,141 @@
+import type { Chat, Workspace } from "./chat";
+import { element } from "./element";
+import { projectPreview } from "./project-preview";
+import { disableReferences } from "./project-reference";
+import { projectGroups } from "./projects";
+import type { Command, Project, ServerEvent } from "./protocol";
+import { removalDialog } from "./removal";
+import { rememberProject } from "./turn-recovery";
+
+export type ProjectEvent = Extract<ServerEvent, { kind: "projectPicked" | "projectRenamed" | "projectRemoved" }>;
+
+export type ProjectActions = {
+  select: (chat?: Chat, project?: string | null) => void;
+  pending: () => Chat | undefined;
+  transmit: (command: Command) => boolean;
+  dismissReferences: () => void;
+  refresh: () => void;
+  remember: () => void;
+};
+
+export function projectControls(
+  workspace: Workspace, actions: ProjectActions, recents: HTMLUListElement,
+  showRecents: () => void, showPinned: () => void,
+): {
+  groups: ReturnType<typeof projectGroups>;
+  openFolder: () => void;
+  sync: (writable: boolean, showName: boolean) => void;
+  refreshPreview: () => void;
+  reconcile: (registered: Project[]) => void;
+  receive: (event: ProjectEvent) => void;
+  disconnected: () => void;
+} {
+  const add = element("add-project", HTMLButtonElement);
+  const name = element("project-name", HTMLElement);
+  const warning = element("project-warning", HTMLElement);
+  const preview = projectPreview(element("project-preview", HTMLElement), () => workspace.chats, renameProject);
+  let picking = false;
+
+  function renameProject(id: string, name: string) {
+    const busy = !!actions.pending();
+    if (!busy && workspace.online && actions.transmit({ kind: "renameProject", id, name })) {
+      warning.hidden = true;
+      return;
+    }
+    warning.hidden = false;
+    warning.textContent = busy
+      ? "Finish or stop the running request before renaming a project."
+      : "Reconnect to rename this project.";
+  }
+
+  function openFolder() {
+    if (add.disabled) return;
+    warning.hidden = true;
+    picking = actions.transmit({ kind: "addProject" });
+    actions.refresh();
+  }
+  add.onclick = openFolder;
+
+  const groups = projectGroups(
+    element("projects", HTMLElement), element("pinned-projects", HTMLElement), element("folder", HTMLTemplateElement),
+    {
+      start: id => { actions.select(undefined, id); },
+      requestRemoval: (id, label) => { removal.open(id, label); },
+      preview: preview.track,
+      unread: id => workspace.chats.filter(chat => chat.project === id && chat.button.classList.contains("unread"))
+        .map(chat => chat.button),
+      onPin(movedToPinned) {
+        if (movedToPinned) showPinned();
+        actions.refresh();
+        actions.remember();
+      },
+    },
+  );
+
+  function detach(id: string) {
+    if (workspace.project === id) actions.dismissReferences();
+    for (const chat of workspace.chats) {
+      if (chat.project !== id) continue;
+      chat.project = null;
+      delete chat.instructions;
+      disableReferences(chat.body);
+    }
+    groups.remove(id, recents);
+    if (workspace.project === id) {
+      workspace.project = null;
+      rememberProject(null);
+    }
+    showRecents();
+  }
+
+  const removal = removalDialog(element("remove-project", HTMLDialogElement), id => {
+    if (actions.pending()) return "Finish or stop the running request before removing a project.";
+    if (!workspace.online || !actions.transmit({ kind: "removeProject", id })) return "Reconnect and try again.";
+    return null;
+  }, id => {
+    detach(id);
+    actions.refresh();
+    actions.remember();
+    element("prompt", HTMLTextAreaElement).focus();
+  });
+
+  return {
+    groups, openFolder, refreshPreview: preview.refresh,
+    sync(writable, showName) {
+      add.disabled = !workspace.online || picking || !writable;
+      name.textContent = groups.find(workspace.project)?.name ?? "";
+      name.hidden = !showName || !name.textContent;
+      preview.refresh();
+    },
+    reconcile(registered) {
+      registered.forEach(groups.add);
+      for (const id of groups.ids()) {
+        if (!registered.some(project => project.id === id)) detach(id);
+      }
+    },
+    receive(event) {
+      if (event.kind === "projectRemoved") {
+        removal.complete(event.id, event.removed);
+        return;
+      }
+      if (event.kind === "projectRenamed") {
+        warning.hidden = !!event.project;
+        warning.textContent = event.project ? "" : "Failed to rename project. Choose a unique, readable name.";
+        if (event.project) groups.add(event.project);
+        actions.refresh();
+        return;
+      }
+      picking = false;
+      warning.hidden = !event.failed;
+      warning.textContent = event.failed ? "Couldn’t add project. Choose another folder." : "";
+      if (event.project) {
+        groups.add(event.project);
+        actions.select(undefined, event.project.id);
+      } else actions.refresh();
+    },
+    disconnected() {
+      picking = false;
+      removal.disconnected();
+    },
+  };
+}

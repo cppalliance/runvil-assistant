@@ -37,9 +37,20 @@ test("a missing confirmation and a refused retry cannot silently delete a draft"
   const confirm = dialog.getByRole("button", { name: "Delete", exact: true });
   const row = page.getByRole("button", { name: text, exact: true });
   await prompt.fill(text);
+  const paste = "Local draft".padEnd(5000, "x");
+  await prompt.evaluate((node, value) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", value);
+    node.dispatchEvent(new ClipboardEvent("paste", { clipboardData, cancelable: true }));
+  }, paste);
+  const selected = page.locator("#selected");
+  const restore = selected.getByRole("button", { name: "Show in text field" });
+  const remove = selected.getByRole("button", { name: "Remove pasted text attachment" });
   await prompt.press("Control+Shift+Delete");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   assert.deepEqual(requests, []);
+  assert.ok(await restore.isEnabled());
+  assert.ok(await remove.isEnabled());
   for (const notice of [/Deletion is unconfirmed/, /Couldn’t delete the chat/]) {
     await prompt.press("Control+Shift+Delete");
     await confirm.click();
@@ -48,6 +59,14 @@ test("a missing confirmation and a refused retry cannot silently delete a draft"
     await page.locator("#effort-notice").filter({ hasText: "Deletion is unconfirmed" }).waitFor();
     assert.ok(await row.isVisible());
     assert.ok(await page.locator("#send").isDisabled());
+    assert.ok(await page.locator("#attach").isDisabled());
+    assert.ok(await page.locator("#choose").isDisabled());
+    assert.ok(await page.locator("#effort").isDisabled());
+    assert.ok(await restore.isDisabled());
+    assert.ok(await remove.isDisabled());
+    await selected.getByRole("button", { name: "Open file Pasted text.txt", exact: true }).click();
+    assert.equal(await page.locator("#file-source").textContent(), paste);
+    await page.keyboard.press("Escape");
     assert.equal(await prompt.inputValue(), text);
   }
   await prompt.press("Control+Shift+Delete");
@@ -55,6 +74,8 @@ test("a missing confirmation and a refused retry cannot silently delete a draft"
   await row.waitFor({ state: "detached" });
   assert.deepEqual(requests, Array(3).fill(requests[0]));
   assert.ok(await prompt.isEditable());
+  assert.ok(await page.locator("#attach").isEnabled());
+  assert.ok(await selected.isHidden());
   assert.equal(await prompt.inputValue(), "");
   assert.equal(fixture.exchanges.length, 0);
   await close(true);

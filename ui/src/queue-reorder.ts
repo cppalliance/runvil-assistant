@@ -2,7 +2,7 @@ type Row = { row: HTMLLIElement; grip: HTMLButtonElement; drop: (position: numbe
 
 // Only the preview moves during a drag. If a reply arrives, the original
 // queue wins and replacing the rows cancels the gesture before it can send.
-export function reorderMessages(host: HTMLElement, rows: Row[]): () => void {
+export function reorderMessages(host: HTMLElement, rows: Row[], writable: () => boolean): () => void {
   const live = host.querySelector("#reorder-status");
   if (!live) throw new Error("Missing queue reorder status");
   let cancel: (() => void) | undefined;
@@ -30,23 +30,28 @@ export function reorderMessages(host: HTMLElement, rows: Row[]): () => void {
     };
 
     const finish = (commit: boolean) => {
+      if (!picked && !pointer) return;
+      cancel = undefined;
       cancelAnimationFrame(frame);
       const id = pointer?.id;
       pointer = undefined;
       if (id !== undefined && grip.hasPointerCapture(id)) grip.releasePointerCapture(id);
       if (!picked) return;
       picked = false;
-      cancel = undefined;
+      const accepted = commit && writable();
       grip.removeAttribute("aria-pressed");
       row.classList.remove("moving");
       for (const item of rows) item.row.style.translate = "";
-      if (commit && to !== from) drop(to);
+      if (accepted && to !== from) drop(to);
       to = from;
-      live.textContent = commit ? "Message dropped" : "Reordering cancelled";
+      live.textContent = accepted ? "Message dropped" : "Reordering cancelled";
     };
-    const begin = () => {
+    // A lock can arrive after pointer capture but before the drag threshold.
+    const claim = () => {
       cancel?.();
       cancel = () => { finish(false); };
+    };
+    const begin = () => {
       picked = true;
       grip.setAttribute("aria-pressed", "true");
       row.classList.add("moving");
@@ -64,13 +69,15 @@ export function reorderMessages(host: HTMLElement, rows: Row[]): () => void {
       if (host.scrollTop !== before) frame = requestAnimationFrame(drag);
     };
     grip.onpointerdown = event => {
-      if (!event.isPrimary || event.button !== 0 || picked) return;
+      if (!event.isPrimary || event.button !== 0 || picked || !writable()) return;
+      claim();
       grip.focus({ preventScroll: true });
       grip.setPointerCapture(event.pointerId);
       pointer = { id: event.pointerId, start: event.clientY, y: event.clientY, scroll: host.scrollTop };
     };
     grip.onpointermove = event => {
       if (event.pointerId !== pointer?.id) return;
+      if (!writable()) { finish(false); return; }
       pointer.y = event.clientY;
       if (!picked && Math.abs(pointer.y - pointer.start) >= 6) begin();
       drag();
@@ -85,9 +92,10 @@ export function reorderMessages(host: HTMLElement, rows: Row[]): () => void {
     grip.onclick = event => {
       if (event.detail !== 0 || pointer) return;
       if (picked) finish(true);
-      else begin();
+      else if (writable()) { claim(); begin(); }
     };
     grip.onkeydown = event => {
+      if (!writable()) { finish(false); return; }
       if (event.key === "Escape" && (picked || pointer)) {
         event.preventDefault();
         event.stopPropagation();

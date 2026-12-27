@@ -1,0 +1,296 @@
+import { windowAppearance } from "./appearance";
+import { newChat, type Chat, type Workspace } from "./chat";
+import { chatNumbers } from "./chat-numbers";
+import { conversationMarkdown } from "./conversation-copy";
+import { element } from "./element";
+import { projectControls, type ProjectActions, type ProjectEvent } from "./project-controls";
+import type { Appearance, Draft, Drafts, Project, ServerEvent } from "./protocol";
+import { removalDialog } from "./removal";
+import { sidebarOptions } from "./sections";
+import { chatMenu, type ChatActions, markUnread, renameDialog, sectionActivity, sidebarRow } from "./sidebar";
+
+export type SidebarShortcuts = {
+  currentActions: ChatActions;
+  openFolder: () => void;
+  moveInSidebar: (previous: boolean) => void;
+  toggleSidebar: () => void;
+  dismissSidebar: () => void;
+  overlayOpen: () => boolean;
+  toggleTheme: () => void;
+};
+
+type Actions = ProjectActions & { copyMarkdown: (text: string) => Promise<void> };
+type ListEvent = ProjectEvent | Extract<ServerEvent, { kind: "deletion" }>;
+
+function markApproval(chat: Chat, approval: string | null) {
+  // A completed reply may already have set an unread description.
+  if (!approval && !chat.button.classList.contains("waiting")) return;
+  chat.button.classList.toggle("waiting", !!approval);
+  if (approval) {
+    chat.button.title = approval + " (Ctrl+Alt+A)";
+    chat.button.setAttribute("aria-description", approval);
+    chat.button.setAttribute("aria-keyshortcuts", "Control+Alt+A");
+  } else {
+    chat.button.removeAttribute("title");
+    chat.button.removeAttribute("aria-description");
+    chat.button.removeAttribute("aria-keyshortcuts");
+  }
+}
+
+export function chatList(workspace: Workspace, actions: Actions): {
+  shortcuts: SidebarShortcuts;
+  add: (draft: Draft) => Chat;
+  create: (text: string, model: string) => Chat;
+  reveal: () => void;
+  sync: (writable: boolean, approval: string | null) => void;
+  appearance: () => Appearance;
+  restore: (drafts: Drafts, reloaded?: Chat) => Chat | undefined;
+  hasProject: (id: string | null) => boolean;
+  deleting: (thread: string) => boolean;
+  receive: (event: ListEvent) => void;
+  reconcile: (registered: Project[]) => void;
+  reconnect: () => void;
+  disconnected: () => void;
+} {
+  const { select, refresh, remember } = actions;
+  const sidebar = element("sidebar", HTMLElement);
+  const prompt = element("prompt", HTMLTextAreaElement);
+  const toggle = element("toggle", HTMLButtonElement);
+  const optionsMenu = element("sidebar-menu", HTMLElement);
+  const create = element("create", HTMLButtonElement);
+  const search = element("search", HTMLButtonElement);
+  const shortcuts = element("shortcuts", HTMLElement);
+  const brand = element("brand", HTMLElement);
+  const primary = element("primary", HTMLElement);
+  const current = element("current", HTMLButtonElement);
+  const currentTitle = element("current-title", HTMLElement);
+  const previousChat = element("previous", HTMLButtonElement);
+  const nextChat = element("next", HTMLButtonElement);
+  const recents = element("recents", HTMLButtonElement);
+  const rows = element("chats", HTMLUListElement);
+  const pinnedHeading = element("pinned-heading", HTMLButtonElement);
+  const pinned = element("pinned", HTMLElement);
+  const pinnedRows = element("pinned-chats", HTMLUListElement);
+  const rename = renameDialog(element("rename", HTMLDialogElement));
+  const showSectionActivity = sectionActivity();
+  const narrow = matchMedia("(width < 720px)");
+  let running: Chat | undefined;
+  let approvalLabel: string | null = null;
+
+  chatNumbers(sidebar);
+  const appearance = windowAppearance(
+    element("pinned-group", HTMLElement), element("project-group", HTMLElement), remember,
+  );
+  sidebarOptions(
+    element("sidebar-options", HTMLButtonElement), optionsMenu, element("sections-menu", HTMLElement), appearance.changed,
+  );
+
+  function setSidebar(open: boolean) {
+    if (!open) optionsMenu.hidePopover();
+    sidebar.hidden = !open;
+    if (open) {
+      primary.append(create);
+      brand.append(search);
+    } else shortcuts.append(create, search);
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.title = open ? "Hide sidebar" : "Show sidebar";
+    toggle.setAttribute("aria-label", toggle.title);
+  }
+
+  const toggleSidebar = () => { setSidebar(sidebar.hidden === true); };
+  const dismissSidebar = () => { if (narrow.matches) setSidebar(false); };
+  setSidebar(!narrow.matches);
+  toggle.onclick = toggleSidebar;
+  narrow.onchange = () => { setSidebar(!narrow.matches); };
+
+  function collapsible(heading: HTMLButtonElement, list: HTMLElement) {
+    heading.onclick = () => {
+      list.hidden = !list.hidden;
+      heading.setAttribute("aria-expanded", String(!list.hidden));
+      if (running) showSectionActivity(running.button, approvalLabel);
+    };
+    return () => { if (list.hidden) heading.click(); };
+  }
+  const showRecents = collapsible(recents, rows);
+  const showPinned = collapsible(pinnedHeading, pinned);
+  const projects = projectControls(workspace, actions, rows, showRecents, showPinned);
+  const { groups } = projects;
+
+  const position = () => workspace.active ? workspace.chats.indexOf(workspace.active) : workspace.chats.length;
+  function moveInSidebar(previous: boolean) {
+    // The sidebar presents the newest chat first.
+    const neighbor = workspace.chats[position() + (previous ? 1 : -1)];
+    if (neighbor) select(neighbor);
+  }
+  previousChat.onclick = () => { moveInSidebar(true); };
+  nextChat.onclick = () => { moveInSidebar(false); };
+
+  const deleteDialog = element("delete-chat", HTMLDialogElement);
+  deleteDialog.onclose = refresh;
+  const deletion = removalDialog(deleteDialog, thread => {
+    if (actions.pending()) return "Finish or stop the running request before deleting a chat.";
+    if (!workspace.online || !actions.transmit({ kind: "delete", thread })) return "Reconnect and try again.";
+    return null;
+  }, (thread, foreground) => {
+    const { chats, active } = workspace;
+    const index = chats.findIndex(chat => chat.id === thread);
+    if (index < 0) return;
+    const [removed] = chats.splice(index, 1);
+    if (!removed) return;
+    removed.button.closest("li")?.remove();
+    groups.find(removed.project)?.refresh();
+    if (active === removed) select();
+    else {
+      refresh();
+      remember();
+      if (!foreground) return;
+      if (!sidebar.hidden && active) active.button.focus({ preventScroll: true });
+      else prompt.focus();
+    }
+  });
+
+  function togglePin(chat: Chat) {
+    const row = chat.button.closest("li");
+    if (!row) return;
+    const group = groups.find(chat.project);
+    chat.pinned = !chat.pinned;
+    row.hidden = false;
+    if (chat.pinned) {
+      pinnedRows.prepend(row);
+      showPinned();
+      group?.refresh();
+    } else {
+      (group?.list ?? rows).prepend(row);
+      if (groups.isPinned(chat.project)) showPinned();
+      group?.reveal();
+      if (!group) showRecents();
+    }
+    refresh();
+    remember();
+    if (document.activeElement === prompt) return;
+    if (chat.button.checkVisibility()) chat.button.focus();
+    else prompt.focus();
+  }
+
+  function chatActions(get: () => Chat | undefined): ChatActions {
+    function readable() {
+      const chat = get();
+      return chat?.hasTurns && actions.pending() !== chat ? chat : undefined;
+    }
+    return {
+      rename() {
+        const chat = get();
+        if (!chat) return;
+        rename(chat.button.textContent, title => {
+          chat.title = chat.button.textContent = title;
+          refresh();
+          remember();
+        });
+      },
+      remove() {
+        const chat = get();
+        if (chat) deletion.open(chat.id, chat.button.textContent);
+      },
+      pinned: () => !!get()?.pinned,
+      togglePin() {
+        const chat = get();
+        if (chat) togglePin(chat);
+      },
+      unread: () => readable()?.button.classList.contains("unread"),
+      canCopy: () => readable() !== undefined,
+      copyMarkdown() {
+        const chat = readable();
+        if (chat) void actions.copyMarkdown(conversationMarkdown(chat.button.textContent, chat.body));
+      },
+      toggleUnread() {
+        const button = readable()?.button;
+        if (button) markUnread(button, !button.classList.contains("unread"));
+        projects.refreshPreview();
+      },
+    };
+  }
+  const currentActions = chatActions(() => workspace.active);
+  current.after(chatMenu(current, currentActions));
+
+  function add(draft: Draft) {
+    const chat = newChat(draft);
+    workspace.chats.push(chat);
+    chat.button.onclick = () => { select(chat); };
+    const group = groups.find(chat.project);
+    if (!group) chat.project = null;
+    const list = chat.pinned ? pinnedRows : group?.list ?? rows;
+    list.prepend(sidebarRow(chat.button, chatActions(() => chat)));
+    return chat;
+  }
+
+  return {
+    shortcuts: {
+      currentActions, moveInSidebar, toggleSidebar, dismissSidebar, openFolder: projects.openFolder,
+      overlayOpen: () => narrow.matches && !sidebar.hidden, toggleTheme: appearance.toggleTheme,
+    },
+    add,
+    create(text, model) {
+      const chat = add({
+        id: crypto.randomUUID(), text, model, effort: null, project: workspace.project, title: null, pinned: false,
+      });
+      const group = groups.find(chat.project);
+      if (group) group.reveal();
+      else showRecents();
+      chat.button.setAttribute("aria-current", "page");
+      return chat;
+    },
+    reveal() {
+      const { active, project } = workspace;
+      if (active?.pinned || groups.isPinned(project)) showPinned();
+      if (!active?.pinned) {
+        groups.find(project)?.reveal(active?.button);
+        if (active && !project) showRecents();
+      }
+      active?.button.setAttribute("aria-current", "page");
+      dismissSidebar();
+      if (!sidebar.hidden) active?.button.scrollIntoView({ block: "nearest" });
+    },
+    sync(writable, approval) {
+      const { active, chats } = workspace;
+      const index = position();
+      previousChat.disabled = index >= chats.length - 1;
+      nextChat.disabled = index <= 0;
+      current.hidden = !active || (!active.title && !active.hasTurns);
+      currentTitle.textContent = current.hidden ? "" : active?.button.textContent ?? "";
+      const next = actions.pending();
+      if (running && running !== next) {
+        markApproval(running, null);
+        running.button.classList.remove("running");
+      }
+      approvalLabel = approval;
+      running = next;
+      if (running) {
+        markApproval(running, approval);
+        running.button.classList.add("running");
+      }
+      showSectionActivity(running?.button, approval);
+      projects.sync(writable, current.hidden);
+    },
+    appearance: () => appearance.read(groups.pinnedIds()),
+    restore(drafts, reloaded) {
+      appearance.restore(drafts.appearance);
+      groups.restorePins(drafts.appearance.pinnedProjects);
+      // A first Send can reach Rust just before its draft update is lost.
+      const saved = drafts.items.map(item => item.id === reloaded?.id ? reloaded : add(item));
+      for (const id of groups.ids()) groups.find(id)?.refresh();
+      return drafts.selected === null ? undefined : saved[drafts.selected];
+    },
+    hasProject: id => !!groups.find(id),
+    deleting: deletion.pending,
+    receive(event) {
+      if (event.kind === "deletion") deletion.complete(event.thread, event.removed);
+      else projects.receive(event);
+    },
+    reconcile: projects.reconcile,
+    reconnect: deletion.reconnect,
+    disconnected() {
+      projects.disconnected();
+      deletion.disconnected();
+    },
+  };
+}
