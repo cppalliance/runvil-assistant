@@ -134,6 +134,12 @@ Scroll up to read an earlier message while the reply continues. The down
 arrow above the composer returns to the latest message and resumes following
 the reply. Switching chats preserves your reading position.
 
+In a wide chat with at least four sent messages, a column of small marks
+appears to the left of the conversation. Hover over a mark or focus it
+with Tab to preview the question and reply. Click it or press Enter to
+return to that question. Escape dismisses the preview. Narrow windows
+hide the marks to leave room for the conversation.
+
 Hover over the small ring next to the model or focus it with Tab to check
 context usage. It appears when Runvil knows the selected model's context
 limit and the provider reported token counts for the last completed answer.

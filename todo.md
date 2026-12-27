@@ -6,16 +6,12 @@ runvil-engine or runvil-harness. Record gaps for the owner here.
 
 ## Current story
 
-Jump to an earlier user message via the vertical stack of dashes in
-the real Codex screenshot. Starting at four user messages, show one
-mark per message when there's at least 48px left of the text column.
-Hover or focus for a one-line prompt and three-line answer. Select to
-scroll to that turn, briefly highlight the bubble and preserve the draft.
-No animation with reduced motion. Check chat changes, long and narrow
-windows, and keyboard. Local webview.asar chunks 234070, 949519,
-142398 (ZkIU, FqDG, thread.userMessageNavigation), CSS 1cdcfcd7afa4.
-Alt+Up/Down works even when the marks don't fit (mb4B in 774610).
-Follow with dragging between markers and bookmarking turns.
+Navigate prompts with Alt+Up/Down even in narrow windows. Start in
+the composer and leave the unsent text, caret and focus unchanged.
+Local webview.asar mb4B (774610) and rr (234070) use a 24px tolerance
+around the scroll padding. Also follow the pointer while dragging between
+marks. Jump to each new target once and keep the release position.
+Check the pointer capture handlers in ZkIU (142398).
 
 ## Verified state
 
@@ -23,6 +19,11 @@ See README.md for how to run the app and full features. Desktop tests
 redirect RUNVIL_ASSISTANT_DATA_DIR and use a local provider fixture
 through runvil-client. No live provider calls. Run tools/build-portable.ps1
 for an extracted ZIP test. Last verified at 4ba8186.
+Open a thread with four sent messages and at least 48px in the left
+margin for the User messages markers. Hover or focus to preview, click or
+press Enter to jump. The desktop test verifies alignment, reduced motion,
+resizing and chat switches. See target/messages.png. Codex reference
+234070, 949519, 142398 (ZkIU, FqDG), CSS 1cdcfcd7afa4.
 Stop now retains completed public results queued before cancellation.
 Exercise with two Shell requests. Allow the first, stop at the second,
 then expand Stopped → Ran a command → Shell to see the first result.
@@ -45,7 +46,7 @@ and registered projects persist locally.
 Check GitHub Actions and PR replies after each push. No PR at 4ba8186.
 Green there and for 0edb135 and 3d2b164 on retry. Old c2e2aa1 through
 d13a3af failed the narrow submenu test. Verified fixed from 17f90ec.
-Check the Stop commit. CI runs desktop tests as a temporary standard user.
+Check c97d550 and message navigation. CI runs desktop tests as a temporary standard user.
 
 ## VibeLight
 

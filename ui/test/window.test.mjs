@@ -1338,7 +1338,9 @@ test("group project drafts and reopen the selected chat", { skip: process.platfo
   await second.page.getByRole("menuitem", { name: "Unpin" }).click();
   await group.getByText("runvil-assistant").waitFor();
   await checkListing(second.page, fixture, project);
+  assert.ok(await second.page.locator("#message-nav").isHidden());
   await checkGlob(second.page, fixture, project);
+  await checkMessageNavigation(second.page);
   await checkGrep(second.page, fixture, project);
   await group.getByRole("button", { name: "Project options" }).click();
   await second.page.getByRole("menuitem", { name: "Remove project" }).click();
@@ -1670,6 +1672,58 @@ async function checkGlob(page, fixture, project) {
   await row.getByText("Searched files", { exact: true }).press("Enter");
   await row.getByText("Glob · *.rs", { exact: true }).click();
   await row.locator(".output").getByText("/project/src/example.rs", { exact: true }).waitFor();
+}
+
+async function checkMessageNavigation(page) {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const rail = page.getByRole("navigation", { name: "User messages" });
+  const second = rail.getByRole("button", { name: "Jump to user message 2" });
+  const first = rail.getByRole("button", { name: "Jump to user message 1" });
+  const preview = rail.getByRole("tooltip");
+  const prompt = page.locator("#prompt");
+  const log = page.getByRole("log");
+  await prompt.fill("Preserve this unsent follow-up");
+  await rail.waitFor();
+  assert.equal(await rail.getByRole("button").count(), 4);
+  const before = await log.evaluate(node => node.scrollTop);
+  await second.hover();
+  await preview.getByText("Check line two in note.txt").waitFor();
+  await preview.getByText("Hello from the approved line.").waitFor();
+  assert.equal(await log.evaluate(node => node.scrollTop), before);
+  const mark = await second.boundingBox();
+  const tip = await preview.boundingBox();
+  assert.ok(tip.x >= mark.x + mark.width - 1);
+  assert.ok(Math.abs(tip.y + tip.height / 2 - mark.y - mark.height / 2) <= 1);
+  if (process.env.ASSISTANT_SCREENSHOT) {
+    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../messages.png"), scale: "css" });
+  }
+  await second.click();
+  await page.waitForFunction(() => document.querySelectorAll(".question")[1].getAnimations().length > 0);
+  await page.waitForFunction(() => {
+    const top = document.querySelectorAll(".question")[1].getBoundingClientRect().top;
+    return Math.abs(top - document.getElementById("transcript").getBoundingClientRect().top - 28) < 2;
+  });
+  await second.press("Escape");
+  await preview.waitFor({ state: "hidden" });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await first.focus();
+  await preview.getByText("The first line matches.").waitFor();
+  await first.press("Enter");
+  assert.equal(await log.evaluate(node => node.scrollTop), 0);
+  assert.equal(await log.locator(".question").first().evaluate(node => node.getAnimations().length), 0);
+  await page.emulateMedia({ reducedMotion: null });
+  await page.setViewportSize({ width: 390, height: 720 });
+  await rail.waitFor({ state: "hidden" });
+  await page.setViewportSize({ width: 1121, height: 758 });
+  await rail.waitFor();
+  await second.hover();
+  await preview.waitFor();
+  await page.locator("#projects").getByText("Teachpad", { exact: true }).click();
+  assert.ok(await rail.isHidden());
+  await page.locator("#projects").getByText("runvil-assistant", { exact: true }).click();
+  await rail.waitFor();
+  assert.ok(await preview.isHidden());
+  assert.equal(await prompt.inputValue(), "Preserve this unsent follow-up");
 }
 
 async function checkGrep(page, fixture, project) {

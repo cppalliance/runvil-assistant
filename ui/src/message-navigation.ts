@@ -1,0 +1,107 @@
+// Keep the markers outside the conversation log so a preview never
+// becomes a new message, search result or quote selection.
+export function messageNavigation(transcript: HTMLElement, rail: HTMLElement): {
+  show: (body?: HTMLElement) => void;
+  append: (row: HTMLElement) => void;
+} {
+  const list = document.createElement("div");
+  const preview = document.createElement("div");
+  const prompt = document.createElement("strong");
+  const reply = document.createElement("p");
+  list.className = "markers";
+  preview.id = "message-preview";
+  preview.role = "tooltip";
+  preview.hidden = true;
+  preview.append(prompt, reply);
+  rail.append(list, preview);
+
+  const markers = new Map<Element, HTMLButtonElement>();
+  let selected: HTMLButtonElement | undefined;
+
+  function dismiss() {
+    selected?.removeAttribute("aria-describedby");
+    selected = undefined;
+    preview.hidden = true;
+    prompt.textContent = "";
+    reply.textContent = "";
+  }
+
+  function position() {
+    const first = transcript.querySelector("article");
+    const margin = first ? first.getBoundingClientRect().left - transcript.getBoundingClientRect().left : 0;
+    rail.hidden = markers.size < 4 || margin < 48;
+    if (rail.hidden) dismiss();
+  }
+  new ResizeObserver(position).observe(transcript);
+
+  const visible = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      const button = markers.get(entry.target);
+      if (!button) continue;
+      if (entry.isIntersecting) button.setAttribute("aria-current", "true");
+      else button.removeAttribute("aria-current");
+    }
+    const first = list.querySelector<HTMLButtonElement>("[aria-current]");
+    if (first && !selected && !rail.hidden) {
+      if (first.offsetTop < list.scrollTop) list.scrollTop = first.offsetTop;
+      const bottom = first.offsetTop + first.offsetHeight;
+      if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
+    }
+  }, { root: transcript, rootMargin: "-16px 0px 0px" });
+
+  function mark(row: HTMLElement) {
+    const question = row.querySelector<HTMLElement>(".question");
+    if (!question) return;
+    const button = document.createElement("button");
+    button.className = "marker";
+    button.type = "button";
+    button.setAttribute("aria-label", "Jump to user message " + (markers.size + 1).toString());
+
+    function reveal() {
+      if (selected !== button) dismiss();
+      selected = button;
+      button.setAttribute("aria-describedby", preview.id);
+      prompt.textContent = row.querySelector(".prompt-text")?.textContent.trim() || "(No content)";
+      reply.textContent = row.querySelector<HTMLElement>(".answer")?.innerText.trim() ?? "";
+      preview.hidden = false;
+    }
+
+    button.onpointerenter = reveal;
+    button.onfocus = reveal;
+    button.onblur = () => { if (selected === button) dismiss(); };
+    button.onclick = () => {
+      const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      question.scrollIntoView({ block: "start", behavior: reduce ? "instant" : "smooth" });
+      if (reduce) return;
+      const highlight = "color-mix(in srgb, var(--ink) 14%, transparent)";
+      question.animate([
+        { backgroundColor: highlight },
+        { backgroundColor: highlight, offset: 0.35 },
+        { backgroundColor: "var(--panel)" },
+      ], { duration: 1400, easing: "ease-out" });
+    };
+    list.append(button);
+    markers.set(question, button);
+    visible.observe(question);
+  }
+
+  rail.onpointerleave = dismiss;
+  rail.onkeydown = event => {
+    if (event.key === "Escape") dismiss();
+  };
+
+  return {
+    show(body) {
+      dismiss();
+      visible.disconnect();
+      markers.clear();
+      list.replaceChildren();
+      body?.querySelectorAll("article").forEach(mark);
+      position();
+    },
+    append(row) {
+      mark(row);
+      position();
+    },
+  };
+}

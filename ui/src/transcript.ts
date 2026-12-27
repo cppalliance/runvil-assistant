@@ -20,7 +20,10 @@ export function turn(prompt: string, model: string, files: Picked[], quotes: str
     if (payload.kind === "text") filenames.push(name);
     question.append(fileChip(name, payload));
   }
-  question.append(prompt);
+  const text = document.createElement("span");
+  text.className = "prompt-text";
+  text.textContent = prompt;
+  question.append(text);
   const message = document.createElement("div");
   message.className = "user-message";
   const controls = document.createElement("div");

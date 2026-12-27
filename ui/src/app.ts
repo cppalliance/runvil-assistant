@@ -13,6 +13,7 @@ import { answerActions } from "./clipboard";
 import { renderAnswer } from "./markdown";
 import { chatSearch } from "./search";
 import { findInChat } from "./find";
+import { messageNavigation } from "./message-navigation";
 import { quoteSelection, quoteChip } from "./quotes";
 import { sidebarOptions } from "./sections";
 import { windowAppearance } from "./appearance";
@@ -96,6 +97,7 @@ previousChat.onclick = () => { moveInSidebar(true); };
 nextChat.onclick = () => { moveInSidebar(false); };
 
 const transcript = element("transcript", HTMLElement);
+const messages = messageNavigation(transcript, element("message-nav", HTMLElement));
 const find = findInChat(element("find", HTMLElement), transcript, prompt);
 function openFind() {
   if (narrow.matches) setSidebar(false);
@@ -343,6 +345,7 @@ function select(chat?: Chat, project = chat?.project ?? null) {
   transcript.replaceChildren(...(chat ? [chat.body] : []));
   if (chat) layout.observe(chat.body);
   transcript.hidden = !chat?.body.childElementCount;
+  messages.show(chat?.body);
   if (narrow.matches) setSidebar(false);
   if (!sidebar.hidden) chat?.button.scrollIntoView({ block: "nearest" });
   refresh();
@@ -619,6 +622,7 @@ function submit() {
   pending = { id, chat: active, prompt: text, files, quotes: passages, started: performance.now(), view, stopping: false };
   active.body.append(view.row);
   transcript.hidden = false;
+  messages.append(view.row);
   prompt.value = active.text = "";
   remember();
   refresh();

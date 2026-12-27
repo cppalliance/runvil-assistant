@@ -158,7 +158,7 @@
     padding: 0;
   }
 
-  nav:not([hidden]) {
+  :where(#sidebar):not([hidden]) {
     position: fixed;
     inset: var(--titlebar) auto 0 0;
     width: var(--sidebar);
@@ -417,7 +417,7 @@
   }
 
   @media (width < 720px) {
-    nav:not([hidden]) { box-shadow: 18px 14px 36px #0003; }
+    :where(#sidebar):not([hidden]) { box-shadow: 18px 14px 36px #0003; }
     #shortcuts span { display: none; }
   }
 }
@@ -862,6 +862,96 @@
   }
 
   .transcript:not([hidden]) + h1 { display: none; }
+
+  #message-nav {
+    position: absolute;
+    inset: calc(50% + 22px) auto auto 16px;
+    transform: translateY(-50%);
+    z-index: 1;
+  }
+
+  .markers {
+    max-height: min(70vh, 40rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+
+  #message-nav .marker {
+    width: 34px;
+    height: 9.5px;
+    min-block-size: 0;
+    padding: 0;
+    background: transparent;
+    border-radius: 2px;
+    outline-offset: -2px;
+  }
+
+  .marker::before {
+    content: "";
+    width: 26px;
+    height: 2px;
+    background: var(--secondary);
+    opacity: 0.4;
+    transform-origin: left;
+    transform: scaleX(var(--stretch, 0.2308));
+  }
+
+  .markers:not(:hover) [aria-current]::before {
+    background: var(--ink);
+    opacity: 0.6;
+  }
+
+  .markers :is(button:has(+ button:hover), button:hover + button) { --stretch: 0.77; }
+  .markers :is(button:has(+ button + button:hover), button:hover + button + button) { --stretch: 0.54; }
+  .markers :is(button:has(+ button + button + button:hover), button:hover + button + button + button) { --stretch: 0.385; }
+  .markers [aria-describedby] { anchor-name: --message; }
+
+  #message-nav :is(button:hover, button:focus-visible)::before {
+    transform: scaleX(1);
+    background: var(--ink);
+    opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .marker::before {
+      transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 80ms ease-out, background-color 80ms ease-out;
+    }
+  }
+
+  #message-preview {
+    position: absolute;
+    position-anchor: --message;
+    top: anchor(center);
+    left: 100%;
+    transform: translateY(-50%);
+    width: 20rem;
+    padding: 8px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    box-shadow: 0 12px 36px #0003;
+    background: var(--panel);
+    font-size: 13px;
+    line-height: 19px;
+    overflow: hidden;
+  }
+
+  #message-preview strong {
+    display: block;
+    font-weight: 500;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  #message-preview :where(p:not(:empty)) {
+    margin-top: 4px;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow-wrap: anywhere;
+    overflow: hidden;
+  }
 
   .transcript {
     height: 100%;
