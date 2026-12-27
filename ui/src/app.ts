@@ -33,6 +33,7 @@ toggle.onclick = () => { setSidebar(sidebar.hidden === true); };
 narrow.onchange = () => { setSidebar(!narrow.matches); };
 
 const transcript = element("transcript", HTMLElement);
+const latest = element("latest", HTMLButtonElement);
 const send = element("send", HTMLButtonElement);
 const retry = element("retry", HTMLButtonElement);
 const status = element("connection", HTMLElement);
@@ -159,23 +160,42 @@ function refresh() {
 }
 
 function atBottom() {
-  return transcript.scrollHeight - transcript.clientHeight - transcript.scrollTop <= 32;
+  return transcript.scrollHeight - transcript.clientHeight - transcript.scrollTop <= 96;
 }
+
+function syncLatest() {
+  const hidden = !!transcript.hidden || atBottom();
+  if (hidden && document.activeElement === latest) prompt.focus({ preventScroll: true });
+  latest.setAttribute("aria-hidden", String(hidden));
+  latest.tabIndex = hidden ? -1 : 0;
+}
+
+transcript.onscroll = syncLatest;
+const layout = new ResizeObserver(syncLatest);
+layout.observe(transcript);
+latest.onclick = () => {
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  transcript.scrollTo({ top: transcript.scrollHeight, behavior: reduce ? "instant" : "smooth" });
+  prompt.focus({ preventScroll: true });
+};
 
 function select(chat?: Chat) {
   if (active) {
     active.button.removeAttribute("aria-current");
     active.scroll = atBottom() ? null : transcript.scrollTop;
+    layout.unobserve(active.body);
   }
   active = chat;
   active?.button.setAttribute("aria-current", "page");
   prompt.setCustomValidity("");
   prompt.value = chat?.text ?? "";
   transcript.replaceChildren(...(chat ? [chat.body] : []));
+  if (chat) layout.observe(chat.body);
   transcript.hidden = !chat?.body.childElementCount;
   if (narrow.matches) setSidebar(false);
   refresh();
   transcript.scrollTop = chat?.scroll ?? transcript.scrollHeight;
+  syncLatest();
   remember();
   if (chat && pending?.chat === chat && pending.approval && !pending.stopping) {
     pending.approval.scrollIntoView({ block: "nearest" });
@@ -200,6 +220,7 @@ function addChat(): Chat {
   chats.prepend(row);
   button.setAttribute("aria-current", "page");
   transcript.replaceChildren(chat.body);
+  layout.observe(chat.body);
   return chat;
 }
 

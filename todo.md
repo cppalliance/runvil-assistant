@@ -6,10 +6,11 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Read earlier messages during streaming without losing the reading position.
-Return to the latest message with the Codex “Scroll to bottom” button.
-Check the control hides at the bottom and on new chats. Switch back and
-verify both the reading position and the ability to resume following.
+Open a Shell row and copy just its script or just its output. Show
+the actual exit code separately and label empty output. The model
+still gets the original Runvil reply. Test the real plugin, clipboard
+failure and literal markup. See codex.shell.copyCommand, codex.shell.copyOutput,
+codex.shell.noOutput and execFooter.exitCode.
 
 ## Where to resume
 
@@ -34,7 +35,8 @@ turn and step. See README.md for commands.
 Ctrl+K searches chat titles and draft text. The desktop supports Ctrl+B,
 Ctrl+Shift+S, Ctrl+Alt+Left and Right, bracket
 equivalents and Ctrl+Alt+A for the next chat waiting for approval.
-Check Actions and PR feedback after each commit. Green through 3a4dbde.
+Long replies can be read while streaming. Scroll to bottom resumes following.
+Check Actions and PR feedback after each commit. Green through f2b9e19.
 The real WebView2 test uses a temporary standard
 user on disposable GitHub runners, with its own profile. Verify each push.
 
@@ -62,7 +64,7 @@ and transitions in the running app.
 ## Candidates
 
 - Resume a full conversation and recover after a broken socket.
-- Improve the command output and show model usage.
+- Show model usage and remaining context when the provider reports it.
 - Surface draft write failures immediately and add explicit draft deletion.
 - Leave GitHub login and other expensive optional integrations until late.
 

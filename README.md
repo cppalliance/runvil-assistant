@@ -41,6 +41,10 @@ Use **Enable word wrap** to read long lines. Links and images appear as text.
 Only one turn runs at a time. You can move between chats and keep drafting
 while it runs. Relaunching never starts a model request.
 
+Scroll up to read an earlier message while the reply continues. The down
+arrow above the composer returns to the latest message and resumes following
+the reply. Switching chats preserves your reading position.
+
 ## Inspect a command
 
 When a model requests **Shell**, review the command and its working directory.

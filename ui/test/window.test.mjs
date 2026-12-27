@@ -70,11 +70,60 @@ async function provider(t) {
     url: "http://127.0.0.1:" + port + "/v1",
     exchanges,
     requestCommands(...scripts) { commands = scripts; },
+    preview(content) {
+      const chunk = { choices: [{ index: 0, delta: { content }, finish_reason: null }] };
+      exchanges.at(-1).res.write("data: " + JSON.stringify(chunk) + "\n\n");
+    },
     finish(content = " <world>") {
       const end = { choices: [{ index: 0, delta: { content }, finish_reason: "stop" }] };
       exchanges.at(-1).res.end("data: " + JSON.stringify(end) + "\n\ndata: [DONE]\n\n");
     },
   };
+}
+
+async function checkScrolling(page, prompt, fixture) {
+  const transcript = page.getByRole("log");
+  const latest = page.getByRole("button", { name: "Scroll to bottom" });
+  const bottom = () => page.waitForFunction(() => {
+    const node = document.getElementById("transcript");
+    return node.scrollHeight - node.clientHeight - node.scrollTop <= 1;
+  });
+  await prompt.fill("Write a long answer");
+  await prompt.press("Enter");
+  const answer = page.locator(".answer").last();
+  await answer.getByText("Hello", { exact: true }).waitFor();
+  await bottom();
+  assert.equal(await latest.count(), 0);
+  const position = await transcript.evaluate(node => {
+    node.scrollTop = 42;
+    return node.scrollTop;
+  });
+  assert.ok(position > 0);
+  await latest.waitFor();
+  fixture.preview("\n\nMore lines".repeat(40));
+  await answer.getByText(/More lines/).waitFor();
+  assert.equal(await transcript.evaluate(node => node.scrollTop), position);
+  await page.keyboard.press("Control+Alt+ArrowRight");
+  assert.equal(await prompt.inputValue(), "First draft\nline two");
+  assert.equal(await latest.count(), 0);
+  await page.keyboard.press("Control+Alt+ArrowLeft");
+  await latest.waitFor();
+  assert.equal(await transcript.evaluate(node => node.scrollTop), position);
+  if (process.env.ASSISTANT_SCREENSHOT) {
+    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../scroll.png"), scale: "css" });
+  }
+  await latest.click();
+  await bottom();
+  await latest.waitFor({ state: "hidden" });
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "prompt");
+  fixture.finish("\n\nThe end");
+  await answer.getByText("The end", { exact: true }).waitFor();
+  await bottom();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await transcript.evaluate(node => { node.scrollTop = 0; });
+  await latest.press("Enter");
+  await bottom();
+  await page.emulateMedia({ reducedMotion: null });
 }
 
 async function checkShell(page, prompt, fixture) {
@@ -405,6 +454,7 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   await checkFormattedReply(page, prompt, fixture);
   assert.ok(await page.locator("#selected").isHidden());
   assert.equal(await page.locator(".question .file").count(), 2);
+  await checkScrolling(page, prompt, fixture);
   await checkShell(page, prompt, fixture);
   await page.getByRole("button", { name: "New chat" }).click();
   await page.getByTitle("Select model").click();
