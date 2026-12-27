@@ -1042,7 +1042,7 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   assert.ok(await second.page.locator("#project-group").isHidden());
   await second.close();
   assert.deepEqual(JSON.parse(await readFile(path, "utf8")), {
-    items: [], selected: null, appearance: { light: true, hideProjects: true, hidePinned: false },
+    items: [], selected: null, appearance: { light: true, hideProjects: true, hidePinned: false, pinnedProjects: [] },
   });
   const reopened = await launch();
   assert.equal(await reopened.page.locator("main").evaluate(node => getComputedStyle(node).backgroundColor), "rgb(255, 255, 255)");

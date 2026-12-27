@@ -143,6 +143,7 @@ impl Updates {
             if state.projects.len() == count {
                 return false;
             }
+            state.appearance.pinned_projects.retain(|pin| pin != id);
             for draft in &mut state.items {
                 if draft.project.as_deref() == Some(id) {
                     draft.project = None;
@@ -174,7 +175,7 @@ impl Updates {
         let drafts = Drafts {
             items: state.items.clone(),
             selected: state.selected,
-            appearance: state.appearance,
+            appearance: state.appearance.clone(),
         };
         (
             Some(drafts),
@@ -188,6 +189,18 @@ impl Updates {
             state.items = drafts.items;
             state.selected = drafts.selected;
             state.appearance = drafts.appearance;
+            if !state.appearance.pinned_projects.is_empty() {
+                // A queued draft update can still reference a removed project.
+                let mut ids: std::collections::HashSet<_> = state
+                    .projects
+                    .iter()
+                    .map(|project| project.id.as_str())
+                    .collect();
+                state
+                    .appearance
+                    .pinned_projects
+                    .retain(|id| ids.remove(id.as_str()));
+            }
             true
         });
     }
@@ -420,6 +433,31 @@ mod tests {
         assert!(state.items[0].pinned);
         assert!(state.items[0].project.is_none());
         assert!(state.projects.is_empty());
+    }
+
+    #[tokio::test]
+    async fn remember_pinned_projects_in_order_even_without_drafts() {
+        let dir = tempfile::tempdir().unwrap();
+        let (updates, task) = start(Storage::Directory(dir.path().into())).await;
+        let a = updates.register(dir.path().join("A")).unwrap().id;
+        let b = updates.register(dir.path().join("B")).unwrap().id;
+        let mut drafts = Drafts::default();
+        drafts.appearance.pinned_projects = vec![b.clone(), a.clone(), b.clone(), "missing".into()];
+        updates.remember(drafts.clone());
+        assert_eq!(
+            updates.initial().0.unwrap().appearance.pinned_projects,
+            [b.clone(), a.clone()]
+        );
+        assert!(updates.remove_project(&b));
+        assert_eq!(
+            updates.initial().0.unwrap().appearance.pinned_projects,
+            std::slice::from_ref(&a)
+        );
+        updates.remember(drafts);
+        drop(updates);
+        task.await.unwrap().unwrap();
+        let (_, saved) = Store::open(dir.path().into()).unwrap();
+        assert_eq!(saved.appearance.pinned_projects, [a]);
     }
 
     #[tokio::test]

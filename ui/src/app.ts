@@ -48,10 +48,18 @@ const projectWarning = element("project-warning", HTMLElement);
 const preview = projectPreview(element("project-preview", HTMLElement), () => allChats, renameProject);
 const projects = projectGroups(
   element("projects", HTMLElement),
+  element("pinned-projects", HTMLElement),
   element("folder", HTMLTemplateElement),
-  id => { select(undefined, id); },
-  (id, name) => { removeProject.open(id, name); },
-  preview.track,
+  {
+    start: id => { select(undefined, id); },
+    requestRemoval: (id, name) => { removeProject.open(id, name); },
+    preview: preview.track,
+    onPin(movedToPinned) {
+      if (movedToPinned && pinned.hidden) pinnedHeading.click();
+      refresh();
+      remember();
+    },
+  },
 );
 const chats = element("chats", HTMLUListElement);
 const optionsMenu = element("sidebar-menu", HTMLElement);
@@ -62,7 +70,8 @@ sidebarOptions(
   element("sidebar-options", HTMLButtonElement), optionsMenu, element("sections-menu", HTMLElement), appearance.changed,
 );
 const pinnedHeading = element("pinned-heading", HTMLButtonElement);
-const pinned = element("pinned", HTMLUListElement);
+const pinned = element("pinned", HTMLElement);
+const pinnedChats = element("pinned-chats", HTMLUListElement);
 const create = element("create", HTMLButtonElement);
 const searchButton = element("search", HTMLButtonElement);
 const shortcuts = element("shortcuts", HTMLElement);
@@ -96,10 +105,11 @@ function setSidebar(open: boolean) {
 setSidebar(!narrow.matches);
 toggle.onclick = () => { setSidebar(sidebar.hidden === true); };
 narrow.onchange = () => { setSidebar(!narrow.matches); };
-function collapsible(heading: HTMLButtonElement, list: HTMLUListElement) {
+function collapsible(heading: HTMLButtonElement, list: HTMLElement) {
   heading.onclick = () => {
     list.hidden = !list.hidden;
     heading.setAttribute("aria-expanded", String(!list.hidden));
+    if (pending) showSectionActivity(pending.chat.button, pending.stopping ? null : pending.approval?.ariaLabel ?? null);
   };
 }
 collapsible(recents, chats);
@@ -264,7 +274,7 @@ function remember() {
   const open = allChats.filter(chat => !chat.body.childElementCount && chat.text.trim());
   const selected = active ? open.indexOf(active) : -1;
   const snapshot: Drafts = {
-    appearance: appearance.read(),
+    appearance: appearance.read(projects.pinnedIds()),
     items: open.map(({ text, model, title, effort, project, pinned }) => ({ text, model, title, effort, project, pinned })),
     selected: selected === -1 ? null : selected,
   };
@@ -278,6 +288,7 @@ function restore(savedDrafts: Drafts | null) {
   draftWarning();
   if (!restored && savedDrafts) {
     appearance.restore(savedDrafts.appearance);
+    projects.restorePins(savedDrafts.appearance.pinnedProjects);
     // Preserve text already entered while waiting for the first handshake.
     const current = active;
     const recovered = savedDrafts.items.map(item => addChat(item));
@@ -400,9 +411,8 @@ function select(chat?: Chat, project = chat?.project ?? null) {
   if (chat) markUnread(chat.button, false);
   showQuotes();
   activeProject = project;
-  if (chat?.pinned) {
-    if (pinned.hidden) pinnedHeading.click();
-  } else {
+  if ((chat?.pinned || projects.isPinned(project)) && pinned.hidden) pinnedHeading.click();
+  if (!chat?.pinned) {
     projects.find(project)?.reveal(chat?.button);
     if (chat && !project && chats.hidden) recents.click();
   }
@@ -487,11 +497,12 @@ function togglePin(chat: Chat) {
   chat.pinned = !chat.pinned;
   row.hidden = false;
   if (chat.pinned) {
-    pinned.prepend(row);
+    pinnedChats.prepend(row);
     if (pinned.hidden) pinnedHeading.click();
     group?.refresh();
   } else {
     (group?.list ?? chats).prepend(row);
+    if (projects.isPinned(chat.project) && pinned.hidden) pinnedHeading.click();
     group?.reveal();
     if (!group && chats.hidden) recents.click();
   }
@@ -555,7 +566,7 @@ function addChat(draft?: Draft): Chat {
   button.onclick = () => { select(chat); };
   const group = projects.find(chat.project);
   if (!group) chat.project = null;
-  const list = chat.pinned ? pinned : group?.list ?? chats;
+  const list = chat.pinned ? pinnedChats : group?.list ?? chats;
   list.prepend(sidebarRow(button, chatActions(() => chat)));
   // Restore a folder in one pass. Only mount and observe the selected chat.
   if (draft) {

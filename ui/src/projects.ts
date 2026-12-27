@@ -2,11 +2,24 @@ import type { Project } from "./protocol";
 import { projectMenu } from "./sidebar";
 
 type Group = {
+  root: HTMLElement;
   readonly name: string;
   rename: (name: string) => void;
   list: HTMLUListElement;
   reveal: (chat?: HTMLButtonElement) => void;
   refresh: () => void;
+};
+
+export type ProjectPin = {
+  pinned: () => boolean;
+  toggle: () => void;
+};
+
+type ProjectActions = {
+  start: (id: string) => void;
+  requestRemoval: (id: string, name: string) => void;
+  preview: (button: HTMLButtonElement, id: string, pin: ProjectPin) => void;
+  onPin: (pinned: boolean) => void;
 };
 
 const firstPage = 5;
@@ -55,17 +68,30 @@ function folderPages(list: HTMLUListElement, more: HTMLButtonElement, toggle: HT
 
 export function projectGroups(
   host: HTMLElement,
+  pinnedHost: HTMLElement,
   template: HTMLTemplateElement,
-  start: (id: string) => void,
-  requestRemoval: (id: string, name: string) => void,
-  preview: (button: HTMLButtonElement, id: string) => void,
+  actions: ProjectActions,
 ): {
   add: (project: Project) => void;
   ids: () => IterableIterator<string>;
+  isPinned: (id: string | null) => boolean;
+  pinnedIds: () => string[];
+  restorePins: (ids: string[]) => void;
   remove: (id: string, recents: HTMLUListElement) => void;
   find: (id: string | null) => Group | undefined;
 } {
   const folders = new Map<string, Group>();
+  // A placeholder keeps the original position even if neighboring folders move.
+  const pins = new Map<string, Comment>();
+
+  function pin(id: string) {
+    const group = folders.get(id);
+    if (!group || pins.has(id)) return;
+    const place = document.createComment("Pinned project");
+    group.root.replaceWith(place);
+    pins.set(id, place);
+    pinnedHost.append(group.root);
+  }
 
   function add({ id, name }: Project) {
     const existing = folders.get(id);
@@ -75,7 +101,7 @@ export function projectGroups(
     }
     const node = template.content.cloneNode(true);
     if (!(node instanceof DocumentFragment)) throw new Error("Missing project template");
-    const root = node.querySelector(".project");
+    const root = node.querySelector<HTMLElement>(".project");
     const toggle = node.querySelector<HTMLButtonElement>(".folder");
     const label = toggle?.querySelector("span");
     const create = node.querySelector<HTMLButtonElement>(".start-chat");
@@ -85,17 +111,29 @@ export function projectGroups(
     if (!root || !toggle || !label || !create || !list || !options || !more) throw new Error("Missing project controls");
     options.title = "Project options";
     options.setAttribute("aria-label", options.title);
-    const menu = projectMenu(options, () => { requestRemoval(id, label.textContent); });
+    const pinAction: ProjectPin = {
+      pinned: () => pins.has(id),
+      toggle() {
+        const place = pins.get(id);
+        if (place) {
+          place.replaceWith(root);
+          pins.delete(id);
+        } else pin(id);
+        actions.onPin(pins.has(id));
+        if (options.checkVisibility()) options.focus();
+      },
+    };
+    const menu = projectMenu(options, pinAction, () => { actions.requestRemoval(id, label.textContent); });
     options.after(menu);
     toggle.oncontextmenu = event => {
       event.preventDefault();
       options.focus();
       menu.showPopover();
     };
-    preview(toggle, id);
+    actions.preview(toggle, id, pinAction);
     list.id = "chats-" + id;
     toggle.setAttribute("aria-controls", list.id);
-    create.onclick = () => { start(id); };
+    create.onclick = () => { actions.start(id); };
     const pages = folderPages(list, more, toggle);
     const rename = (next: string) => {
       label.textContent = next;
@@ -105,7 +143,7 @@ export function projectGroups(
       pages.refresh();
     };
     rename(name);
-    folders.set(id, { get name() { return label.textContent; }, rename, list, ...pages });
+    folders.set(id, { root, get name() { return label.textContent; }, rename, list, ...pages });
     host.append(node);
   }
 
@@ -114,9 +152,16 @@ export function projectGroups(
     if (!group) return;
     for (const row of group.list.children) row.removeAttribute("hidden");
     recents.prepend(...Array.from(group.list.children));
-    group.list.closest(".project")?.remove();
+    pins.get(id)?.remove();
+    pins.delete(id);
+    group.root.remove();
     folders.delete(id);
   }
 
-  return { add, remove, ids: () => folders.keys(), find: id => id === null ? undefined : folders.get(id) };
+  return {
+    add, remove, ids: () => folders.keys(), find: id => id === null ? undefined : folders.get(id),
+    isPinned: id => id !== null && pins.has(id),
+    pinnedIds: () => [...pins.keys()],
+    restorePins: ids => { ids.forEach(pin); },
+  };
 }

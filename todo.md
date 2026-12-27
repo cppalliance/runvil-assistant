@@ -14,10 +14,10 @@ and UI checks. No live provider calls. Use `ui/test/<suite>.test.mjs`.
 
 ## Current story
 
-Pin a project from the preview. Follow the local desktop reference
-in 116919 (cP, cR), u84i, Sy5U and BRvE. Check where a pinned folder
-appears. Keep chat pins separate and preserve folder identity, unread
-activity and drafts across relaunch. Skip if behavior remains unclear.
+Clear unread dots across one project from its menu. See 116919
+mark-project-threads-read, lr91 and L23R. Show “Mark all as read”
+only when needed. Check pinned chats and hidden rows. Keep other
+folders, ongoing work, selection and drafts intact.
 
 ## Verified state
 
@@ -30,6 +30,8 @@ See project-preview (116919, G14k) for 240 ms hover, keyboard focus,
 live counts including pinned chats, and wide and narrow alignment.
 See project-rename (116919, D3ym, i8cw) for the inline editor, lost
 acknowledgements, duplicate names and approval labels.
+See project-pin (116919 cP, cR, u84i, Sy5U and BRvE) for ordered
+project pins independent of chat pins, P shortcut and nested activity.
 The picker and tool approvals share Project::supports_label. New labels
 must be safe to display. Existing folders remain removable on retry.
 See project-attachment for /project collisions. Keep all paths for the
@@ -66,7 +68,7 @@ See recovery and reconnect suites for interruptions and offline edits.
 Drafts, registered projects and appearance persist locally. Completed
 chats, attachments and quotes stay in memory.
 
-GitHub Actions green through 5dd02cd. Check HEAD (project rename).
+GitHub Actions green through a5d1746. Check HEAD (project pins).
 No PR at last check.
 Never wait for CI. Check pushed SHAs and PRs between local changes.
 
@@ -101,5 +103,5 @@ codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png. At 1121 × 758
 CSS pixels, sidebar 250 px, header 34 px, conversation 708 px wide,
 composer 14 px from bottom. Compare both 1121 and 390 wide. Either
 installed Codex bundle works. Check exact icons and fonts. Runvil branding.
-Re-rank after each delivery. Check project pinning and
-practical project context. Leave GitHub login until late.
+Re-rank after each delivery. Consider project file context and chat
+navigation shortcuts. Leave GitHub login until late.

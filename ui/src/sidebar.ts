@@ -1,3 +1,5 @@
+import type { ProjectPin } from "./projects";
+
 export function renameDialog(dialog: HTMLDialogElement): (initial: string, save: (name: string) => void) => void {
   const form = dialog.querySelector("form");
   const title = dialog.querySelector("input");
@@ -31,7 +33,8 @@ export function sectionActivity(): (chat: HTMLButtonElement | undefined, approva
   indicator.className = "section-activity";
   indicator.setAttribute("role", "status");
   return (chat, approval) => {
-    const heading = chat?.closest("ul")?.previousElementSibling;
+    const list = chat?.closest("#pinned[hidden]") ?? chat?.closest(".project > ul, #pinned, #chats");
+    const heading = list?.previousElementSibling;
     if (!heading) {
       indicator.remove();
       return;
@@ -42,7 +45,7 @@ export function sectionActivity(): (chat: HTMLButtonElement | undefined, approva
       indicator.ariaLabel = label;
       indicator.textContent = approval ? label : "";
     }
-    indicator.title = chat.title || label;
+    indicator.title = chat?.title || label;
   };
 }
 
@@ -99,8 +102,9 @@ export function chatMenu(options: HTMLButtonElement, actions: ChatActions): HTML
   ]);
 }
 
-export function projectMenu(options: HTMLButtonElement, remove: () => void): HTMLElement {
+export function projectMenu(options: HTMLButtonElement, pin: ProjectPin, remove: () => void): HTMLElement {
   return menuFor(options, "Project options", [
+    { label: () => pin.pinned() ? "Unpin project" : "Pin project", shortcut: "P", select: pin.toggle },
     { label: "Remove project", select: remove, destructive: true },
   ]);
 }

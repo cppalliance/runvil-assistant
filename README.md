@@ -58,6 +58,11 @@ The count includes pinned chats and those hidden under **Show more**.
 The preview also shows how many are waiting for approval, unread or
 active. Press Escape to dismiss it without opening the folder.
 
+Use the pin in the preview or choose **Pin project** from the folder
+menu to move the folder and its chats to Pinned. Press **P** in the
+folder menu to toggle the pin. **Unpin project** restores its original
+position. Project pins survive relaunch and leave individual chat pins alone.
+
 Click the project name in the preview to rename it. From the keyboard,
 focus the folder, press **Right** and then **Enter**. Press Enter again
 or click away to save. Escape cancels the edit. Choose a unique name
@@ -515,7 +520,8 @@ checks background replies,
 `projects` covers folders and project tools, `project-preview` checks
 folder counts during a reply, `project-attachment` checks
 when a temporary path has the same name as the project root, `project-rename`
-checks label changes across approvals and relaunches,
+checks label changes across approvals and relaunches, `project-pin`
+checks pinned folders, activity and ordering,
 and `window` covers chat, attachments, approvals and recovery. Pass multiple
 names to cover a change across features. Every selection includes `smoke`,
 which opens the app, sends a message, verifies both a partial and a final

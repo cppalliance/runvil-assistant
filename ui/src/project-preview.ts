@@ -1,3 +1,5 @@
+import type { ProjectPin } from "./projects";
+
 type Chat = { project: string | null; button: HTMLButtonElement };
 
 function summary(project: string, chats: Chat[]) {
@@ -20,19 +22,25 @@ function summary(project: string, chats: Chat[]) {
 
 // One preview for the whole sidebar. Only count chats for an open card.
 export function projectPreview(card: HTMLElement, chats: () => Chat[], rename: (id: string, label: string) => void): {
-  track: (button: HTMLButtonElement, id: string) => void;
+  track: (button: HTMLButtonElement, id: string, pin: ProjectPin) => void;
   refresh: () => void;
 } {
-  const name = card.querySelector("button");
+  const name = card.querySelector<HTMLButtonElement>(".rename-project");
+  const pinButton = card.querySelector<HTMLButtonElement>(".pin-project");
   const input = card.querySelector("input");
   const status = card.querySelector("span");
-  if (!name || !input || !status) throw new Error("Missing project summary");
-  let current: { button: HTMLButtonElement; id: string } | undefined;
+  if (!name || !pinButton || !input || !status) throw new Error("Missing project summary");
+  let current: { button: HTMLButtonElement; id: string; pin: ProjectPin } | undefined;
   let timer: number | undefined;
 
   const close = () => {
     clearTimeout(timer);
     if (card.matches(":popover-open")) card.hidePopover();
+  };
+  pinButton.onclick = () => {
+    const pin = current?.pin;
+    close();
+    pin?.toggle();
   };
   const finish = (save: boolean) => {
     if (!current || input.hidden) return;
@@ -102,13 +110,16 @@ export function projectPreview(card: HTMLElement, chats: () => Chat[], rename: (
     if (event.relatedTarget instanceof Node && !card.contains(event.relatedTarget)) close();
   });
 
-  const track = (button: HTMLButtonElement, id: string) => {
+  const track = (button: HTMLButtonElement, id: string, pin: ProjectPin) => {
     const show = () => {
       clearTimeout(timer);
       if (current?.button === button || !button.checkVisibility()) return;
       close();
       if (document.querySelector("dialog[open], :popover-open")) return;
-      current = { button, id };
+      current = { button, id, pin };
+      pinButton.classList.toggle("pinned", pin.pinned());
+      pinButton.title = pin.pinned() ? "Unpin project" : "Pin project";
+      pinButton.setAttribute("aria-label", pinButton.title);
       status.textContent = "";
       button.setAttribute("aria-describedby", card.id);
       card.showPopover();

@@ -256,7 +256,7 @@
   }
 
   #pinned-group { margin-bottom: 16px; }
-  #pinned-group:not(:has(li)) { display: none; }
+  #pinned-group:not(:has(li, .project)), #pinned-chats:empty { display: none; }
 
   .section-heading:has(#recents) { margin-top: 16px; }
 
@@ -287,7 +287,7 @@
     margin-inline-end: 13px;
   }
 
-  :where(.section-heading, .project-row):has(+ ul[hidden] .unread):not(:has(.section-activity)) .section-unread {
+  :where(.section-heading, .project-row):has(+ [hidden] .unread):not(:has(.section-activity)) .section-unread {
     display: block;
   }
 
@@ -405,6 +405,21 @@
     font-size: 13px;
     line-height: 20px;
   }
+
+  .project-title {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 24px;
+    gap: 4px;
+  }
+
+  .pin-project svg {
+    width: 16px;
+    height: 16px;
+    margin: auto;
+    stroke: none;
+  }
+
+  .pin-project.pinned svg:first-child, .pin-project:not(.pinned) svg:last-child { display: none; }
 
   #project-preview :is(button, input) {
     font-family: inherit;

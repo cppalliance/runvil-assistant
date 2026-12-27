@@ -1,7 +1,7 @@
 import type { Appearance } from "./protocol";
 
 export function windowAppearance(pinned: HTMLElement, projects: HTMLElement, save: () => void): {
-  read: () => Appearance;
+  read: (pinnedProjects: string[]) => Appearance;
   restore: (value: Appearance) => void;
   changed: () => void;
   toggleTheme: () => void;
@@ -14,7 +14,8 @@ export function windowAppearance(pinned: HTMLElement, projects: HTMLElement, sav
   }
   return {
     changed,
-    read: () => ({
+    read: pinnedProjects => ({
+      pinnedProjects,
       light: root.dataset.theme === "light",
       hidePinned: !!pinned.hidden,
       hideProjects: !!projects.hidden,

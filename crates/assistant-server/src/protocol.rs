@@ -41,13 +41,14 @@ pub(super) struct Draft {
     pub(super) pinned: bool,
 }
 
-#[derive(Clone, Copy, Default, Deserialize, Serialize)]
+#[derive(Clone, Default, Deserialize, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct Appearance {
     pub(super) light: bool,
     pub(super) hide_pinned: bool,
     pub(super) hide_projects: bool,
+    pub(super) pinned_projects: Vec<String>,
 }
 
 #[derive(Clone, Default, Deserialize, Serialize)]
