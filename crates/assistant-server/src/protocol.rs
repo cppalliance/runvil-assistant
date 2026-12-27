@@ -175,7 +175,7 @@ pub(super) enum Event {
     Grep {
         id: String,
         step: u32,
-        project: String,
+        project: Option<String>,
         path: String,
         pattern: String,
         options: Vec<String>,

@@ -59,5 +59,40 @@ test("large files supply only approved lines and remain on request after removin
   assert.doesNotMatch(JSON.stringify(messages), /hidden first|private data|must remain private/);
   fixture.finish(" from one line");
   await page.getByText("Hello from one line", { exact: true }).waitFor();
+  const report = "sensitive raw line\nstart EVENT-1049\ntrailing raw line\n" + "filler\n".repeat(10500);
+  await source.setInputFiles(file("report.txt", report));
+  await limited.waitFor();
+  fixture.requestCommands(
+    { path: "/report.txt", pattern: "event-", "-i": true, head_limit: 1 },
+    { path: "/report.txt", pattern: "raw" },
+  );
+  await prompt.fill("Find the event");
+  await prompt.press("Enter");
+  await approval.getByText("event-", { exact: true }).waitFor();
+  await approval.getByText(/Grep · In-memory file only · \/report.txt.*-i=true.*head_limit=1/).waitFor();
+  await approval.getByText(/Only this temporary file.*sent to the model/).waitFor();
+  assert.doesNotMatch(await approval.textContent(), /Project|subfolders|EVENT-1049/);
+  const request = fixture.exchanges.at(-1);
+  const grep = request.tools.find(tool => tool.function.name === "Grep").function;
+  assert.ok(grep.parameters.required.includes("path"));
+  assert.match(grep.description, /exact temporary path/);
+  assert.doesNotMatch(JSON.stringify(request.messages), /EVENT-1049|sensitive raw/);
+  if (process.env.ASSISTANT_SCREENSHOT) {
+    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../file-search.png"), scale: "css" });
+  }
+  await approval.getByRole("button", { name: "Allow once" }).click();
+  await approval.getByText("raw", { exact: true }).waitFor();
+  await approval.getByRole("button", { name: "Deny" }).click();
+  const turn = page.locator("article").last();
+  await turn.locator(".answer").getByText("Hello", { exact: true }).waitFor();
+  const searched = fixture.exchanges.at(-1).messages;
+  assert.match(JSON.stringify(searched.at(-2)), /2:start EVENT-1049/);
+  assert.match(JSON.stringify(searched.at(-1)), /declined this content search/);
+  assert.doesNotMatch(JSON.stringify(searched), /sensitive raw|trailing raw|filler/);
+  fixture.finish(" from a single match.");
+  await turn.getByText(/Worked for/).click();
+  await turn.getByText("Searched files", { exact: true }).click();
+  await turn.getByText("Grep · event-", { exact: true }).click();
+  await turn.locator(".output").getByText(/2:start EVENT-1049/).waitFor();
   await desktop.close(true);
 });

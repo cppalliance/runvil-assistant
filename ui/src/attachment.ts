@@ -158,7 +158,7 @@ function onRequest(): HTMLElement {
   const badge = document.createElement("small");
   badge.className = "on-request";
   badge.textContent = "On request";
-  badge.title = "Only the name, size and temporary path go to the model. Approving Read or Shell can share contents during this turn.";
+  badge.title = "Only the name, size and temporary path go to the model. Approving Read, Grep or Shell can share contents during this turn.";
   badge.setAttribute("aria-description", badge.title);
   return badge;
 }

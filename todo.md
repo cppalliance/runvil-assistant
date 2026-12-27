@@ -18,10 +18,10 @@ and portable ZIP. On this machine ~3s smoke, ~7s smoke plus paste,
 
 ## Current story
 
-Let the model locate relevant lines of a large On request attachment
-with Runvil Grep. Require a single named virtual file, explicit pattern
-and reviewed options. Verify denial, exact scope, mixed project chats
-and that actual results alone reach the model.
+Recover when a model asks for an invalid tool path. Show a rejected
+attempt using a safe explanation. Let the model correct its call within
+the existing 12-call cap. A corrected call needs its own approval. Verify
+no files were opened, no invalid command ran and nothing replayed.
 
 ## Verified state
 
@@ -39,6 +39,10 @@ The markdown suite checks M, clipboard failure and inactive chat copy.
 The files suite proves that the first provider request receives only
 metadata for On request files. Only approved line 2 reached the provider.
 Denied Read and Shell, sticky privacy after removal and large pastes passed.
+Grep searches a specific attachment with a read-only Runvil policy.
+The files suite checks an approved match, a denied search and reopening
+the result. See target/file-search.png. Names colliding with /project
+cannot be searched at that path when a project is active.
 Text limit 1 MiB, direct sharing up to 64 KiB. See target/large-files.png.
 A window keeps one committed reply for reconnect by chat and turn ID.
 Recovery preserves offline edits. Three bounded socket retries never
@@ -71,7 +75,7 @@ for all controls and activity. Attachments, quoted passages and completed
 exchanges stay in memory. First message drafts, theme, sidebar sections
 and registered projects persist locally.
 Never wait for GHA. Track exact SHAs while continuing development.
-Green through 17f3001, no PR. Check HEAD (copy conversation).
+Green through 741a0bf, no PR. Check HEAD (attachment Grep).
 
 ## VibeLight
 

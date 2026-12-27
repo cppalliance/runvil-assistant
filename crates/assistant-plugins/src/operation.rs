@@ -27,10 +27,10 @@ pub enum Operation {
         /// Exact plugin pattern.
         pattern: String,
     },
-    /// Search project file contents with the standard plugin.
+    /// Search one attachment or part of a project with the standard plugin.
     Grep {
-        /// Project shown in the approval card.
-        project: String,
+        /// Project label. Absent for a single temporary attachment.
+        project: Option<String>,
         /// Virtual file or directory.
         path: String,
         /// Pattern, interpreted as a regex unless literal is set.
@@ -57,15 +57,27 @@ fn visible(value: &str) -> bool {
         .any(|c| c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
 }
 
-fn grep(call: &ToolCall, project: &crate::Project) -> Option<Operation> {
+fn grep(
+    call: &ToolCall,
+    project: Option<&crate::Project>,
+    attachments: &[String],
+) -> Option<Operation> {
     let args = &call.arguments;
     let path = args.get("path")?.as_str()?;
     let pattern = args.get("pattern")?.as_str()?;
-    if !crate::project::directory(path)
-        || pattern.trim().is_empty()
-        || !visible(pattern)
-        || pattern.len() > 1024
-    {
+    // A file literally named "project" can collide with the project
+    // root. Never interpret a request for that copy as a disk search.
+    let project = if attachments.iter().any(|file| file == path) {
+        if !visible(path) || (project.is_some() && path == "/project") {
+            return None;
+        }
+        None
+    } else if crate::project::directory(path) {
+        Some(project?.name.clone())
+    } else {
+        return None;
+    };
+    if pattern.trim().is_empty() || !visible(pattern) || pattern.len() > 1024 {
         return None;
     }
     let mut options = Vec::new();
@@ -98,7 +110,7 @@ fn grep(call: &ToolCall, project: &crate::Project) -> Option<Operation> {
         options.push(option);
     }
     Some(Operation::Grep {
-        project: project.name.clone(),
+        project,
         path: path.into(),
         pattern: pattern.into(),
         options,
@@ -109,7 +121,11 @@ impl Operation {
     /// Describe exactly the operation being reviewed. A provider-side
     /// call, unrecognized tool or invalid range cannot be approved.
     #[must_use]
-    pub(super) fn describe(call: &ToolCall, project: Option<&crate::Project>) -> Option<Self> {
+    pub(super) fn describe(
+        call: &ToolCall,
+        project: Option<&crate::Project>,
+        attachments: &[String],
+    ) -> Option<Self> {
         if call.executor != ToolExecutor::Client {
             return None;
         }
@@ -126,7 +142,7 @@ impl Operation {
                     directory: directory.into(),
                 })
             }
-            "Grep" => grep(call, project?),
+            "Grep" => grep(call, project, attachments),
             "Glob" => {
                 let project = project?;
                 let path = args.get("target_directory")?.as_str()?;

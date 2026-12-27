@@ -40,9 +40,28 @@ impl ToolFiles for Files {
     }
 }
 
+enum Workspace {
+    Temporary,
+    Attachment(String),
+    Project(project::Grant),
+}
+
+impl Workspace {
+    fn open(self, temporary: &VfsRef) -> Result<VfsRef, &'static str> {
+        match self {
+            Self::Temporary => Ok(temporary.clone()),
+            Self::Attachment(path) => Ok(VfsRef::builder()
+                .mount("/", temporary.clone())
+                .policy(project::Scope::File(path))
+                .build()),
+            Self::Project(grant) => grant.open(),
+        }
+    }
+}
+
 struct Request {
     call: ToolCall,
-    project: Option<project::Grant>,
+    workspace: Workspace,
     result: oneshot::Sender<Result<String, &'static str>>,
 }
 
@@ -144,6 +163,7 @@ pub struct Tools {
     offers: Vec<ToolOffer>,
     requests: mpsc::Sender<Request>,
     project: Option<Project>,
+    attachments: Vec<String>,
 }
 
 impl Tools {
@@ -153,10 +173,13 @@ impl Tools {
     /// Fails if either plugin cannot initialize or supply its expected tool.
     pub async fn open(snapshot: &Snapshot, project: Option<Project>) -> Result<Self, &'static str> {
         let vfs = VfsRef::new(MemoryBackend::new());
+        let mut attachments = Vec::new();
         for (name, contents) in snapshot.files() {
+            let path = format!("/{name}");
             vfs.acquire(Origin::new("attachment"))
-                .and_then(|access| access.write(&format!("/{name}"), contents.as_bytes()))
+                .and_then(|access| access.write(&path, contents.as_bytes()))
                 .map_err(|_| "Could not copy the attachment into the workspace.")?;
+            attachments.push(path);
         }
         let (ready, opened) = oneshot::channel();
         let (tx, rx) = mpsc::channel(1);
@@ -164,22 +187,25 @@ impl Tools {
         // registry must both happen outside an async task.
         tokio::task::spawn_blocking(move || worker(ready, rx, &vfs));
         let mut offers = opened.await.map_err(|_| "Runvil plugins unavailable.")?;
-        if project.is_some() {
-            describe_project_tools(&mut offers);
-        } else {
-            offers.retain(|offer| matches!(offer.name.as_str(), "Shell" | "Read"));
+        if project.is_none() {
+            offers.retain(|offer| {
+                matches!(offer.name.as_str(), "Shell" | "Read")
+                    || (offer.name == "Grep" && !attachments.is_empty())
+            });
         }
+        describe_tools(&mut offers, project.is_some(), !attachments.is_empty());
         Ok(Self {
             offers,
             requests: tx,
             project,
+            attachments,
         })
     }
 
     /// Identify the exact workspace, file or command for the approval card.
     #[must_use]
     pub fn describe(&self, call: &ToolCall) -> Option<Operation> {
-        Operation::describe(call, self.project.as_ref())
+        Operation::describe(call, self.project.as_ref(), &self.attachments)
     }
 
     /// Give these exact schemas to the inference client.
@@ -198,31 +224,37 @@ impl Tools {
     /// shell exit status is part of the plugin's normal text response.
     pub async fn run(&self, call: &ToolCall) -> Result<Execution, &'static str> {
         let operation = self.describe(call).ok_or("Unsupported tool request.")?;
-        let scope = match operation {
+        let project = |scope| {
+            self.project
+                .as_ref()
+                .map(|project| Workspace::Project(project.grant(scope)))
+                .ok_or("Project unavailable.")
+        };
+        let workspace = match operation {
             Operation::Read {
                 path,
                 project: Some(_),
                 ..
-            } => Some(project::Scope::File(path)),
+            } => project(project::Scope::File(path))?,
             Operation::ListDir { path, .. } | Operation::Glob { path, .. } => {
-                Some(project::Scope::Listing(path))
+                project(project::Scope::Listing(path))?
             }
-            Operation::Grep { path, .. } => Some(project::Scope::Search(path)),
-            _ => None,
-        };
-        let project = match scope {
-            Some(scope) => Some(
-                self.project
-                    .as_ref()
-                    .ok_or("Project unavailable.")?
-                    .grant(scope),
-            ),
-            None => None,
+            Operation::Grep {
+                path,
+                project: Some(_),
+                ..
+            } => project(project::Scope::Search(path))?,
+            Operation::Grep {
+                path,
+                project: None,
+                ..
+            } => Workspace::Attachment(path),
+            Operation::Read { project: None, .. } | Operation::Shell { .. } => Workspace::Temporary,
         };
         let (result, response) = oneshot::channel();
         let request = Request {
             call: call.clone(),
-            project,
+            workspace,
             result,
         };
         self.requests
@@ -234,7 +266,7 @@ impl Tools {
     }
 }
 
-fn describe_project_tools(offers: &mut [ToolOffer]) {
+fn describe_tools(offers: &mut [ToolOffer], project: bool, attachments: bool) {
     for offer in offers {
         // Require an explicit scope for the approval card even when the
         // standard plugin accepts a default filesystem root.
@@ -253,9 +285,16 @@ fn describe_project_tools(offers: &mut [ToolOffer]) {
             }
         }
         match offer.name.as_str() {
-            "Grep" => offer.description.push_str(
-                " Always specify path under /project. Use the narrowest applicable file or directory. Content search requires approval.",
-            ),
+            "Grep" => {
+                offer.description.push_str(" Specify an exact path. Searches require approval.");
+                if project {
+                    offer.description.push_str(" Use /project or a narrower path for project files.");
+                }
+                if attachments {
+                    offer.description.push_str(" For an attachment, use its exact temporary path. Only one attached file per search.");
+                }
+            }
+            _ if !project => {},
             "Read" => offer.description.push_str(
                 " For files in the current project use /project/ followed by the relative path. Each project read requires approval. Other paths refer to temporary files.",
             ),
@@ -346,20 +385,19 @@ async fn execute(request: Request, handler: &Handler, vfs: &VfsRef) {
     let Request {
         call,
         mut result,
-        project,
+        workspace,
     } = request;
     if result.is_closed() {
         return;
     }
-    let approved = match project.map(project::Grant::open).transpose() {
+    let approved = match workspace.open(vfs) {
         Ok(files) => files,
         Err(message) => {
             let _ = result.send(Err(message));
             return;
         }
     };
-    let vfs = approved.as_ref().unwrap_or(vfs);
-    let Ok(access) = vfs.acquire(Origin::new(call.name.clone())) else {
+    let Ok(access) = approved.acquire(Origin::new(call.name.clone())) else {
         let _ = result.send(Err("Workspace files unavailable."));
         return;
     };
@@ -418,6 +456,78 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn search_one_attachment_without_exposing_the_project_or_other_copies() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("notes.txt"), b"match on disk").unwrap();
+        let project = Project::new("Chosen".into(), dir.path().canonicalize().unwrap());
+        let snapshot = Snapshot::new(vec![
+            ("notes.txt".into(), "header\nmatch in memory\nother".into()),
+            ("other.txt".into(), "match elsewhere".into()),
+            ("project".into(), "ambiguous".into()),
+        ])
+        .unwrap();
+        let tools = Tools::open(&snapshot, Some(project)).await.unwrap();
+        let search = |path: &str| {
+            ToolCall::from_parts("s", "Grep", json!({"path":path, "pattern":"match"})).unwrap()
+        };
+        for path in [
+            "/",
+            "/project",
+            "/notes.txt/..",
+            "/unknown",
+            "notes.txt",
+            "//notes.txt",
+        ] {
+            assert!(tools.describe(&search(path)).is_none(), "{path}");
+        }
+        let file = search("/notes.txt");
+        assert!(matches!(
+            tools.describe(&file),
+            Some(Operation::Grep { project: None, .. })
+        ));
+        let result = tools.run(&file).await.unwrap().output;
+        assert!(result.contains("2:match in memory"), "{result}");
+        assert!(!result.contains("disk") && !result.contains("elsewhere"));
+        let disk = search("/project/notes.txt");
+        assert!(matches!(
+            tools.describe(&disk),
+            Some(Operation::Grep {
+                project: Some(_),
+                ..
+            })
+        ));
+        let result = tools.run(&disk).await.unwrap().output;
+        assert!(result.contains("match on disk") && !result.contains("memory"));
+        tools
+            .run(&call("printf 'updated match' > /notes.txt"))
+            .await
+            .unwrap();
+        assert!(
+            tools
+                .run(&file)
+                .await
+                .unwrap()
+                .output
+                .contains("updated match")
+        );
+    }
+
+    #[test]
+    fn attachment_grant_permits_no_listing_or_other_file() {
+        let memory = VfsRef::default();
+        let access = memory.acquire(Origin::new("fixture")).unwrap();
+        access.write("/one", b"allowed").unwrap();
+        access.write("/two", b"private").unwrap();
+        drop(access);
+        let grant = Workspace::Attachment("/one".into()).open(&memory).unwrap();
+        let access = grant.acquire(Origin::new("test")).unwrap();
+        assert_eq!(access.read("/one").unwrap(), b"allowed");
+        assert!(access.read("/two").is_err());
+        assert!(access.list("/").is_err());
+        assert!(access.write("/one", b"change").is_err());
+    }
+
+    #[tokio::test]
     async fn grep_uses_the_approved_path_and_options_and_never_mounts_it_in_shell() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap();
@@ -435,7 +545,7 @@ mod tests {
             .unwrap()
         };
         let request = grep("/project/src", "^match");
-        assert!(Operation::describe(&request, None).is_none());
+        assert!(Operation::describe(&request, None, &[]).is_none());
         let project = Project::new("Sample".into(), root);
         let tools = Tools::open(&Snapshot::default(), Some(project))
             .await
@@ -482,7 +592,7 @@ mod tests {
             std::fs::write(root.join(path), b"private text").unwrap();
         }
         let call = request("/project/src", "*.rs");
-        assert!(Operation::describe(&call, None).is_none());
+        assert!(Operation::describe(&call, None, &[]).is_none());
         let project = Project::new("Chosen".into(), root);
         let tools = Tools::open(&Snapshot::default(), Some(project))
             .await
@@ -559,7 +669,8 @@ mod tests {
         let read = shell.run(&call("cat /note /end")).await.unwrap();
         assert_eq!(read.exit_code, Some(0));
         assert_eq!(read.output, "original tail\n");
-        assert_eq!(shell.offers().len(), 2);
+        assert_eq!(shell.offers().len(), 3);
+        assert_eq!(shell.offers()[2].name, "Grep");
         assert_eq!(shell.offers()[0].name, "Shell");
         assert_eq!(shell.offers()[1].name, "Read");
         assert!(shell.describe(&call(" ")).is_none());

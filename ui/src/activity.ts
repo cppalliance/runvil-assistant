@@ -11,7 +11,8 @@ function describe(event: Review) {
     return { tool: "Shell", target: event.command, detail: "Working directory " + event.directory };
   }
   if (event.kind === "grep") {
-    const detail = ["Project " + event.project, event.path, ...event.options].join(" · ");
+    const scope = event.project === null ? "In-memory file only" : "Project " + event.project;
+    const detail = [scope, event.path, ...event.options].join(" · ");
     return { tool: "Grep", target: event.pattern, detail };
   }
   if (event.kind === "glob") {
@@ -215,7 +216,9 @@ export function activity(model: string, filenames: string[], source: TurnSource)
     const heading = document.createElement("h2");
     heading.textContent = question;
     const note = document.createElement("p");
-    if (event.kind === "grep") {
+    if (event.kind === "grep" && event.project === null) {
+      note.textContent = "Grep · " + detail + ". Only this temporary file will be searched. Results sent to the model can include matching lines and surrounding text.";
+    } else if (event.kind === "grep") {
       note.textContent = "Grep · " + detail
         + ". Searches this path, including subfolders and ignored files. Results sent to the model can include file paths, matching lines and surrounding text.";
     } else if (event.kind === "glob") {

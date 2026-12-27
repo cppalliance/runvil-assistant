@@ -164,8 +164,13 @@ Text files and pasted text share a 64 KB prompt allowance. A file that
 would exceed it gets an **On request** label. Sending shares that file’s
 name, size and temporary path with the model. For example, it can request
 line 2 of `/large.txt` with **Read**. Review the path and range before
-approving. **Shell** can read all copies, and its output goes to the
-model. Removing another file leaves the **On request** label in place.
+approving. To locate a section, the model can also request **Grep**
+on one named text attachment. Review the temporary path, search pattern
+and context options. Matching lines and surrounding text can be shared.
+The search sees the current copy, including edits made by approved shell
+commands. A project folder and an attachment named `project` share
+`/project`, so Assistant refuses a search at that ambiguous path.
+**Shell** can read all copies, and its output goes to the model. Removing another file leaves the **On request** label in place.
 Files without this label send their full text with your prompt.
 
 For screenshots choose a vision model. Sending includes selected images as
