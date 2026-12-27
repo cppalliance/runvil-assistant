@@ -41,9 +41,9 @@ pub enum Activity {
         /// The index assigned in the review.
         step: u32,
     },
-    /// The requested action failed validation before any approval or execution.
+    /// A request failed validation or the turn skipped the rest of a batch.
     Blocked {
-        /// Index in this turn, including blocked requests.
+        /// Index of the blocked request or the first skipped call in a batch.
         step: u32,
         /// Fixed guidance, safe to show the user and model.
         reason: &'static str,
@@ -101,13 +101,15 @@ fn correction(tools: &Tools, call: &ToolCall) -> &'static str {
     }
 }
 
+// Report the size of the full Output retained for replay, even when the
+// model sees only an excerpt. A blocked call produces no Output.
 pub(super) async fn review(
     progress: &mpsc::Sender<Activity>,
     tools: &Tools,
     call: &ToolCall,
     step: u32,
     max_bytes: usize,
-) -> Result<ToolReply, &'static str> {
+) -> Result<(ToolReply, usize), &'static str> {
     if call.executor != ToolExecutor::Client {
         return Err("The model requested an unavailable tool.");
     }
@@ -117,7 +119,7 @@ pub(super) async fn review(
             .send(Activity::Blocked { step, reason })
             .await
             .map_err(|_| "Tool result could not be displayed.")?;
-        return Ok(ToolReply::error(call, reason));
+        return Ok((ToolReply::error(call, reason), 0));
     };
     let declined = match operation {
         Operation::Mcp { .. } => "The user declined this MCP tool call.",
@@ -162,6 +164,7 @@ pub(super) async fn review(
         }
         Err(message) => (message.to_owned(), None, ToolReply::error(call, message)),
     };
+    let bytes = text.len();
     progress
         .send(Activity::Output {
             step,
@@ -173,7 +176,7 @@ pub(super) async fn review(
         })
         .await
         .map_err(|_| "Tool result could not be displayed.")?;
-    Ok(reply)
+    Ok((reply, bytes))
 }
 
 #[cfg(test)]
@@ -197,8 +200,9 @@ mod tests {
                 .collect(),
             executor: ToolExecutor::Client,
         };
-        let reply = review(&tx, &tools, &call, 3, 256).await.unwrap();
+        let (reply, bytes) = review(&tx, &tools, &call, 3, 256).await.unwrap();
         assert!(reply.is_error);
+        assert_eq!(bytes, 0);
         let Some(Activity::Blocked { step: 3, reason }) = rx.recv().await else {
             panic!("expected a validation failure");
         };
@@ -244,7 +248,9 @@ mod tests {
             text
         };
         let (reply, text) = tokio::join!(review(&tx, &tools, &call, 1, 256), approve);
-        assert_eq!(reply.unwrap(), ToolReply::error(&call, text));
+        let (reply, bytes) = reply.unwrap();
+        assert_eq!(bytes, text.len());
+        assert_eq!(reply, ToolReply::error(&call, text));
     }
 
     #[tokio::test]
@@ -328,12 +334,13 @@ mod tests {
                 })
             ));
         };
-        let (reply, ()) = tokio::time::timeout(Duration::from_secs(2), async {
+        let ((reply, bytes), ()) = tokio::time::timeout(Duration::from_secs(2), async {
             tokio::join!(producer, consumer)
         })
         .await
         .unwrap();
         assert!(reply.is_error);
+        assert_eq!(bytes, "The user declined this command.".len());
         assert!(rx.try_recv().is_err());
     }
 }

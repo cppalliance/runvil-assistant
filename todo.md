@@ -3,12 +3,13 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — keep the results of long tool batches
+## Next story — give explicit permission for Shell commands this turn
 
-A response with more calls than remaining slots loses approved results.
-Preserve paired errors for every skipped call with a single public notice.
-Bound work and retained output separately. Test tool-budget and tool-errors.
-Follow with explicit Shell grants. Never infer consent on reconnect.
+Compare bundle 509236 approval split and Codex protocol.rs:4743. Keep
+Allow once as default. Explain temporary file access before the user
+chooses broader permission. Never cover non-Shell requests. Keep activity
+and toolStarted replayable without offering stale decisions. Test a
+different command, separate Read, reload, Stop and expiry on next turn.
 
 ## Architecture checkpoint
 
@@ -34,16 +35,17 @@ stage stale snapshots, commit in a worktree or create branches.
 
 ## Queue after architectural prerequisites
 
-Reference menu and search validation complete. Reload restores the selected
-project and reviewed Read accepts whole JSON numbers. Next, tool failures.
-Codex core/src/session/turn.rs:927 has no ordinary fixed call count.
-Our 12 attempts include denied and blocked calls. Eight limits steering.
-Timeline replay relies on bounded steps. Address runaway loops and retained
-bytes before lifting the cutoff. Test tool-budget, tool-errors and steer.
-Revisit public dynamic tool discovery when available.
+Project recovery, Shell errors and long batches complete. Next UI is the
+Shell permission menu. Revisit public dynamic tool discovery when available.
 See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
 
 ## Verified state
+
+- Long batches preserve every completed result and pair skipped tool
+  replies by ID. Stop offering tools after 64 attempts, 12 errors or
+  4 MiB public intermediate text plus tool output. Count the full result
+  before excerpting it. Steering preserves all counters. Test tool-budget,
+  tool-errors, steer, turn_tests and large-output.
 
 - Bashkit syntax errors now return corrective tool errors. Nonzero exits
   keep their exit status and show Command failed in nested history.
@@ -53,7 +55,6 @@ See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
   the registered ID in window session storage. See projects, reload and
   bundle 509236 activeWorkspaceRoot. Read requests no longer encourage
   speculative batches. Test ranges against the real pinned plugin.
-- Invalid search options blocked before review. Test search-recovery.
 - Sent @ reference context menu Open file and Copy path. Bundle 509236
   markdown.fileReference. Test file-mentions, tree-to-chat, image-copy.
 - Runvil precheck guards known limits. Measurements apply to one turn
@@ -98,7 +99,7 @@ Check the saved selector. No fallback. Full desktop suite for shared infrastruct
 unclear scope, PRs, nightly, manual runs and portable ZIP. All 55 scenarios
 passed on ZIP `c649b1d` in 405s. See `tools/build-portable.ps1`.
 
-Push CI passed through `87d77da`. Check `7c192b7` and Shell handling next.
+Push CI passed through `87d77da`. Check `7c192b7`, `99a5775` and long batches.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight ran at `fd16e28` (offset 100 from `7c15d22`). Next due at 150. Recount with `git rev-list --count 7c15d22..HEAD`.
@@ -124,7 +125,6 @@ Reproduce slow storage before changing startup.
   exports context admission but `plan_compaction_with_budget` is private.
 - plugin-std `c3826b4` Glob matches literal case-sensitive fragments with
   a 15,000-byte cap. Need cancellable fuzzy file and directory search.
-- Bashkit `e4c3ed6` and plugin-std return some model errors as trusted text
-  in `pack.rs`. Need typed timeout and failure outcomes. Keep Caller::Model
-  and the pinned outer timeout format. Never infer errors from command
-  output or file contents.
+- Bashkit e4c3ed6 and plugin-std need typed model failures. Only
+  recognize pinned bare Bashkit diagnostics outside the exit envelope.
+  Retain Caller::Model. Never infer failures from file or command output.

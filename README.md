@@ -558,12 +558,18 @@ Press **Ctrl+Alt+A** to focus it without submitting or discarding your draft.
 model. **Stop** ends the turn, including any outstanding approval.
 Expand **Stopped** to see completed results and public updates. If a tool
 was still running, a missing result leaves its outcome uncertain.
-Each turn can request up to 12 tool calls. Expand **Tool request blocked**
-to see why a request failed validation. It didn't run. The model can correct
-the request within the same turn. Each attempt counts toward the limit,
-and any corrected request needs its own approval. After the twelfth
-result, the model can summarize the work without further tool offers.
-Steering keeps that limit. A new turn gets a fresh budget.
+Expand **Tool request blocked** to see why a request failed validation.
+It didn't run. The model can correct it within the same turn.
+
+The assistant asks the model to finish without more tools after 64 attempts,
+12 tool errors or 4 MiB of tool output and intermediate public text, whichever
+comes first. Blocked requests, denials and failed dispatches count as errors.
+A completed command with a nonzero exit code still returns a normal result.
+The full output counts even when only an excerpt enters the model's history.
+The result that crossed the threshold is kept. If more calls remain in that
+batch, one notice identifies the skipped work and the model receives a
+separate error for each skipped call. Steering preserves these limits.
+A new turn gets a fresh budget.
 
 **ListDir**, **Glob** and **Grep** require an explicit search location.
 Assistant blocks unsupported arguments and wrong option types before

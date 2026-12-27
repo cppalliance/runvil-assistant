@@ -2,12 +2,62 @@
 
 use assistant_plugins::Tools;
 use runvil_lua::UsageAnchor;
-use runvil_types::{InferenceStopReason, Message};
+use runvil_types::{InferenceStopReason, Message, ToolCall, ToolReply};
 use tokio::sync::mpsc;
 
 use crate::{Activity, Answer, activity, budget, inference::Inference};
 
-const TOOL_LIMIT: u32 = 12;
+const TOOL_LIMIT: u32 = 64;
+const ERROR_LIMIT: u32 = 12;
+const OUTPUT_LIMIT: usize = 4 * 1024 * 1024;
+const SKIPPED: &str = "Tool limit reached. The remaining requests in this batch were skipped.";
+
+#[derive(Default)]
+struct ToolBudget {
+    step: u32,
+    errors: u32,
+    bytes: usize,
+}
+
+impl ToolBudget {
+    fn exhausted(&self) -> bool {
+        self.step >= TOOL_LIMIT || self.errors >= ERROR_LIMIT || self.bytes >= OUTPUT_LIMIT
+    }
+
+    async fn review_batch(
+        &mut self,
+        calls: Vec<&ToolCall>,
+        tools: &Tools,
+        progress: &mpsc::Sender<Activity>,
+        max_bytes: usize,
+    ) -> Result<Vec<ToolReply>, &'static str> {
+        let mut replies = Vec::with_capacity(calls.len());
+        let mut calls = calls.into_iter();
+        // Keep the result that crossed the threshold, then stop dispatching.
+        while !self.exhausted()
+            && let Some(call) = calls.next()
+        {
+            self.step += 1;
+            let (reply, bytes) =
+                activity::review(progress, tools, call, self.step, max_bytes).await?;
+            self.errors += u32::from(reply.is_error);
+            self.bytes += bytes;
+            replies.push(reply);
+        }
+        // Pair every call for Runvil, but retain one notice for the skipped batch.
+        if !calls.as_slice().is_empty() {
+            progress
+                .send(Activity::Blocked {
+                    step: self.step + 1,
+                    reason: SKIPPED,
+                })
+                .await
+                .map_err(|_| "Tool result could not be displayed.")?;
+            replies.extend(calls.map(|call| ToolReply::error(call, SKIPPED)));
+        }
+        Ok(replies)
+    }
+}
 
 /// One validated user instruction for the active turn.
 pub struct Steering {
@@ -29,28 +79,30 @@ pub(super) async fn run(
     progress: mpsc::Sender<Activity>,
     mut steering: mpsc::Receiver<Steering>,
 ) -> Result<Answer, &'static str> {
-    let mut step = 0;
+    let mut tool_budget = ToolBudget::default();
     let mut remaining = Steering::LIMIT;
     let limit = model.input_limit();
     budget::check_input(limit, messages, None, false)?;
     let mut anchor = None;
     loop {
         // Let the model finish with the results it has once the budget is spent.
-        let offers = if step < TOOL_LIMIT {
-            tools.offers()
-        } else {
-            &[]
-        };
+        let exhausted = tool_budget.exhausted();
+        let offers = if exhausted { &[] } else { tools.offers() };
         let response = model.request(messages, offers, &progress).await?;
         // Requests share the prompt. Summing them would count it repeatedly.
         let tokens = response.usage().map(|usage| usage.total_tokens);
         let window = model.window();
         let calls = response.pending_calls();
         let mut follow_up = !calls.is_empty();
-        let update = async || {
+        if follow_up && exhausted {
+            return Err("Tool limit reached. Try a smaller task.");
+        }
+        let update = async |budget: &mut ToolBudget| {
+            let text = response.visible_text();
+            budget.bytes += text.len();
             progress
                 .send(Activity::Update {
-                    text: response.visible_text(),
+                    text,
                     tokens,
                     window,
                 })
@@ -58,17 +110,12 @@ pub(super) async fn run(
                 .map_err(|_| "Progress could not be displayed.")
         };
         if follow_up {
-            update().await?;
+            update(&mut tool_budget).await?;
         }
         let max_bytes = budget::reply_bytes(limit, messages, &response);
-        let mut replies = Vec::with_capacity(calls.len());
-        for call in calls {
-            if step >= TOOL_LIMIT {
-                return Err("Tool limit reached. Try a smaller task.");
-            }
-            step += 1;
-            replies.push(activity::review(&progress, &tools, call, step, max_bytes).await?);
-        }
+        let replies = tool_budget
+            .review_batch(calls, &tools, &progress, max_bytes)
+            .await?;
         let sent = messages.len();
         messages.extend(
             response
@@ -82,7 +129,7 @@ pub(super) async fn run(
             && let Ok(input) = steering.try_recv()
         {
             if !follow_up {
-                update().await?;
+                update(&mut tool_budget).await?;
                 follow_up = true;
             }
             messages.push(Message::user(input.text.clone()));
@@ -104,7 +151,7 @@ pub(super) async fn run(
         }
         // A measurement includes the tool definitions. When we withdraw
         // them, let Runvil estimate the smaller request from scratch.
-        if step == TOOL_LIMIT && !offers.is_empty() {
+        if tool_budget.exhausted() && !exhausted {
             anchor = None;
         } else if limit.is_some()
             && let Some(usage) = response.usage().filter(|usage| usage.prompt_tokens > 0)
@@ -125,3 +172,7 @@ pub(super) async fn run(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "turn_tests.rs"]
+mod turn_tests;
