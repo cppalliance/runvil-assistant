@@ -183,7 +183,7 @@ async function checkFormattedReply(page, prompt, fixture) {
   const answer = page.locator(".answer").last();
   await answer.getByText("Hello", { exact: true }).waitFor();
   const code = 'fn main() {\n    println!("Hello, world!");\n}\n// ' + "long-line".repeat(24);
-  fixture.finish([
+  const markdown = [
     " **again**. Try this `Rust` example.",
     "",
     "```rust",
@@ -197,14 +197,20 @@ async function checkFormattedReply(page, prompt, fixture) {
     "<script>throw Error('untrusted')</script>",
     "",
     "![image](https://invalid.example/never) [link](javascript:void) <img src=/never>",
-  ].join("\n"));
+  ].join("\n");
+  fixture.finish(markdown);
+  const controls = page.locator(".answer-actions").last();
+  await answer.hover();
+  await controls.getByRole("button", { name: "Copy", exact: true }).click();
+  await controls.getByRole("button", { name: "Copied" }).waitFor();
+  assert.equal(await page.evaluate(() => window.copiedValue), "Hello" + markdown);
   await answer.getByRole("button", { name: "Copy code" }).waitFor();
   assert.equal(await answer.locator("pre code").textContent(), code);
   assert.equal(await answer.locator("strong").textContent(), "again");
   assert.equal(await answer.locator("th").count(), 2);
   assert.equal(await answer.locator("script, img, a, iframe").count(), 0);
   await answer.getByRole("button", { name: "Copy code" }).click();
-  await answer.getByText("Copied", { exact: true }).waitFor();
+  await answer.getByRole("button", { name: "Copied", exact: true }).waitFor();
   assert.equal(await page.evaluate(() => window.copiedValue), code);
   const pre = answer.locator("pre");
   assert.ok(await pre.evaluate(node => node.scrollWidth > node.clientWidth));
@@ -217,6 +223,9 @@ async function checkFormattedReply(page, prompt, fixture) {
   });
   await answer.getByRole("button", { name: "Copy code" }).click();
   await answer.getByText("Copy failed", { exact: true }).waitFor();
+  await controls.getByRole("button", { name: "Copy", exact: true }).press("Enter");
+  await controls.getByText("Copy failed", { exact: true }).waitFor();
+  assert.equal(await page.locator(".answer-actions").count(), 3);
   await page.setViewportSize({ width: 390, height: 720 });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   if (process.env.ASSISTANT_SCREENSHOT) {

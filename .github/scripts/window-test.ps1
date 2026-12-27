@@ -9,9 +9,15 @@ if ($StandardUser) {
     $identity = whoami.exe /groups | Select-String 'S-1-16-'
     Write-Host $identity
     if ($identity -notmatch 'S-1-16-8192') { throw 'Expected a medium-integrity desktop session' }
-    $local = [Environment]::GetFolderPath('LocalApplicationData')
-    if (-not $local) { throw 'The test user profile did not load' }
-    $env:TEMP = Join-Path $local 'Temp'
+    # Start-Process inherits the runner's profile variables. Use the
+    # account's own registered profile, including for WebView2 and Node.
+    $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $key = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$sid"
+    $env:USERPROFILE = Get-ItemPropertyValue -LiteralPath $key -Name ProfileImagePath
+    $env:HOME = $env:USERPROFILE
+    $env:LOCALAPPDATA = Join-Path $env:USERPROFILE 'AppData\Local'
+    $env:APPDATA = Join-Path $env:USERPROFILE 'AppData\Roaming'
+    $env:TEMP = Join-Path $env:LOCALAPPDATA 'Temp'
     $env:TMP = $env:TEMP
     [void][System.IO.Directory]::CreateDirectory($env:TEMP)
     node.exe --test ui/test/window.test.mjs

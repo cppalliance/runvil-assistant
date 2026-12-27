@@ -28,9 +28,10 @@ Use **+** to attach one UTF-8 text file up to 64 KB. The app reads a snapshot.
 Remove it with **×** before sending to keep it out of the request. Sending
 includes the filename and contents in this conversation's model context.
 
-Completed answers support Markdown, including tables and fenced code. Use
-**Copy code** for the original code or **Enable word wrap** to read long
-lines. Links and images are displayed as text.
+Completed answers support Markdown, including tables and fenced code.
+Hover over an answer or focus its actions with Tab. **Copy** preserves
+the whole answer's Markdown. **Copy code** takes just one code block.
+Use **Enable word wrap** to read long lines. Links and images appear as text.
 
 Only one turn runs at a time. You can move between chats and keep drafting
 while it runs. Relaunching never starts a model request.

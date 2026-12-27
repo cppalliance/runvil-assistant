@@ -6,10 +6,10 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Copy a complete answer in its original Markdown, with feedback and error
-recovery. Check the Codex message action icon, position, tooltip and shortcut.
-Only completed turns get the control. Reuse the clipboard behavior in code
-snippets. Exercise multiple answers and a failing clipboard in the real view.
+Make a pending command easy to find when viewing another chat. Indicate
+which chat needs attention, preserve the current draft, and let the user
+return directly to the command. Clear the indication on a decision, Stop,
+disconnect or timeout. Check the installed Codex sidebar indicators first.
 
 ## Where to resume
 
@@ -20,7 +20,8 @@ draft, edit it, close and relaunch. No attachment bytes or history saved.
 The test redirects RUNVIL_ASSISTANT_DATA_DIR into a temporary profile. The
 picker lists saved Runvil roles and recent choices as well as manual entry.
 The composer accepts one explicit UTF-8 file up to 64 KB. Completed
-answers support Markdown, tables and code with copy and wrapping. Links
+answers support Markdown, tables, copying the original Markdown, and code
+with copy and wrapping. Links
 and images stay inert. Tests use a local HTTP provider via the Runvil
 client. No live provider calls. Shell is the actual linked Runvil Bashkit
 plugin, with runvil-plugin and the standalone harness-plugin-loader library.
@@ -30,9 +31,10 @@ a command, then Shell shows the output. Each decision is scoped to both
 turn and step. See README.md for commands.
 Check Actions and PR feedback after each commit. The first hosted runs passed
 Rust but WebView2 did not open its debugger on the elevated runner.
-runas retained high integrity on Actions. Check the new temporary standard
-user step on the draft push. It is guarded for disposable GitHub-hosted
-runners only. Keep the full desktop test.
+runas retained high integrity on Actions. A temporary test user now reaches
+medium integrity but inherited runneradmin's temp directory. Check the
+profile fix in the Copy push. User provisioning runs only on disposable
+GitHub-hosted machines. Keep the full desktop test.
 
 VibeLight reviewed both outlines at 7c15d22. Next run at 50 commits after
 7c15d22 (commit 51), then every 50. The wire protocol now generates TS
@@ -58,7 +60,7 @@ and transitions in the running app.
 ## Candidates
 
 - Resume a full conversation and recover after a broken socket.
-- Explain model usage and make pending approvals easy to find.
+- Explain model usage and make long conversations easy to navigate.
 - Surface draft write failures immediately and add explicit draft deletion.
 - Leave GitHub login and other expensive optional integrations until late.
 

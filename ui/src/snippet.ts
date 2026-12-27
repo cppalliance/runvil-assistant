@@ -1,3 +1,5 @@
+import { copyButton } from "./clipboard";
+
 function action(label: string, path: string) {
   const button = document.createElement("button");
   button.type = "button";
@@ -25,8 +27,6 @@ export function snippet(value: string, language?: string | null): HTMLElement {
   toolbar.className = "snippet-bar";
   const name = document.createElement("span");
   name.textContent = language ?? "";
-  const notice = document.createElement("span");
-  notice.setAttribute("role", "status");
   const pre = document.createElement("pre");
   pre.tabIndex = 0;
   const code = document.createElement("code");
@@ -41,20 +41,7 @@ export function snippet(value: string, language?: string | null): HTMLElement {
     describe(wrap, enabled ? "Disable word wrap" : "Enable word wrap");
   };
 
-  const copy = action("Copy code", "M6 13H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1M9 7h6a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z");
-  let timer: number | undefined;
-  async function write() {
-    clearTimeout(timer);
-    try {
-      await navigator.clipboard.writeText(value);
-      notice.textContent = "Copied";
-    } catch {
-      notice.textContent = "Copy failed";
-    }
-    timer = window.setTimeout(() => { notice.textContent = ""; }, 2000);
-  }
-  copy.onclick = () => { void write(); };
-  toolbar.append(name, notice, wrap, copy);
+  toolbar.append(name, wrap, copyButton(value, "Copy code"));
   box.append(toolbar, pre);
   return box;
 }

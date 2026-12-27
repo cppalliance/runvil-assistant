@@ -220,6 +220,12 @@
     background: light-dark(#b4b4b4, #626262);
   }
 
+  .copy svg {
+    width: 16px;
+    height: 16px;
+    stroke-width: 1.05;
+  }
+
   .send svg { stroke-width: 2; }
 
   .send:enabled {
@@ -348,6 +354,35 @@
   .approval .allow {
     background: var(--ink);
     color: var(--paper);
+  }
+
+  .answer-actions {
+    display: flex;
+    align-items: center;
+    height: 20px;
+    margin-block-start: 6px;
+    margin-inline-start: -4px;
+    gap: 2px;
+    color: var(--secondary);
+    font-size: 13px;
+  }
+
+  .answer-actions .icon {
+    width: 26px;
+    min-height: 26px;
+  }
+
+  .copy:has([role="status"]:not(:empty)) {
+    width: auto;
+    padding-inline: 4px;
+  }
+
+  .copy [role="status"]:empty { display: none; }
+
+  @media (hover: hover) {
+    article:not(:hover, :focus-within) .answer-actions:not(:has(.feedback)) {
+      opacity: 0;
+    }
   }
 
   .answer { white-space: pre-wrap; }

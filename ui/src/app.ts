@@ -2,6 +2,7 @@ import { describe, read } from "./attachment";
 import type { Selection } from "./attachment";
 import type { Attachment, Drafts } from "./protocol";
 import { connect } from "./connection";
+import { answerActions } from "./clipboard";
 import { renderAnswer } from "./markdown";
 import type { Event } from "./protocol";
 import { duration, turn } from "./transcript";
@@ -360,6 +361,7 @@ function receive(event: Event) {
       break;
     case "answer":
       renderAnswer(view.answer, event.text);
+      view.row.append(answerActions(event.text));
       finish("Worked for " + duration(started) + (event.partial ? " · Incomplete" : ""), false);
       break;
     case "stopped":
