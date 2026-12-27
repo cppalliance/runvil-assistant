@@ -38,8 +38,13 @@ export function fileMentions(
   prompt: HTMLTextAreaElement, menu: HTMLElement, template: HTMLTemplateElement,
   currentSearch: () => FileSearch | undefined,
 ): { dismiss: () => void } {
-  const trigger = /(?:^|\s)(@([^\s@]*))$/u;
-  const dismiss = composerMenu(prompt, menu, trigger, (query, show) => {
+  const trigger = /(?:^|[\s\p{Ps}])(@(?!\s)([^@\r\n]*))$/u;
+  const dismiss = composerMenu(prompt, menu, trigger, (query, show, event) => {
+    // Spaces extend a live filename. After Escape only a newly typed @
+    // starts another search, so pasting or continuing prose stays literal.
+    if (event instanceof InputEvent && event.data?.includes("@")) {
+      if (event.inputType === "insertFromPaste") return;
+    } else if (!menu.matches(":popover-open")) return;
     const search = currentSearch();
     if (!search) return;
     if (!query) return { matches: [], empty: "Type to search for files" };

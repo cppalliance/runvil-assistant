@@ -3,11 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — mention a project file containing spaces
+## Next story — prevent stale approvals from starting a tool
 
-Type @release notes to select docs/release notes.md. Escape keeps prose
-literal until a new @. Verify keyboard, /model, a narrow window and
-separate approval for any model read.
+A delayed decision must not run a command after its five-minute deadline,
+even if the executor wakes with both the decision and timeout ready.
+Verify with assistant-chat and short Stop + retry checks.
 
 ## Architecture checkpoint
 
@@ -22,20 +22,23 @@ loader directly until Runvil exposes its engine-independent PluginSet.
 Main orchestrates on master. Check all three roles every 30 minutes, at
 each handoff and after compaction per AGENTS.md. Preserve active diffs.
 threads (-1) prepared approval expiry (chat/activity.rs), removal.ts
-(target/delete-caller.patch) and target/history cache. Coordinates Read
-grants (target only) with desktop (-3) who also prepared @ spaces,
-approval focus and Grep paths including copied Markdown. Main owns
-live-grep label. agent_loop (-2) prepared pre-MCP admission (chat
-conversation.rs, turn.rs + input-limit test) and checks tool recovery.
+(target/delete-caller.patch) and target/read-grant. Desktop (-3)
+prepared approval focus, Grep paths including copied Markdown and
+target/read-grant-ui.patch. Both investigating target/history recovery.
+Main owns live-grep label. agent_loop (-2) prepared pre-MCP admission
+(chat conversation.rs, turn.rs + input-limit test), fixes stale MCP packs.
 
 ## Queue after architectural prerequisites
 
-Two MCP loop fixes landed after steering UI. Next @ spaces UI, then
-approval expiry, pre-MCP admission and approval focus UI. Plan Read
-grants, delete recovery, transcript on reload and Grep paths.
+@ spaces UI landed after two MCP loop fixes. Next approval expiry,
+pre-MCP admission and approval focus UI. Then stale MCP pack recovery,
+one-file Read grant and Grep paths UI. Also delete and transcript recovery.
 
 ## Verified state
 
+- @release notes matches filenames containing spaces. Escape and @ plus
+  immediate space keep text literal. Test mention-spaces (390px),
+  file-mentions, file-filter, model-command and prompt-history.
 - MCP invalid arguments now have safe correction guidance. Backend
   details stay private. No automatic replay. Test assistant-mcp and mcp
   for exact approvals and a separately corrected tool call.
@@ -48,9 +51,6 @@ grants, delete recovery, transcript on reload and Grep paths.
 - Whole Read over 16 MiB fails based on a filled extra byte in std
   c3826b4. Text can retry a range. PDFs must fit even with ranges.
   Test large-read, tool-errors, search-recovery, project-attachment.
-- One 30 s deadline spans local worker wait and execution after approval.
-  Stop or timeout prevents late dispatch. Blocking OS I/O may finish later.
-  Test assistant-plugins, shell-time, command-grant, large-output, steer.
 - Working for… ticks after one second and catches up on reload from
   elapsedMs. The opt-in CLI reports wait phase every 20s. Test working-time,
   live-progress, projects, reload, reconnect, mcp, command-grant.
@@ -65,15 +65,15 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-dismissed MCP before denying an attachment and before recovering a
-missing project file via a separately approved path. MCP server errors
-used a disposable loopback fixture. Keep user settings separate.
+selected docs/release notes.md via @ and verified a denied Read plus
+an approved first line. One initial argument mismatch got no approval.
+Only the matching case was rerun and confirmed the exact path and range.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `dd9e334`. Check c9d2553, e37f799, MCP arguments commit.
+Push CI passed through `e37f799`. Check d116b1c, mentions commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `ab85eb8` (150), all seven outlines.

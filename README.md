@@ -120,9 +120,12 @@ on disk. You can reopen the copy from your sent message. This grants no
 tool access. The copy drops out of future model requests, though replies
 can quote it. Selecting instructions again requires opening Files.
 
-In a project chat, type **@** and part of a filename, such as `@main`
-or `@src/main`. Use the arrows and Enter or click a file. Escape keeps
-the typed text. The draft shows a Markdown link using a virtual path,
+In a project chat, type **@** and part of a filename, such as `@main`,
+`@src/main` or `@release notes`. A space inside a name keeps the picker
+open. A space immediately after **@** leaves the text alone. Use the
+arrows and Enter or click a file. Escape keeps the typed text and
+dismisses the picker until you type another **@**.
+The draft shows a Markdown link using a virtual path,
 such as `[main.rs](/project/src/main.rs)`. After sending, hover over the
 filename or focus it with Tab to see the full virtual path. Click or press
 Enter to preview the current file in **Files**. Escape returns to the

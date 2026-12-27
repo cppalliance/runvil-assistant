@@ -8,7 +8,7 @@ export function composerMenu(
   prompt: HTMLTextAreaElement,
   menu: HTMLElement,
   trigger: RegExp,
-  search: (query: string, show: ShowMatches) => Results | undefined,
+  search: (query: string, show: ShowMatches, event: Event) => Results | undefined,
 ): () => void {
   const list = menu.querySelector("div");
   if (!list) throw new Error("Missing composer results");
@@ -51,7 +51,7 @@ export function composerMenu(
       if (prompt.value !== draft || prompt.selectionStart !== end || prompt.selectionEnd !== end) return;
       render(result, empty, draft, start, end);
     };
-    const results = search(command[2]?.trim() ?? "", show);
+    const results = search(command[2]?.trim() ?? "", show, event);
     if (!results) { dismiss(); return; }
     cancel = results.cancel;
     show(results.matches, results.empty);
