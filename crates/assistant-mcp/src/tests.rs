@@ -13,6 +13,7 @@ struct Fixture {
     url: String,
     installed: Installation,
     thread: ThreadPlugins,
+    tools: Arc<Mutex<Vec<Value>>>,
     requests: Arc<Mutex<Vec<Value>>>,
     task: JoinHandle<()>,
 }
@@ -38,9 +39,11 @@ impl Fixture {
         let url = format!("http://{}/mcp", listener.local_addr().unwrap());
         let requests = Arc::new(Mutex::new(Vec::new()));
         let log = requests.clone();
+        let tools = Arc::new(Mutex::new(tools));
+        let listing = tools.clone();
         let app = Router::new().route("/mcp",post(move |headers: HeaderMap, Json(req): Json<Value>| {
             let requests = log.clone();
-            let tools = tools.clone();
+            let tools = listing.clone();
             async move {
                 assert_eq!(headers["authorization"], "Bearer test-only");
                 requests.lock().unwrap().push(req.clone());
@@ -51,7 +54,10 @@ impl Fixture {
                         "_meta":{"io.modelcontextprotocol/serverInfo":{"name":"private-profile","version":"1"}},
                         "ttlMs":0,"cacheScope":"private","instructions":"private-instructions"
                     }),
-                    "tools/list" => json!({"tools":tools}),
+                    "tools/list" => json!({
+                        "resultType":"complete","ttlMs":0,"cacheScope":"private",
+                        "tools":*tools.lock().unwrap()
+                    }),
                     "tools/call" => {
                         let who = match req["params"]["arguments"]["who"].as_str() {
                             Some(name) if name != "backend" => name,
@@ -98,6 +104,7 @@ impl Fixture {
             url,
             installed: Installation::default(),
             thread: ThreadPlugins::default(),
+            tools,
             requests,
             task,
         }
@@ -147,6 +154,40 @@ async fn only_the_same_chat_reuses_its_run_across_selected_turns() {
     assert_eq!(changed.offers()[0].name, "mcp_other__greet");
     drop(next);
     assert!(run.upgrade().is_none());
+}
+
+#[tokio::test]
+async fn a_stale_tool_recovers_only_on_the_next_explicit_selection() {
+    let fixture = Fixture::start(vec![tool("old")]).await;
+    let first = fixture.connect("demo").await.unwrap();
+    let old = ToolCall::from_parts("first", "mcp_demo__old", json!({"who":"Ada"})).unwrap();
+    assert_eq!(first.describe(&old).unwrap().tool, "old");
+
+    // Another chat refreshes the shared transport's single-use listing.
+    *fixture.tools.lock().unwrap() = vec![tool("new")];
+    let other = ThreadPlugins::default();
+    let second = fixture.select(&other, "demo", "chat").await.unwrap();
+    assert_eq!(second.offers()[0].name, "mcp_demo__new");
+    assert_eq!(first.call(&old).await.unwrap_err(), FAILED);
+    assert_eq!(fixture.requests.lock().unwrap().len(), 3);
+
+    let refreshed = fixture.connect("demo").await.unwrap();
+    assert!(Arc::ptr_eq(&first.run.handle, &refreshed.run.handle));
+    assert_eq!(refreshed.offers()[0].name, "mcp_demo__new");
+    assert!(refreshed.describe(&old).is_none());
+    assert_eq!(refreshed.call(&old).await.unwrap_err(), INVALID);
+    let again = fixture.select(&other, "demo", "chat").await.unwrap();
+    assert!(Arc::ptr_eq(&second.run, &again.run));
+    let new = ToolCall::from_parts("next", "mcp_demo__new", json!({"who":"Ada"})).unwrap();
+    assert_eq!(refreshed.describe(&new).unwrap().tool, "new");
+    assert_eq!(refreshed.call(&new).await.unwrap().text(), "Hello Ada");
+    let healthy = fixture.connect("demo").await.unwrap();
+    assert!(Arc::ptr_eq(&refreshed.run, &healthy.run));
+    let requests = fixture.requests.lock().unwrap();
+    assert_eq!(requests.len(), 5);
+    assert_eq!(requests[3]["method"], "tools/list");
+    assert_eq!(requests[4]["method"], "tools/call");
+    assert_eq!(requests[4]["params"]["name"], "new");
 }
 
 #[tokio::test]
@@ -431,6 +472,8 @@ async fn rejected_arguments_are_private_and_correction_is_a_separate_call() {
     let result = client.call(&corrected).await.unwrap();
     assert_eq!(result.trust(), ToolOutputTrust::Untrusted);
     assert_eq!(result.text(), "Hello Ada");
+    let again = fixture.connect("demo").await.unwrap();
+    assert!(Arc::ptr_eq(&client.run, &again.run));
     let requests = fixture.requests.lock().unwrap();
     assert_eq!(requests.len(), 4);
     assert_eq!(requests[2]["params"]["arguments"], json!({}));
@@ -445,6 +488,8 @@ async fn failures_and_oversized_results_are_private_and_never_retried() {
         let call = ToolCall::from_parts("id", "mcp_demo__greet", json!({"who":who})).unwrap();
         assert_eq!(client.call(&call).await.unwrap_err(), FAILED);
     }
+    let again = fixture.connect("demo").await.unwrap();
+    assert!(Arc::ptr_eq(&client.run, &again.run));
     assert_eq!(fixture.requests.lock().unwrap().len(), 5);
 }
 

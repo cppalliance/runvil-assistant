@@ -2,10 +2,11 @@
 //! gets only the rendered offers it explicitly selected.
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
-use harness_plugin_loader::{Attachment, HostResources, load_with};
+use harness_plugin_loader::{Attachment, HostResources, RunHandle, load_with};
 use runvil_keys::KeyStore;
 use runvil_plugin::{Pack, RenderContext, ToolCallOrigin, ToolContext, ToolFiles};
 use runvil_types::{
@@ -125,8 +126,8 @@ impl Installation {
     }
 }
 
-/// A chat retains one selected server's run and frozen catalog. A different
-/// server or changed settings require a fresh run. Other chats never share it.
+/// A chat retains one selected server's run. A transport failure requests a
+/// fresh catalog on the next selection. Changed settings require a fresh run.
 #[derive(Default)]
 pub struct ThreadPlugins {
     active: Mutex<Option<Arc<Run>>>,
@@ -135,7 +136,9 @@ pub struct ThreadPlugins {
 pub(super) struct Run {
     // Release the pack and its RunHandle before unloading the host.
     pack: Arc<dyn Pack>,
+    pub(super) handle: Arc<RunHandle>,
     host: Arc<Host>,
+    refresh_on_select: AtomicBool,
     dispatch: Mutex<()>,
 }
 
@@ -158,23 +161,28 @@ impl ThreadPlugins {
                 .select(&server, keys)
                 .await
                 .inspect_err(|_| *active = None)?;
-            if let Some(run) = active.as_ref()
+            let handle = if let Some(run) = active.as_ref()
                 && Arc::ptr_eq(&host, &run.host)
             {
-                return discover(server, Arc::clone(run), model, keys).await;
-            }
-            *active = None;
-            let pack = host
-                .attachment
-                .as_ref()
-                .ok_or(UNAVAILABLE)?
-                .begin_run(HostResources::new())
-                .and_then(|handle| handle.new_pack("runvil/mcp"))
-                .map_err(|_| UNAVAILABLE)?;
+                if !run.refresh_on_select.load(Ordering::Acquire) {
+                    return discover(server, Arc::clone(run), model, keys).await;
+                }
+                Arc::clone(&run.handle)
+            } else {
+                *active = None;
+                host.attachment
+                    .as_ref()
+                    .ok_or(UNAVAILABLE)?
+                    .begin_run(HostResources::new())
+                    .map_err(|_| UNAVAILABLE)?
+            };
+            let pack = handle.new_pack("runvil/mcp").map_err(|_| UNAVAILABLE)?;
             pack.ready().await.map_err(|_| UNAVAILABLE)?;
             let run = Arc::new(Run {
                 pack,
+                handle,
                 host,
+                refresh_on_select: AtomicBool::new(false),
                 dispatch: Mutex::new(()),
             });
             let client = discover(server, Arc::clone(&run), model, keys).await?;
@@ -281,6 +289,12 @@ impl Run {
                 "The MCP server rejected the arguments. Check the tool parameters and the \
                  previous outcome before requesting a corrected call.",
             ),
+            Err(error) if error.code == runvil_types::ErrorCode::ToolTransport => {
+                // Runvil uses this code for a stale route and for failures
+                // after dispatch. Never retry the call or infer its outcome.
+                self.refresh_on_select.store(true, Ordering::Release);
+                Err(FAILED)
+            }
             _ => Err(FAILED),
         }
     }

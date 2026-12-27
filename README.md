@@ -237,8 +237,10 @@ after **Stop**, each call still needs its own approval. Runvil checks
 the server settings again on selection and before dispatch. A change
 invalidates the old route. If a settings lookup fails, only the chat
 that tried to connect loses its catalog. Other chats can keep using
-theirs once Runvil verifies the same settings. To refresh a server's
-tools after the server itself changes, start a new chat.
+theirs once Runvil verifies the same settings. After a transport failure,
+select the server again to refresh its tools in this chat. Check what
+happened before repeating a call. A refresh never repeats it for you.
+For a fresh catalog without a failure, start a new chat.
 
 Each proposed call shows the server, original tool name and JSON arguments.
 Choose **Deny** to skip it or **Allow once** to send those arguments and
