@@ -544,10 +544,13 @@ When a model requests **Shell**, review the command, its working directory
 and the time limit. Runvil Bashkit allows up to 30 seconds. A model can
 request less using a positive whole number of milliseconds. A zero or
 invalid limit blocks the request before approval. Expand the command
-in history to check the same limit. **Command failed** includes timeouts.
+in history to check the same limit. **Command failed** includes timeouts
+and syntax errors. A rejected script gets a correction so the model can
+try a new command. Text printed by a command cannot trigger that error.
 A command may already have changed temporary files before the timeout.
 Inspect those files before retrying. A command that finished with a
-nonzero exit code appears under **Ran a command** with its exit code.
+nonzero exit code still counts as a command that ran. Its nested summary
+shows **Command failed**. Expand it to see the output and exit code.
 If you're in another chat, the composer and sidebar tooltip identify
 the pending request, such as **File read approval** or **Command approval**.
 Press **Ctrl+Alt+A** to focus it without submitting or discarding your draft.

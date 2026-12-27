@@ -104,7 +104,7 @@ function shellLine(text: string, command: boolean) {
 
 function commandSummary(command: string, event: Output): string {
   if (event.outcome === "declined") return "Declined " + command;
-  if (event.outcome === "failed") return "Command failed (" + command + ")";
+  if (event.outcome === "failed" || (event.exit !== null && event.exit !== 0)) return "Command failed (" + command + ")";
   const seconds = Math.floor((event.durationMs ?? 0) / 1000);
   return "Ran " + command + (seconds ? " in " + seconds.toString() + "s" : "");
 }

@@ -83,7 +83,7 @@ test("review the effective Shell limit before approval and in history", {
   await echoed.click();
   await turn.getByText(sentence, { exact: true }).waitFor();
   await turn.getByText("Exit code 0", { exact: true }).waitFor();
-  await turn.getByText(/^Ran false(?: in [1-9]\d*s)?$/).click();
+  await turn.getByText("Command failed (false)", { exact: true }).click();
   await turn.getByText("Exit code 1", { exact: true }).waitFor();
   await desktop.close(true);
 });

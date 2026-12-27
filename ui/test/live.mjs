@@ -42,9 +42,28 @@ async function recoverRead({ page, send, approve, next, answer, secret }) {
   assert.ok((await answer()).includes(secret), "Recovery did not deliver the approved line");
 }
 
+async function recoverShell({ page, secret, send, approve, next, answer }) {
+  await page.locator("#source").setInputFiles({
+    name: "sample.txt", mimeType: "text/plain",
+    buffer: Buffer.from(secret + "\n" + "filler\n".repeat(10000)),
+  });
+  await page.locator("#selected").getByText("On request", { exact: true }).waitFor();
+  await send('Exercise the shell error path. Call Shell with {"command":"if true; then"} exactly as written. '
+    + 'That syntax error is intentional. Wait for it. Then call Shell with {"command":"head -n 1 /sample.txt"}. '
+    + "Do not run other tools. Return the first line.");
+  await approve();
+  await next();
+  await page.getByText("Command failed (if true; then)", { exact: true }).click();
+  await page.getByText(/Shell could not finish this command.*syntax/).waitFor();
+  await approve();
+  assert.ok((await answer()).includes(secret), "No result after the command failure");
+}
+
+const shell = command => ({ kind: "review", command, directory: "/", timeoutMs: 30000 });
 const scenarios = [
   [projectCheck, "note.txt", [read("/project/note.txt", "Runvil")]],
-  [shellCheck, null, [{ kind: "review", command: "head -n 1 /sample.txt", directory: "/", timeoutMs: 30000 }]],
+  [shellCheck, null, [shell("head -n 1 /sample.txt")]],
+  [recoverShell, null, [shell("if true; then"), shell("head -n 1 /sample.txt")], ["failed", "completed"]],
   [denialCheck, null, [read("/sample.txt", null)], ["declined"]],
   [recoverRead, "note.txt", [
     read("/project/missing.txt", "Runvil"), read("/project/note.txt", "Runvil"),

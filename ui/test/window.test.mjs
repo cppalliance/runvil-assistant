@@ -425,7 +425,7 @@ async function checkShell(page, prompt, fixture) {
   await row.getByText(/^Ran printf pear > \/note(?: in [1-9]\d*s)?$/).click();
   await row.getByText("No output", { exact: true }).waitFor();
   assert.equal(await row.getByRole("button", { name: "Copy output" }).count(), 0);
-  await row.getByText(/^Ran cat \/note; cat \/report\.txt(?: in [1-9]\d*s)?$/).click();
+  await row.getByText("Command failed (cat /note; cat /report.txt)", { exact: true }).click();
   await row.getByText(/^Exit code [1-9]/).waitFor();
   await row.getByText("Read · /note", { exact: true }).press("Enter");
   await row.getByText("Offset 1 · Limit 1", { exact: true }).waitFor();

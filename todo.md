@@ -3,15 +3,12 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — surface tool failures and allow recovery
+## Next story — keep the results of long tool batches
 
-Use live model calls to find implementation defects, not to rate a model.
-Reproduce with fixtures. Bashkit e4c3ed6 returns bare diagnostics outside
-its exit envelope. Fix syntax failures, distinguish nonzero exits, keep
-literal output intact and replay a failed call before the next approval.
-Compare bundle 509236 nested command labels. Follow with interrupted batches
-and one explicit Shell grant for this turn. See Codex protocol.rs:4743
-and tools/sandboxing.rs:75. Never infer consent on reconnect.
+A response with more calls than remaining slots loses approved results.
+Preserve paired errors for every skipped call with a single public notice.
+Bound work and retained output separately. Test tool-budget and tool-errors.
+Follow with explicit Shell grants. Never infer consent on reconnect.
 
 ## Architecture checkpoint
 
@@ -47,6 +44,10 @@ Revisit public dynamic tool discovery when available.
 See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
 
 ## Verified state
+
+- Bashkit syntax errors now return corrective tool errors. Nonzero exits
+  keep their exit status and show Command failed in nested history.
+  Compare 509236. Test shell-parse, shell-time, large-output and window.
 
 - WebView reload of a blank project used to lose its tools. Keep only
   the registered ID in window session storage. See projects, reload and
@@ -90,13 +91,14 @@ See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
 
 Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. Keep automated runs on fixtures.
-For live diagnosis use only the user's authorized local model with
+Find implementation bugs with live calls. Reproduce with fixtures before
+changing behavior. For live diagnosis use only the user's authorized local model with
 `npm run test:live --prefix ui -- unsloth/unsloth/Qwen4-35B-A3B-GGUF`.
 Check the saved selector. No fallback. Full desktop suite for shared infrastructure or
 unclear scope, PRs, nightly, manual runs and portable ZIP. All 55 scenarios
 passed on ZIP `c649b1d` in 405s. See `tools/build-portable.ps1`.
 
-Push CI passed through `87d77da`. Check the project recovery commit next.
+Push CI passed through `87d77da`. Check `7c192b7` and Shell handling next.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight ran at `fd16e28` (offset 100 from `7c15d22`). Next due at 150. Recount with `git rev-list --count 7c15d22..HEAD`.

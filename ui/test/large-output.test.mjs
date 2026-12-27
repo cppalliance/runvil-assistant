@@ -69,7 +69,7 @@ test("a small model receives a bounded Shell result while the user can inspect t
 
   await page.getByText(/^Worked for /).click();
   await page.getByText("Ran a command", { exact: true }).click();
-  await page.getByText(/^Ran cat \/build\.txt; false(?: in [1-9]\d*s)?$/).click();
+  await page.getByText("Command failed (cat /build.txt; false)", { exact: true }).click();
   await page.getByText("Exit code 1", { exact: true }).waitFor();
   assert.equal(await page.locator(".output pre:visible").textContent(), log);
 

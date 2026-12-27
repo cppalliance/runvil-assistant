@@ -84,12 +84,25 @@ struct Request {
     result: oneshot::Sender<Result<String, &'static str>>,
 }
 
-// Bashkit e4c3ed6 returns failures as text for model callers. Its timeout
-// is an entire reply, outside the exit status and output envelope. Never
-// inspect the command's own output for failure messages.
-fn shell_timed_out(text: &str, limit: u32) -> bool {
-    text == format!(
-        "Shell: the command was stopped at its time limit of {limit} ms, before it finished."
+// Bashkit e4c3ed6 returns model-call failures as bare "Shell: " text.
+// Finished commands always start with an exit code, even if their output
+// looks like a diagnostic or the plugin adds a warning after the fence.
+fn check_shell_result(text: &str, limit: u32) -> Result<(), &'static str> {
+    let Some(reason) = text.strip_prefix("Shell: ") else {
+        return Ok(());
+    };
+    if reason
+        == format!("the command was stopped at its time limit of {limit} ms, before it finished.")
+    {
+        return Err(SHELL_TIMEOUT);
+    }
+    if reason.starts_with("the shell did not finish the command: parse error") {
+        return Err(
+            "Shell could not finish this command. Check the shell syntax for unmatched quotes or incomplete statements before retrying.",
+        );
+    }
+    Err(
+        "Shell could not finish this command. Changes to temporary files may remain. Check the files before retrying.",
     )
 }
 
@@ -333,8 +346,8 @@ impl Tools {
             tokio::runtime::Handle::current().block_on(execute(request, &run, &vfs));
         });
         let text = response.await.map_err(|_| "Workspace closed.")??;
-        if shell_limit.is_some_and(|ms| shell_timed_out(&text, ms)) {
-            return Err(SHELL_TIMEOUT);
+        if let Some(limit) = shell_limit {
+            check_shell_result(&text, limit)?;
         }
         Ok(Execution::local(call, text))
     }
@@ -680,13 +693,44 @@ mod tests {
     #[test]
     fn only_the_complete_shell_deadline_reply_for_this_limit_is_a_timeout() {
         let text = "Shell: the command was stopped at its time limit of 50 ms, before it finished.";
-        assert!(shell_timed_out(text, 50));
-        assert!(!shell_timed_out(text, 500));
-        assert!(!shell_timed_out(
-            &format!("Exit code: 0\n\nCommand output:\n\n```\n{text}\n```"),
-            50
-        ));
-        assert!(!shell_timed_out(&format!("{text}\nmore"), 50));
+        assert_eq!(check_shell_result(text, 50), Err(SHELL_TIMEOUT));
+        assert_ne!(check_shell_result(text, 500), Err(SHELL_TIMEOUT));
+        assert_ne!(
+            check_shell_result(&format!("{text}\nmore"), 50),
+            Err(SHELL_TIMEOUT)
+        );
+        let output = format!("Exit code: 0\n\nCommand output:\n\n```\n{text}\n```");
+        assert_eq!(check_shell_result(&output, 50), Ok(()));
+        assert_eq!(
+            check_shell_result(&format!("{output}\n\nOutput truncated"), 50),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn shell_backend_failures_warn_about_changes_without_echoing_diagnostics() {
+        let text = "Shell: the shell did not finish the command: io error: private details";
+        let error = check_shell_result(text, MAX_TOOL_MS).unwrap_err();
+        assert!(error.contains("Changes to temporary files may remain"));
+        assert!(!error.contains("private details"));
+    }
+
+    #[tokio::test]
+    async fn shell_parse_failure_is_distinct_from_printing_the_diagnostic_and_exiting() {
+        let tools = ThreadPlugins::default()
+            .turn(&Snapshot::default(), None)
+            .await
+            .unwrap();
+        let Err(error) = tools.run(&call("if true; then")).await else {
+            panic!("expected a syntax failure");
+        };
+        assert!(error.starts_with("Shell could not finish this command. Check the shell syntax"));
+        let diagnostic = "Shell: the shell did not finish the command: parse error at line 2, column 1: syntax error: unexpected end of file";
+        let command = format!("echo '{diagnostic}'; exit 7");
+        let result = tools.run(&call(&command)).await.unwrap();
+        assert_eq!(result.exit_code, Some(7));
+        assert_eq!(result.output, format!("{diagnostic}\n"));
+        assert!(!result.reply(1024).is_error);
     }
 
     #[tokio::test]
