@@ -22,7 +22,10 @@ const message = z.discriminatedUnion("kind", [
     approved: z.boolean(), exit: z.int32().nullable(), text: z.string(),
   }),
   z.object({ kind: z.literal("preview"), id: z.string(), text: z.string() }),
-  z.object({ kind: z.literal("answer"), id: z.string(), text: z.string(), partial: z.boolean() }),
+  z.object({
+    kind: z.literal("answer"), id: z.string(), text: z.string(), partial: z.boolean(),
+    tokens: z.uint32().nullable(), window: z.uint32().positive().nullable(),
+  }),
   z.object({ kind: z.literal("failed"), id: z.string(), message: z.string() }),
   z.object({ kind: z.literal("stopped"), id: z.string() }),
 ]) satisfies z.ZodType<Event>;

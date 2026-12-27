@@ -7,6 +7,8 @@ import { renderAnswer } from "./markdown";
 import { chatSearch } from "./search";
 import type { Event } from "./protocol";
 import { duration, turn } from "./transcript";
+import { contextMeter } from "./context";
+import type { Usage } from "./context";
 
 function element<T extends HTMLElement>(id: string, type: new () => T): T {
   const node = document.getElementById(id);
@@ -46,6 +48,7 @@ const picker = element("picker", HTMLDialogElement);
 const model = element("model", HTMLInputElement);
 const choose = element("choose", HTMLButtonElement);
 const modelName = element("model-name", HTMLElement);
+const showContext = contextMeter(element("context", HTMLElement));
 
 type Chat = {
   id: string;
@@ -55,6 +58,7 @@ type Chat = {
   body: HTMLElement;
   scroll: number | null;
   selection?: Selection;
+  usage?: Usage;
 };
 
 type Pending = {
@@ -151,6 +155,7 @@ function refresh() {
   send.disabled = !online || (pending ? !running || stopping : !!blocked || !prompt.value.trim());
   choose.disabled = running;
   modelName.textContent = active?.model || defaultModel || "Choose model";
+  showContext(active && active.usage?.model === active.model ? active.usage : undefined);
   const waiting = !!pending?.approval && !stopping;
   if (pending) markApproval(pending.chat, waiting);
   const elsewhere = waiting ? "Command approval · Ctrl+Alt+A" : "Working in another chat";
@@ -409,6 +414,11 @@ function receive(event: Event) {
       view.answer.append(event.text);
       break;
     case "answer":
+      if (event.window !== null && event.tokens !== null) {
+        pending.chat.usage = { model: pending.chat.model, used: event.tokens, limit: event.window };
+      } else {
+        delete pending.chat.usage;
+      }
       renderAnswer(view.answer, event.text);
       view.row.append(answerActions(event.text));
       finish("Worked for " + duration(started) + (event.partial ? " · Incomplete" : ""), false);

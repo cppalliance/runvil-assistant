@@ -140,7 +140,13 @@ async fn turn(
                     }
                 }
                 return Some(match result {
-                    Ok(reply) => Event::Answer { id, text: reply.text, partial: reply.partial },
+                    Ok(reply) => Event::Answer {
+                        id,
+                        text: reply.text,
+                        partial: reply.partial,
+                        tokens: reply.tokens,
+                        window: reply.window,
+                    },
                     Err(message) => Event::Failed { id, message: message.into() },
                 });
             }

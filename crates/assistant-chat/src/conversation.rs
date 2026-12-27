@@ -36,6 +36,10 @@ pub struct Answer {
     pub text: String,
     /// Whether the provider stopped before reaching a normal end.
     pub partial: bool,
+    /// Total tokens reported by the last inference, including the prompt.
+    pub tokens: Option<u32>,
+    /// Effective context window in tokens, if known for this deployment.
+    pub window: Option<u32>,
 }
 
 impl Conversation {
@@ -117,7 +121,14 @@ impl Conversation {
                 }
                 let partial = !matches!(response.stop_reason(), InferenceStopReason::Stop);
                 self.history = messages;
-                return Ok(Answer { text, partial });
+                // Intermediate requests share the prompt. Summing them would
+                // give cumulative usage instead of the size of this context.
+                return Ok(Answer {
+                    text,
+                    partial,
+                    tokens: response.usage().map(|usage| usage.total_tokens),
+                    window: model.model_info().context.map(std::num::NonZeroU32::get),
+                });
             }
         }
     }

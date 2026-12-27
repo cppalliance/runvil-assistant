@@ -45,6 +45,12 @@ Scroll up to read an earlier message while the reply continues. The down
 arrow above the composer returns to the latest message and resumes following
 the reply. Switching chats preserves your reading position.
 
+Hover over the small ring next to the model or focus it with Tab to check
+context usage. It appears when Runvil knows the selected model's context
+limit and the provider reported token counts for the last completed answer.
+It uses the last request in a turn, including the prompt and completion.
+Intermediate shell requests are excluded from this measurement.
+
 ## Inspect a command
 
 When a model requests **Shell**, review the command and its working directory.

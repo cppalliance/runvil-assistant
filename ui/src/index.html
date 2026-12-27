@@ -58,6 +58,19 @@
               <span id="model-name">Choose model</span>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4"/></svg>
             </button>
+            <span id="context" class="context" hidden>
+              <span class="gauge" role="img" tabindex="0" aria-describedby="context-tip">
+                <svg viewBox="0 0 12 12" aria-hidden="true">
+                  <circle cx="6" cy="6" r="5" opacity=".16"/>
+                  <circle cx="6" cy="6" r="5" pathLength="100" stroke-dasharray="100" transform="rotate(-90 6 6)"/>
+                </svg>
+              </span>
+              <span id="context-tip" role="tooltip">
+                <span>Context window:</span>
+                <span class="usage"></span>
+                <span class="counts"></span>
+              </span>
+            </span>
             <p role="status" id="connection">Connecting…</p>
             <button type="button" id="retry" hidden>Reconnect</button>
             <button type="button" id="send" aria-label="Send" class="send icon" title="Send" disabled>

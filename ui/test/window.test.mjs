@@ -59,6 +59,7 @@ async function provider(t) {
       }));
       commands = [];
       const end = { choices: [{ index: 0, delta: { tool_calls }, finish_reason: "tool_calls" }] };
+      end.usage = { prompt_tokens: 9950, completion_tokens: 50, total_tokens: 10000 };
       res.end("data: " + JSON.stringify(end) + "\n\ndata: [DONE]\n\n");
       return;
     }
@@ -74,8 +75,9 @@ async function provider(t) {
       const chunk = { choices: [{ index: 0, delta: { content }, finish_reason: null }] };
       exchanges.at(-1).res.write("data: " + JSON.stringify(chunk) + "\n\n");
     },
-    finish(content = " <world>") {
+    finish(content = " <world>", tokens) {
       const end = { choices: [{ index: 0, delta: { content }, finish_reason: "stop" }] };
+      if (tokens) end.usage = { prompt_tokens: tokens - 50, completion_tokens: 50, total_tokens: tokens };
       exchanges.at(-1).res.end("data: " + JSON.stringify(end) + "\n\ndata: [DONE]\n\n");
     },
   };
@@ -127,6 +129,13 @@ async function checkScrolling(page, prompt, fixture) {
 }
 
 async function checkShell(page, prompt, fixture) {
+  const meter = page.getByRole("img", { name: /Context usage/ });
+  assert.equal(await meter.count(), 0);
+  await page.getByTitle("Select model").click();
+  const input = page.getByRole("textbox", { name: "Runvil model" });
+  await input.fill("openrouter/openai/gpt-5.4-mini");
+  await input.press("Enter");
+  assert.equal(await meter.count(), 0);
   const question = "Calculate using a shell";
   fixture.requestCommands("cat /report.txt", "printf denied");
   await page.locator("#source").setInputFiles({
@@ -165,7 +174,27 @@ async function checkShell(page, prompt, fixture) {
   assert.match(JSON.stringify(replies[0]), /Exit code: 0/);
   assert.match(JSON.stringify(replies[0]), /42 is from the snapshot/);
   assert.match(JSON.stringify(replies[1]), /declined/);
-  fixture.finish(" again");
+  fixture.finish(" again", 100000);
+  await page.getByRole("img", { name: "Context usage: 25%" }).waitFor();
+  await meter.hover();
+  const tooltip = page.getByRole("tooltip");
+  await tooltip.getByText("25% used (75% left)").waitFor();
+  await tooltip.getByText("100k / 400k tokens used").waitFor();
+  assert.ok(await tooltip.evaluate(node => {
+    const bounds = node.getBoundingClientRect();
+    return bounds.left >= 8 && bounds.right <= window.innerWidth - 8;
+  }));
+  if (process.env.ASSISTANT_SCREENSHOT) {
+    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../context.png"), scale: "css" });
+  }
+  await meter.press("Escape");
+  await tooltip.waitFor({ state: "hidden" });
+  await page.getByTitle("Select model").click();
+  await page.getByRole("button", { name: /vendor\/fixture.*Recent/i }).click();
+  assert.equal(await meter.count(), 0);
+  await page.getByTitle("Select model").click();
+  await page.getByRole("button", { name: /gpt-5.4-mini.*Recent/i }).click();
+  await meter.waitFor();
   const row = page.locator("article").last();
   await row.getByText(/Worked for/).click();
   await row.getByText("Ran a command", { exact: true }).press("Enter");
@@ -212,7 +241,10 @@ async function checkShell(page, prompt, fixture) {
   assert.equal(result.role, "tool");
   assert.match(JSON.stringify(result), /pear/);
   assert.doesNotMatch(JSON.stringify(result), /42 is from the snapshot/);
-  fixture.finish(" again");
+  fixture.finish(" again", 256000);
+  await page.getByRole("img", { name: "Context usage: 64%" }).waitFor();
+  await meter.focus();
+  await tooltip.getByText("64% full").waitFor();
   await row.getByText(/Worked for/).click();
   await row.getByText("Ran 2 commands", { exact: true }).click();
   assert.equal(await row.locator("details details details").count(), 2);
@@ -232,6 +264,7 @@ async function checkShell(page, prompt, fixture) {
   assert.equal(await waiting.count(), 0);
   await page.getByRole("button", { name: "Show sidebar" }).click();
   await page.getByRole("button", { name: "Keep this draft" }).click();
+  assert.equal(await meter.count(), 0);
   assert.equal(await prompt.inputValue(), "Keep this draft");
   assert.equal(fixture.exchanges.length, first + 4);
 }

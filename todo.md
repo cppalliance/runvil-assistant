@@ -6,16 +6,17 @@ missing capabilities here for the owner.
 
 ## Current story
 
-See how much context is in use after a reply. Follow the Codex composer
-indicator and tooltip when both the model profile and last response
-report counts. Hide it when unknown. Test model changes, chat switching,
-and a multi-call turn. Read Model::model_info().context and response.usage()
-from Runvil. Avoid double counting intermediate requests or reasoning.
+Make it clear when local draft storage fails after launch. Keep text in
+memory, retain the writer lease, and try the latest snapshot on the next
+edit. Clear the warning only after a confirmed recovery. Reproduce the
+failure in an isolated temporary profile and verify recovery on disk.
 
 ## Where to resume
 
 The desktop can send and stop streaming requests, switch drafts, keep
 completed exchanges in memory and recover the composer on errors.
+The context ring uses the last response's total token count and the Runvil
+model profile's limit. It hides when either is missing or the model changes.
 Unsent first messages persist under the app's local data folder. Select a
 draft, edit it, close and relaunch. No attachment bytes or history saved.
 The test redirects RUNVIL_ASSISTANT_DATA_DIR into a temporary profile. The
@@ -36,7 +37,7 @@ Ctrl+K searches chat titles and draft text. The desktop supports Ctrl+B,
 Ctrl+Shift+S, Ctrl+Alt+Left and Right, bracket
 equivalents and Ctrl+Alt+A for the next chat waiting for approval.
 Long replies can be read while streaming. Scroll to bottom resumes following.
-Check Actions and PR feedback after each commit. Green through 8e027c4.
+Check Actions and PR feedback after each commit. Green through 9f1c05b.
 The real WebView2 test uses a temporary standard
 user on disposable GitHub runners, with its own profile. Verify each push.
 
@@ -65,7 +66,7 @@ and transitions in the running app.
 
 - Resume a full conversation and recover after a broken socket.
 - Let the user find models through the Runvil client, where supported.
-- Surface draft write failures immediately and add explicit draft deletion.
+- Explicitly discard a draft without selecting and clearing its text.
 - Leave GitHub login and other expensive optional integrations until late.
 
 Re-rank after each delivery and remove completed items.

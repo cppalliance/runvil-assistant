@@ -80,6 +80,8 @@ pub(super) enum Event {
         id: String,
         text: String,
         partial: bool,
+        tokens: Option<u32>,
+        window: Option<u32>,
     },
     Failed {
         id: String,
