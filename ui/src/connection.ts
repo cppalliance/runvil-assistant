@@ -18,7 +18,7 @@ const message = z.discriminatedUnion("kind", [
     models: z.record(z.string(), z.string()),
     drafts: z.object({
       items: z.array(z.object({
-        project: z.string().nullable(), text: z.string(), model: z.string(), title: z.string().nullable(), effort: z.string().nullable(),
+        project: z.string().nullable(), pinned: z.boolean(), text: z.string(), model: z.string(), title: z.string().nullable(), effort: z.string().nullable(),
       })),
       selected: z.int().nonnegative().nullable(),
     }).nullable(),

@@ -690,7 +690,7 @@ async function checkDelete(page, name) {
   await chat.click({ button: "right" });
   await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "menuitem"
     && document.activeElement.textContent === "Rename");
-  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowUp");
   await page.keyboard.press("Enter");
   await dialog.getByText(name, { exact: true }).waitFor();
   assert.equal(await page.evaluate(() => document.activeElement.textContent), "Cancel");
@@ -1151,16 +1151,40 @@ test("group project drafts and reopen the selected chat", { skip: process.platfo
   if (process.env.ASSISTANT_SCREENSHOT) {
     await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../projects.png"), scale: "css" });
   }
+  await folder.getByText("Teachpad").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Pin", exact: true }).click();
+  assert.equal(await editor.inputValue(), "runvil-assistant");
+  await page.getByRole("list", { name: "Pinned chats" }).getByText("Teachpad").waitFor();
+  assert.equal(await folder.getByText("Teachpad").count(), 0);
+  assert.equal(await folder.locator("li:visible").count(), 5);
+  await page.getByRole("button", { name: "Pinned", exact: true }).click();
+  assert.ok(await page.locator("#pinned").isHidden());
   await first.close(true);
   const saved = JSON.parse(await readFile(state, "utf8"));
   assert.deepEqual(saved.projects, [project]);
   assert.equal(saved.items[saved.selected].project, project.id);
+  assert.equal(saved.items.find(item => item.text === "Teachpad").pinned, true);
   assert.equal(saved.items.find(item => item.text === "Outside the project").project, null);
   const second = await start(cleanup, profile, fixture, binary);
   const group = second.page.getByRole("group", { name: "Runvil", exact: true });
+  const pinned = second.page.getByRole("list", { name: "Pinned chats" });
+  await pinned.getByText("Teachpad").click({ button: "right" });
+  await second.page.getByRole("menuitem", { name: "Unpin" }).press("Enter");
+  assert.ok(await pinned.isHidden());
+  await group.getByText("Teachpad").waitFor();
   assert.equal(await group.locator("[aria-current]").textContent(), "runvil-assistant");
   await checkTimeline(second.page, fixture);
+  const current = second.page.getByRole("button", { name: "Current chat options" });
+  await current.click();
+  await second.page.getByRole("menuitem", { name: "Pin", exact: true }).click();
+  await pinned.getByText("runvil-assistant").waitFor();
+  if (process.env.ASSISTANT_SCREENSHOT) {
+    await second.page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../pinned.png"), scale: "css" });
+  }
   await checkProjectRead(second.page, fixture, project, profile);
+  await current.click();
+  await second.page.getByRole("menuitem", { name: "Unpin" }).click();
+  await group.getByText("runvil-assistant").waitFor();
   await checkListing(second.page, fixture, project);
   await group.getByRole("button", { name: "Project options" }).click();
   await second.page.getByRole("menuitem", { name: "Remove project" }).click();

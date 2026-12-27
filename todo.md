@@ -6,14 +6,17 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Pin a chat from the sidebar or header. Show Pinned above Projects.
-Keep the chat's project identity. Unpin returns the row to its group.
-Retain pinned drafts on restart. Check sidebarElectron.pinThreadShort and
-unpinThreadShort. Then add Show sections (Pinned and Projects) using
-the sidebar filter menu beside Search.
+Keep a draft deletion across relaunch even if the file is briefly busy.
+Reproduce the Windows replacement failure with a file held open, retry
+transient failures within the shutdown budget and keep the warning for
+permanent failures. Then add Show sections (Pinned and Projects) to
+the filter menu beside Search. See sidebar.recents.showSections.
 
 ## Where to resume
 
+Pin or Unpin from a chat menu or the header. Project access follows
+the chat. Old drafts open unpinned. Tested pin across a restart,
+unpin by keyboard and reading while pinned. See target/pinned.png.
 Add new project via the sidebar or Ctrl+O. The native picker chooses a
 folder. The webview receives its ID and label. Chats and saved drafts group
 beneath it. Show five chats and ten more per click. Search reveals a
@@ -60,8 +63,9 @@ following. Use tools/build-portable.ps1 to build and exercise the Windows ZIP fr
 an isolated directory. Last verified with project pagination.
 Check Actions and PR feedback after each commit. Green through dbdc93b.
 0edb135 timed out waiting for Windows exit on CI, no server deadline in
-the log. Now test the listener deadline separately. Check ListDir and
-sidebar pagination on CI before retrying that run (concurrency cancels).
+the log. 18bc306 checks the listener deadline separately. 3d2b164
+timed out waiting for a draft deletion on disk. Retry both older runs
+only when newer CI is idle (concurrency cancels). Check 18bc306 and pins.
 The real WebView2 test uses a temporary standard
 user on disposable GitHub runners, with its own profile. Verify each push.
 

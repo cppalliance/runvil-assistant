@@ -252,6 +252,8 @@
     font-weight: 600;
   }
 
+  #pinned-group { margin-bottom: 16px; }
+
   #recents { margin-top: 16px; }
 
   .show-more {

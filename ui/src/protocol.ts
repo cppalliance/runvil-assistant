@@ -1,7 +1,7 @@
 // Generated from assistant-server/src/protocol.rs.
 export type Outcome = "completed" | "failed" | "declined";
 export type Project = { id: string, name: string, };
-export type Draft = { text: string, model: string, title: string | null, effort: string | null, project: string | null, };
+export type Draft = { text: string, model: string, title: string | null, effort: string | null, project: string | null, pinned: boolean, };
 export type Drafts = { items: Array<Draft>, selected: number | null, };
 export type Attachment = { "kind": "text", name: string, text: string, } | { "kind": "image", data: string, };
 export type Command = { "kind": "inspect", model: string, } | { "kind": "browse", id: string, provider: string, } | { "kind": "cancelBrowse" } | { "kind": "addProject" } | { "kind": "removeProject", id: string, } | { "kind": "remember", drafts: Drafts, } | { "kind": "delete", thread: string, } | { "kind": "ask", thread: string, project: string | null, id: string, model: string, effort: string | null, prompt: string, files: Array<Attachment>, } | { "kind": "decide", id: string, step: number, allow: boolean, } | { "kind": "stop", id: string, };

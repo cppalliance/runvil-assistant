@@ -24,14 +24,21 @@ export function renameDialog(dialog: HTMLDialogElement): (initial: string, save:
   };
 }
 
-export function sidebarRow(button: HTMLButtonElement, rename: () => void, remove: () => void): HTMLLIElement {
+export type ChatActions = {
+  rename: () => void;
+  remove: () => void;
+  pinned: () => boolean;
+  togglePin: () => void;
+};
+
+export function sidebarRow(button: HTMLButtonElement, actions: ChatActions): HTMLLIElement {
   const row = document.createElement("li");
   const options = document.createElement("button");
   options.type = "button";
   options.className = "options";
   options.setAttribute("aria-label", "Chat options");
   options.textContent = "•••";
-  const menu = chatMenu(options, rename, remove);
+  const menu = chatMenu(options, actions);
   button.oncontextmenu = event => {
     event.preventDefault();
     options.focus();
@@ -42,10 +49,11 @@ export function sidebarRow(button: HTMLButtonElement, rename: () => void, remove
   return row;
 }
 
-export function chatMenu(options: HTMLButtonElement, rename: () => void, remove: () => void): HTMLElement {
+export function chatMenu(options: HTMLButtonElement, actions: ChatActions): HTMLElement {
   return menuFor(options, "Chat options", [
-    { label: "Rename", shortcut: "Control+Alt+R", select: rename },
-    { label: "Delete", shortcut: "Control+Shift+Delete", select: remove, destructive: true },
+    { label: "Rename", shortcut: "Control+Alt+R", select: actions.rename },
+    { label: () => actions.pinned() ? "Unpin" : "Pin", select: actions.togglePin },
+    { label: "Delete", shortcut: "Control+Shift+Delete", select: actions.remove, destructive: true },
   ]);
 }
 
@@ -55,7 +63,7 @@ export function projectMenu(options: HTMLButtonElement, remove: () => void): HTM
   ]);
 }
 
-type Action = { label: string; shortcut?: string; select: () => void; destructive?: boolean };
+type Action = { label: string | (() => string); shortcut?: string; select: () => void; destructive?: boolean };
 
 function menuFor(options: HTMLButtonElement, label: string, actions: Action[]): HTMLElement {
   options.setAttribute("aria-haspopup", "menu");
@@ -71,7 +79,7 @@ function menuFor(options: HTMLButtonElement, label: string, actions: Action[]): 
     action.setAttribute("role", "menuitem");
     if (shortcut) action.setAttribute("aria-keyshortcuts", shortcut);
     if (destructive) action.className = "destructive";
-    action.textContent = label;
+    if (typeof label === "string") action.textContent = label;
     action.onclick = () => {
       menu.hidePopover();
       select();
@@ -88,6 +96,10 @@ function menuFor(options: HTMLButtonElement, label: string, actions: Action[]): 
   };
   menu.ontoggle = () => {
     if (!menu.matches(":popover-open")) return;
+    items.forEach((item, index) => {
+      const label = actions[index]?.label;
+      if (typeof label === "function") item.textContent = label();
+    });
     const anchor = options.getBoundingClientRect();
     menu.style.left = Math.min(anchor.left, innerWidth - menu.offsetWidth - 8).toString() + "px";
     menu.style.top = Math.min(anchor.bottom, innerHeight - menu.offsetHeight - 8).toString() + "px";

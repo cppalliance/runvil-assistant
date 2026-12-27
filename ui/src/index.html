@@ -57,6 +57,13 @@
         </button>
       </div>
       <div class="chat-lists">
+        <div id="pinned-group" hidden>
+          <button type="button" class="caption" id="pinned-heading" aria-expanded="true" aria-controls="pinned">
+            Pinned
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg>
+          </button>
+          <ul id="pinned" aria-label="Pinned chats"></ul>
+        </div>
         <div class="project-heading">
           <span class="caption">Projects</span>
           <button type="button" class="icon" id="add-project" aria-label="Add new project" title="Add new project (Ctrl+O)" aria-keyshortcuts="Control+O" disabled>

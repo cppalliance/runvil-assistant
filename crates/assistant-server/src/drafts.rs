@@ -273,6 +273,7 @@ mod tests {
                     title: None,
                     effort: None,
                     project: None,
+                    pinned: false,
                 }],
             });
         }
@@ -313,6 +314,7 @@ mod tests {
                 text: "Keep me".into(),
                 model: "one".into(),
                 project: Some(project.id.clone()),
+                pinned: true,
                 title: None,
                 effort: None,
             }],
@@ -327,6 +329,7 @@ mod tests {
         let (_, state) = Store::open(dir.path().into()).unwrap();
         assert_eq!(state.selected, Some(0));
         assert_eq!(state.items[0].text, "Keep me");
+        assert!(state.items[0].pinned);
         assert!(state.items[0].project.is_none());
         assert!(state.projects.is_empty());
     }
@@ -362,6 +365,7 @@ mod tests {
                 title: None,
                 effort: None,
                 project: None,
+                pinned: false,
             }],
         });
         updates.failure.changed().await.unwrap();
@@ -382,6 +386,7 @@ mod tests {
         .unwrap();
         let (store, mut drafts) = Store::open(dir.path().into()).unwrap();
         assert_eq!(drafts.items[0].title, None);
+        assert!(!drafts.items[0].pinned);
         drafts.items[0].title = Some("A new name".into());
         store.save(&drafts).unwrap();
         drop(store);

@@ -11,6 +11,8 @@ pub(super) struct Draft {
     pub(super) title: Option<String>,
     pub(super) effort: Option<String>,
     pub(super) project: Option<String>,
+    #[serde(default)]
+    pub(super) pinned: bool,
 }
 
 #[derive(Clone, Default, Deserialize, Serialize)]

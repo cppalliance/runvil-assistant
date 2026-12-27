@@ -16,6 +16,10 @@ Open **•••** on a chat and choose **Rename**, or use **Ctrl+Alt+R** on
 the current chat. Press Enter to save or Escape to cancel. A custom title
 is independent of the first line of your draft.
 
+Choose **Pin** in a chat’s menu to keep it at the top of the sidebar.
+Click **Pinned** to fold or expand the list. **Unpin** returns the chat
+to its project or to Recents. Pinned drafts keep their pins on relaunch.
+
 To group chats under a folder, choose **+** beside **Projects**, use
 **File → Open Folder…** or press **Ctrl+O**. Select a folder to start
 a draft there. Click the folder to collapse or expand it. Hover or tab
@@ -29,7 +33,7 @@ An approved **Read** can share text from a project file with the model.
 
 To remove a project, right-click the folder or open its **•••** menu and
 choose **Remove project**. Finish any running turn first. **Remove** moves
-the chats to **Recents** and ends access to the folder. Files stay on disk.
+unpinned chats to **Recents**, keeps pins and ends access to the folder. Files stay on disk.
 Previous messages and tool results remain in their chats. The app still
 saves only unsent first messages across launches.
 
@@ -50,8 +54,8 @@ after the app successfully replaces the draft file.
 ## Chat
 
 Use the top arrows to move between chats. Click **Recents** to fold or
-expand the sidebar list. The title above a conversation opens its Rename
-and Delete menu. A small spinner marks the chat currently in progress.
+expand the sidebar list. The title above a conversation opens its Rename,
+Pin or Unpin, and Delete menu. A small spinner marks the chat currently in progress.
 
 Choose **View** to switch between the dark and light themes for this
 window. **Help → Keyboard Shortcuts** or **Ctrl+/** lists common actions.

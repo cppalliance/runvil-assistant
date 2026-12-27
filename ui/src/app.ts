@@ -13,6 +13,7 @@ import { answerActions } from "./clipboard";
 import { renderAnswer } from "./markdown";
 import { chatSearch } from "./search";
 import { chatMenu, renameDialog, sidebarRow } from "./sidebar";
+import type { ChatActions } from "./sidebar";
 import type { Event } from "./protocol";
 import { duration, turn } from "./transcript";
 import { contextMeter } from "./context";
@@ -37,6 +38,9 @@ const projects = projectGroups(
   (id, name) => { removeProject.open(id, name); },
 );
 const chats = element("chats", HTMLUListElement);
+const pinnedGroup = element("pinned-group", HTMLElement);
+const pinnedHeading = element("pinned-heading", HTMLButtonElement);
+const pinned = element("pinned", HTMLUListElement);
 const create = element("create", HTMLButtonElement);
 const searchButton = element("search", HTMLButtonElement);
 const shortcuts = element("shortcuts", HTMLElement);
@@ -69,10 +73,14 @@ function setSidebar(open: boolean) {
 setSidebar(!narrow.matches);
 toggle.onclick = () => { setSidebar(sidebar.hidden === true); };
 narrow.onchange = () => { setSidebar(!narrow.matches); };
-recents.onclick = () => {
-  chats.hidden = !chats.hidden;
-  recents.setAttribute("aria-expanded", String(!chats.hidden));
-};
+function collapsible(heading: HTMLButtonElement, list: HTMLUListElement) {
+  heading.onclick = () => {
+    list.hidden = !list.hidden;
+    heading.setAttribute("aria-expanded", String(!list.hidden));
+  };
+}
+collapsible(recents, chats);
+collapsible(pinnedHeading, pinned);
 previousChat.onclick = () => { moveInSidebar(true); };
 nextChat.onclick = () => { moveInSidebar(false); };
 
@@ -101,6 +109,7 @@ const rename = renameDialog(element("rename", HTMLDialogElement));
 const catalog = modelCatalog(picker, command => transmit(command), useModel);
 
 type Chat = {
+  pinned: boolean;
   project: string | null;
   id: string;
   title: string | null;
@@ -164,7 +173,7 @@ function remember() {
   const open = allChats.filter(chat => !chat.body.childElementCount && chat.text.trim());
   const selected = active ? open.indexOf(active) : -1;
   const snapshot: Drafts = {
-    items: open.map(({ text, model, title, effort, project }) => ({ text, model, title, effort, project })),
+    items: open.map(({ text, model, title, effort, project, pinned }) => ({ text, model, title, effort, project, pinned })),
     selected: selected === -1 ? null : selected,
   };
   oversized = new TextEncoder().encode(JSON.stringify(snapshot)).length > 760 * 1024;
@@ -210,6 +219,7 @@ const effort = effortPicker(element("effort", HTMLSelectElement), model => {
 });
 
 function refresh() {
+  pinnedGroup.hidden = !pinned.childElementCount;
   const index = active ? allChats.indexOf(active) : allChats.length;
   previousChat.disabled = index >= allChats.length - 1;
   nextChat.disabled = index <= 0;
@@ -272,8 +282,12 @@ function select(chat?: Chat, project = chat?.project ?? null) {
   }
   active = chat;
   activeProject = project;
-  projects.find(project)?.reveal(chat?.button);
-  if (chat && !project && chats.hidden) recents.click();
+  if (chat?.pinned) {
+    if (pinned.hidden) pinnedHeading.click();
+  } else {
+    projects.find(project)?.reveal(chat?.button);
+    if (chat && !project && chats.hidden) recents.click();
+  }
   active?.button.setAttribute("aria-current", "page");
   prompt.setCustomValidity("");
   prompt.value = chat?.text ?? "";
@@ -347,18 +361,53 @@ const deletion = removalDialog(element("delete-chat", HTMLDialogElement), thread
   }
 });
 
-current.after(chatMenu(current, () => {
-  if (active) renameChat(active);
-}, () => {
-  if (active) deletion.open(active.id, active.button.textContent);
-}));
+function togglePin(chat: Chat) {
+  const row = chat.button.closest("li");
+  if (!row) return;
+  const group = projects.find(chat.project);
+  chat.pinned = !chat.pinned;
+  row.hidden = false;
+  if (chat.pinned) {
+    pinned.prepend(row);
+    if (pinned.hidden) pinnedHeading.click();
+    group?.refresh();
+  } else {
+    (group?.list ?? chats).prepend(row);
+    group?.reveal();
+    if (!group && chats.hidden) recents.click();
+  }
+  refresh();
+  remember();
+  if (sidebar.hidden) prompt.focus();
+  else chat.button.focus();
+}
+
+function chatActions(get: () => Chat | undefined): ChatActions {
+  return {
+    rename() {
+      const chat = get();
+      if (chat) renameChat(chat);
+    },
+    remove() {
+      const chat = get();
+      if (chat) deletion.open(chat.id, chat.button.textContent);
+    },
+    pinned: () => !!get()?.pinned,
+    togglePin() {
+      const chat = get();
+      if (chat) togglePin(chat);
+    },
+  };
+}
+
+current.after(chatMenu(current, chatActions(() => active)));
 
 function addChat(draft?: Draft): Chat {
   const button = document.createElement("button");
   button.type = "button";
   button.textContent = "New chat";
   const chat: Chat = {
-    id: crypto.randomUUID(), button, project: activeProject, title: null,
+    id: crypto.randomUUID(), button, project: activeProject, title: null, pinned: false,
     text: prompt.value, model: defaultModel, effort: null,
     ...draft,
     body: document.createElement("div"), scroll: null,
@@ -367,10 +416,8 @@ function addChat(draft?: Draft): Chat {
   button.onclick = () => { select(chat); };
   const group = projects.find(chat.project);
   if (!group) chat.project = null;
-  const list = group?.list ?? chats;
-  list.prepend(sidebarRow(button, () => { renameChat(chat); }, () => {
-    deletion.open(chat.id, button.textContent);
-  }));
+  const list = chat.pinned ? pinned : group?.list ?? chats;
+  list.prepend(sidebarRow(button, chatActions(() => chat)));
   // Restore a folder in one pass. Only mount and observe the selected chat.
   if (draft) {
     labelDraft(chat);
