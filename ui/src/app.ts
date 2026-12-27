@@ -5,6 +5,7 @@ import { FollowUps, queueView } from "./follow-ups";
 import type { Outgoing } from "./follow-ups";
 import { PromptHistory } from "./prompt-history";
 import { projectGroups } from "./projects";
+import { chatNumbers } from "./chat-numbers";
 import { projectPreview } from "./project-preview";
 import { desktopMenus } from "./menus";
 import { titlebar } from "./titlebar";
@@ -41,6 +42,7 @@ function element<T extends HTMLElement>(id: string, type: new () => T): T {
 const prompt = element("prompt", HTMLTextAreaElement);
 const toggle = element("toggle", HTMLButtonElement);
 const sidebar = element("sidebar", HTMLElement);
+chatNumbers(sidebar);
 const showSectionActivity = sectionActivity();
 const addProject = element("add-project", HTMLButtonElement);
 const projectName = element("project-name", HTMLElement);

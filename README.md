@@ -10,6 +10,9 @@ Open the desktop app, type a draft, and start another with **New chat** or
 Use **Ctrl+B** or **Ctrl+Shift+S** to toggle the sidebar. Move between
 its items with **Ctrl+Alt+Left** and **Ctrl+Alt+Right** or the same
 modifiers with **[** and **]**. The shortcuts work with the sidebar closed.
+Hold **Alt** for half a second to see numbers on the first nine chats.
+Press **Alt+1** through **Alt+9** to jump directly to a chat in sidebar
+order. Collapsed groups and chats hidden by **Show more** are skipped.
 Click **Search** or press **Ctrl+K** to find a title or draft in this window.
 Use the arrow keys and Enter to switch, or Escape to return to the editor.
 
@@ -518,7 +521,8 @@ checks long clipboard text, `files` checks on-request sharing,
 `image-copy` checks the clipboard at different zoom levels,
 `escape-stop` checks cancellation and controls that handle Escape first,
 `bookmarks` checks message navigation, `failures` checks provider errors,
-`sidebar` covers collapsed sections, `unread`
+`sidebar` covers collapsed sections, `chat-numbers` checks Alt shortcuts
+in pinned, paginated and folded groups, `unread`
 checks background replies,
 `projects` covers folders and project tools, `project-preview` checks
 folder counts during a reply, `project-attachment` checks

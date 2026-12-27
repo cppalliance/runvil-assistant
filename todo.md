@@ -14,11 +14,11 @@ and UI checks. No live provider calls. Use `ui/test/<suite>.test.mjs`.
 
 ## Current story
 
-Jump to a chat with Alt+1 through Alt+9 in sidebar order on Windows.
-Follow 446058, Bois, BMwJ, jIHc, MV8t and getShortcutKeys in 116919.
-Hold Alt 500 ms to reveal numbers. Skip hidden rows and folded groups.
-Check shortcuts around editing, menus, approvals and a narrow sidebar.
-Ctrl+numbers currently target tabs in Codex.
+Mention a project file in the composer. Check how @file search and
+selection work in Codex. Keep filename lookup local with Runvil's
+standard plugin. Only share the selected virtual path when the user
+sends the message. Content reads still require explicit approval.
+Check cancellation, keyboard, switching chats and unavailable folders.
 
 ## Verified state
 
@@ -35,6 +35,8 @@ See project-pin (116919 cP, cR, u84i, Sy5U and BRvE) for ordered
 project pins independent of chat pins, P shortcut and nested activity.
 See project-unread (116919, lr91, L23R) for Mark all as read. Snapshot
 unread rows when opening the menu so a new reply keeps its dot.
+See chat-numbers (446058, Bois, jIHc, MV8t, BMwJ, trdK) for Alt+1–9
+and 500 ms shortcut labels. Codex now uses Ctrl+numbers for tabs.
 The picker and tool approvals share Project::supports_label. New labels
 must be safe to display. Existing folders remain removable on retry.
 See project-attachment for /project collisions. Keep all paths for the
@@ -71,7 +73,7 @@ See recovery and reconnect suites for interruptions and offline edits.
 Drafts, registered projects and appearance persist locally. Completed
 chats, attachments and quotes stay in memory.
 
-GitHub Actions green through a5d1746. Check 1d80ba5 and HEAD (project unread).
+GitHub Actions green through 6cac9bb. Check HEAD (chat numbers).
 No PR at last check.
 Never wait for CI. Check pushed SHAs and PRs between local changes.
 
@@ -106,5 +108,5 @@ codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png. At 1121 × 758
 CSS pixels, sidebar 250 px, header 34 px, conversation 708 px wide,
 composer 14 px from bottom. Compare both 1121 and 390 wide. Either
 installed Codex bundle works. Check exact icons and fonts. Runvil branding.
-Re-rank after each delivery. Consider project file context and chat
-navigation shortcuts. Leave GitHub login until late.
+Re-rank after each delivery. Consider more project context, viewing
+multiple files and tool approval details. Leave GitHub login until late.
