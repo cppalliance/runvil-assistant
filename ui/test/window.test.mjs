@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:http";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -224,9 +224,8 @@ async function checkFormattedReply(page, prompt, fixture) {
   }
 }
 
-test("launch, switch drafts, stream replies, recover and close the desktop", { skip: process.platform !== "win32", timeout: 55000 }, async t => {
-  const profile = await mkdtemp(join(tmpdir(), "runvil-assistant-"));
-  const fixture = await provider(t);
+async function start(cleanup, profile, fixture) {
+  const webview = await mkdtemp(join(profile, "browser-"));
   const reservation = createServer();
   const port = await listen(reservation);
   await new Promise(resolve => reservation.close(resolve));
@@ -234,27 +233,48 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
     env: {
       ...process.env,
       RUNVIL_CREDENTIALS_DIR: join(profile, "vault"),
+      RUNVIL_ASSISTANT_DATA_DIR: join(profile, "state"),
       OPENROUTER_BASE_URL: fixture.url,
       OPENROUTER_API_KEY: "sk-or-test-only",
       NO_PROXY: "127.0.0.1,localhost",
-      WEBVIEW2_USER_DATA_FOLDER: profile,
+      WEBVIEW2_USER_DATA_FOLDER: webview,
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=" + port,
     },
     stdio: "inherit",
   });
   const exited = once(app, "exit");
-  t.after(async () => {
+  cleanup.push(async () => {
     if (app.exitCode === null) app.kill();
     await exited;
-    await rm(profile, { force: true, recursive: true, maxRetries: 8, retryDelay: 150 });
   });
-  const browser = await attach(profile, app, port);
+  const browser = await attach(webview, app, port);
   const context = browser.contexts()[0];
   const page = context.pages()[0] ?? await context.waitForEvent("page");
   page.setDefaultTimeout(8000);
   await page.waitForURL("http://127.0.0.1:*/");
   const origin = page.url();
   await page.waitForFunction(() => document.querySelector('[role="status"]')?.textContent === "");
+  return { page, async close() {
+    execFileSync("powershell.exe", ["-NoProfile", "-Command",
+      `if (-not (Get-Process -Id ${app.pid}).CloseMainWindow()) { exit 1 }`],
+      { windowsHide: true });
+    const [code] = await Promise.race([exited, delay(4000, ["timeout"], { ref: false })]);
+    assert.equal(code, 0);
+    await browser.close();
+    await assert.rejects(fetch(origin));
+  } };
+}
+
+test("launch, switch drafts, stream replies, recover and close the desktop", { skip: process.platform !== "win32", timeout: 85000 }, async t => {
+  const profile = await mkdtemp(join(tmpdir(), "runvil-assistant-"));
+  const fixture = await provider(t);
+  const cleanup = [];
+  t.after(async () => {
+    for (const stop of cleanup) await stop();
+    await rm(profile, { force: true, recursive: true, maxRetries: 5, retryDelay: 150 });
+  });
+  const desktop = await start(cleanup, profile, fixture);
+  const { page } = desktop;
   const prompt = page.getByRole("textbox", { name: "Message" });
   if (process.env.ASSISTANT_SCREENSHOT) await page.screenshot({ path: process.env.ASSISTANT_SCREENSHOT });
   await page.waitForFunction(() => document.activeElement?.id === "prompt");
@@ -367,11 +387,32 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   assert.equal(await page.locator("#model-name").textContent(), "openrouter/vendor/swift");
   await page.getByRole("button", { name: "New chat" }).click();
   assert.equal(await page.locator("#model-name").textContent(), "openrouter/vendor/fixture");
-  execFileSync("powershell.exe", ["-NoProfile", "-Command",
-    `if (-not (Get-Process -Id ${app.pid}).CloseMainWindow()) { exit 1 }`],
-    { windowsHide: true });
-  const [code] = await Promise.race([exited, delay(4000, ["timeout"], { ref: false })]);
-  assert.equal(code, 0);
-  await browser.close();
-  await assert.rejects(fetch(origin));
+  await page.getByRole("button", { name: "Show sidebar" }).click();
+  await page.getByRole("button", { name: "Written while offline" }).click();
+  await page.locator("#source").setInputFiles({
+    name: "private.txt", mimeType: "text/plain", buffer: Buffer.from("excluded-attachment"),
+  });
+  await page.locator("#filename").getByText("private.txt").waitFor();
+  const count = fixture.exchanges.length;
+  await desktop.close();
+  const path = join(profile, "state", "drafts.json");
+  const contents = await readFile(path, "utf8");
+  assert.doesNotMatch(contents, /private.txt|excluded-attachment|Hello there|printf|café|sk-or-test/);
+  assert.match(contents, /Written while offline/);
+  const second = await start(cleanup, profile, fixture);
+  const editor = second.page.getByRole("textbox", { name: "Message" });
+  assert.equal(await editor.inputValue(), "Written while offline");
+  assert.equal(await second.page.locator("#model-name").textContent(), "openrouter/vendor/swift");
+  assert.ok(await second.page.locator("#selected").isHidden());
+  assert.equal(fixture.exchanges.length, count);
+  await editor.click();
+  await editor.selectText();
+  assert.equal(await editor.evaluate(node => node.selectionEnd - node.selectionStart), "Written while offline".length);
+  await editor.press("Backspace");
+  assert.equal(await editor.inputValue(), "");
+  assert.equal(await second.page.getByRole("button", { name: "Written while offline" }).count(), 0);
+  await second.page.getByRole("button", { name: "First draft" }).click();
+  assert.equal(await editor.inputValue(), "First draft\nline two");
+  await second.close();
+  assert.doesNotMatch(await readFile(path, "utf8"), /Written while offline/);
 });

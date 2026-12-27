@@ -1,8 +1,13 @@
 # Runvil Assistant
 
 Open the desktop app, type a draft, and start another with **New chat** or
-**Ctrl+N**. Select a draft in the sidebar to return to it. Drafts currently
-last until the window closes.
+**Ctrl+N**. Select a draft in the sidebar to return to it.
+
+Unsent new chats reopen with the app. The local draft file holds the text,
+model names and which draft was selected. Clear the text to remove a saved
+draft. File attachments, completed chats and follow-up drafts stay in memory.
+When storage is unavailable at launch, the composer shows a warning and
+keeps the existing file untouched.
 
 ## Chat
 
@@ -28,7 +33,7 @@ Completed answers support Markdown, including tables and fenced code. Use
 lines. Links and images are displayed as text.
 
 Only one turn runs at a time. You can move between chats and keep drafting
-while it runs. Chats and drafts are held in memory for this session.
+while it runs. Relaunching never starts a model request.
 
 ## Inspect a command
 
@@ -70,7 +75,8 @@ cargo test --locked --workspace --all-features
 npm test --prefix ui
 ```
 
-The desktop test uses the debug executable and a disposable WebView2 profile.
+The desktop test uses the debug executable, disposable WebView2 profiles
+and isolated settings and draft directories. It closes and opens the app.
 The Rust integration test starts a real server and checks the embedded assets,
 the WebSocket handshake, the per-launch window credential, origin restrictions
 and shutdown. The desktop test sends messages through the Runvil client to a

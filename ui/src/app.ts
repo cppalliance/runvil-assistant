@@ -1,6 +1,6 @@
 import { describe, read } from "./attachment";
 import type { Selection } from "./attachment";
-import type { Attachment } from "./protocol";
+import type { Attachment, Drafts } from "./protocol";
 import { connect } from "./connection";
 import { renderAnswer } from "./markdown";
 import type { Event } from "./protocol";
@@ -71,6 +71,52 @@ let defaultModel = "";
 let saved: Partial<Record<string, string>> = {};
 const recent = new Set<string>();
 const choices = element("choices", HTMLElement);
+const drafts = new Set<Chat>();
+const warning = element("draft-warning", HTMLElement);
+let restored = false;
+let writable = false;
+
+function warn(message: string) {
+  warning.hidden = !message;
+  warning.textContent = message;
+}
+
+function remember() {
+  if (!online || !restored || !writable) return;
+  const open = [...drafts].filter(chat => chat.text.trim());
+  const selected = active ? open.indexOf(active) : -1;
+  const snapshot: Drafts = {
+    items: open.map(({ text, model }) => ({ text, model })),
+    selected: selected === -1 ? null : selected,
+  };
+  if (new TextEncoder().encode(JSON.stringify(snapshot)).length > 760 * 1024) {
+    warn("Drafts are too large to save. Shorten or clear a draft.");
+    return;
+  }
+  warn("");
+  transmit({ kind: "remember", drafts: snapshot });
+}
+
+function restore(savedDrafts: Drafts | null) {
+  writable = savedDrafts !== null;
+  if (!writable) warn("Drafts unavailable. This window will keep changes in memory.");
+  if (!restored && savedDrafts) {
+    // Preserve text already entered while waiting for the first handshake.
+    const current = active;
+    const recovered = savedDrafts.items.map(item => {
+      const chat = addChat();
+      chat.text = item.text;
+      chat.model = item.model;
+      chat.button.textContent = chat.text.trim().split("\n")[0] || "New chat";
+      chat.button.removeAttribute("aria-current");
+      return chat;
+    });
+    const selection = savedDrafts.selected;
+    select(current ?? (selection === null ? undefined : recovered[selection]));
+  }
+  restored = true;
+  remember();
+}
 
 function refresh() {
   const stopping = pending?.stopping === true;
@@ -111,6 +157,7 @@ function select(chat?: Chat) {
   if (narrow.matches) setSidebar(false);
   refresh();
   transcript.scrollTop = chat?.scroll ?? transcript.scrollHeight;
+  remember();
   prompt.focus();
 }
 
@@ -122,6 +169,7 @@ function addChat(): Chat {
     id: crypto.randomUUID(), button, text: prompt.value, model: defaultModel,
     body: document.createElement("div"), scroll: null,
   };
+  drafts.add(chat);
   button.onclick = () => { select(chat); };
   const row = document.createElement("li");
   row.append(button);
@@ -141,6 +189,7 @@ prompt.oninput = () => {
     }
   }
   refresh();
+  remember();
 };
 
 attach.onclick = () => { fileInput.click(); };
@@ -176,6 +225,7 @@ function useModel(selector: string) {
     if (!oldest.done) recent.delete(oldest.value);
   }
   picker.close();
+  remember();
   refresh();
   prompt.focus();
 }
@@ -257,9 +307,11 @@ function submit() {
   active.model = selector;
   const view = turn(text, selector, file?.name);
   pending = { id, chat: active, prompt: text, file, started: performance.now(), view, stopping: false };
+  drafts.delete(active);
   active.body.append(view.row);
   transcript.hidden = false;
   prompt.value = active.text = "";
+  remember();
   refresh();
   transcript.scrollTop = transcript.scrollHeight;
   prompt.focus();
@@ -284,6 +336,7 @@ function receive(event: Event) {
     online = true;
     saved = event.models;
     defaultModel = saved.default ?? "";
+    restore(event.drafts);
     refresh();
     return;
   }

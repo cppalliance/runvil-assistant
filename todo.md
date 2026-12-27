@@ -6,16 +6,18 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Return to a draft after closing the app. Preserve the selected chat, text
-and model using the Assistant's own UI state. Store only explicit draft
-text and model metadata, never file contents, credentials or hidden model
-state. Avoid replaying any work on startup. Isolate the desktop test's data
-directory and cover closing, relaunch, deletion and malformed state.
+Copy a complete answer in its original Markdown, with feedback and error
+recovery. Check the Codex message action icon, position, tooltip and shortcut.
+Only completed turns get the control. Reuse the clipboard behavior in code
+snippets. Exercise multiple answers and a failing clipboard in the real view.
 
 ## Where to resume
 
 The desktop can send and stop streaming requests, switch drafts, keep
-completed exchanges in memory and recover the composer on errors. The
+completed exchanges in memory and recover the composer on errors.
+Unsent first messages persist under the app's local data folder. Select a
+draft, edit it, close and relaunch. No attachment bytes or history saved.
+The test redirects RUNVIL_ASSISTANT_DATA_DIR into a temporary profile. The
 picker lists saved Runvil roles and recent choices as well as manual entry.
 The composer accepts one explicit UTF-8 file up to 64 KB. Completed
 answers support Markdown, tables and code with copy and wrapping. Links
@@ -28,9 +30,9 @@ a command, then Shell shows the output. Each decision is scoped to both
 turn and step. See README.md for commands.
 Check Actions and PR feedback after each commit. The first hosted runs passed
 Rust but WebView2 did not open its debugger on the elevated runner.
-The first basic-user launcher failed before starting the test. The corrected
-runas invocation passed locally. Follow the shell plugin push on Actions.
-Keep full desktop coverage.
+runas retained high integrity on Actions. Check the new temporary standard
+user step on the draft push. It is guarded for disposable GitHub-hosted
+runners only. Keep the full desktop test.
 
 VibeLight reviewed both outlines at 7c15d22. Next run at 50 commits after
 7c15d22 (commit 51), then every 50. The wire protocol now generates TS
@@ -56,7 +58,8 @@ and transitions in the running app.
 ## Candidates
 
 - Resume a full conversation and recover after a broken socket.
-- Copy answers, explain model usage and make pending approvals easy to find.
+- Explain model usage and make pending approvals easy to find.
+- Surface draft write failures immediately and add explicit draft deletion.
 - Leave GitHub login and other expensive optional integrations until late.
 
 Re-rank after each delivery and remove completed items.

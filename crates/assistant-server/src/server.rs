@@ -2,6 +2,7 @@
 
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::extract::{Request, WebSocketUpgrade};
@@ -11,7 +12,7 @@ use axum::routing;
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 
-use crate::{assets, session};
+use crate::{assets, drafts, session};
 
 const SOCKET_PATH: &str = "/socket";
 // Two 64 KiB inputs, even with six-byte JSON escapes, fit in one frame.
@@ -22,6 +23,7 @@ pub struct Server {
     listener: TcpListener,
     address: SocketAddr,
     token: uuid::Uuid,
+    draft_dir: Option<PathBuf>,
 }
 
 impl Server {
@@ -36,7 +38,16 @@ impl Server {
             listener,
             address,
             token: uuid::Uuid::new_v4(),
+            draft_dir: None,
         })
+    }
+
+    /// Keep unsent text across launches in a private application directory.
+    /// By default the server uses memory only.
+    #[must_use]
+    pub fn with_drafts_in(mut self, path: PathBuf) -> Self {
+        self.draft_dir = Some(path);
+        self
     }
 
     /// The exact origin to load in the webview, including its assigned port.
@@ -61,6 +72,7 @@ impl Server {
         self,
         shutdown: impl Future<Output = ()> + Send + 'static,
     ) -> io::Result<()> {
+        let (drafts, writer) = drafts::start(self.draft_dir.as_deref()).await;
         let host = self.address.to_string();
         let origin = self.origin();
         let (stop, stopped) = watch::channel(false);
@@ -69,7 +81,7 @@ impl Server {
         let app = assets::routes()
             .route(SOCKET_PATH, routing::get(move |ws: WebSocketUpgrade| async move {
                 ws.max_message_size(MAX_COMMAND).max_frame_size(MAX_COMMAND)
-                    .on_upgrade(move |socket| session::connected(socket, stopped, chats, token))
+                    .on_upgrade(move |socket| session::connected(socket, stopped, chats, token, drafts))
             }))
             .layer(middleware::from_fn(move |req: Request, next: Next| {
                 let allowed = permitted(&req, &host, &origin);
@@ -91,6 +103,7 @@ impl Server {
             .with_graceful_shutdown(shutdown)
             .await;
         drain(stop).await;
+        writer.await??;
         result
     }
 }

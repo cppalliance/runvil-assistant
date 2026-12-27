@@ -9,6 +9,7 @@ use axum::extract::ws::{Message, WebSocket};
 use tokio::sync::{Mutex, mpsc, oneshot, watch};
 use tokio::time;
 
+use crate::drafts::Updates;
 use crate::protocol::{Command, Event};
 
 const WRITE_LIMIT: Duration = Duration::from_secs(1);
@@ -19,10 +20,11 @@ pub(super) async fn connected(
     mut stopped: watch::Receiver<bool>,
     chats: Histories,
     token: String,
+    drafts: Updates,
 ) {
     tokio::select! {
         _ = stopped.changed() => (),
-        _ = session(&mut socket, chats, token) => (),
+        _ = session(&mut socket, chats, token, drafts) => (),
     }
     let _ = time::timeout(WRITE_LIMIT, socket.send(Message::Close(None))).await;
 }
@@ -35,17 +37,29 @@ async fn send(socket: &mut WebSocket, event: &Event) -> Option<()> {
         .ok()
 }
 
-async fn receive(socket: &mut WebSocket) -> Option<Command> {
+async fn receive(socket: &mut WebSocket, updates: &Updates) -> Option<Command> {
     loop {
         match socket.recv().await?.ok()? {
-            Message::Text(text) => return serde_json::from_str(&text).ok(),
+            Message::Text(text) => match serde_json::from_str(&text).ok()? {
+                Command::Remember { drafts } => {
+                    if text.len() <= 768 * 1024 && updates.borrow().is_some() {
+                        updates.send_replace(Some(drafts));
+                    }
+                }
+                command => return Some(command),
+            },
             Message::Ping(_) | Message::Pong(_) => (),
             _ => return None,
         }
     }
 }
 
-async fn session(socket: &mut WebSocket, chats: Histories, token: String) -> Option<()> {
+async fn session(
+    socket: &mut WebSocket,
+    chats: Histories,
+    token: String,
+    updates: Updates,
+) -> Option<()> {
     // Host and Origin protect the browser boundary. Only the window started
     // by this process receives the credential to use this user's models.
     let hello = time::timeout(Duration::from_secs(3), socket.recv())
@@ -58,7 +72,8 @@ async fn session(socket: &mut WebSocket, chats: Histories, token: String) -> Opt
     let models = time::timeout(Duration::from_secs(3), assistant_chat::saved_models())
         .await
         .unwrap_or_default();
-    send(socket, &Event::Ready { models }).await?;
+    let drafts = updates.borrow().clone();
+    send(socket, &Event::Ready { models, drafts }).await?;
     loop {
         // A stop can arrive just after its answer. It must never affect the next turn.
         let Command::Ask {
@@ -67,7 +82,7 @@ async fn session(socket: &mut WebSocket, chats: Histories, token: String) -> Opt
             model,
             prompt,
             file,
-        } = receive(socket).await?
+        } = receive(socket, &updates).await?
         else {
             continue;
         };
@@ -96,6 +111,7 @@ async fn session(socket: &mut WebSocket, chats: Histories, token: String) -> Opt
                 id,
                 model,
                 question,
+                &updates,
             )
             .await?
         };
@@ -109,6 +125,7 @@ async fn turn(
     id: String,
     model: String,
     question: Question,
+    updates: &Updates,
 ) -> Option<Event> {
     let (tx, mut rx) = mpsc::channel(128);
     let mut review = None;
@@ -128,14 +145,14 @@ async fn turn(
                 });
             }
             Some(update) = rx.recv() => forward(socket, &id, update, &mut review).await?,
-            command = receive(socket) => match command? {
+            command = receive(socket, updates) => match command? {
                 Command::Stop { id: target } if target == id => return Some(Event::Stopped { id }),
                 Command::Decide { id: target, step, allow } if target == id => {
                     if let Some((_, respond)) = review.take_if(|(pending, _)| *pending == step) {
                         let _ = respond.send(allow);
                     }
                 }
-                Command::Stop { .. } | Command::Decide { .. } => (),
+                Command::Remember { .. } | Command::Stop { .. } | Command::Decide { .. } => (),
                 Command::Ask { id: extra, .. } => send(socket, &Event::Failed { id: extra, message: "Wait for this reply or stop it first.".into() }).await?,
             },
         }

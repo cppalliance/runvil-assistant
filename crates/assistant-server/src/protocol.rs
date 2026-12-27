@@ -2,6 +2,22 @@
 
 use serde::{Deserialize, Serialize};
 
+#[derive(Clone, Deserialize, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub(super) struct Draft {
+    pub(super) text: String,
+    pub(super) model: String,
+}
+
+#[derive(Clone, Default, Deserialize, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub(super) struct Drafts {
+    pub(super) items: Vec<Draft>,
+    pub(super) selected: Option<u32>,
+}
+
 #[derive(Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
@@ -15,6 +31,9 @@ pub(super) struct Attachment {
 #[serde(deny_unknown_fields)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub(super) enum Command {
+    Remember {
+        drafts: Drafts,
+    },
     Ask {
         thread: String,
         id: String,
@@ -37,6 +56,7 @@ pub(super) enum Command {
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub(super) enum Event {
     Ready {
+        drafts: Option<Drafts>,
         models: std::collections::BTreeMap<String, String>,
     },
     Review {
@@ -78,7 +98,9 @@ mod tests {
     #[test]
     fn frontend_contract_is_current() {
         let source = format!(
-            "// Generated from assistant-server/src/protocol.rs.\nexport {}\nexport {}\nexport {}\n",
+            "// Generated from assistant-server/src/protocol.rs.\nexport {}\nexport {}\nexport {}\nexport {}\nexport {}\n",
+            Draft::decl(),
+            Drafts::decl(),
             Attachment::decl(),
             Command::decl(),
             Event::decl()

@@ -7,7 +7,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use assistant_server::Server;
-use tauri::{WebviewUrl, WebviewWindowBuilder, async_runtime};
+use tauri::{Manager, WebviewUrl, WebviewWindowBuilder, async_runtime};
 use tokio::sync::oneshot;
 
 type Failure = Box<dyn Error>;
@@ -49,6 +49,15 @@ fn launch() -> Result<(), Problem> {
         .build(tauri::generate_context!())
         .map_err(|e| Problem::Startup(e.into()))?;
     let server = async_runtime::block_on(Server::bind()).map_err(|e| Problem::Startup(e.into()))?;
+    let path = std::env::var_os("RUNVIL_ASSISTANT_DATA_DIR")
+        .map(std::path::PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .or_else(|| app.path().app_local_data_dir().ok());
+    let server = if let Some(dir) = path {
+        server.with_drafts_in(dir)
+    } else {
+        server
+    };
     let url = tauri::Url::parse(&server.origin()).map_err(|e| Problem::Startup(e.into()))?;
     let bootstrap = format!(
         "if (location.origin === '{}') Object.defineProperty(window, 'assistantToken', {{ value: '{}' }});",

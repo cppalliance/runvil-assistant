@@ -197,6 +197,12 @@
   .file button, #attach { flex: none; }
   #attach:disabled { opacity: 0.5; }
 
+  .draft-warning {
+    padding: 4px 6px 10px;
+    color: var(--secondary);
+    font-size: 13px;
+  }
+
   .actions {
     display: flex;
     align-items: center;

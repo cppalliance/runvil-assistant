@@ -1,38 +1,62 @@
-# WebView2 may decline remote debugging for an elevated app. Hosted Windows
-# runners are administrators, so launch only the UI test at Basic User level.
-param([string]$Run)
+# WebView2 won't expose its test debugger under an elevated host.
+# https://github.com/MicrosoftEdge/WebView2Feedback/issues/5640
+param([switch]$StandardUser)
 
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath (Resolve-Path "$PSScriptRoot/../..")
-if ($Run) {
-    $log = "target/window-test-$Run"
-    try {
-        whoami.exe /groups | Select-String 'S-1-16-' | Out-File "$log.txt"
-        node.exe --test ui/test/window.test.mjs *>> "$log.txt"
-        $code = $LASTEXITCODE
-    } catch {
-        $_ | Out-File "$log.txt" -Append
-        $code = 1
+
+if ($StandardUser) {
+    $identity = whoami.exe /groups | Select-String 'S-1-16-'
+    Write-Host $identity
+    if ($identity -notmatch 'S-1-16-8192') { throw 'Expected a medium-integrity desktop session' }
+    $local = [Environment]::GetFolderPath('LocalApplicationData')
+    if (-not $local) { throw 'The test user profile did not load' }
+    $env:TEMP = Join-Path $local 'Temp'
+    $env:TMP = $env:TEMP
+    [void][System.IO.Directory]::CreateDirectory($env:TEMP)
+    node.exe --test ui/test/window.test.mjs
+    exit $LASTEXITCODE
+}
+
+# Never provision a user on developer machines or self-hosted runners.
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
+    node.exe --test ui/test/window.test.mjs
+    exit $LASTEXITCODE
+}
+
+# The hosted administrator has UAC disabled. runas /trustlevel:0x20000
+# still produced a High Mandatory Level token on this image.
+$name = 'wvtest' + [guid]::NewGuid().ToString('N').Substring(0, 10)
+$password = [System.Security.SecureString]::new()
+foreach ($c in ('Wv7!' + [Convert]::ToBase64String([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32))).ToCharArray()) {
+    $password.AppendChar($c)
+}
+$password.MakeReadOnly()
+$user = New-LocalUser -Name $name -Password $password -AccountExpires (Get-Date).AddHours(1)
+try {
+    $users = Get-LocalGroup -SID 'S-1-5-32-545'
+    if ((Get-LocalGroupMember -Group $users).SID -notcontains $user.SID) {
+        Add-LocalGroupMember -Group $users -Member $user
     }
-    [System.IO.File]::WriteAllText((Join-Path $PWD "$log.exit"), "$code")
-    exit $code
+    $credentials = [pscredential]::new(".\$name", $password)
+    $stdout = Join-Path $env:RUNNER_TEMP 'webview.stdout'
+    $stderr = Join-Path $env:RUNNER_TEMP 'webview.stderr'
+    $parameters = @{
+        FilePath = Join-Path $PSHOME 'pwsh.exe'
+        ArgumentList = '-NoProfile', '-NonInteractive', '-File', ('"' + $PSCommandPath + '"'), '-StandardUser'
+        WorkingDirectory = $PWD.Path
+        Credential = $credentials
+        LoadUserProfile = $true
+        WindowStyle = 'Hidden'
+        RedirectStandardOutput = $stdout
+        RedirectStandardError = $stderr
+        Wait = $true
+        PassThru = $true
+    }
+    $test = Start-Process @parameters
+    Get-Content -LiteralPath $stdout, $stderr
+    if ($test.ExitCode -ne 0) { throw "Desktop test failed ($($test.ExitCode))" }
+} finally {
+    Remove-LocalUser -SID $user.SID
+    $password.Dispose()
 }
-
-$run = [guid]::NewGuid().ToString('N')
-$log = "target/window-test-$run"
-# The script path on the GitHub-hosted runner contains no spaces.
-if ($PSCommandPath -match '\s') { throw "Expected a hosted runner workspace path without spaces" }
-$argsList = '/trustlevel:0x20000', ('"powershell.exe -NoProfile -NonInteractive -File ' + $PSCommandPath + ' -Run ' + $run + '"')
-$launcher = Start-Process -FilePath runas.exe -ArgumentList $argsList -Wait -PassThru -WindowStyle Hidden -RedirectStandardOutput "$log.out" -RedirectStandardError "$log.err"
-if ($launcher.ExitCode -ne 0) {
-    Get-Content -LiteralPath "$log.out", "$log.err"
-    throw "Could not start basic-user test process ($($launcher.ExitCode))"
-}
-
-$deadline = [DateTime]::UtcNow.AddSeconds(100)
-while (-not (Test-Path -LiteralPath "$log.exit") -and [DateTime]::UtcNow -lt $deadline) {
-    Start-Sleep -Milliseconds 500
-}
-if (Test-Path -LiteralPath "$log.txt") { Get-Content -LiteralPath "$log.txt" }
-if (-not (Test-Path -LiteralPath "$log.exit")) { throw "Desktop test timed out" }
-if ((Get-Content -LiteralPath "$log.exit" -Raw) -ne '0') { throw "Desktop test failed" }

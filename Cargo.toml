@@ -21,6 +21,7 @@ runvil-keys = { git = "https://github.com/cppalliance/runvil-core", rev = "c2396
 runvil-types = { git = "https://github.com/cppalliance/runvil-core", rev = "c239685d65fa2c477ee145dda90193a7b2886047", version = "0.3.0" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+tempfile = "3"
 uuid = { version = "1", features = ["v4"] }
 ts-rs = { version = "11", features = ["no-serde-warnings"] }
 assistant-server = { path = "crates/assistant-server", version = "0.1.0" }
