@@ -168,14 +168,18 @@ const selected = element("selected", HTMLElement);
 const quotes = element("quotes", HTMLElement);
 const panel = element("file-viewer", HTMLElement);
 const clearSelection = quoteSelection(transcript, panel, element("add-quote", HTMLButtonElement), (text, input = prompt) => {
-  if (!active) return false;
-  const passages = [...active.quotes, text];
+  const passages = [...(active?.quotes ?? []), text];
   if (passages.length > 8 || new TextEncoder().encode(passages.join("")).length > 65536) {
     input.setCustomValidity("Choose up to 8 passages totaling 64 KB or less.");
     input.reportValidity();
     return false;
   }
   prompt.setCustomValidity("");
+  // A project preview can be the first action in a new chat.
+  if (!active) {
+    active = addChat();
+    refresh();
+  }
   active.quotes = passages;
   showQuotes();
   viewer.revealChat();

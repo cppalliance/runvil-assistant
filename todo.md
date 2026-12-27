@@ -3,11 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — start a project chat from a selection in Files
+## Next story — distinguish separate ListDir exclusions before approving
 
-Open Files before typing or picking a model. Select a line and choose
-Add to chat. On Enter the new draft must contain just that selection
-and note, without sending. Check invalid and cancelled notes too.
+One pattern with a comma and two separate patterns can show the same
+label yet reveal different files. Keep exact filters and whitespace
+visible. Check -2 target/listing-filters/listing-filters.patch and live.mjs.
 
 ## Architecture checkpoint
 
@@ -28,13 +28,15 @@ contracts, commits and tracks CI.
 
 ## Queue after architectural prerequisites
 
-ListDir directory markers and stale draft protection are the loop pair.
-Next UI -3 target/project-quote.patch and live-project-quote.mjs.
-Follow with exact ListDir filters, MCP aliases and Glob scope. Delete
-recovery after that. Earlier transcript history deferred.
+Project quotes follow folder paths and draft recovery. Next protect
+ListDir approvals, clarify MCP aliases and show Glob scope in UI. Then
+Delete recovery and in-draft mentions. Earlier history deferred.
 
 ## Verified state
 
+- A file selection can start a fresh project draft. Enter validates
+  the selection plus comment before creating it. Nothing is sent until
+  Send. Test project-quote, file-note, file-filter, file-viewer.
 - Only the most recent authenticated join can edit a turn's unsent
   queue. Superseded saves cannot resurrect removed rows. Test threads,
   server loopback, queue-reload, recovery, reload, steer-reconnect.
@@ -44,9 +46,6 @@ recovery after that. Earlier transcript history deferred.
 - Reveal open file in tree focuses the exact project file. Back keeps
   filtering. Changing focus cancels navigation. Test file-reveal,
   file-filter, project-files, read-preview, tree-to-chat, file-options.
-- Worked for uses the actor's elapsedMs on Answer. Recovery excludes
-  offline time after completion. Test assistant-threads, working-time,
-  reload, recovery, reconnect and stop-reconnect.
 - README.md indexes features and suites. Compare the Codex screenshot in
   Temp, `codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png`.
   At 1121 × 758 CSS pixels, sidebar 250 px, header 34 px, conversation
@@ -58,15 +57,15 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-removed a message and edited a draft after reconnect. A delayed save
-couldn't restore the removed row. Allowed one Read, denied the next
-and recovered the last edit. Use --select. Test MCP with fixtures.
+used a selection as the first action in a new chat. Only the chosen
+passage entered the prompt, and a later Read was denied. Use --select.
+MCP uses isolated fixtures because settings share a vault.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `cc39492`. Check af5b6b1, composer recovery commit.
+Push CI passed through `af5b6b1`. Check ca7476e, project quote commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `ab85eb8` (150), all seven outlines.

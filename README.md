@@ -443,8 +443,9 @@ narrow a file search. With both on, `cat` matches `(cat)` and skips
 `Cat`, `cat_id` and `catch`. Punctuation such as the plus signs in
 `C++` is literal. Opening another file resets both filters.
 
-Select a passage in a file and choose **Add to chat**. Write an optional
-comment. Press **Enter** to attach it, **Shift+Enter** for a line break,
+To start a draft from a project file, open **Files** before typing a
+message. Select a passage and choose **Add to chat**. This also works
+with attached files. Write an optional comment. Press **Enter** to attach it, **Shift+Enter** for a line break,
 or **Escape** to cancel. The selection includes the filename and, in
 source view, the line numbers. Review it in the composer before sending.
 The original attachment keeps its sharing setting. To send only your
