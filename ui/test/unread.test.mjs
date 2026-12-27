@@ -67,5 +67,23 @@ test("find a reply completed elsewhere and mark a thread to revisit", {
   fixture.finish(" while open");
   await page.getByText("Hello while open", { exact: true }).waitFor();
   assert.equal(await row.getAttribute("aria-description"), null);
+
+  fixture.requestCommands("pwd");
+  await editor.fill("Check a command");
+  await editor.press("Enter");
+  const deny = page.getByRole("button", { name: "Deny", exact: true });
+  await deny.waitFor();
+  assert.equal(await row.getAttribute("aria-description"), "Command approval");
+  await deny.click();
+  await page.locator(".answer").last().getByText("Hello", { exact: true }).waitFor();
+  assert.equal(await row.getAttribute("aria-description"), null);
+  await page.keyboard.press("Control+n");
+  fixture.finish(" after a review");
+  await sidebar.locator(".unread").waitFor();
+  assert.equal(await row.getAttribute("aria-description"), "Unread");
+  assert.equal(await row.getAttribute("aria-keyshortcuts"), null);
+  await row.click();
+  await page.getByText("Hello after a review", { exact: true }).waitFor();
+  assert.equal(await row.getAttribute("aria-description"), null);
   await desktop.close(true);
 });

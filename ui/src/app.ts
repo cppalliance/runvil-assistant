@@ -251,6 +251,9 @@ function restore(savedDrafts: Drafts | null) {
 }
 
 function markApproval(chat: Chat, approval: string | null) {
+  // The completed reply may already have set an unread description.
+  // Only clear a description owned by an outstanding approval.
+  if (!approval && !chat.button.classList.contains("waiting")) return;
   chat.button.classList.toggle("waiting", !!approval);
   if (approval) {
     chat.button.title = approval + " (Ctrl+Alt+A)";

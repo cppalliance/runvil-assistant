@@ -27,7 +27,11 @@ in the desktop with the provider fixture. Never expose provider bodies.
 See README.md for how to run the app and full features. Desktop tests
 redirect RUNVIL_ASSISTANT_DATA_DIR and use a local provider fixture
 through runvil-client. No live provider calls. Run tools/build-portable.ps1
-for an extracted ZIP test. All four suites passed at 8e1502a.
+for an extracted ZIP test. Latest fully verified ZIP was at 8e1502a.
+Packaging 7613c40 exposed a regression in unread accessibility after the
+reply recovery change. The dot stayed but cleanup erased aria-description.
+Only a waiting approval now clears its description. Repackage after testing
+the provider guidance.
 The files suite proves that the first provider request receives only
 metadata for On request files. Only approved line 2 reached the provider.
 Denied Read and Shell, sticky privacy after removal and large pastes passed.
@@ -66,7 +70,7 @@ for all controls and activity. Attachments, quoted passages and completed
 exchanges stay in memory. First message drafts, theme, sidebar sections
 and registered projects persist locally.
 Never wait for GHA. Track exact SHAs while continuing development.
-Green through ae23292, no PR. Check HEAD (large files on request).
+Green through 7613c40, no PR. Check HEAD (unread description).
 
 ## VibeLight
 
@@ -81,6 +85,9 @@ runvil-plugin-std dispatch in pack.rs maps Caller::Model errors to ordinary
 trusted text. After reading bytes errors may be indistinguishable from file
 text. A typed outcome alongside the message would allow reliable marking
 of these failures. Never classify arbitrary file text by its wording.
+Compact chat is blocked. In c239685 runvil-lua exports context admission
+but plan_compaction_with_budget is crate-private. Need a public Runvil
+compactor for message history usable independently of engine and harness.
 The replay journal in runvil-journal depends on runvil, which depends on
 runvil-engine. Wait for an independent crate. Do not duplicate Runvil run
 recording. Assistant-specific drafts and appearance state belong here.
