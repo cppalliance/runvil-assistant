@@ -209,7 +209,21 @@
     <aside id="file-viewer" aria-labelledby="file-title" hidden>
       <div class="file-bar">
         <h2 id="file-title"></h2>
-        <button type="button" class="icon" title="Close tab" aria-label="Close tab">
+        <span role="status"></span>
+        <button type="button" class="icon" id="file-options" title="File viewer options" aria-label="File viewer options" aria-haspopup="menu" popovertarget="file-menu">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h.01M10 10h.01M16 10h.01" stroke-width="2.6"/></svg>
+        </button>
+        <div class="chat-menu" id="file-menu" role="menu" aria-label="File viewer options" popover>
+          <button type="button" role="menuitem" autofocus>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.34 5.29V3.96a2 2 0 0 1 2-2H12a2 2 0 0 1 2 2v4.66a2 2 0 0 1-2 2h-1.34M4 5.29h4.66a2 2 0 0 1 2 2v4.67a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7.29a2 2 0 0 1 2-2Z"/></svg>
+            Copy file contents
+          </button>
+          <button type="button" role="menuitemcheckbox" aria-checked="false">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h11a3 3 0 0 1 0 6h-4m2-2-2 2 2 2M3 15h3"/></svg>
+            Word wrap
+          </button>
+        </div>
+        <button type="button" class="icon close" title="Close tab" aria-label="Close tab">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M5 15 15 5"/></svg>
         </button>
       </div>

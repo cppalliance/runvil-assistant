@@ -798,6 +798,25 @@
     user-select: text;
   }
 
+  .file-bar [role="status"] {
+    color: var(--secondary);
+    font-size: 13px;
+  }
+
+  #file-options { anchor-name: --file-options; }
+
+  #file-menu {
+    position-anchor: --file-options;
+    top: anchor(bottom);
+    right: anchor(right);
+    width: 218px;
+  }
+
+  #file-menu [aria-checked="true"]::after {
+    content: "✓";
+    margin-inline-start: auto;
+  }
+
   @media (width >= 940px) {
     main:has(+ #file-viewer:not([hidden])) { margin-inline-end: var(--viewer-width); }
   }
@@ -1607,7 +1626,7 @@
     line-height: max(1.5em, 20px);
   }
 
-  .snippet .wrapped {
+  .snippet .wrapped, .file-source.wrapped {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }

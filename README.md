@@ -178,6 +178,11 @@ The viewer uses the local copy. It never reads the file again or sends
 its contents to a provider. Changes made later by Shell affect only the
 temporary workspace for that turn.
 
+In **File viewer options**, choose **Word wrap** to fit long lines in
+the panel. Choose **Copy file contents** to copy the original text,
+including its original line breaks. If copying fails, the file stays
+open so you can try again.
+
 If a batch fails, the earlier selections stay in place. Use **×** to remove one.
 
 Use **Ctrl+V** or **Edit → Paste** with 5,000 characters or more to attach the text as

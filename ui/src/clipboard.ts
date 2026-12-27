@@ -11,9 +11,8 @@ async function write(value: string): Promise<boolean> {
   }
 }
 
-export function chatClipboard(transcript: HTMLElement, notice: HTMLElement): {
-  lastCode: () => Promise<void>;
-  markdown: (text: string) => Promise<void>;
+export function copyNotice(notice: HTMLElement): {
+  copy: (text: string, success: string, failure: string) => Promise<void>;
   clear: () => void;
 } {
   let timer: number | undefined;
@@ -31,6 +30,15 @@ export function chatClipboard(transcript: HTMLElement, notice: HTMLElement): {
     notice.textContent = copied ? success : failure;
     timer = window.setTimeout(clear, 2000);
   }
+  return { clear, copy };
+}
+
+export function chatClipboard(transcript: HTMLElement, notice: HTMLElement): {
+  lastCode: () => Promise<void>;
+  markdown: (text: string) => Promise<void>;
+  clear: () => void;
+} {
+  const { clear, copy } = copyNotice(notice);
   return {
     clear,
     async lastCode() {

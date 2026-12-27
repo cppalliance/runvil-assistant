@@ -18,10 +18,10 @@ and portable ZIP. On this machine ~3s smoke, ~7s smoke plus paste,
 
 ## Current story
 
-Open File viewer options on a text preview. Choose Word wrap or Copy
-file contents. Codex 417083 review.fileSource.options has a menu item to
-copy file contents and a close-on-select Word wrap checkbox. Confirm
-keyboard, Escape, error feedback and exact source text at narrow widths.
+Open a long paste by clicking the preview on a Pasted text card. Read
+the full text locally, including after sending it. Keep Show in text
+field as a separate action for drafts. Codex 196114 opens isPastedText
+in the side panel. Test keyboard, caret and disposal on restore.
 
 ## Verified state
 
@@ -36,6 +36,9 @@ instead of waiting on paint. Root cause unconfirmed. All 21 passed on rerun.
 Click a text attachment to preview the local snapshot. Codex 196114
 opens attachments in the side panel. The file-viewer suite checks literal
 text, Escape, disposal, same draft and narrow layout. See target/text-viewer.png.
+File viewer options offers Word wrap and Copy file contents (417083).
+The file-options suite checks keyboard, Escape, clipboard failure, retry,
+and unmodified CRLF at 390px. See target/file-options.png.
 Ctrl+Shift+M opens Select model. Alt+M recalls confirmed model/effort
 pairs in this window with three numbered choices. See target/recent-models.png.
 The recent-models and model-keys tests cover draft selection, dismissal,
@@ -67,8 +70,9 @@ See recovery and reconnect suites for interruptions and offline edits.
 Drafts, registered projects and appearance persist locally. Completed
 chats, attachments and quotes stay in memory.
 
-GitHub Actions green through 48cc470. Check 1d93b8e and HEAD (file viewer) and open
-PRs between changes. No PR at last check. Never wait for CI.
+GitHub Actions green through 48cc470. Check 1d93b8e, f4e707f and HEAD
+(file options) and open PRs between changes. No PR at last check. Never
+wait for CI.
 
 ## VibeLight
 
