@@ -89,22 +89,17 @@ async fn ready(
     .await
 }
 
-// Keep the submitted input intact for reload. The host path belongs only to
-// the question's project grant and must never enter the replay data.
-fn build_question(input: &TurnInput, updates: &Updates) -> Result<Question, &'static str> {
-    let project = input
-        .project
-        .as_deref()
-        .map(|id| {
-            updates
-                .project(id)
-                .ok_or("Project unavailable. Reopen the folder and try again.")
-        })
-        .transpose()?;
+async fn admit(
+    chats: &Histories,
+    inbox: &Inbox,
+    input: TurnInput,
+) -> Result<Subscription, &'static str> {
+    // Prepare the potentially large copies outside the admission lock.
+    // Keep the submitted input intact for reload.
+    let model = inbox
+        .catalog
+        .settings(input.model.clone(), input.effort.clone());
     let mut question = Question::new(input.prompt.clone());
-    if let Some(folder) = project {
-        question = question.with_project(folder);
-    }
     if let Some(file) = &input.instructions {
         question = question.with_project_instructions(file.path.clone(), file.text.clone());
     }
@@ -121,7 +116,17 @@ fn build_question(input: &TurnInput, updates: &Updates) -> Result<Question, &'st
             Attachment::Image { data } => question.with_image(data),
         };
     }
-    Ok(question)
+    // Rename and removal take this same lock. Resolve the folder only
+    // when we can start immediately, keeping its host path out of replay.
+    let mut threads = chats.lock().await;
+    if let Some(id) = &input.project {
+        let folder = inbox
+            .updates
+            .project(id)
+            .ok_or("Project unavailable. Reopen the folder and try again.")?;
+        question = question.with_project(folder);
+    }
+    threads.start(input, model, question)
 }
 
 async fn reject(socket: &mut WebSocket, id: String, message: &str) -> Option<()> {
@@ -208,26 +213,15 @@ async fn session(
         {
             return None;
         }
-        if active.is_some() || chats.lock().await.busy() {
+        if active.is_some() {
             reject(socket, input.id, "Wait for this reply or stop it first.").await?;
             continue;
         }
-        let question = match build_question(&input, &inbox.updates) {
-            Ok(question) => question,
-            Err(reason) => {
-                reject(socket, input.id, reason).await?;
-                continue;
-            }
-        };
         let key = TurnKey {
             thread: input.thread.clone(),
             id: input.id.clone(),
         };
-        let model = inbox
-            .catalog
-            .settings(input.model.clone(), input.effort.clone());
-        let result = chats.lock().await.start(input, model, question);
-        match result {
+        match admit(&chats, &inbox, input).await {
             Ok(turn) => {
                 joined = Some(key);
                 active = Some(turn);
@@ -300,5 +294,53 @@ async fn next_command(
             continue;
         }
         return Some(next);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::drafts::{self, Storage};
+    use std::task::{Context, Waker};
+
+    #[tokio::test]
+    async fn removing_a_project_while_ask_waits_prevents_a_stale_grant() {
+        let (updates, writer) = drafts::start(Storage::Memory).await;
+        writer.await.unwrap().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let project = updates
+            .register(dir.path().canonicalize().unwrap())
+            .unwrap();
+        let inbox = Inbox::new(updates, Catalog::default());
+        let chats = Histories::default();
+        let key = TurnKey {
+            thread: "chat".into(),
+            id: "turn".into(),
+        };
+        let input = TurnInput {
+            thread: key.thread.clone(),
+            id: key.id.clone(),
+            project: Some(project.id.clone()),
+            ..TurnInput::default()
+        };
+
+        // A second socket owns the removal lock. Poll the incoming Ask up
+        // to its first wait, then complete removal before admitting it.
+        let guard = chats.lock().await;
+        let mut ask = std::pin::pin!(admit(&chats, &inbox, input));
+        assert!(
+            ask.as_mut()
+                .poll(&mut Context::from_waker(Waker::noop()))
+                .is_pending()
+        );
+        assert!(inbox.updates.remove_project(&project.id));
+        drop(guard);
+        assert_eq!(
+            ask.await.err(),
+            Some("Project unavailable. Reopen the folder and try again.")
+        );
+        let threads = chats.try_lock().unwrap();
+        assert!(!threads.busy());
+        assert!(threads.resume(&key, 0).is_none());
     }
 }

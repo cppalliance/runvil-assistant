@@ -3,11 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — stop project access at removal
+## Next story — filter the Files tree
 
-A project removed while Send waits must not be available for that
-turn. Resolve the registered folder under the same lock as starting
-the thread. If Send wins, rename and removal must wait.
+Find release notes.md in a collapsed folder, without sending anything
+or opening it until selected. Enter previews the first match. Back
+returns to it. Clear restores expanded folders. Check 390 px and @.
 
 ## Architecture checkpoint
 
@@ -21,20 +21,24 @@ loader directly until Runvil exposes its engine-independent PluginSet.
 
 Main orchestrates on master. Check all three roles every 30 minutes, at
 each handoff and after compaction per AGENTS.md. Preserve active diffs.
-threads (-1) prepared server/session.rs and steering recovery (main
-owns protocol + generated TS there) and reviews canceled MCP loads.
-desktop (-3) prepared Files filter, checks steering UX. agent_loop
-(-2) prepared deadlines in target/timeout-lib.rs and oversized Read
-on top of it, now testing Read. Main integrates session.rs only next.
+threads (-1) prepared steering in assistant-threads + protocol (main
+generated TS), checking failed MCP recheck. desktop (-3) prepared
+Files filter with target/filter-app.ts, then steering changes on top,
+now testing late edits. agent_loop (-2) prepared deadlines at
+target/timeout-lib.rs then large Read, checking MCP -32602 handling.
+Main integrates filter snapshot first. Preserve later edits on sync.
 
 ## Queue after architectural prerequisites
 
-Since empty MCP UI one loop fix landed. Next atomic project admission,
-then Files filter UI. After that plugin deadlines and large Read,
-then recover from lost steering on reconnect (UI).
+Two loop fixes (MCP setup + project admission) landed. Files filter UI
+next. Then plugin deadlines, large Read, lost steering UI, MCP recheck
+and typed invalid arguments. Preserve active worktree changes.
 
 ## Verified state
 
+- Resolve the current project and admit a turn under one lock. Removal
+  winning the race leaves no turn or stale folder. Test server/session.rs,
+  projects, project-rename, project-instructions and project-attachment.
 - Stop during MCP settings resolution cannot create concurrent loads
   or publish canceled results. Test assistant-mcp + mcp + model-tools.
   A worker may outlast its caller. Keep the selection timeout.
@@ -56,10 +60,6 @@ then recover from lost steering on reconnect (UI).
   the exact pattern as JSON. Test search-recovery and operation.rs.
 - MCP Stop after dispatch without output shows Outcome unknown and
   reviewed arguments, even on replay. No automatic retry. Test mcp.
-- Shell Approval options → Allow commands for this turn. Rust owns
-  the grant across reconnects. It expires with the turn. Other tools
-  still ask. Bundle 509236. Test command-grant, reload, reconnect,
-  steer. See target/command-grant.png.
 - MCP selection lasts one turn. Recheck settings before dispatch, even
   after catalog reuse. No file grant. Limit 64 tools and 64 KiB.
 - README.md indexes features and suites. Compare the Codex screenshot in
@@ -73,15 +73,14 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-used two turns in one chat. Stopped at Read approval, then resubmitted
-and approved a new turn. Only the second turn got the disposable line.
-MCP cancellation and serialization use local fixtures.
+blocked a rename during pending Read, then read the original project line.
+A separate attachment denial disclosed nothing.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `b875463`. Check 1a24eb1, 0630c59, canceled MCP commit.
+Push CI passed through `0630c59`. Check b432300 and project admission.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `ab85eb8` (150), all seven outlines.

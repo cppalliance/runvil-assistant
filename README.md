@@ -135,7 +135,9 @@ message. To share file contents, review the model's **Read** request.
 
 To remove a project, right-click the folder or open its **•••** menu and
 choose **Remove project**. Finish any running turn first. **Remove** moves
-unpinned chats to **Recents**, keeps pins and ends access to the folder. Files stay on disk.
+unpinned chats to **Recents**, keeps pins and ends access to the folder.
+Files stay on disk. A message still waiting to start in a removed project
+is rejected before inference. Reopen the folder to send it there.
 Previous messages and tool results remain in their chats. The app still
 saves only unsent first messages across launches.
 
