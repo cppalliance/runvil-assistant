@@ -4,9 +4,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
 import { session } from "./desktop.mjs";
 
-test("share only the reviewed root instructions for one turn in one project chat", {
-  skip: process.platform !== "win32", timeout: 50000,
-}, async t => {
+async function projectSession(t) {
   const { profile, fixture, launch } = await session(t);
   const root = join(profile, "Runvil");
   const file = join(root, "AGENTS.md");
@@ -22,7 +20,13 @@ test("share only the reviewed root instructions for one turn in one project chat
   await writeFile(join(profile, "state", "drafts.json"), JSON.stringify({
     items, selected: 0, projects: [{ id: "demo", name: "Runvil", path: toNamespacedPath(root) }],
   }));
-  const desktop = await launch();
+  return { desktop: await launch(), fixture, file, reviewed };
+}
+
+test("share only the reviewed root instructions for one turn in one project chat", {
+  skip: process.platform !== "win32", timeout: 50000,
+}, async t => {
+  const { desktop, fixture, file, reviewed } = await projectSession(t);
   const { page } = desktop;
   await page.setViewportSize({ width: 390, height: 758 });
   const prompt = page.locator("#prompt");
@@ -124,5 +128,59 @@ test("share only the reviewed root instructions for one turn in one project chat
   assert.doesNotMatch(history, privateText);
   fixture.finish(" again");
   await page.getByText("Hello again").waitFor();
+  await desktop.close(true);
+});
+
+test("stopping a resumed queue leaves a draft containing only project instructions intact", {
+  skip: process.platform !== "win32", timeout: 45000,
+}, async t => {
+  const { desktop, fixture, file, reviewed } = await projectSession(t);
+  const { page } = desktop;
+  await page.setViewportSize({ width: 1121, height: 758 });
+  const prompt = page.locator("#prompt");
+  const live = () => page.locator(".answer").last().getByText("Hello", { exact: true }).waitFor();
+  const stop = page.getByRole("button", { name: "Stop", exact: true });
+  const queue = page.getByRole("region", { name: "Queued messages" });
+  const resume = queue.getByRole("button", { name: "Resume" });
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await live();
+  await prompt.fill("Queued question");
+  await prompt.press("Control+Enter");
+  await queue.getByText("Queued question").waitFor();
+  await stop.click();
+  await resume.waitFor();
+  await prompt.fill("");
+
+  await page.locator("#toggle-panel").click();
+  await page.getByRole("treeitem", { name: "AGENTS.md", exact: true }).click();
+  const options = page.locator("#file-options");
+  await options.click();
+  await page.locator("#rich-preview").click();
+  assert.equal(await page.locator("#file-source").textContent(), reviewed);
+  await options.click();
+  await page.getByRole("menuitem", { name: "Use for this turn" }).click();
+  const chip = page.locator("#project-instructions").getByText("AGENTS.md", { exact: true });
+  await chip.waitFor();
+  await writeFile(file, "Edited after review");
+
+  await resume.click();
+  await live();
+  const queued = JSON.stringify(fixture.exchanges[1].messages);
+  assert.match(queued, /Queued question/);
+  assert.doesNotMatch(queued, /violet|Edited after review/);
+  await stop.click();
+  await page.locator("article").last().getByText("Stopped", { exact: true }).waitFor();
+  assert.equal(await prompt.inputValue(), "");
+  assert.ok(await chip.isVisible());
+
+  await prompt.fill("Use my reviewed instructions");
+  await prompt.press("Enter");
+  await live();
+  const manual = JSON.stringify(fixture.exchanges[2].messages);
+  assert.ok(manual.includes(JSON.stringify(reviewed).slice(1, -1)));
+  assert.doesNotMatch(manual, /Edited after review/);
+  assert.ok(await chip.isHidden());
+  fixture.finish(" reviewed");
+  await page.getByText("Hello reviewed", { exact: true }).waitFor();
   await desktop.close(true);
 });

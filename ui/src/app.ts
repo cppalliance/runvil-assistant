@@ -401,7 +401,7 @@ function refresh() {
   showQueue(active?.queue, online && !pending, online && running && !stopping);
   send.disabled = !online || (pending ? !running || stopping : !!blocked || !prompt.value.trim());
   choose.disabled = running;
-  mcp.sync(active?.mcp ?? null, online && !pending && !editing);
+  mcp.sync(editing ? null : active?.mcp ?? null, online && !pending && !editing);
   showInstructions(editing ? null : active?.instructions?.path ?? null);
   const selector = active?.model || defaultModel;
   modelName.textContent = selector || "Choose model";
@@ -939,7 +939,9 @@ function releaseTurn() {
 
 function restorePrompt(turn: Pending) {
   const { chat } = turn;
-  if (chat.queue.editing || chat.text || chat.selection || chat.quotes.length) return false;
+  // A pending server or instruction file belongs to the next manual send.
+  // Never combine it with retry text from a different, queued turn.
+  if (chat.queue.editing || chat.text || chat.selection || chat.quotes.length || chat.mcp || chat.instructions) return false;
   chat.text = turn.prompt;
   chat.quotes = turn.quotes;
   if (turn.files.length) chat.selection = { kind: "ready", files: turn.files };

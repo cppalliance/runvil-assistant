@@ -187,6 +187,51 @@ test("reconnect shows the approved MCP call still running without asking or invo
   await desktop.close(true);
 });
 
+test("editing and stopping a queued message preserves an MCP selection for the next manual send", {
+  skip: process.platform !== "win32", timeout: 45000,
+}, async t => {
+  const { profile, fixture, launch } = await session(t);
+  const requests = await mcpServer(t, profile);
+  const desktop = await launch();
+  const { page } = desktop;
+  const prompt = page.locator("#prompt");
+  const stop = page.getByRole("button", { name: "Stop", exact: true });
+  const list = page.getByRole("region", { name: "Queued messages" });
+  const chip = page.locator("#mcp-selected");
+  const live = () => page.locator(".answer").last().getByText("Hello", { exact: true }).waitFor();
+  await chooseModel(page);
+  await prompt.fill("First request");
+  await prompt.press("Enter");
+  await live();
+  await prompt.fill("Queued request");
+  await prompt.press("Control+Enter");
+  await stop.click();
+  await list.getByText("Queue paused because you interrupted").waitFor();
+  assert.equal(await prompt.inputValue(), "First request");
+  await prompt.fill("");
+  await page.getByRole("button", { name: "MCP servers", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "demo" }).click();
+  await chip.getByText("demo").waitFor();
+
+  await prompt.press("ArrowUp");
+  assert.equal(await prompt.inputValue(), "Queued request");
+  assert.ok(await chip.isHidden());
+  await prompt.press("Control+z");
+  await chip.getByText("demo").waitFor();
+  assert.equal(await prompt.inputValue(), "");
+  await list.getByRole("button", { name: "Resume" }).click();
+  await page.locator(".question").last().getByText("Queued request", { exact: true }).waitFor();
+  await live();
+  await stop.click();
+  await page.locator("article").last().getByText("Stopped", { exact: true }).waitFor();
+  assert.equal(await prompt.inputValue(), "");
+  assert.ok(await chip.getByText("demo").isVisible());
+  assert.equal(fixture.exchanges.length, 2);
+  assert.ok(!fixture.exchanges[1].tools.some(tool => tool.function.name.startsWith("mcp")));
+  assert.equal(requests.length, 0);
+  await desktop.close(true);
+});
+
 test("opening the MCP picker without a configuration leaves the draft alone", {
   skip: process.platform !== "win32", timeout: 30000,
 }, async t => {

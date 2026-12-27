@@ -3,12 +3,15 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — protect draft context on queue interruption
+## Next story — restore a pending approval on webview reload
 
-Pause a queue. Choose MCP or project instructions for a future manual
-send without typing. Edit the queued row. Hide the chips until editing
-ends. Resume the queue and Stop. Preserve the empty composer and chips.
-Test mcp, project-instructions, queue-edit and recovery.
+Submit two commands. Approve the first and reload the webview during
+the second review. Today the new window forgets the key while the server
+waits up to five minutes. Reproduce with page.reload() in a new desktop
+case based on reconnect.test.mjs. Rebuild this turn from the same server
+with the same thread, turn and step. Only the second decision is live.
+Stop and follow-up must work. Count provider requests and executions.
+See Codex thread_resume.rs:6429. Distinguish reload from process restart.
 
 ## Architecture checkpoint
 
@@ -27,20 +30,26 @@ a time. A full reload or process restart differs from socket recovery.
 
 Main owns master, shared contracts, desktop tests and pushes. Agent 1 owns
 threads in runvil-assistant-1, Agent 2 the loop in -2, Agent 3 UI in -3.
-Sync detached worktrees after each integration. Keep all three agents working on separate
-assignments. Agent 1 owns mcp.test.mjs, 3 project-instructions.test.mjs,
-main app.ts. Agent 2 finished withdrawing tools at the turn limit.
-Never stage stale snapshots, commit in a worktree or create branches.
+Use the three agents in parallel. Reuse threads, agent_loop and desktop
+on their detached worktrees. Agree on interfaces first. For reload,
+1 handles the replay cursor, 2 the turn display data, 3 the webview case.
+Main owns shared protocol, integration and user updates. Coordinate
+before crossing scopes. Sync all three after each tested commit. Never
+stage stale snapshots, commit in a worktree or create branches.
 
 ## Queue after architectural prerequisites
 
-Cycle 1 loop (tool budget), 0 UI. Queue UI gates recovery. Then fix
-a full webview reload orphaning a tool approval. Use in-process turn identity. See thread_resume.rs:6429. Keep all
-secrets, prompts and files out of browser storage. Continue to seek a public dynamic tool API.
+Cycle 1 loop (tool budget), 1 UI (queued draft isolation). Next 1 loop
+for reload. Retain only the latest bounded display state in Rust. Avoid
+putting tokens, prompts, files or decisions in browser storage.
+Then revisit provider capabilities and public dynamic tool discovery.
 See ../codex/codex-rs/core/src/mcp_tool_exposure.rs and ../lean read-only.
 
 ## Verified state
 
+- Editing queued text hides the manual draft's MCP and instructions
+  choices. Stop leaves them intact. Check mcp and project-instructions.
+  Activate the WebView with a click before sending the first test key.
 - Test tool-budget, tool-errors and steer. No tools offered after call 12.
 - Reconnect to approved tools without replaying decisions. Check mcp,
   reconnect, live-context, catalog-reconnect and effort-refresh. Tool
@@ -76,7 +85,7 @@ provider calls. Full desktop suite for shared test infrastructure or
 unclear scope, PRs, nightly, manual runs and portable ZIP. All 55 scenarios
 passed on ZIP `c649b1d` in 405s. See `tools/build-portable.ps1`.
 
-Push CI passed through `34d15fd`. Check `0eaa5f4` and tool budget. No open PR
+Push CI passed through `0eaa5f4`. Check `7eb85fe` and queued drafts. No open PR
 at last check. Monitor each push and PR feedback. Never wait for CI.
 
 VibeLight ran at `fd16e28` (offset 100 from `7c15d22`). Next due at 150. Recount with `git rev-list --count 7c15d22..HEAD`.
