@@ -57,5 +57,6 @@ export const restoredTurn = z.object({
     mcp: z.string().nullable(), instructions: z.object({ path: z.string(), text: z.string() }).nullable(),
     prompt: z.string(), quotes: z.array(z.string()), files: z.array(attachment),
   }),
+  followUp: z.string(),
   elapsedMs: z.uint32(),
 }) satisfies z.ZodType<RestoredTurn>;

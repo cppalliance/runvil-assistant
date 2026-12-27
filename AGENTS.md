@@ -187,6 +187,41 @@ story, its observable acceptance criteria, the last verified state, the next
 action, open decisions or blockers, and a short ranked list of other outcomes.
 Delete completed work, stale guesses and superseded plans. Git holds the history.
 
+## Main context and three parallel subagents
+
+**The main context orchestrates. Keep three subagents working concurrently
+throughout active development.** Use the existing detached worktrees beside
+this checkout. Each subagent works in its own directory.
+
+| Subagent | Worktree | Usual responsibility |
+| --- | --- | --- |
+| `threads` | `../runvil-assistant-1` | Thread lifetime, recovery and integration tests |
+| `agent_loop` | `../runvil-assistant-2` | Agent loop, inference and plugin behavior |
+| `desktop` | `../runvil-assistant-3` | Webview interactions and Codex UI parity |
+
+1. At startup, after compaction and on every 30-minute heartbeat, check
+   the live roster, assignments, worktree heads and diffs against `todo.md`.
+   Resume active work without duplicating it. Give idle agents follow-up
+   work and replace missing agents. Recheck **when each agent finishes or
+   blocks**, without waiting for the next heartbeat. If capacity prevents
+   three workers, record the blocker and retry as soon as a slot opens.
+2. The main context sets the story, acceptance criteria and shared contracts.
+   Assign each worker a distinct outcome, exclusive paths and focused checks.
+   Keep all three busy with independent tests, diagnosis or preparation for
+   the next story when the current change cannot be split three ways.
+   Record current assignments, evidence, blockers and next steps in `todo.md`.
+3. Workers agree on interfaces directly with each other and alert the main
+   context before changing scope. Report changed paths, checks and remaining
+   risks. Leave edits in the assigned worktree. Only the main context stages,
+   commits, pushes or updates shared tracking files.
+4. The main context reviews each diff, integrates only the assigned changes,
+   runs the combined checks, desktop tests and authorized live diagnostics,
+   then commits and pushes from the main checkout and tracks CI. Sync all
+   three worktrees to each tested commit, preserving in-flight changes.
+   Stop on conflicting edits and reconcile ownership before proceeding.
+
+## Story priorities
+
 After addressing the architectural prerequisites, prioritize Codex agent
 loop parity. **Land one UI feature for every two agent-loop features.**
 When a UI feature gates agent work, deliver it first and count it toward

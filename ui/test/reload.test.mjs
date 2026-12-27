@@ -1,17 +1,22 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { test } from "node:test";
 import { chooseModel, session } from "./desktop.mjs";
 
-test("reloading restores only the pending command decision and keeps the original turn stoppable", {
+test("reload keeps the pending decision and its unsent follow-up without sending either", {
   skip: process.platform !== "win32", timeout: 55000,
 }, async t => {
-  const { fixture, launch } = await session(t);
+  const { fixture, launch, profile } = await session(t);
   const desktop = await launch();
   const { page } = desktop;
   const asks = [];
   const recovered = [];
   const decisions = [];
   const stops = [];
+  const followUps = [];
+  const leaks = [];
+  let loseClear = false;
   await page.routeWebSocket("**/socket", client => {
     const server = client.connectToServer();
     client.onMessage(frame => {
@@ -20,6 +25,13 @@ test("reloading restores only the pending command decision and keeps the origina
       if (command.recover) recovered.push(command.recover);
       if (command.kind === "decide") decisions.push([command.id, command.step, command.decision]);
       if (command.kind === "stop") stops.push(command.id);
+      if (command.kind === "rememberFollowUp") {
+        if (loseClear && command.text === "") {
+          loseClear = false;
+          return Promise.all([client.close(), server.close()]);
+        }
+        followUps.push([command.key, command.text]);
+      } else if (frame.includes("private-follow-up")) leaks.push(command.kind);
       server.send(frame);
     });
   });
@@ -35,6 +47,10 @@ test("reloading restores only the pending command decision and keeps the origina
   const card = page.getByRole("region", { name: "Command approval" });
   const allow = card.getByRole("button", { name: "Allow once" });
   const stop = page.getByRole("button", { name: "Stop", exact: true });
+  const queue = page.getByRole("region", { name: "Queued messages" });
+  const checkStorage = async () => {
+    assert.doesNotMatch(await page.evaluate(() => JSON.stringify([sessionStorage, localStorage])), /private-follow-up/);
+  };
 
   // Each execution leaves a marker in this turn's private file copy.
   await page.locator("#source").setInputFiles({
@@ -48,6 +64,9 @@ test("reloading restores only the pending command decision and keeps the origina
   await card.getByText(first, { exact: true }).waitFor();
   await allow.click();
   await card.getByText(second, { exact: true }).waitFor();
+  const draft = "private-follow-up\n  Keep this line too.\n";
+  await prompt.fill(draft);
+  await checkStorage();
   assert.deepEqual(await page.evaluate(() => JSON.parse(sessionStorage.getItem("runvil.pendingTurn"))), asks[0]);
 
   // Observe between replay frames, before Playwright can query the final card.
@@ -66,7 +85,9 @@ test("reloading restores only the pending command decision and keeps the origina
   await card.getByText(/File copy \/calls\.txt/).waitFor();
   assert.deepEqual(await page.evaluate(() => [...window.offeredCommands]), [second]);
   assert.deepEqual(await page.locator(".question .prompt-text").allTextContents(), ["Run both checks"]);
-  assert.equal(await prompt.inputValue(), "");
+  assert.equal(await prompt.inputValue(), draft);
+  assert.ok(await queue.isHidden());
+  assert.deepEqual(followUps, [[asks[0], draft]]);
   assert.equal(await card.count(), 1);
   assert.equal(fixture.exchanges.length, 1);
   await page.getByText("Ran a command", { exact: true }).click();
@@ -82,26 +103,66 @@ test("reloading restores only the pending command decision and keeps the origina
   fixture.finish(" finished both");
   await answer.getByText("Hello finished both", { exact: true }).waitFor();
   await stop.waitFor({ state: "hidden" });
+  assert.equal(await prompt.inputValue(), draft);
 
   fixture.requestCommands("echo canceled");
   await ask("Check once more");
   await card.getByText("echo canceled", { exact: true }).waitFor();
   assert.match(JSON.stringify(fixture.exchanges[2].messages), /Run both checks.*Hello finished both.*Check once more/);
-  await page.reload();
-  await card.getByText("echo canceled", { exact: true }).waitFor();
+  // Clearing or queuing removes the in-progress text from this turn.
+  for (const action of ["clear", "queue"]) {
+    const text = "private-follow-up " + action;
+    await prompt.fill(text);
+    if (action === "clear") {
+      // Drop just the clear. Rejoining must reconcile the blank composer,
+      // even while the offline UI temporarily offers the prompt for retry.
+      loseClear = true;
+      await prompt.fill("");
+      await page.getByText("Connection lost. The request may have completed.").waitFor();
+      await card.getByText("echo canceled", { exact: true }).waitFor();
+      assert.equal(await prompt.inputValue(), "");
+    } else {
+      await prompt.press("Control+Enter");
+      await queue.getByText(text, { exact: true }).waitFor();
+    }
+    await checkStorage();
+    await page.reload();
+    await card.getByText("echo canceled", { exact: true }).waitFor();
+    assert.equal(await prompt.inputValue(), "");
+    assert.ok(await queue.isHidden());
+    assert.deepEqual(followUps.slice(-2), [[asks[1], text], [asks[1], ""]]);
+  }
   await stop.click();
   await page.getByText("Stopped", { exact: true }).waitFor();
   assert.equal(await prompt.inputValue(), "Check once more");
   assert.equal(await card.count(), 0);
-  assert.equal(asks.length, 2);
+
+  // Stop must keep a restored follow-up ahead of the original retry text.
+  fixture.requestCommands("echo interrupted");
+  await ask("One last check");
+  await card.getByText("echo interrupted", { exact: true }).waitFor();
+  await prompt.fill(draft);
+  await checkStorage();
+  await page.reload();
+  await card.getByText("echo interrupted", { exact: true }).waitFor();
+  assert.equal(await prompt.inputValue(), draft);
+  assert.deepEqual(followUps.at(-1), [asks[2], draft]);
+  await stop.click();
+  await page.getByText("Stopped", { exact: true }).waitFor();
+  assert.equal(await prompt.inputValue(), draft);
+  assert.equal(asks.length, 3);
   assert.equal(asks[1].thread, asks[0].thread);
   assert.notEqual(asks[1].id, asks[0].id);
-  assert.deepEqual(recovered, asks);
+  assert.deepEqual(recovered, [asks[0], asks[1], asks[1], asks[1], asks[2]]);
   assert.deepEqual(decisions, [[asks[0].id, 1, "once"], [asks[0].id, 2, "once"]]);
-  assert.deepEqual(stops, [asks[1].id]);
-  assert.equal(fixture.exchanges.length, 3);
+  assert.deepEqual(stops, [asks[1].id, asks[2].id]);
+  assert.equal(fixture.exchanges.length, 4);
+  assert.deepEqual(leaks, []);
+  for (const { messages } of fixture.exchanges) assert.doesNotMatch(JSON.stringify(messages), /private-follow-up/);
+  await checkStorage();
   assert.equal(await page.evaluate(() => sessionStorage.getItem("runvil.pendingTurn")), null);
   await desktop.close(true);
+  assert.doesNotMatch(await readFile(join(profile, "state", "drafts.json"), "utf8"), /private-follow-up/);
 });
 
 test("a reload recovers a committed reply and leaves a new draft alone", {
@@ -137,8 +198,12 @@ test("a reload recovers a committed reply and leaves a new draft alone", {
   await prompt.fill("Give me the result");
   await prompt.press("Enter");
   await page.locator(".answer").getByText("Hello", { exact: true }).waitFor();
+  await prompt.fill("Replace this earlier text");
   fixture.finish(" **once**");
   await final.promise;
+  // The app has sent the terminal frame, but this window hasn't received
+  // it yet. It can still update its own composer before the reload.
+  await prompt.fill("Last edit before reload");
   await page.reload();
   await prompt.fill("Written during authentication");
   handshake.resolve();
@@ -147,6 +212,7 @@ test("a reload recovers a committed reply and leaves a new draft alone", {
   assert.equal(await prompt.inputValue(), "Written during authentication");
   await recovered.click();
   await page.locator(".answer strong").getByText("once", { exact: true }).waitFor();
+  assert.equal(await prompt.inputValue(), "Last edit before reload");
   assert.equal(await page.locator(".question").count(), 1);
   assert.equal(await page.evaluate(() => sessionStorage.getItem("runvil.pendingTurn")), null);
   assert.equal(asks.length, 1);

@@ -255,6 +255,7 @@ type Pending = Outgoing & {
   started: number;
   view: ReturnType<typeof turn>;
   retryDraft?: boolean;
+  rememberedFollowUp?: string;
   steeringRequest?: string;
   stopping: boolean;
   seen: number;
@@ -672,7 +673,8 @@ prompt.oninput = () => {
     }
   }
   refresh();
-  remember();
+  if (pending && pending.chat === active) rememberFollowUp();
+  else remember();
 };
 
 attach.onclick = () => { fileInput.click(); };
@@ -814,6 +816,7 @@ function submit() {
   delete active.mcp;
   delete active.instructions;
   clearDraft(active);
+  remember();
   transcript.scrollTop = transcript.scrollHeight;
 }
 
@@ -821,8 +824,26 @@ function composerContents(chat: Chat): Outgoing {
   return { prompt: chat.text, files: chat.selection?.files ?? [], quotes: chat.quotes };
 }
 
+function fitsPrompt(text: string) {
+  return new TextEncoder().encode(text).length <= 65536;
+}
+
+// The queued edit and an automatic retry both temporarily occupy the composer.
+// Only the user's own follow-up belongs to the running turn.
+function rememberFollowUp() {
+  if (!pending || !online) return;
+  const { chat, id, rememberedFollowUp, retryDraft } = pending;
+  // A retry temporarily fills an empty composer. Reassert that empty value
+  // on reconnect in case the previous socket lost the user's clear.
+  const value = retryDraft ? "" : chat.queue.editing?.draft.prompt ?? chat.text;
+  const text = fitsPrompt(value) ? value : "";
+  if (text === rememberedFollowUp) return;
+  const key = { thread: chat.id, id };
+  if (transmit({ kind: "rememberFollowUp", key, text })) pending.rememberedFollowUp = text;
+}
+
 function draft(chat: Chat): Outgoing | undefined {
-  if (new TextEncoder().encode(chat.text).length > 65536) {
+  if (!fitsPrompt(chat.text)) {
     prompt.setCustomValidity("Shorten your message to 64 KB or less.");
     prompt.reportValidity();
     return;
@@ -837,7 +858,6 @@ function clearDraft(chat: Chat) {
   showQuotes();
   prompt.value = chat.text = "";
   prompt.setCustomValidity("");
-  remember();
   refresh();
   prompt.focus();
 }
@@ -895,6 +915,7 @@ function queueDraft() {
     return;
   }
   clearDraft(active);
+  rememberFollowUp();
 }
 
 // Keep the queued copy until the loop consumes this exact instruction.
@@ -917,6 +938,7 @@ function steerQueued(message: Outgoing) {
 function nextFollowUp(chat: Chat, resume = false) {
   if (!chat.queue.messages.length) return;
   chat.queue.advance(message => startTurn(chat, message), resume);
+  rememberFollowUp();
   refresh();
 }
 
@@ -941,7 +963,7 @@ function startTurn(
 }
 
 // Sharing the rendering path must never imply sharing the send action.
-function displayTurn(chat: Chat, message: Outgoing, input: TurnInput, elapsedMs = 0) {
+function displayTurn(chat: Chat, message: Outgoing, input: TurnInput, elapsedMs = 0, rememberedFollowUp = "") {
   const { id, model, instructions } = input;
   if (chat === active) markUnread(chat.button, false);
   chat.history.record(message.prompt);
@@ -949,6 +971,7 @@ function displayTurn(chat: Chat, message: Outgoing, input: TurnInput, elapsedMs 
   const view = turn(message, { model, inProject: chat.project !== null, instructions });
   pending = {
     ...message, id, chat, model, usage: chat.usage, effort: chat.effort, started: performance.now() - elapsedMs, view, stopping: false, seen: 0,
+    rememberedFollowUp,
   };
   chat.body.append(view.row);
   if (chat === active) {
@@ -957,12 +980,12 @@ function displayTurn(chat: Chat, message: Outgoing, input: TurnInput, elapsedMs 
   }
 }
 
-function rebuildTurn({ input, elapsedMs }: RestoredTurn): Chat {
+function rebuildTurn({ input, elapsedMs, followUp }: RestoredTurn): Chat {
   const { thread, prompt, quotes, model, effort, project } = input;
   const chat = addChat({ text: prompt, model, effort, project, pinned: false, title: null });
   chat.id = thread;
-  chat.text = "";
-  displayTurn(chat, { prompt, quotes, files: input.files.map(restoredFile) }, input, elapsedMs);
+  chat.text = followUp;
+  displayTurn(chat, { prompt, quotes, files: input.files.map(restoredFile) }, input, elapsedMs, followUp);
   return chat;
 }
 
@@ -1052,6 +1075,7 @@ function resumeTurn(resume: Resume | null) {
   }
   const { chat, view } = pending;
   const follow = chat === active && atBottom() && !find.hasMatch();
+  rememberFollowUp();
   retractRetryDraft(pending);
   // The server streams any missed items and a fresh preview. Keep the
   // completed activity nodes and their disclosure state intact.
@@ -1238,6 +1262,8 @@ function disconnected(state: Offline) {
     deletion.disconnected();
     removeProject.disconnected();
     if (pending) {
+      // The last socket write may have been lost. Sync the composer on rejoin.
+      delete pending.rememberedFollowUp;
       pending.chat.queue.pause(pending.stopping);
       pending.view.activity.suspend();
       pending.retryDraft = restorePrompt(pending);
@@ -1275,6 +1301,7 @@ function recall(event: KeyboardEvent) {
   prompt.value = active.text = text;
   prompt.setSelectionRange(text.length, text.length);
   prompt.setCustomValidity("");
+  rememberFollowUp();
   refresh();
 }
 

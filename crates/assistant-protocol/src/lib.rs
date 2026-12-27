@@ -201,6 +201,8 @@ pub struct TurnInput {
 pub struct RestoredTurn {
     /// Original settings and user input, without provider credentials.
     pub input: TurnInput,
+    /// Unsent composer text held in memory for this turn only.
+    pub follow_up: String,
     /// Time since submission, including any disconnected interval.
     pub elapsed_ms: u32,
 }
@@ -287,6 +289,13 @@ pub enum Command {
     },
     /// Submit a fresh turn.
     Ask(TurnInput),
+    /// Replace the unsent text for recovery without submitting or steering.
+    RememberFollowUp {
+        /// Active thread and turn that own this draft.
+        key: TurnKey,
+        /// Up to 64 KiB of UTF-8 text. Empty clears the draft.
+        text: String,
+    },
     /// Answer a single outstanding approval.
     Decide {
         /// Identifier of the corresponding request or resource.

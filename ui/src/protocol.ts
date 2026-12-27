@@ -207,6 +207,10 @@ export type RestoredTurn = {
  */
 input: TurnInput,
 /**
+ * Unsent composer text held in memory for this turn only.
+ */
+followUp: string,
+/**
  * Time since submission, including any disconnected interval.
  */
 elapsedMs: number, };
@@ -282,7 +286,15 @@ drafts: Drafts, } | { "kind": "delete",
 /**
  * Conversation identifier.
  */
-thread: string, } | { "kind": "ask" } & TurnInput | { "kind": "decide",
+thread: string, } | { "kind": "ask" } & TurnInput | { "kind": "rememberFollowUp",
+/**
+ * Active thread and turn that own this draft.
+ */
+key: TurnKey,
+/**
+ * Up to 64 KiB of UTF-8 text. Empty clears the draft.
+ */
+text: string, } | { "kind": "decide",
 /**
  * Identifier of the corresponding request or resource.
  */

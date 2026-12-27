@@ -4,7 +4,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use assistant_chat::{Catalog, Question};
-use assistant_protocol::{Attachment, Command, Hello, ServerEvent as Event, TurnEvent, TurnInput};
+use assistant_protocol::{
+    Attachment, Command, Hello, ServerEvent as Event, TurnEvent, TurnInput, TurnKey,
+};
 use assistant_threads::{Subscription, Threads};
 use axum::extract::ws::{Message, WebSocket};
 use tokio::sync::{Mutex, watch};
@@ -141,8 +143,8 @@ async fn session(
     catalog: Catalog,
 ) -> Option<()> {
     let hello = authenticate(socket, &token).await?;
-    let mut active = if let Some(key) = hello.recover {
-        chats.lock().await.resume(&key, hello.seen)
+    let mut active = if let Some(key) = &hello.recover {
+        chats.lock().await.resume(key, hello.seen)
     } else {
         None
     };
@@ -153,9 +155,20 @@ async fn session(
         hello.restore && hello.seen == 0,
     )
     .await?;
+    let mut joined = hello.recover.filter(|_| active.is_some());
     let mut inbox = Inbox::new(updates, catalog);
     loop {
         let next = next_command(socket, &mut inbox, &mut active).await?;
+        if let Command::RememberFollowUp { key, text } = next {
+            // The terminal frame can still be in transit. Accept a final edit
+            // from this window only while its turn remains recoverable.
+            if joined.as_ref() == Some(&key)
+                && let Some(turn) = chats.lock().await.resume(&key, 0)
+            {
+                turn.remember_follow_up(&key, text);
+            }
+            continue;
+        }
         if let Command::RenameProject { id, name } = next {
             // Do not change which name identifies a project mid-approval.
             let project = chats
@@ -204,14 +217,20 @@ async fn session(
                 continue;
             }
         };
-        let id = input.id.clone();
+        let key = TurnKey {
+            thread: input.thread.clone(),
+            id: input.id.clone(),
+        };
         let model = inbox
             .catalog
             .settings(input.model.clone(), input.effort.clone());
         let result = chats.lock().await.start(input, model, question);
         match result {
-            Ok(turn) => active = Some(turn),
-            Err(reason) => reject(socket, id, reason).await?,
+            Ok(turn) => {
+                joined = Some(key);
+                active = Some(turn);
+            }
+            Err(reason) => reject(socket, key.id, reason).await?,
         }
     }
 }

@@ -299,10 +299,16 @@ from the running app. The window keeps only two random IDs in session
 storage for this purpose. The server supplies the original prompt, submitted
 copies and activity. You can inspect earlier commands and answer the current
 approval or press **Stop**. A reply completed during the reload also returns.
-The model keeps the same chat history for follow-ups. The reloaded page
-shows only the recovered turn. Earlier transcript rows, queued messages and
-unsaved edits in that chat do not survive a page reload. Closing the app
-ends the session.
+The model keeps the same chat history for follow-ups. If you start typing
+while the turn is running, the app also keeps up to 64 KiB of unsent text
+in memory for that turn. Reload restores the last text received by the app
+without sending it to the model. Clearing or queuing the text clears this
+copy. **Stop** keeps your follow-up in the composer.
+
+The reloaded page shows only the recovered turn. Earlier transcript rows,
+queued messages, unsent attachments and quotes, and edits made while
+disconnected that never reached the app are lost. Closing the app ends
+the session.
 
 Use **+**, drop files on the chat, or paste files into the composer.
 Select up to eight files together or in batches. Text files must use UTF-8,

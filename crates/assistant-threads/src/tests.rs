@@ -63,6 +63,35 @@ async fn only_the_latest_turn_replays_but_each_chat_remembers_all_submitted_ids(
     assert!(idle.upgrade().is_none());
 }
 
+#[tokio::test]
+async fn follow_up_is_bounded_and_stays_with_the_turn_after_a_missed_terminal() {
+    let mut threads = Threads::default();
+    let turn = key("chat", "1");
+    let mut window = start(&mut threads, turn.clone()).unwrap();
+    let limit = "β".repeat(32 * 1024);
+    window.remember_follow_up(&turn, limit.clone());
+    window.remember_follow_up(&turn, format!("{limit}x"));
+    window.remember_follow_up(&key("other", "1"), "wrong thread".into());
+    window.remember_follow_up(&key("chat", "2"), "wrong turn".into());
+    assert!(matches!(
+        &*window.next().await.unwrap(),
+        TurnEvent::Failed { .. }
+    ));
+    drop(window);
+
+    let replay = threads.resume(&turn, 0).unwrap();
+    assert_eq!(replay.restore().follow_up, limit);
+    assert_eq!(replay.status().through, 1);
+    let other = threads.resume(&turn, 0).unwrap();
+    replay.remember_follow_up(&turn, String::new());
+    assert_eq!(other.restore().follow_up, "");
+
+    let next = start(&mut threads, key("chat", "2")).unwrap();
+    replay.remember_follow_up(&turn, "late edit".into());
+    assert_eq!(next.restore().follow_up, "");
+    threads.shutdown().await;
+}
+
 // Drive the same turn task with a suspended model and explicit activity.
 fn running() -> (Threads, mpsc::Sender<Activity>, mpsc::Receiver<Steering>) {
     running_with(|_| pending())
@@ -99,6 +128,7 @@ where
     let mut threads = Threads::default();
     threads.latest = Some(Turn {
         input: Arc::new(request),
+        follow_up: watch::Sender::new(String::new()),
         started: Instant::now(),
         feed,
         control,
@@ -370,7 +400,7 @@ async fn reconnect_replays_a_running_tool_without_reopening_its_review() {
 #[tokio::test]
 async fn reload_rebuilds_the_original_input_and_only_the_second_review_is_live() {
     timeout(Duration::from_secs(2), async {
-        let (mut threads, tx, _) = running();
+        let (mut threads, tx, mut steering) = running();
         let turn = key("chat", "turn");
         let mut window = threads.resume(&turn, 0).unwrap();
         let first = review(&tx, 1);
@@ -391,6 +421,8 @@ async fn reload_rebuilds_the_original_input_and_only_the_second_review_is_live()
         window.next().await.unwrap();
         let second = review(&tx, 2);
         window.next().await.unwrap();
+        let draft = "  Unsent follow-up\nnext line  ";
+        window.remember_follow_up(&turn, draft.into());
         drop(window);
 
         let mut restored = threads.resume(&turn, 0).unwrap();
@@ -398,6 +430,7 @@ async fn reload_rebuilds_the_original_input_and_only_the_second_review_is_live()
         assert_eq!((status.through, status.approval), (4, Some(2)));
         let snapshot = restored.restore();
         assert_eq!(snapshot.input.prompt, "Inspect my copy");
+        assert_eq!(snapshot.follow_up, draft);
         assert!(matches!(snapshot.input.files.as_slice(), [
             Attachment::ToolFile { name, text }
         ] if name == "notes.txt" && text == "original copy"));
@@ -410,6 +443,7 @@ async fn reload_rebuilds_the_original_input_and_only_the_second_review_is_live()
         restored.decide("turn", 1, Decision::Once).await;
         restored.decide("turn", 2, Decision::Deny).await;
         assert!(!second.await.unwrap());
+        assert!(steering.try_recv().is_err());
         let status = restored.status();
         assert_eq!((status.through, status.approval), (4, None));
         threads.shutdown().await;

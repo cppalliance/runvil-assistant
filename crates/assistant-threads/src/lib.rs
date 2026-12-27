@@ -38,6 +38,7 @@ struct Thread {
 
 struct Turn {
     input: Arc<TurnInput>,
+    follow_up: watch::Sender<String>,
     started: Instant,
     feed: watch::Receiver<Timeline>,
     control: mpsc::Sender<Control>,
@@ -59,6 +60,7 @@ enum Control {
 /// A window's view of one specific turn. Safe to drop and resume.
 pub struct Subscription {
     input: Arc<TurnInput>,
+    follow_up: watch::Sender<String>,
     started: Instant,
     cursor: Cursor,
     control: mpsc::Sender<Control>,
@@ -111,6 +113,7 @@ impl Threads {
         });
         let turn = Turn {
             input: Arc::new(input),
+            follow_up: watch::Sender::new(String::new()),
             started,
             feed,
             control,
@@ -170,6 +173,7 @@ impl Turn {
         }
         Some(Subscription {
             input: Arc::clone(&self.input),
+            follow_up: self.follow_up.clone(),
             started: self.started,
             cursor: Cursor::open(&self.feed, seen)?,
             control: self.control.clone(),
@@ -184,12 +188,22 @@ impl Subscription {
         self.cursor.status(&self.input.id)
     }
 
-    /// Copy this turn's original input for a reloaded window. The replay
+    /// Replace the unsent composer text for this turn in memory. Empty text
+    /// clears it. Ignore a different turn or more than 64 KiB of UTF-8.
+    /// The draft stays separate from inference, approvals and replay events.
+    pub fn remember_follow_up(&self, key: &TurnKey, text: String) {
+        if matches_turn(&self.input, key) && text.len() <= 64 * 1024 {
+            self.follow_up.send_replace(text);
+        }
+    }
+
+    /// Copy the original input and unsent draft for a reloaded window. The replay
     /// cursor stays in place and the model receives no new request.
     #[must_use]
     pub fn restore(&self) -> Box<RestoredTurn> {
         Box::new(RestoredTurn {
             input: self.input.as_ref().clone(),
+            follow_up: self.follow_up.borrow().clone(),
             elapsed_ms: u32::try_from(self.started.elapsed().as_millis()).unwrap_or(u32::MAX),
         })
     }
