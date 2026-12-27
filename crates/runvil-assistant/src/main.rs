@@ -10,27 +10,51 @@ use assistant_server::Server;
 use tauri::{WebviewUrl, WebviewWindowBuilder, async_runtime};
 use tokio::sync::oneshot;
 
+type Failure = Box<dyn Error>;
+
+#[derive(Debug)]
+enum Problem {
+    Startup(Failure),
+    Shutdown(Failure),
+}
+
+impl Problem {
+    fn message(&self) -> String {
+        match self {
+            Self::Startup(error) => format!(
+                "Could not open Runvil Assistant.\n\n{error}\n\nClose this message and try launching again."
+            ),
+            Self::Shutdown(error) => {
+                format!("Runvil Assistant could not stop its local server cleanly.\n\n{error}")
+            }
+        }
+    }
+}
+
 fn main() -> ExitCode {
     if let Err(error) = launch() {
+        eprintln!("{}", error.message());
         rfd::MessageDialog::new()
             .set_title("Runvil Assistant")
             .set_level(rfd::MessageLevel::Error)
-            .set_description(format!("Could not open Runvil Assistant.\n\n{error}\n\nClose this message and try launching again."))
+            .set_description(error.message())
             .show();
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS
 }
 
-fn launch() -> Result<(), Box<dyn Error>> {
-    let server = async_runtime::block_on(Server::bind())?;
-    let url = tauri::Url::parse(&server.origin())?;
+fn launch() -> Result<(), Problem> {
+    let app = tauri::Builder::default()
+        .build(tauri::generate_context!())
+        .map_err(|e| Problem::Startup(e.into()))?;
+    let server = async_runtime::block_on(Server::bind()).map_err(|e| Problem::Startup(e.into()))?;
+    let url = tauri::Url::parse(&server.origin()).map_err(|e| Problem::Startup(e.into()))?;
     let (stop, stopped) = oneshot::channel();
     let serving = async_runtime::spawn(server.serve(async move {
         let _ = stopped.await;
     }));
 
-    let app = tauri::Builder::default().build(tauri::generate_context!())?;
     let window = WebviewWindowBuilder::new(&app, "main", WebviewUrl::External(url.clone()))
         .title("Runvil Assistant")
         .inner_size(1160.0, 800.0)
@@ -42,9 +66,30 @@ fn launch() -> Result<(), Box<dyn Error>> {
         app.run_return(|_, _| {});
     }
     let _ = stop.send(());
-    async_runtime::block_on(async {
-        tokio::time::timeout(Duration::from_secs(3), serving).await
-    })???;
-    window?;
-    Ok(())
+    let cleanup = async_runtime::block_on(async {
+        let server = tokio::time::timeout(Duration::from_secs(3), serving).await?;
+        server??;
+        Ok::<_, Failure>(())
+    });
+    outcome(window.map(|_| ()).map_err(Into::into), cleanup)
+}
+
+fn outcome(window: Result<(), Failure>, cleanup: Result<(), Failure>) -> Result<(), Problem> {
+    window.map_err(Problem::Startup)?;
+    cleanup.map_err(Problem::Shutdown)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn report_the_failure_the_user_encountered() {
+        let failed = outcome(Err("window".into()), Err("cleanup".into())).unwrap_err();
+        assert!(failed.message().contains("window"));
+        assert!(!failed.message().contains("cleanup"));
+        let late = outcome(Ok(()), Err("timed out".into())).unwrap_err();
+        assert!(late.message().contains("could not stop"));
+        assert!(!late.message().contains("Could not open"));
+    }
 }

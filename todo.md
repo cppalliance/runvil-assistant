@@ -13,14 +13,15 @@ let the user recover. Exercise the path with a local test provider only.
 
 ## Where to resume
 
-The Windows desktop launches, switches between in-memory drafts and
-reconnects after a socket failure. Rust integration and the real WebView2
-interaction tests passed. See README.md for commands. First push starts CI.
-Check GitHub Actions and PR feedback after each commit.
+The Windows desktop launches and switches in-memory drafts. Shutdown waits
+for upgraded handlers and distinguishes startup errors. Local Rust checks
+and the real WebView2 test passed. See README.md for commands. The first CI
+run failed to reach WebView2. Verify the runner runtime setup on the next push.
+Check Actions and PR feedback after each commit.
 
-VibeLight is due immediately after the first crate commit (root), then
-at root + 50 commits, + 100, etc. Run cargo vibelight and the companion
-at ../vibelight/tools/vibelight.md. Commit the config and ignore rules.
+VibeLight reviewed both outlines at 7c15d22. Next run at 50 commits after
+7c15d22 (commit 51), then every 50. The first exchange uses a literal
+readiness token. Generate the TypeScript protocol from Rust as part of chat.
 
 Start with runvil-client Model::infer and runvil-keys KeyStore::open_default
 in the runvil-core repository under crates-client. Inspect the corresponding

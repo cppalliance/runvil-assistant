@@ -2,6 +2,7 @@
 
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
+use std::time::Duration;
 
 use axum::extract::{Request, WebSocketUpgrade, ws::Message};
 use axum::http::{HeaderValue, StatusCode, header};
@@ -11,6 +12,9 @@ use tokio::net::TcpListener;
 use tokio::sync::watch;
 
 use crate::assets;
+
+const SOCKET_PATH: &str = "/socket";
+const WRITE_LIMIT: Duration = Duration::from_millis(750);
 
 /// A reserved loopback address for one desktop session.
 pub struct Server {
@@ -35,7 +39,8 @@ impl Server {
         format!("http://{}", self.address)
     }
 
-    /// Serve the window until shutdown resolves, closing open sockets on exit.
+    /// Serve until shutdown, then wait for local socket handlers to finish.
+    /// Slow peers can miss the best-effort close frame.
     ///
     /// # Errors
     /// Returns an I/O error if the HTTP server fails.
@@ -45,9 +50,9 @@ impl Server {
     ) -> io::Result<()> {
         let host = self.address.to_string();
         let origin = self.origin();
-        let (stop, stopped) = watch::channel(());
+        let (stop, stopped) = watch::channel(false);
         let app = assets::routes()
-            .route("/socket", routing::get(move |ws: WebSocketUpgrade| async move {
+            .route(SOCKET_PATH, routing::get(move |ws: WebSocketUpgrade| async move {
                 ws.max_message_size(4096).max_frame_size(4096)
                     .on_upgrade(move |socket| connected(socket, stopped))
             }))
@@ -67,13 +72,19 @@ impl Server {
                     Ok(res)
                 }
             }));
-        axum::serve(self.listener, app)
-            .with_graceful_shutdown(async move {
-                shutdown.await;
-                drop(stop);
-            })
-            .await
+        let result = axum::serve(self.listener, app)
+            .with_graceful_shutdown(shutdown)
+            .await;
+        drain(stop).await;
+        result
     }
+}
+
+// Upgraded connections outlive Axum's HTTP drain. Each holds a receiver
+// until the socket handler exits, even while its final write is pending.
+async fn drain(stop: watch::Sender<bool>) {
+    stop.send_replace(true);
+    stop.closed().await;
 }
 
 fn permitted(req: &Request, host: &str, origin: &str) -> bool {
@@ -82,18 +93,21 @@ fn permitted(req: &Request, host: &str, origin: &str) -> bool {
         && headers
             .get("sec-fetch-site")
             .is_none_or(|h| h != "cross-site")
-        && (req.uri().path() != "/socket"
+        && (req.uri().path() != SOCKET_PATH
             || headers.get(header::ORIGIN).is_some_and(|h| h == origin))
 }
 
-async fn connected(mut socket: axum::extract::ws::WebSocket, mut stopped: watch::Receiver<()>) {
-    if socket.send(Message::Text("ready".into())).await.is_err() {
+async fn connected(mut socket: axum::extract::ws::WebSocket, mut stopped: watch::Receiver<bool>) {
+    if !matches!(
+        tokio::time::timeout(WRITE_LIMIT, socket.send(Message::Text("ready".into()))).await,
+        Ok(Ok(()))
+    ) {
         return;
     }
     loop {
         tokio::select! {
             _ = stopped.changed() => {
-                let _ = socket.send(Message::Close(None)).await;
+                let _ = tokio::time::timeout(WRITE_LIMIT, socket.send(Message::Close(None))).await;
                 break;
             }
             incoming = socket.recv() => match incoming {
@@ -101,5 +115,23 @@ async fn connected(mut socket: axum::extract::ws::WebSocket, mut stopped: watch:
                 _ => break,
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn shutdown_waits_for_the_last_socket() {
+        let (stop, mut socket) = watch::channel(false);
+        let second = socket.clone();
+        let task = tokio::spawn(drain(stop));
+        socket.changed().await.unwrap();
+        assert!(*socket.borrow_and_update());
+        drop(socket);
+        assert!(!task.is_finished());
+        drop(second);
+        task.await.unwrap();
     }
 }
