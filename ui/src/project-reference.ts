@@ -1,6 +1,9 @@
 // Suggestions and sent messages use the same escaping, including literal
 // spaces in the path, which ordinary Markdown links cannot represent.
-export function projectReference(path: string): { name: string; icon: string; markdown: string } {
+type Reference = { name: string; icon: string; markdown: string };
+type Match = Reference & { index: number; labelEnd: number; path: string };
+
+export function projectReference(path: string): Reference {
   const name = path.slice(path.lastIndexOf("/") + 1);
   const source = /\.(rs|[cm]?[jt]sx?|py|rb|go|java|c|cpp|h|hpp|sh)$/iu.test(name);
   const title = name.replaceAll("[", "\\[").replaceAll("]", "\\]").replaceAll("\\](", "\\]\\(");
@@ -37,7 +40,7 @@ export function disableReferences(root: HTMLElement): void {
 }
 
 // The draft and sent prompt must recognize exactly the same paths.
-export function* projectReferences(prompt: string) {
+export function* projectReferences(prompt: string): Generator<Match, void> {
   const reference = /(?<![!\\])\[(?:\\.|[^[\]\\\r\n])+\]\((\/project\/(?:\\\)|[^)\\:\p{Cc}])+)\)/gu;
   for (const match of prompt.matchAll(reference)) {
     const href = match[1];

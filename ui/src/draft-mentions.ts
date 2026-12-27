@@ -6,7 +6,10 @@ type ValueRange = AbstractRange & { getClientRects(): DOMRectList; disconnect():
 type Editor = HTMLTextAreaElement & { createValueRange?: (start: number, end: number) => ValueRange };
 type Mention = { path: string; range: ValueRange; button: HTMLButtonElement };
 
-export function draftMentions(prompt: Editor) {
+export function draftMentions(prompt: Editor): {
+  owns: (button: HTMLButtonElement) => boolean;
+  sync: (current: object | undefined) => void;
+} | undefined {
   const create = prompt.createValueRange?.bind(prompt);
   if (!create) return;
   // These are the keyboard and screen reader targets for the highlighted

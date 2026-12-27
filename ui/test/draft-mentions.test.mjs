@@ -15,6 +15,7 @@ test("open a draft mention inline without sharing the file or replacing the edit
   const draft = prefix + "[" + name + "](/project/docs/release notes (v2\\).txt) ";
   await mkdir(join(root, "docs"), { recursive: true });
   await writeFile(join(root, "docs", name), "Local preview only");
+  await writeFile(join(root, "other.txt"), "Opened from Files");
   await mkdir(join(profile, "state"));
   await writeFile(join(profile, "state", "drafts.json"), JSON.stringify({
     projects: [{ id: "demo", name: "Runvil", path: toNamespacedPath(root) }], selected: 0,
@@ -106,11 +107,29 @@ test("open a draft mention inline without sharing the file or replacing the edit
   await prompt.fill("[other.txt](" + path + ") [x](/project/../x)");
   assert.ok(await panel.isHidden());
   assert.equal(await page.locator(".composer").getByRole("link").count(), 0);
+  assert.deepEqual(effects, [["previewFile", path], ["previewFile", path]]);
+
+  // After Back, the draft link no longer owns the file opened from the tree.
+  effects.length = 0;
+  await prompt.fill(draft);
+  await link.press("Enter");
+  await panel.getByText("Local preview only", { exact: true }).waitFor();
+  await panel.getByRole("button", { name: "Back to Files" }).click();
+  await panel.getByRole("treeitem", { name: "other.txt", exact: true }).click();
+  const other = panel.getByText("Opened from Files", { exact: true });
+  await other.waitFor();
+  assert.equal(await link.getAttribute("aria-expanded"), "false");
+  await prompt.fill("Keep this draft");
+  assert.equal(await link.count(), 0);
+  assert.ok(await other.isVisible());
+  await other.press("Escape");
+  assert.ok(await focused(page.locator("#toggle-panel")));
+
   await prompt.fill(draft);
   await prompt.press("Control+n");
   await prompt.fill(draft);
   assert.equal(await link.count(), 0);
-  assert.deepEqual(effects, [["previewFile", path], ["previewFile", path]]);
+  assert.deepEqual(effects, [["previewFile", path], ["listFolder", "/project"], ["previewFile", "/project/other.txt"]]);
   assert.equal(fixture.exchanges.length, 0);
   await desktop.close(true);
 });

@@ -1,24 +1,18 @@
 import { draftMentions } from "./draft-mentions";
 import { copyNotice } from "./clipboard";
-import type { FileSearch } from "./file-search";
 import type { findInView } from "./find";
 import { goToLine } from "./go-to-line";
 import { renderDiff } from "./diff-preview";
 import { renderMarkdown } from "./markdown";
 import { menuNavigation } from "./menus";
-import type { projectFiles } from "./project-files";
+import { projectBrowser, type ProjectWorkspace } from "./project-browser";
 import { referencePath } from "./project-reference";
 import type { Instructions } from "./protocol";
-import { projectTree } from "./project-tree";
 
 // A text attachment always opens the exact snapshot shown on its chip.
 // Never resolve the provider-facing path against the local machine.
 type Snapshot = { name: string; text: string };
-type ProjectPanel = {
-  files: ReturnType<typeof projectFiles>;
-  search: (project: string) => FileSearch;
-  project: () => string | null;
-  addToChat: (path: string) => void;
+type ProjectPanel = ProjectWorkspace & {
   canShare: () => boolean;
   share: (instructions: Instructions) => void;
 };
@@ -70,7 +64,19 @@ export function fileViewer(
   const { project } = workspace;
   const showFile = fileOptions(panel, source, preview, chat, clearView, workspace);
   const content = () => source.hidden ? preview : source;
-  const browser = projectBrowser(panel, title, workspace, showFile, content);
+  let owner: HTMLButtonElement | undefined;
+  let returnTo: HTMLElement = trigger;
+  function unlink() {
+    owner?.setAttribute("aria-expanded", "false");
+    owner = undefined;
+  }
+  function link(button: HTMLButtonElement) {
+    unlink();
+    owner = returnTo = button;
+  }
+  // Back and Reveal transfer ownership to Files. Keep the original link
+  // only for Escape, so editing the draft cannot dismiss a different file.
+  const browser = projectBrowser(panel, title, workspace, { showFile, content, onBrowse: unlink });
   const focusFile = () => { (browser.control() ?? content()).focus({ preventScroll: true }); };
   // Opening the Edit menu temporarily moves focus out of either pane.
   let focused = false;
@@ -78,7 +84,6 @@ export function fileViewer(
   main.addEventListener("focusin", () => { focused = false; });
   sidebar.addEventListener("focusin", () => { focused = false; });
   const overlay = matchMedia("(width < 940px)");
-  let owner: HTMLButtonElement | undefined;
   // Selection changes rebuild all draft chips. Match the original snapshot,
   // never a filename or path. History must not keep removed files alive.
   const closed = new WeakMap<ViewerChat, WeakRef<Snapshot>[]>();
@@ -100,25 +105,24 @@ export function fileViewer(
     browser.release();
     showFile();
     title.textContent = "";
-    const previous = owner;
     const current = chat();
-    const file = previous && snapshots.get(previous);
+    const file = owner && snapshots.get(owner);
     if (restore && current && file) {
       const history = closed.get(current) ?? [];
       history.push(new WeakRef(file));
       closed.set(current, history.slice(-25));
     }
-    previous?.setAttribute("aria-expanded", "false");
-    owner = undefined;
+    unlink();
     display(false);
-    if (restore) (previous ?? trigger).focus({ preventScroll: true });
+    if (restore) returnTo.focus({ preventScroll: true });
+    returnTo = trigger;
   };
   // Temporarily hiding a tab keeps its DOM, including the scroll offsets.
   const collapse = () => {
     const restore = panel.contains(document.activeElement);
     clearView();
     display(false);
-    if (restore) (owner ?? trigger).focus({ preventScroll: true });
+    if (restore) returnTo.focus({ preventScroll: true });
   };
   const toggle = () => {
     if (!owner && !browser.active()) {
@@ -148,9 +152,8 @@ export function fileViewer(
     const file = snapshots.get(button);
     if (!file) return;
     if (owner !== button) {
-      owner?.setAttribute("aria-expanded", "false");
       browser.release();
-      owner = button;
+      link(button);
       title.textContent = file.name;
       display(true);
       showFile(file);
@@ -170,9 +173,8 @@ export function fileViewer(
     const id = project();
     const current = chat();
     if (!id || current?.project !== id || (!current.body.contains(button) && !mentions?.owns(button))) return;
-    owner?.setAttribute("aria-expanded", "false");
     if (browser.active() !== id) browser.release();
-    owner = button;
+    link(button);
     browser.start(id, path);
     display(true);
     focusFile();
@@ -200,6 +202,7 @@ export function fileViewer(
     sync() {
       const current = chat();
       mentions?.sync(current?.project ? current : undefined);
+      if (!returnTo.isConnected) returnTo = trigger;
       if ((owner && !owner.isConnected) || (browser.active() && browser.active() !== project())) closeTab(false);
       trigger.hidden = !owner && !project();
     },
@@ -282,96 +285,5 @@ function fileOptions(
     if (!file) source.hidden = true;
     source.scrollTo(0, 0);
     preview.scrollTo(0, 0);
-  };
-}
-
-function projectBrowser(
-  panel: HTMLElement, title: HTMLElement, workspace: ProjectPanel,
-  showFile: (file?: Snapshot, path?: string) => void, content: () => HTMLElement,
-) {
-  const { files } = workspace;
-  const back = panel.querySelector<HTMLButtonElement>("#back-to-files");
-  const reveal = panel.querySelector<HTMLButtonElement>("#reveal-in-tree");
-  const tree = panel.querySelector<HTMLElement>("#project-files");
-  const status = panel.querySelector<HTMLElement>("#file-loading");
-  if (!back || !reveal || !tree || !status) throw new Error("Missing Files panel");
-  let project: string | undefined;
-  let browser: ReturnType<typeof projectTree> | undefined;
-  let request: object | undefined;
-
-  const control = () => {
-    if (!tree.hidden) return tree.querySelector<HTMLElement>('[tabindex="0"]:not([hidden] *)') ?? tree.querySelector("input");
-    if (!status.hidden) return back;
-    return undefined;
-  };
-  const reset = () => {
-    request = undefined;
-    status.hidden = back.hidden = reveal.hidden = true;
-    reveal.onclick = null;
-    status.textContent = "";
-    title.removeAttribute("title");
-    showFile();
-  };
-  const browse = (id: string) => {
-    reset();
-    title.textContent = "Files";
-    tree.hidden = false;
-    // Opening a sent reference needs only the chosen file. List the root
-    // when the user asks to browse, retaining any expanded folders.
-    return browser ??= projectTree(
-      tree, path => files.list(id, path), workspace.search(id), path => { void open(id, path); },
-      path => {
-        if (!panel.hidden && !tree.hidden && id === workspace.project()) workspace.addToChat(path);
-      },
-    );
-  };
-  back.onclick = () => {
-    if (!project) return;
-    browse(project);
-    control()?.focus({ preventScroll: true });
-  };
-  const open = async (id: string, path: string) => {
-    reset();
-    const current = {};
-    request = current;
-    tree.hidden = true;
-    back.hidden = status.hidden = false;
-    const name = path.slice(path.lastIndexOf("/") + 1);
-    title.textContent = name;
-    title.title = path;
-    status.textContent = "Loading…";
-    back.focus();
-    try {
-      const text = await files.preview(id, path);
-      if (request !== current) return;
-      status.textContent = "";
-      status.hidden = true;
-      showFile({ name, text }, path);
-      reveal.hidden = false;
-      reveal.onclick = () => {
-        if (request === current && !panel.hidden && workspace.project() === id) void browse(id).reveal(path);
-      };
-      if (!panel.hidden && document.activeElement === back) content().focus({ preventScroll: true });
-    } catch (error) {
-      if (request === current) status.textContent = error instanceof Error ? error.message : "Unable to preview this file.";
-    }
-  };
-  return {
-    active: () => project,
-    control,
-    start(id: string, path?: string) {
-      project = id;
-      if (path === undefined) browse(id);
-      else void open(id, path);
-    },
-    release() {
-      if (!project) return;
-      project = undefined;
-      browser?.dispose();
-      browser = undefined;
-      tree.hidden = true;
-      reset();
-      files.cancel();
-    },
   };
 }

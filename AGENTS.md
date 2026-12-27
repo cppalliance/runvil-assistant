@@ -3,55 +3,37 @@ description: Design and review software from the caller's perspective.
 alwaysApply: true
 ---
 
-# Design: start with what the user writes or does
+# Design Principles: start with what the user writes or does
 
-Use this section when designing a feature or public API, writing or implementing a plan, or writing or changing code.
+Start with a real task. Show the caller's code or user actions, state the expected result and work backward to the smallest interface that delivers it. Require a concrete need from practice for every addition; symmetry and hypothetical callers fall short.
 
-For a public API, show the code a caller would write. For a user-facing feature, walk through the interaction. State the expected result, then work backward to the smallest change that delivers it. Justify each addition by a concrete need in the example.
+- Judge simplicity by what the caller must know, decide and get right. One function can still force every caller through a fragile sequence.
+- Make the common, safe action shortest. Ship only what callers use today, shaped so a likely next need stays a small edit. Give different promises or destructive actions distinct names, like opening a store versus creating a temporary one.
+- Prevent mistakes through the interface. Rule out invalid states with types, validate untrusted input at each boundary into a type downstream code can trust, and either return a typed outcome or expose any state needed to check a precondition.
+- Give each decision one owner. Enforce shared rules inside the module; when applications make different promises, let them choose the policy and have the module apply it. Keep one policy's code together so it changes in one place.
+- Make results and identifiers compose into the next call, including across retries, restarts or processes when needed. Solve repeated conversions, cleanup and recovery once.
+- Promise only what callers need so internals stay free to change. Define what stays true after every outcome: on failure, timeout or cancellation, state what may have changed, what stays usable and when retry is safe.
 
-Judge simplicity by what the caller must know, decide and get right. A single function can still force every caller to learn a complicated procedure.
+# How to discover design defects
 
-- Hide difficult work behind a clear operation. Solve shared problems such as validation, cleanup and recovery once.
-- Give each decision an owner. If every caller must follow the same rule, enforce it inside the module. When applications make different promises to users, let them choose the policy and let the module carry it out.
-- Use names, types and defaults that guide the caller. Preserve meaningful choices: opening a persistent store and creating a temporary one deserve distinct names.
-- Make results compose. Follow one value into the next operation and remove conversions, error translations and lifetime rules the caller needlessly manages.
-- Define what success and failure mean, what may already have changed and when a retry is safe.
-- Keep related decisions together. A maintainer should be able to change one policy by understanding a small part of the program.
+Do Steps 1-3 as working analysis, then write only Step 4's report (or, for an unbuilt draft, fold earned fixes into the design and note what the check caught plus open questions).
 
-# Review from the caller's perspective
+1. **Get a fresh reader.** Start a new subagent with a clean context, sending only a realistic task and what callers see: public declarations, referenced types, docs, examples or screens. Hold implementation, existing callers, tests, warnings and your hypotheses for Step 2 (in one session, predict from that written surface alone before reading private code or tests). Prompt the reader:
 
-Use this section when reviewing a library, public API, proposed interface or software architecture, or evaluating a refactoring.
+   > Use only the supplied material; do not read files, search or run tools. Walk through finishing the task, recovering from failure and handling one plausible requirement change, using scenarios from the task when given or choosing realistic ones if left open. Show exact calls or actions, expected results and next steps. Where you hesitate, state the question, your first answer and what in the material or its gaps suggested it. Stop before proposing fixes.
 
-How much can a caller accomplish, and how little must they know to do it correctly?
+2. **Compare with the evidence.** Check the reader's predictions and held-back warnings or hypotheses against documented promises, existing callers, tests and the implementation or intended design. Distinguish documented guarantees, relied-on behavior omitted from docs, incidental details of today's code, active defects and open questions. Focus on surprises and gaps that hurt a caller or block a likely change.
 
-## Try it before reading the implementation
+3. **Trace to causes.** Group related symptoms under the decision behind them and keep independent issues separate. Follow values across calls to spot repeated conversions, hidden rules or split policy. Change one policy or representation on paper to see which callers and tests move together and who should own it. Note where an interface trap or split policy breeds caller mistakes or bugs, and where code or docs break a sound contract.
 
-Start with public declarations, comments and examples. Set aside private code and automated warnings. State the responsibility in one sentence and name the decisions the interface makes for callers.
-
-Walk through a routine task, recovery from a failure and a plausible change in requirements. Use real examples where possible. Predict which operation to choose, what it requires, what each result means and what to do next.
-
-Before looking inside, record the exact question and your first answer. For example: “If the save times out, is it safe to retry?” Keep the prediction even when it proves wrong.
-
-## Check the evidence
-
-Compare your predictions with the implementation, tests and actual callers. Distinguish documented guarantees from incidental behavior. State where the evidence ends.
-
-- Which names or choices confuse callers? Which hidden rules must they discover?
-- Follow one value across a boundary. What conversions, cleanup or error handling do callers repeat?
-- Change one policy. Which callers and tests must change together, and who should own that decision?
-
-Look for one cause behind recurring problems. Test your explanation against the most demanding caller and the strongest reason to keep the current design.
-
-## Recommend changes
-
-Compare designs on the same tasks. Rank findings by mistakes prevented, work saved and migration cost. For each, cite the obstacle in source, name the exact change, show the improved caller example, explain the tradeoff and give a verification test. Keep the current design when the benefit falls short of the cost.
+4. **Weigh the smallest fix.** Try existing operations or clearer docs before adding surface, and check that any new promise keeps needed representation changes free. Rank findings that earn a change by mistakes prevented, work saved and migration cost. Cite the evidence and state either the exact change and its new or existing verification test, or the missing evidence needed to choose a fix; show before-and-after caller code when call sites change, and when signatures or behavior change, check for silent meaning shifts in existing callers and weigh the tradeoff against today's design. End with what stays unchanged (including incidental behavior left unpromised) and why, plus open questions.
 
 # Runvil Assistant
 
 This is the permanent design document. **Never edit it during project work.**
 Keep decisions in progress, priorities and handoffs in the tracked root
 `todo.md`. The design and review rules above are copied verbatim from
-`design-and-review.mdc`. Apply them to **every interface** in every language,
+`api-design-rulebook.md`. Apply them to **every interface** in every language,
 including Rust, TypeScript, plugins, protocols, build tools and the GUI.
 
 ## Highest priority — Codex harness architecture
@@ -421,6 +403,6 @@ Track the last reviewed commit and next due point in `todo.md`. Commit
 and reports local. Verify findings against callers and tests before acting.
 
 The design sources in the parent workspace are
-`../.cursor/rules/design-and-review.mdc`,
-`../tools-public/exhibits/what-to-steal/compare-spa-crate-server-idioms.md`
+`../tools-public/rulebooks/api-design-rulebook.md`,
+`../tools-public/rulebooks/spa-server-rulebook.md`
 and the Rust, TypeScript and HTML/CSS rulebooks in `../tools-public/rulebooks/`.

@@ -111,6 +111,10 @@ case-sensitive matches. Press **Enter** to preview the first result or
 **Down** to choose another. **Clear file filter** or **Escape** returns
 to the expanded folders. Starting an **@** search cancels a pending filter.
 
+While previewing a draft mention, deleting the link closes its preview.
+After returning to Files, you can edit that link without closing another
+file. Escape returns to the original link if it still exists.
+
 In a project file preview, select **Reveal open file in tree** to clear
 the filter, expand the folders leading to the file and focus it. Use
 **Back to Files** to keep the filter and return to the results. Neither
@@ -915,6 +919,10 @@ cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 cargo test --locked --workspace --all-features
 npm test --prefix ui -- paste
 ```
+
+The UI check includes a 300-line limit for handwritten TypeScript modules.
+Reduce existing allowances in `ui/unit/check-size.mjs` as you split each
+feature. Rust generates `protocol.ts`, which is excluded from this check.
 
 Choose the desktop suites that cover the change. For example, `paste`
 checks long clipboard text, `files` checks on-request sharing,

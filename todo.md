@@ -3,12 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — explain how to restore file tools for older projects
+## Next story — bound automatic retries and enforce complete socket decoding
 
-Show a direct rename hint before Send. Keep it through a failed rename
-and clear it on success. -3/target/rename-busy.patch and legacy-hint/
-legacy-hint.patch. Derive Project.needsRename in Rust, never persist it.
-Update the wire assertion in assistant-server/tests/it/main.rs.
+A Ready loop without useful work must stop after three retries. Keep
+manual retry and turn recovery. Use -2 connection.ts and unit tests.
+Regenerated wire types must not silently diverge from runtime checks.
 
 ## Architecture checkpoint
 
@@ -22,35 +21,35 @@ loader directly until Runvil exposes its engine-independent PluginSet.
 
 Main orchestrates on master. Check all three roles every 30 minutes, at
 each handoff and after compaction per AGENTS.md. Preserve active diffs.
-threads (-1) owns queue handoff and active turn recovery. desktop (-3)
-owns project hints and Copy path. agent_loop (-2) owns search grants
-and MCP names. Only main integrates, runs desktop/live tests, updates
-contracts, commits and tracks CI.
+threads (-1) owns queued sends and the turn controller. desktop (-3)
+owns Files, activity and chat navigation. agent_loop (-2) owns socket
+recovery, validation and shortcuts. Main owns composer, drafts, app.ts,
+contracts, integration, desktop/live tests, commits and rolling CI.
 
 ## Queue after architectural prerequisites
 
-Two loop outcomes since Go to line. UI next. Then queued Ask handoff
-(can lose remaining rows on a fresh reload), MCP name clarity (-2
-target/mcp-discovery-review), Copy path (-3 target/file-navigation).
-Passage grant in -2 target/listing-grant and -3 target/passage-grant.
-Earlier history deferred.
+User requested the entire TS refactor now, following three rulebooks.
+Keep app.ts as composition root. Separate queue and turn transitions,
+draft persistence, model controls, sidebar and shortcuts. Derive actions
+from state. Extract tool review presentation with MCP labels. Lower size
+allowances to zero exceptions. Fast isolated tests plus full suite once
+after integration. Earlier history deferred.
 
-Checkpoint at 209. SPA guide gaps include cleanup of crash leftovers,
-retry reset after Ready flaps, and a module size ratchet. Separate
-follow-up sync from app.ts during queue work. Consider project access
-outside assistant-plugins. VibeLight 200 five major fixes in master,
-direct steering validation still open. See -1 scratch C2.
+Two loop outcomes due after Files. Next queued sends (-1
+target/queue-transition). After refactor restore project label guidance
+(-3 target/legacy-hint), passage grants and Copy path. SPA crash cleanup
+and VibeLight 200 direct steering validation still open.
 
 ## Verified state
 
+- Files owns the view after Back or Reveal. Removing the original draft
+  mention keeps later previews open. Test draft-mentions, file-reveal,
+  file-filter, file-mentions, tree-to-chat, file-viewer and project-files.
 - Keep blank U+0085 out of queue snapshots so valid rows survive reload.
   Test queue-reload, queue-edit, queued-text and steer (13 passed).
 - Draft UUIDs survive first Send, delete retries and stale saves.
   Test draft-identity, delete-ack, window, projects, reload. Upgrade
   persists on save. Older builds can't load migrated files (README).
-- Ctrl+L in source previews a line, Enter stays and Escape restores.
-  Checked 390 and 1121 px, including scrollbar clearance. Test go-to-line,
-  file-find, file-options, project-quote and file-note.
 - README.md indexes features and suites. Compare the Codex screenshot in
   Temp, `codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png`.
   At 1121 × 758 CSS pixels, sidebar 250 px, header 34 px, conversation
@@ -62,15 +61,14 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-on the local release for this commit restored paused queue, approval and
-draft, approved one line, denied the other. Used no final LF after hitting
-the known plugin issue. Use --select. MCP dispatch uses fixtures.
+denied an attachment Read and approved a project file Read on retry.
+Use --select. Local release is 2cd17ef. MCP dispatch uses fixtures.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `ce539ec`. Check blank queue commit.
+Push CI passed through `2cd17ef`. Check file preview ownership commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `e6e39f0` (200), all seven outlines.

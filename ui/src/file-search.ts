@@ -7,7 +7,11 @@ export type FileSearch = (query: string, show: ShowFiles) => () => void;
 
 // The socket has one filename search. Cancel only the request we own,
 // even when switching between the composer and the Files panel.
-export function fileSearch(send: (command: Command) => boolean) {
+export function fileSearch(send: (command: Command) => boolean): {
+  inProject: (project: string) => FileSearch;
+  receive: (id: string, paths: string[] | null) => void;
+  interrupt: () => void;
+} {
   let active: { id: string; show: ShowFiles; cancel: () => void } | undefined;
 
   function interrupt() {

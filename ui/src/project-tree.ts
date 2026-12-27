@@ -1,5 +1,5 @@
 import type { FileSearch } from "./file-search";
-import { menuNavigation, showContextMenu } from "./menus";
+import { projectTreeMenu } from "./project-tree-menu";
 import type { ProjectEntry as Entry } from "./protocol";
 
 function icon(viewBox: string, ...paths: string[]): SVGSVGElement {
@@ -63,21 +63,10 @@ export function projectTree(
   const matches = document.createElement("div");
   matches.hidden = true;
   tree.append(folders, matches);
-  const menu = document.createElement("div");
-  menu.className = "chat-menu";
-  menu.role = "menu";
-  menu.ariaLabel = "File actions";
-  menu.popover = "auto";
-  const add = document.createElement("button");
-  add.type = "button";
-  add.role = "menuitem";
-  add.autofocus = true;
-  add.textContent = "Add to chat";
-  menu.append(add);
-  menuNavigation(menu, [add]);
-  root.append(tree, menu);
+  root.append(tree);
   const controller = new AbortController();
   const { signal } = controller;
+  const menu = projectTreeMenu(tree, addToChat, signal);
   const missing = notice("File not found in this folder.");
   let navigation = 0;
   filter.addEventListener("blur", () => { navigation++; }, { signal });
@@ -132,26 +121,6 @@ export function projectTree(
       row.focus();
       if (event.key === "Enter") row.click();
     }
-  }, { signal });
-
-  function showMenu(row: HTMLButtonElement, event: MouseEvent | KeyboardEvent) {
-    const path = row.dataset.path;
-    if (!path || row.ariaExpanded !== null) return;
-    event.preventDefault();
-    if (menu.matches(":popover-open")) menu.hidePopover();
-    // Escape returns focus to the file, including after a right-click.
-    row.focus({ preventScroll: true });
-    add.onclick = () => {
-      if (!menu.matches(":popover-open")) return;
-      menu.hidePopover();
-      addToChat(path);
-    };
-    showContextMenu(menu, event instanceof MouseEvent ? event : row.getBoundingClientRect());
-  }
-
-  tree.addEventListener("contextmenu", event => {
-    const row = event.target instanceof Element && event.target.closest("button");
-    if (row) showMenu(row, event);
   }, { signal });
 
   async function load(group: HTMLElement, path: string, level: number) {
@@ -266,10 +235,6 @@ export function projectTree(
     const row = event.target;
     if (!(row instanceof HTMLButtonElement) || event.defaultPrevented || event.isComposing
       || event.ctrlKey || event.altKey || event.metaKey) return;
-    if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
-      showMenu(row, event);
-      return;
-    }
     if (event.shiftKey) return;
     // Buttons provide native Enter and Space activation.
     if (event.key === "Enter" || event.key === " ") {
@@ -308,8 +273,6 @@ export function projectTree(
     filter.value = "";
     clear.hidden = true;
     controller.abort();
-    add.onclick = null;
-    menu.remove();
     tree.remove();
   };
   return { reveal, dispose };
