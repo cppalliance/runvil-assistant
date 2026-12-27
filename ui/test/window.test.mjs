@@ -1385,6 +1385,24 @@ async function checkSidebarOptions(page, folder, editor) {
   await folder.getByText("runvil-assistant").waitFor();
   await page.setViewportSize({ width: 390, height: 758 });
   await page.getByRole("button", { name: "Show sidebar" }).click();
+  // The first measurement in the same task as opening previously
+  // returned the desktop coordinates until the toggle handler ran.
+  const firstFrame = await options.evaluate(button => {
+    button.click();
+    document.querySelector("#sidebar-menu [aria-haspopup]").click();
+    const first = document.querySelector("#sidebar-menu").getBoundingClientRect();
+    const second = document.querySelector("#sections-menu").getBoundingClientRect();
+    const bottom = button.getBoundingClientRect().bottom;
+    return first.left >= 0 && second.left >= first.right - 1 && second.right <= innerWidth
+      && Math.abs(first.top - bottom) < 1 && Math.abs(second.top - bottom) < 1;
+  });
+  assert.ok(firstFrame);
+  await page.setViewportSize({ width: 350, height: 720 });
+  assert.ok(await pins.evaluate(node => node.getBoundingClientRect().right <= innerWidth));
+  await page.setViewportSize({ width: 390, height: 758 });
+  await pins.press("ArrowLeft");
+  await show.press("Escape");
+  await show.waitFor({ state: "hidden" });
   await options.click();
   await show.click();
   await pins.waitFor();

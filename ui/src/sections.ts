@@ -1,5 +1,4 @@
-// The two popovers form a single menu. Keep the submenu on screen when
-// the sidebar covers a narrow window, including at increased zoom.
+// The two popovers form a single keyboard-navigable menu.
 export function sidebarOptions(
   trigger: HTMLButtonElement,
   menu: HTMLElement,
@@ -11,25 +10,6 @@ export function sidebarOptions(
   const items = Array.from(sections.querySelectorAll("button"));
   show.autofocus = true;
   if (items[0]) items[0].autofocus = true;
-  const gap = 6;
-  function position() {
-    const anchor = trigger.getBoundingClientRect();
-    const room = innerWidth - menu.offsetWidth - gap;
-    const top = Math.min(anchor.bottom, innerHeight - menu.offsetHeight - gap);
-    const left = Math.min(anchor.left, Math.max(gap, room - menu.offsetWidth));
-    menu.style.left = left.toString() + "px";
-    menu.style.top = top.toString() + "px";
-    if (!sections.matches(":popover-open")) return;
-    sections.style.left = (left + menu.offsetWidth).toString() + "px";
-    sections.style.top = Math.min(top, innerHeight - sections.offsetHeight - gap).toString() + "px";
-  }
-
-  menu.ontoggle = () => {
-    if (menu.matches(":popover-open")) {
-      position();
-      window.addEventListener("resize", position);
-    } else window.removeEventListener("resize", position);
-  };
   show.onpointerenter = event => {
     if (event.pointerType === "mouse") sections.showPopover();
   };
@@ -37,10 +17,6 @@ export function sidebarOptions(
     if (event.key !== "ArrowRight") return;
     event.preventDefault();
     sections.showPopover();
-  };
-  sections.ontoggle = () => {
-    if (!sections.matches(":popover-open")) return;
-    position();
   };
   sections.onkeydown = event => {
     if (event.key === "ArrowLeft") {

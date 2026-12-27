@@ -6,25 +6,21 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Keep the Show sections submenu visible on the first frame after a resize.
-c2e2aa1 failed on the runner at 390 px. Move positioning from delayed
-toggle events to CSS and test a resize while both menus are open.
+Find matching lines in approved project files via the Runvil standard
+Grep plugin. Show the exact path, regex, options and content sharing
+before approval. Limit read access to that path. Verify denials, excluded
+paths, invalid patterns and that Shell still cannot read disk.
 
 ## Where to resume
 
-Project chats now offer Glob, approved for one directory subtree and
-pattern. Only Stat and List can run. Tested exclusions, denied calls,
-malformed patterns, empty results and nested paths. See target/glob.png.
-Select text in a rendered reply → Add to chat. Inspect or remove
-the selection group. Selected passages travel only on Send and never
-become Shell files. See target/quotes.png. Test cancellation, switching,
-provider failure and retry.
-Find in chat via Ctrl+F or Edit → Find. Tested Markdown spanning bold
-and code, long lines, streaming, navigation, Escape and chat changes.
-See target/find.png. Hidden details are excluded.
-Sidebar options → Show sections beside Search hides Pinned or Projects
-and remembers the choice along with the theme even if no drafts remain.
-Hidden chats are still in Ctrl+K. See target/sections.png.
+Sidebar sections use CSS anchors. Tested immediate layout after opening
+and resizing to 350 px. Old portable app failed the first-frame assertion.
+Glob uses the standard plugin and Scope::Listing under /project. See
+target/glob.png. Add to chat quotes rendered text, with grouped removable
+selections, retry and preview. No Shell copy. See target/quotes.png.
+Ctrl+F and Edit → Find include visible transcript text. See target/find.png.
+Sidebar options → Show sections hides Pinned and Projects. Choices and
+theme persist in the profile. Ctrl+K still finds hidden chats.
 Pin or Unpin from a chat menu or the header. Project access follows
 the chat. Old drafts open unpinned. Tested pin across a restart,
 unpin by keyboard and reading while pinned. See target/pinned.png.
@@ -58,20 +54,15 @@ a command, then Shell shows copyable script, output and the reported exit
 code. Each decision is scoped to both turn and step. See README.md for commands.
 Ctrl+Alt+A jumps to an approval in another chat. Scroll to bottom resumes
 following. Use tools/build-portable.ps1 to build and exercise the Windows ZIP from
-an isolated directory. Last verified with saved theme and sidebar options.
-Check Actions and PR feedback after each commit. Green through dbdc93b.
-0edb135 timed out waiting for Windows exit on CI, no server deadline in
-the log. 18bc306 checks the listener deadline separately. 3d2b164
-timed out waiting for a draft deletion on disk. Retry both older runs
-only when newer CI is idle (concurrency cancels). 18bc306 is green.
-71a1c58, 7423546 green. 6a3042d green. c2e2aa1 CI caught the submenu beyond the right edge
-on opening at 390 wide. Fix stale coordinates with CSS. Check 60e6d61, 3a35aff and Glob.
-A local reader denying delete sharing for 60 ms reproduced stale drafts
-on Windows. Atomic replacement now retries for 300 ms total in the
-blocking writer. Permanent failures still warn and keep earlier data.
-No proof of what held the file on CI.
-The real WebView2 test uses a temporary standard
-user on disposable GitHub runners, with its own profile. Verify each push.
+an isolated directory. Last verified with Glob and the sidebar anchor fix.
+Check Actions and PR feedback after every commit. No PR yet. The desktop
+test runs under a temporary standard user on Windows CI. Green through
+6a3042d except 0edb135 (close timeout), 3d2b164 (stale draft). Later
+commits separately verify listener exit and retry Windows replacement
+for up to 300 ms. c2e2aa1 and 60e6d61 failed on the narrow submenu.
+Reproduced locally and fixed here. Check 3a35aff, d13a3af and the fix.
+Starting with the fix, Actions groups by SHA so adjacent pushes can finish.
+Wait for d13a3af to finish before retrying older checks one at a time.
 
 VibeLight reviewed both outlines at 7c15d22. Next run at 50 commits after
 7c15d22 (commit 51), then every 50. The wire protocol now generates TS

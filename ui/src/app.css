@@ -337,7 +337,21 @@
 
   .chat-menu button { width: 100%; }
 
-  #sidebar-menu, #sections-menu { width: min(178px, 46vw); }
+  #sidebar-options { anchor-name: --sidebar-options; }
+
+  /* Reserve both columns on the first layout, including before toggle
+     events fire. Keep the parent still while hovering into the submenu. */
+  #sidebar-menu, #sections-menu {
+    --menu-width: min(178px, 46vw);
+    --menu-left: min(anchor(left), 100vw - 2 * var(--menu-width) - 6px);
+
+    position-anchor: --sidebar-options;
+    width: var(--menu-width);
+    top: anchor(bottom);
+    left: var(--menu-left);
+  }
+
+  #sections-menu { left: calc(var(--menu-left) + var(--menu-width)); }
 
   #sidebar-menu :where([aria-haspopup] svg:last-child),
   #sections-menu [aria-checked="true"]::after { margin-inline-start: auto; }
