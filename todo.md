@@ -3,11 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — offer only usable reasoning levels
+## Next story — recover from an empty MCP picker
 
-A model catalog may list High without confirming thinking support.
-Choose that model and send with Default. Switch to a verified model
-and send with High. Picker and dispatch must agree after reloading.
+Open MCP on a narrow screen. If no servers are enabled, offer a
+concrete next step. Keep keyboard focus, draft and existing choices
+on failure. Never contact a server just to open the picker.
 
 ## Architecture checkpoint
 
@@ -21,20 +21,23 @@ loader directly until Runvil exposes its engine-independent PluginSet.
 
 Main orchestrates on master. Check all three roles every 30 minutes, at
 each handoff and after compaction per AGENTS.md. Preserve active diffs.
-threads (-1) prepared project admission in server/session.rs and
-audits queue restoration. desktop (-3) prepared empty MCP messaging,
-now owns Files filter. agent_loop (-2) prepared catalog + effort-refresh
-and MCP cancellation, implementing plugin deadlines on top of the Grep
-changes. Main integrates the effort story first.
+threads (-1) prepared atomic project admission in server/session.rs
+and probes lost steering in target. desktop (-3) prepared MCP status
+in mcp.ts + mcp.test.mjs and is building Files filter. agent_loop (-2)
+prepared MCP load serialization and plugin deadlines, probing Read
+false success on a large log. Main integrates MCP picker first.
 
 ## Queue after architectural prerequisites
 
-One loop fix since queue reload UI. Next reasoning settings then empty
-MCP picker UI. After that, MCP cancellation and atomic project admission,
-Files filter, local tool deadlines. Revisit discovery after Runvil support.
+Loop pair oversized Grep and effort validation landed. Next MCP picker
+UI. Then MCP cancellation + project admission, Files filter UI, local
+tool deadlines and oversized Read. Track lost Steer after reconnect.
 
 ## Verified state
 
+- Only offer reasoning levels that pass the same Runvil tool settings
+  validation as Send. Test effort-refresh, queue-effort, catalog-reconnect,
+  recent-models, model-tools and window.
 - Grep on a named file over 16 MiB preserves the skip notice. Check
   the stat-only assumption when upgrading plugin-std c3826b4. Test
   assistant-plugins/tests/grep.rs and search-recovery.
@@ -54,10 +57,6 @@ Files filter, local tool deadlines. Revisit discovery after Runvil support.
   the grant across reconnects. It expires with the turn. Other tools
   still ask. Bundle 509236. Test command-grant, reload, reconnect,
   steer. See target/command-grant.png.
-- WebView reload of a blank project used to lose its tools. Keep only
-  the registered ID in window session storage. See projects, reload and
-  bundle 509236 activeWorkspaceRoot. Read requests no longer encourage
-  speculative batches. Test ranges against the real pinned plugin.
 - One-turn project instructions are explicit. @ and previews never share
   contents. Grant::open checks files and aliases after approval. Keep
   .git excluded. Test project-attachment for temporary path collisions.
@@ -74,14 +73,14 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-confirmed the skip on a large project log and the match on an attachment.
-One unexpected Grep request stopped before approval, retry passed.
+returned no explicit reasoning levels and kept Default on both prompts.
+Read returned the project line. Denying the attachment withheld its contents.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `45f8fdf`. Check e35728b, oversized Grep commit.
+Push CI passed through `e35728b`. Check b875463, reasoning commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `ab85eb8` (150), all seven outlines.

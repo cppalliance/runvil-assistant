@@ -241,8 +241,10 @@ Reconnecting preserves the last completed listing and **Alt+M** choices
 without another provider request. Restarting the app clears discovery.
 Other models continue to use their local profiles.
 
-When Runvil knows the model's supported reasoning levels, a **Reasoning
-effort** selector appears next to the model. **Default** uses the
+The **Reasoning effort** selector appears next to the model when Runvil
+confirms a level works with tools. If a catalog lists levels without
+confirming thinking support, the app keeps **Default** and hides those
+choices. **Default** uses the
 provider's setting when it supports tools. If the selected model requires
 thinking off for tools and can switch it off, the app requests that mode
 for the whole turn. It checks compatibility before starting MCP. An explicit

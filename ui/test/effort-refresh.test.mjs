@@ -82,7 +82,7 @@ test("keep the draft until the refreshed deployment confirms High or the user ch
   for (let i = 0; i < 100 && !fixture.listings[1]; i++) await delay(30);
   assert.ok(fixture.listings[1]);
   fixture.listings[1].end(JSON.stringify({ data: [
-    { id: "vendor/fixture", reasoning: { supported_efforts: ["low", "high"] } },
+    { id: "vendor/fixture", reasoning: { required: false, supported_efforts: ["low", "high"] } },
   ] }));
   await search.waitFor();
   await search.press("Enter");
@@ -136,5 +136,64 @@ test("keep the draft until the refreshed deployment confirms High or the user ch
   await stop.click();
   await page.getByText("Stopped", { exact: true }).waitFor();
   assert.equal(asks.length, 1);
+  await desktop.close(true);
+});
+
+test("Default works with unverified thinking and High is offered only on a verified model", {
+  skip: process.platform !== "win32", timeout: 45000,
+}, async t => {
+  const { fixture, launch } = await session(t);
+  const desktop = await launch();
+  const { page } = desktop;
+  const connecting = page.waitForEvent("websocket");
+  await page.reload();
+  const socket = await connecting;
+  await page.waitForFunction(() => document.getElementById("connection")?.textContent === "");
+  const select = page.getByTitle("Select model");
+  const load = page.getByRole("button", { name: "Load models" });
+  const search = page.getByRole("combobox", { name: "Search models" });
+  const picker = page.getByRole("combobox", { name: "Reasoning effort" });
+  const prompt = page.getByRole("textbox", { name: "Message" });
+  await select.click();
+  await page.getByRole("combobox", { name: "Model provider" }).selectOption("openrouter");
+  await load.click();
+  await page.getByText(/Models unavailable/).waitFor();
+  await load.click();
+  for (let i = 0; i < 100 && !fixture.listings[1]; i++) await delay(30);
+  assert.ok(fixture.listings[1]);
+  fixture.listings[1].end(JSON.stringify({ data: [
+    { id: "vendor/sparse", reasoning: { supported_efforts: ["low", "high"] } },
+    { id: "vendor/verified", reasoning: { required: false, supported_efforts: ["low", "high"] } },
+  ] }));
+
+  // The picker is also hidden while inspection is pending. Wait for its result.
+  await search.fill("vendor/sparse");
+  const inspection = socket.waitForEvent("framereceived", ({ payload }) => {
+    const event = JSON.parse(String(payload));
+    return event.kind === "levels" && event.model === "openrouter/vendor/sparse";
+  });
+  await search.press("Enter");
+  const { payload } = await inspection;
+  assert.deepEqual(JSON.parse(String(payload)).levels, []);
+  assert.ok(await picker.isHidden());
+
+  const ask = async text => {
+    await prompt.fill(text);
+    await prompt.press("Enter");
+    const answer = page.locator(".answer").last();
+    await answer.getByText("Hello", { exact: true }).waitFor();
+    fixture.finish(" done");
+    await answer.getByText("Hello done", { exact: true }).waitFor();
+  };
+  await ask("Use Default");
+  await select.click();
+  const model = page.getByRole("textbox", { name: "Runvil model" });
+  await model.fill("openrouter/vendor/verified");
+  await model.press("Enter");
+  await picker.selectOption("high");
+  assert.deepEqual(await picker.locator("option:enabled").allTextContents(), ["Default", "Low", "High"]);
+  await ask("Use High");
+  assert.deepEqual(fixture.exchanges.map(request => [request.model, request.reasoning?.effort]),
+    [["vendor/sparse", undefined], ["vendor/verified", "high"]]);
   await desktop.close(true);
 });

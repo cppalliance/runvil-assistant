@@ -76,11 +76,11 @@ impl Catalog {
     }
 }
 
-fn available(info: &ModelDescriptor) -> &[String] {
-    match info.controls.tools {
-        ModelControlSupport::Unsupported | ModelControlSupport::WithoutThinking => &[],
-        _ => &info.effort_levels,
-    }
+fn available(info: &ModelDescriptor) -> Vec<String> {
+    // A catalog can list levels without confirming that thinking is usable.
+    let mut levels = info.effort_levels.clone();
+    levels.retain(|level| tool_options(info, Some(level.clone())).is_ok());
+    levels
 }
 
 fn tool_options(
@@ -89,7 +89,7 @@ fn tool_options(
 ) -> Result<InferenceOptions, &'static str> {
     let mut options = InferenceOptions::default();
     if let Some(level) = effort {
-        if !available(info).contains(&level) {
+        if !info.effort_levels.contains(&level) {
             return Err(
                 "This reasoning effort is unavailable. Choose a different level or Default.",
             );
@@ -140,7 +140,7 @@ impl ModelSettings {
     pub async fn effort_levels(self) -> Vec<String> {
         resolve(self.selector, self.profile)
             .await
-            .map(|model| available(model.model_info()).to_vec())
+            .map(|model| available(model.model_info()))
             .unwrap_or_default()
     }
 
@@ -228,13 +228,53 @@ mod tests {
     use super::*;
 
     #[test]
+    fn listed_efforts_with_unknown_thinking_leave_default_usable() {
+        let id = ModelId::new("example", "chat").unwrap();
+        let info = ModelDescriptor::new(id, "Example", None, None)
+            .with_effort_levels(vec!["low".into(), "high".into()]);
+        assert_eq!(available(&info), Vec::<String>::new());
+        assert!(tool_options(&info, Some("high".into())).is_err());
+        assert_eq!(
+            tool_options(&info, None).unwrap(),
+            InferenceOptions::default()
+        );
+    }
+
+    #[test]
+    fn the_picker_keeps_only_usable_efforts_in_catalog_order() {
+        use ModelControlSupport::{Supported, Unsupported, WithoutThinking};
+        use ThinkingSupport::{Always, Never, Switchable};
+
+        let id = ModelId::new("example", "chat").unwrap();
+        for (tools, thinking, usable) in [
+            (Supported, Some(Switchable), true),
+            (Supported, Some(Always), true),
+            (Supported, None, false),
+            (Supported, Some(Never), false),
+            (Unsupported, Some(Always), false),
+            (WithoutThinking, Some(Switchable), false),
+        ] {
+            let mut info = ModelDescriptor::new(id.clone(), "Example", None, thinking)
+                .with_effort_levels(vec!["high".into(), "bad name".into(), "low".into()]);
+            info.controls.tools = tools;
+            let expected: &[&str] = if usable { &["high", "low"] } else { &[] };
+            assert_eq!(available(&info), expected);
+        }
+    }
+
+    #[test]
     fn reconnects_share_limits_and_efforts_without_changing_active_turns_or_other_apps() {
         let app = Catalog::default();
         let first = app.clone();
         let load = |window, level: &str| {
             let id = ModelId::new("example", "chat").unwrap();
-            let info = ModelDescriptor::new(id, "Example", NonZeroU32::new(window), None)
-                .with_effort_levels(vec![level.into()]);
+            let info = ModelDescriptor::new(
+                id,
+                "Example",
+                NonZeroU32::new(window),
+                Some(ThinkingSupport::Switchable),
+            )
+            .with_effort_levels(vec![level.into()]);
             ProviderModels {
                 provider: "example".into(),
                 entries: BTreeMap::from([("example/chat".into(), info)]),
