@@ -18,7 +18,7 @@ pub(super) fn finish(
             update,
             Activity::Output { .. }
                 | Activity::Blocked { .. }
-                | Activity::Update(_)
+                | Activity::Update { .. }
                 | Activity::Steered { .. }
         ) {
             events.push(progress(&id, update, &mut None));
@@ -130,7 +130,16 @@ pub(super) fn progress(
     let id = id.to_owned();
     match update {
         Activity::Preview(text) => Event::Preview { id, text },
-        Activity::Update(text) => Event::Update { id, text },
+        Activity::Update {
+            text,
+            tokens,
+            window,
+        } => Event::Update {
+            id,
+            text,
+            tokens,
+            window,
+        },
         Activity::Steered { request, text } => Event::Steered { id, request, text },
         Activity::Blocked { step, reason } => Event::Blocked {
             id,
@@ -210,7 +219,12 @@ mod tests {
         })
         .unwrap();
         tx.try_send(Activity::Preview("partial".into())).unwrap();
-        tx.try_send(Activity::Update("Second step".into())).unwrap();
+        tx.try_send(Activity::Update {
+            text: "Second step".into(),
+            tokens: Some(91),
+            window: Some(32_000),
+        })
+        .unwrap();
         tx.try_send(Activity::Review {
             step: 2,
             operation: Operation::Shell {
@@ -225,9 +239,9 @@ mod tests {
         let events = finish("turn".into(), None, rx);
         assert!(matches!(events.as_slice(), [
             Event::Output { step: 1, outcome: Outcome::Completed, text, .. },
-            Event::Update { .. },
+            Event::Update { text: update, tokens: Some(91), window: Some(32_000), .. },
             Event::Stopped { id },
-        ] if text == "done" && id == "turn"));
+        ] if text == "done" && update == "Second step" && id == "turn"));
         assert_eq!(
             pending.try_recv(),
             Err(oneshot::error::TryRecvError::Closed)

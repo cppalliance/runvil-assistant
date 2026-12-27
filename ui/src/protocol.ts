@@ -617,7 +617,15 @@ id: string,
 /**
  * Visible text.
  */
-text: string, } | { "kind": "preview",
+text: string,
+/**
+ * Total tokens for this request only, if reported.
+ */
+tokens: number | null,
+/**
+ * Effective context capacity for this deployment.
+ */
+window: number | null, } | { "kind": "preview",
 /**
  * Identifier of the corresponding request or resource.
  */

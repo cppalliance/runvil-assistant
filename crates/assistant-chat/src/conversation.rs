@@ -157,8 +157,20 @@ mod tests {
         }
     }
 
-    async fn review(rx: &mut mpsc::Receiver<Activity>, expected: u32) -> oneshot::Sender<bool> {
-        assert!(matches!(rx.recv().await, Some(Activity::Update(_))));
+    fn usage(total: u32) -> InferenceMetrics {
+        InferenceMetrics::new().with_usage(Some(TokenUsage::new(total - 1, 1, total)))
+    }
+
+    async fn review(
+        rx: &mut mpsc::Receiver<Activity>,
+        expected: u32,
+        expected_tokens: Option<u32>,
+    ) -> oneshot::Sender<bool> {
+        let Some(Activity::Update { tokens, window, .. }) = rx.recv().await else {
+            panic!("expected an update before review");
+        };
+        assert_eq!(tokens, expected_tokens);
+        assert_eq!(window, Some(8192));
         let Some(Activity::Review { step, decision, .. }) = rx.recv().await else {
             panic!("expected review");
         };
@@ -210,7 +222,7 @@ mod tests {
         let (steer, pending) = mpsc::channel(1);
         steer.try_send(instruction("one", "Explain")).unwrap();
         let turn = chat.run(input.message, input.instructions, model, tools, tx, pending);
-        let decline = async { review(&mut rx, 1).await.send(false).unwrap() };
+        let decline = async { review(&mut rx, 1, None).await.send(false).unwrap() };
         let (answer, ()) = tokio::join!(turn, decline);
         assert_eq!(answer.unwrap().text, "Checked");
         assert_eq!(requests.len(), 2);
@@ -243,7 +255,7 @@ mod tests {
             result = chat.run(Message::user("Second"), None, model, tools, tx, pending) => {
                 panic!("finished before approval: {result:?}");
             }
-            decision = review(&mut rx, 1) => decision,
+            decision = review(&mut rx, 1, None) => decision,
         };
         assert!(decision.send(true).is_err());
         assert!(rx.try_recv().is_err());
@@ -285,7 +297,7 @@ mod tests {
             mpsc::channel(1).1,
         );
         let decline = async {
-            review(&mut rx, 1).await.send(false).unwrap();
+            review(&mut rx, 1, None).await.send(false).unwrap();
             assert!(matches!(
                 rx.recv().await,
                 Some(Activity::Output {
@@ -312,9 +324,9 @@ mod tests {
         steer.try_send(instruction("one", "Shorter")).unwrap();
         steer.try_send(instruction("two", "In French")).unwrap();
         let response = |text, total| {
-            InferenceResponse::text("test", text).unwrap().with_metrics(
-                InferenceMetrics::new().with_usage(Some(TokenUsage::new(total - 1, 1, total))),
-            )
+            InferenceResponse::text("test", text)
+                .unwrap()
+                .with_metrics(usage(total))
         };
         let model = Script([response("Hello", 10), response("Salut", 17)].into());
         let answer = chat
@@ -323,7 +335,11 @@ mod tests {
             .unwrap();
         assert_eq!(answer.text, "Salut");
         assert_eq!(answer.tokens, Some(17));
-        assert!(matches!(rx.recv().await, Some(Activity::Update(text)) if text == "Hello"));
+        assert_eq!(answer.window, Some(8192));
+        assert!(matches!(
+            rx.recv().await,
+            Some(Activity::Update { text, tokens: Some(10), window: Some(8192) }) if text == "Hello"
+        ));
         for (id, input) in [("one", "Shorter"), ("two", "In French")] {
             assert!(
                 matches!(rx.recv().await, Some(Activity::Steered { request, text }) if request == id && text == input)
@@ -350,15 +366,15 @@ mod tests {
         let (steer, pending) = mpsc::channel(1);
         let model = Script(
             [
-                shell_request("first"),
-                shell_request("second"),
+                shell_request("first").with_metrics(usage(12)),
+                shell_request("second").with_metrics(usage(31)),
                 InferenceResponse::text("test", "Done").unwrap(),
             ]
             .into(),
         );
         let turn = chat.run(Message::user("Check"), None, model, tools, tx, pending);
         let user = async {
-            let first = review(&mut rx, 1).await;
+            let first = review(&mut rx, 1, Some(12)).await;
             steer.try_send(instruction("one", "Check again")).unwrap();
             assert!(rx.try_recv().is_err());
             first.send(false).unwrap();
@@ -373,7 +389,7 @@ mod tests {
             assert!(
                 matches!(rx.recv().await, Some(Activity::Steered { request, text }) if request == "one" && text == "Check again")
             );
-            review(&mut rx, 2).await.send(false).unwrap();
+            review(&mut rx, 2, Some(31)).await.send(false).unwrap();
             assert!(matches!(
                 rx.recv().await,
                 Some(Activity::Output {
@@ -384,7 +400,9 @@ mod tests {
             ));
         };
         let (answer, ()) = tokio::join!(turn, user);
-        assert_eq!(answer.unwrap().text, "Done");
+        let answer = answer.unwrap();
+        assert_eq!(answer.text, "Done");
+        assert_eq!(answer.tokens, None);
         assert_eq!(chat.history[2].role(), MessageRole::Tool);
         assert_eq!(chat.history[3], Message::user("Check again"));
         assert_eq!(chat.history[4].role(), MessageRole::Assistant);
@@ -412,7 +430,10 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(answer.text, "Last");
-        assert!(matches!(rx.recv().await, Some(Activity::Update(_))));
+        assert!(matches!(
+            rx.recv().await,
+            Some(Activity::Update { tokens: None, .. })
+        ));
         for i in 0..Steering::LIMIT {
             assert!(
                 matches!(rx.recv().await, Some(Activity::Steered { request, .. }) if request == i.to_string())

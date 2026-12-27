@@ -8,10 +8,11 @@ declare global {
 }
 
 const project = z.object({ id: z.string(), name: z.string() });
-const reply = z.object({
-  id: z.string(), text: z.string(), partial: z.boolean(),
+const update = z.object({
+  id: z.string(), text: z.string(),
   tokens: z.uint32().nullable(), window: z.uint32().positive().nullable(),
-}) satisfies z.ZodType<Reply>;
+});
+const reply = update.extend({ partial: z.boolean() }) satisfies z.ZodType<Reply>;
 
 const message = z.discriminatedUnion("kind", [
   z.object({
@@ -81,7 +82,7 @@ const message = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("blocked"), id: z.string(), step: z.int().positive(), reason: z.string() }),
   z.object({ kind: z.literal("steerRejected"), id: z.string(), request: z.string(), message: z.string() }),
   z.object({ kind: z.literal("steered"), id: z.string(), request: z.string(), text: z.string() }),
-  z.object({ kind: z.literal("update"), id: z.string(), text: z.string() }),
+  update.extend({ kind: z.literal("update") }),
   z.object({ kind: z.literal("preview"), id: z.string(), text: z.string() }),
   reply.extend({ kind: z.literal("answer") }),
   z.object({ kind: z.literal("failed"), id: z.string(), message: z.string() }),

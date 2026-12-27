@@ -1,4 +1,11 @@
+import type { Reply } from "./protocol";
+
 export type Usage = { model: string; used: number; limit: number };
+
+export function reportedUsage(model: string, report: Pick<Reply, "tokens" | "window">): Usage | undefined {
+  if (report.tokens === null || report.window === null) return undefined;
+  return { model, used: report.tokens, limit: report.window };
+}
 
 const thousands = (tokens: number) => Math.round(tokens / 1000).toLocaleString() + "k";
 

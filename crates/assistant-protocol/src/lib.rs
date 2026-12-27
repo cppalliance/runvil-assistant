@@ -547,6 +547,10 @@ pub enum TurnEvent {
         id: String,
         /// Visible text.
         text: String,
+        /// Total tokens for this request only, if reported.
+        tokens: Option<u32>,
+        /// Effective context capacity for this deployment.
+        window: Option<u32>,
     },
     /// Append provisional public text to the current response.
     Preview {

@@ -436,9 +436,11 @@ Bookmarks stay with the chat until you delete it or close the app.
 
 Hover over the small ring next to the model or focus it with Tab to check
 context usage. It appears when Runvil knows the selected model's context
-limit and the provider reported token counts for the last completed answer.
-It uses the last request in a turn, including the prompt and completion.
-Intermediate shell requests are excluded from this measurement.
+limit and the provider reports token counts. Each model response updates
+the ring, including while you review a tool call. It shows the latest
+request's prompt and completion. Repeated prompts aren't added together.
+Reconnecting preserves this measurement. Stopping a turn or receiving an
+error restores the last completed turn's usage.
 
 ## Inspect a tool call
 
@@ -577,6 +579,7 @@ npm test --prefix ui -- paste
 
 Choose the desktop suites that cover the change. For example, `paste`
 checks long clipboard text, `files` checks on-request sharing,
+`live-context` checks the context ring through approvals, reconnect and Stop,
 `steer` checks in-turn instructions, approval order, Stop and replay,
 `mcp` checks server selection, discovery and approvals with a local fixture,
 `project-instructions` checks the reviewed copy, tool isolation and follow-ups,

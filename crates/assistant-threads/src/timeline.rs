@@ -115,6 +115,49 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn replay_keeps_usage_on_the_update_before_a_pending_review() {
+        let (tx, feed) = watch::channel(Timeline::default());
+        tx.send_modify(|state| {
+            state.push(TurnEvent::Update {
+                id: "t".into(),
+                text: String::new(),
+                tokens: Some(10_000),
+                window: Some(32_000),
+            });
+            state.push(TurnEvent::Review {
+                id: "t".into(),
+                step: 1,
+                command: "pwd".into(),
+                directory: "/".into(),
+                timeout_ms: 30_000,
+            });
+            state.approval = Some(1);
+        });
+        let mut replay = Cursor::open(&feed, 0).unwrap();
+        assert!(matches!(
+            &*replay.next("t").await.unwrap(),
+            TurnEvent::Update { id, text, tokens: Some(10_000), window: Some(32_000) }
+                if id == "t" && text.is_empty()
+        ));
+        let mut resumed = Cursor::open(&feed, 1).unwrap();
+        for reader in [&mut replay, &mut resumed] {
+            assert!(!reader.can_decide(1));
+            assert!(matches!(
+                &*reader.next("t").await.unwrap(),
+                TurnEvent::Review { step: 1, .. }
+            ));
+            assert!(reader.can_decide(1));
+        }
+        tx.send_modify(|state| state.push(TurnEvent::Stopped { id: "t".into() }));
+        assert_eq!(resumed.approval(), None);
+        assert!(matches!(
+            &*resumed.next("t").await.unwrap(),
+            TurnEvent::Stopped { .. }
+        ));
+        assert!(resumed.next("t").await.is_none());
+    }
+
+    #[tokio::test]
     async fn replay_starts_after_seen_items_and_rebuilds_only_the_current_preview() {
         let (tx, feed) = watch::channel(Timeline::default());
         let mut live = Cursor::open(&feed, 0).unwrap();
@@ -126,6 +169,8 @@ mod tests {
             state.push(TurnEvent::Update {
                 id: "t".into(),
                 text: "progress".into(),
+                tokens: None,
+                window: None,
             });
             state.push(preview("β"));
             state.push(preview(" things"));
@@ -165,6 +210,8 @@ mod tests {
         timeline.push(TurnEvent::Update {
             id: "t".into(),
             text: "complete".into(),
+            tokens: None,
+            window: None,
         });
         timeline.push(preview("β"));
         assert_eq!(timeline.preview, "β");

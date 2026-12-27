@@ -12,7 +12,14 @@ pub enum Activity {
     Preview(String),
     /// Final public text for an intermediate response, before tool calls or steering.
     /// Supersedes this response's previews, even if some were dropped.
-    Update(String),
+    Update {
+        /// Displayable text, which can be empty for a tool request.
+        text: String,
+        /// Total tokens reported by this inference, including the prompt.
+        tokens: Option<u32>,
+        /// Effective context window in tokens, if known for this deployment.
+        window: Option<u32>,
+    },
     /// A queued instruction entered the input for the next model request.
     Steered {
         /// The request identifier supplied by the caller.
@@ -181,14 +188,18 @@ mod tests {
         let (tx, mut rx) = mpsc::channel(1);
         tx.try_send(Activity::Preview("Checking".into())).unwrap();
         let producer = async {
-            tx.send(Activity::Update("Checking the directory.".into()))
-                .await
-                .unwrap();
+            tx.send(Activity::Update {
+                text: "Checking the directory.".into(),
+                tokens: None,
+                window: None,
+            })
+            .await
+            .unwrap();
             review(&tx, &tools, &call, 1).await.unwrap()
         };
         let consumer = async {
             assert!(matches!(rx.recv().await, Some(Activity::Preview(_))));
-            assert!(matches!(rx.recv().await, Some(Activity::Update(_))));
+            assert!(matches!(rx.recv().await, Some(Activity::Update { .. })));
             let Some(Activity::Review {
                 decision, step: 1, ..
             }) = rx.recv().await

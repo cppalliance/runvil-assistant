@@ -34,7 +34,7 @@ import { chatMenu, markUnread, renameDialog, sectionActivity, sidebarRow } from 
 import type { ChatActions } from "./sidebar";
 import type { Event, Reply, Resume } from "./protocol";
 import { duration, turn } from "./transcript";
-import { contextMeter } from "./context";
+import { contextMeter, reportedUsage } from "./context";
 import type { Usage } from "./context";
 
 function element<T extends HTMLElement>(id: string, type: new () => T): T {
@@ -238,6 +238,8 @@ type Chat = {
 };
 
 type Pending = Outgoing & {
+  // An interrupted turn leaves the chat's last committed measurement intact.
+  usage: Usage | undefined;
   model: string;
   effort: string | null;
   id: string;
@@ -403,7 +405,8 @@ function refresh() {
   const selector = active?.model || defaultModel;
   modelName.textContent = selector || "Choose model";
   effort.show(online ? selector : "", active?.effort ?? null, running);
-  showContext(active && active.usage?.model === active.model ? active.usage : undefined);
+  const usage = running ? pending?.usage : active?.usage;
+  showContext(usage?.model === selector ? usage : undefined);
   const approval = pending?.view.activity.approval?.ariaLabel ?? null;
   if (pending) {
     markApproval(pending.chat, approval);
@@ -909,7 +912,7 @@ function startTurn(
   chat.model = model;
   const view = turn(text, model, files, quotes, context.instructions);
   pending = {
-    ...message, id, chat, model, effort: chat.effort, started: performance.now(), view, stopping: false, seen: 0,
+    ...message, id, chat, model, usage: chat.usage, effort: chat.effort, started: performance.now(), view, stopping: false, seen: 0,
   };
   chat.body.append(view.row);
   if (chat === active) {
@@ -958,11 +961,7 @@ function interrupt(label: string, restore = true) {
 function showReply(turn: Pending, event: Reply, elapsed: string) {
   const { chat, view } = turn;
   quickModels.used(turn.model, turn.effort);
-  if (event.window !== null && event.tokens !== null) {
-    chat.usage = { model: turn.model, used: event.tokens, limit: event.window };
-  } else {
-    delete chat.usage;
-  }
+  chat.usage = reportedUsage(turn.model, event);
   renderMarkdown(view.answer, event.text);
   view.finish(event.text);
   view.row.append(answerActions(event.text));
@@ -1140,6 +1139,8 @@ function receive(event: Event) {
     case "update":
       view.answer.replaceChildren();
       view.activity.update(event.text);
+      pending.usage = reportedUsage(pending.model, event);
+      if (pending.chat === active) showContext(pending.usage);
       break;
     case "preview":
       view.answer.append(event.text);

@@ -32,11 +32,18 @@ pub(super) async fn run(
     let mut remaining = Steering::LIMIT;
     loop {
         let response = model.request(messages, tools.offers(), &progress).await?;
+        // Requests share the prompt. Summing them would count it repeatedly.
+        let tokens = response.usage().map(|usage| usage.total_tokens);
+        let window = model.window();
         let calls = response.pending_calls();
         let mut follow_up = !calls.is_empty();
         let update = async || {
             progress
-                .send(Activity::Update(response.visible_text()))
+                .send(Activity::Update {
+                    text: response.visible_text(),
+                    tokens,
+                    window,
+                })
                 .await
                 .map_err(|_| "Progress could not be displayed.")
         };
@@ -78,13 +85,11 @@ pub(super) async fn run(
                 return Err("The model returned no visible answer.");
             }
             let partial = !matches!(response.stop_reason(), InferenceStopReason::Stop);
-            // Intermediate requests share the prompt. Summing them would
-            // give cumulative usage instead of the size of this context.
             return Ok(Answer {
                 text,
                 partial,
-                tokens: response.usage().map(|usage| usage.total_tokens),
-                window: model.window(),
+                tokens,
+                window,
             });
         }
     }
