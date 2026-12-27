@@ -50,11 +50,17 @@ test("only the selected MCP server connects and every call needs its own approva
   const desktop = await launch();
   const { page } = desktop;
   const listings = [];
+  let onlyBroken = false;
   await page.routeWebSocket("**/socket", socket => {
     const server = socket.connectToServer();
     server.onMessage(frame => {
       const event = JSON.parse(frame);
-      if (event.kind === "mcpServers") listings.push(event);
+      if (event.kind === "mcpServers") {
+        listings.push(event);
+        if (onlyBroken) return socket.send(JSON.stringify({
+          ...event, servers: event.servers.filter(server => server.configurationError),
+        }));
+      }
       socket.send(frame);
     });
   });
@@ -105,8 +111,21 @@ test("only the selected MCP server connects and every call needs its own approva
   await page.keyboard.press("Escape");
   await demo.waitFor({ state: "hidden" });
   assert.ok(await picker.evaluate(button => document.activeElement === button));
+  onlyBroken = true;
+  await picker.press("Enter");
+  await menu.getByText("No MCP servers available", { exact: true }).waitFor();
+  assert.ok(await broken.isDisabled());
+  assert.ok(await page.locator("#mcp-explanation").isHidden());
+  await page.keyboard.press("ArrowDown");
+  assert.ok(await menu.evaluate(node => node === document.activeElement));
+  await page.keyboard.press("Escape");
+  await menu.waitFor({ state: "hidden" });
+  assert.equal(await editor.inputValue(), "Say hello");
+  assert.equal(requests.length, 0);
+  onlyBroken = false;
   await picker.press("Enter");
   await demo.waitFor();
+  assert.ok(await page.locator("#mcp-explanation").isVisible());
   await page.keyboard.press("Enter");
   await chip.getByText("demo").waitFor();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -379,19 +398,25 @@ test("editing and stopping a queued message preserves an MCP selection for the n
   await desktop.close(true);
 });
 
-test("opening the MCP picker without a configuration leaves the draft alone", {
+test("the MCP picker explains how to add or enable a server without touching the draft", {
   skip: process.platform !== "win32", timeout: 30000,
 }, async t => {
   const { fixture, launch } = await session(t);
   const desktop = await launch();
   const { page } = desktop;
+  await page.setViewportSize({ width: 390, height: 758 });
   const prompt = page.locator("#prompt");
   const trigger = page.locator("#mcp");
+  const menu = page.getByRole("menu", { name: "MCP servers" });
   await prompt.fill("Still local");
   await trigger.click();
-  await page.getByText("No MCP servers configured").waitFor();
+  await menu.getByRole("status").filter({ hasText: /Add or enable one in Runvil/ }).waitFor();
+  assert.equal(await menu.getByRole("menuitemradio").count(), 0);
+  assert.ok(await page.locator("#mcp-explanation").isHidden());
+  assert.ok(await menu.evaluate(node => node.getAttribute("aria-describedby") === node.querySelector("[role=status]").id
+    && node.scrollWidth <= node.clientWidth));
   await page.keyboard.press("Escape");
-  await page.locator("#mcp-menu").waitFor({ state: "hidden" });
+  await menu.waitFor({ state: "hidden" });
   assert.ok(await trigger.evaluate(node => document.activeElement === node));
   assert.equal(await prompt.inputValue(), "Still local");
   assert.equal(fixture.exchanges.length, 0);

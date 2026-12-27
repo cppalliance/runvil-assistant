@@ -211,7 +211,8 @@ Opening the picker makes no provider request. If listing fails, you can
 still enter a model manually. Configure credentials in Runvil.
 
 Choose **MCP** in the composer to see enabled servers from your local
-Runvil settings. Opening the menu makes no server connection. If Runvil
+Runvil settings. Opening the menu makes no server connection. If the list
+is empty, add or enable a server in Runvil, then reopen the menu. If Runvil
 cannot resolve an entry's configuration, the menu shows **Check settings
 in Runvil** and skips it during keyboard navigation. Fix the settings
 and reopen the menu to check again. Selectable entries can still fail to

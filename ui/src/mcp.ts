@@ -13,18 +13,26 @@ export function mcpPicker(
 } {
   const trigger = document.querySelector<HTMLButtonElement>("#mcp");
   const menu = document.getElementById("mcp-menu");
+  const explanation = document.getElementById("mcp-explanation");
   const status = menu?.querySelector("p[role=status]");
   const list = menu?.querySelector("div");
   const chip = document.getElementById("mcp-selected");
   const name = document.getElementById("mcp-name");
   const remove = document.querySelector<HTMLButtonElement>("#remove-mcp");
   const prompt = document.getElementById("prompt");
-  if (!trigger || !menu || !status || !list || !chip || !name || !remove || !prompt) {
+  if (!trigger || !menu || !explanation || !status || !list || !chip || !name || !remove || !prompt) {
     throw new Error("Missing MCP controls");
   }
 
   let selected: string | null = null;
   let pending: string | undefined;
+  status.id = "mcp-status";
+  const showStatus = (message: string, empty = false) => {
+    status.textContent = message;
+    // Keep the sending disclosure if the draft already has a server.
+    explanation.hidden = empty && selected === null;
+    menu.setAttribute("aria-describedby", explanation.hidden ? status.id : explanation.id);
+  };
   const close = () => {
     if (menu.matches(":popover-open")) menu.hidePopover();
   };
@@ -40,7 +48,8 @@ export function mcpPicker(
     if (id !== pending) return;
     pending = undefined;
     if (!servers?.length) {
-      status.textContent = servers ? "No MCP servers configured" : "MCP servers unavailable";
+      // Disabled servers are omitted from the local listing.
+      showStatus(servers ? "No MCP servers available. Add or enable one in Runvil." : "Unable to load MCP status", true);
       return;
     }
     const items = servers.map(({ name: server, configurationError }) => {
@@ -63,7 +72,7 @@ export function mcpPicker(
     });
     list.append(...items);
     const enabled = items.filter(item => !item.disabled);
-    status.textContent = enabled.length ? "" : "No MCP servers available";
+    showStatus(enabled.length ? "" : "No MCP servers available", !enabled.length);
     menuNavigation(menu, enabled);
     const current = enabled.find(item => item.ariaChecked === "true");
     (current ?? enabled[0] ?? menu).focus();
@@ -79,7 +88,7 @@ export function mcpPicker(
       event.preventDefault();
       return;
     }
-    status.textContent = "Loading MCP servers…";
+    showStatus("Loading MCP servers…");
     const id = crypto.randomUUID();
     pending = id;
     if (!load(id)) receive(id, null);

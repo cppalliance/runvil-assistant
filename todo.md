@@ -3,11 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — recover from an empty MCP picker
+## Next story — keep MCP setup serialized through Stop
 
-Open MCP on a narrow screen. If no servers are enabled, offer a
-concrete next step. Keep keyboard focus, draft and existing choices
-on failure. Never contact a server just to open the picker.
+Stop while a server's local settings are still being resolved. A second
+chat must wait for that worker to exit without reviving a canceled
+selection or replacing a live run. Discovery and calls stay independent.
 
 ## Architecture checkpoint
 
@@ -21,20 +21,22 @@ loader directly until Runvil exposes its engine-independent PluginSet.
 
 Main orchestrates on master. Check all three roles every 30 minutes, at
 each handoff and after compaction per AGENTS.md. Preserve active diffs.
-threads (-1) prepared atomic project admission in server/session.rs
-and probes lost steering in target. desktop (-3) prepared MCP status
-in mcp.ts + mcp.test.mjs and is building Files filter. agent_loop (-2)
-prepared MCP load serialization and plugin deadlines, probing Read
-false success on a large log. Main integrates MCP picker first.
+threads (-1) prepared atomic admission in server/session.rs and owns
+steering recovery in assistant-threads. Main owns protocol and generated
+TS in -1. desktop (-3) checks the Files filter. agent_loop (-2) prepared
+MCP cancellation and plugin deadlines (target/timeout-lib.rs), working on
+large Read handling in lib.rs. Integrate MCP from -2 first.
 
 ## Queue after architectural prerequisites
 
-Loop pair oversized Grep and effort validation landed. Next MCP picker
-UI. Then MCP cancellation + project admission, Files filter UI, local
-tool deadlines and oversized Read. Track lost Steer after reconnect.
+Empty MCP picker UI landed after two loop fixes. Next MCP cancellation
+and project admission. Then Files filter UI, deadlines and large Read,
+then lost steering on reconnect (UI). Preserve active worktrees.
 
 ## Verified state
 
+- Empty MCP menu tells users to add or enable a server. A list of only
+  broken entries still shows per-row guidance. Test mcp at 390 px.
 - Only offer reasoning levels that pass the same Runvil tool settings
   validation as Send. Test effort-refresh, queue-effort, catalog-reconnect,
   recent-models, model-tools and window.
@@ -57,9 +59,6 @@ tool deadlines and oversized Read. Track lost Steer after reconnect.
   the grant across reconnects. It expires with the turn. Other tools
   still ask. Bundle 509236. Test command-grant, reload, reconnect,
   steer. See target/command-grant.png.
-- One-turn project instructions are explicit. @ and previews never share
-  contents. Grant::open checks files and aliases after approval. Keep
-  .git excluded. Test project-attachment for temporary path collisions.
 - MCP selection lasts one turn. Recheck settings before dispatch, even
   after catalog reuse. No file grant. Limit 64 tools and 64 KiB.
 - README.md indexes features and suites. Compare the Codex screenshot in
@@ -73,14 +72,14 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-returned no explicit reasoning levels and kept Default on both prompts.
-Read returned the project line. Denying the attachment withheld its contents.
+opened and dismissed MCP with both drafts intact and no server selected.
+The approved project read succeeded. Denying the attachment held back its data.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `e35728b`. Check b875463, reasoning commit.
+Push CI passed through `b875463`. Check 1a24eb1, MCP picker commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `ab85eb8` (150), all seven outlines.
