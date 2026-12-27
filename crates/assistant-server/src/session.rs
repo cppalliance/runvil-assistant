@@ -92,6 +92,21 @@ async fn session(
             }
             command = receive(socket, &updates.snapshots) => command?,
         };
+        if let Command::Delete { thread } = next {
+            if thread.is_empty() || thread.len() > 64 {
+                return None;
+            }
+            // A draft can have no conversation yet. A repeated request
+            // after a lost acknowledgement must also be safe.
+            let removed = if let Ok(mut histories) = chats.try_lock() {
+                histories.remove(&thread);
+                true
+            } else {
+                false
+            };
+            send(socket, &Event::Deletion { thread, removed }).await?;
+            continue;
+        }
         // A stop can arrive just after its answer. It must never affect the next turn.
         let Command::Ask {
             thread,
@@ -178,6 +193,9 @@ async fn turn(
                     if let Some((_, respond)) = review.take_if(|(pending, _)| *pending == step) {
                         let _ = respond.send(allow);
                     }
+                }
+                Command::Delete { thread } => {
+                    send(socket, &Event::Deletion { thread, removed: false }).await?;
                 }
                 Command::Remember { .. } | Command::Stop { .. } | Command::Decide { .. } => (),
                 Command::Ask { id: extra, .. } => send(socket, &Event::Failed { id: extra, message: "Wait for this reply or stop it first.".into() }).await?,

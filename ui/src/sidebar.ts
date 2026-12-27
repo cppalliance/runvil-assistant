@@ -6,7 +6,7 @@ export function renameDialog(dialog: HTMLDialogElement): (initial: string, save:
   if (!form || !title || !cancel || !submit) throw new Error("Missing rename controls");
   let commit: ((name: string) => void) | undefined;
   cancel.onclick = () => { dialog.close(); };
-  dialog.onclose = () => { commit = undefined; };
+  dialog.onclose = () => { if (!dialog.open) commit = undefined; };
   title.oninput = () => { submit.disabled = !title.value.trim(); };
   form.onsubmit = event => {
     event.preventDefault();
@@ -24,7 +24,7 @@ export function renameDialog(dialog: HTMLDialogElement): (initial: string, save:
   };
 }
 
-export function sidebarRow(button: HTMLButtonElement, rename: () => void): HTMLLIElement {
+export function sidebarRow(button: HTMLButtonElement, rename: () => void, remove: () => void): HTMLLIElement {
   const row = document.createElement("li");
   const options = document.createElement("button");
   options.type = "button";
@@ -38,16 +38,27 @@ export function sidebarRow(button: HTMLButtonElement, rename: () => void): HTMLL
   menu.setAttribute("role", "menu");
   menu.setAttribute("aria-label", "Chat options");
   options.popoverTargetElement = menu;
-  const edit = document.createElement("button");
-  edit.type = "button";
-  edit.setAttribute("role", "menuitem");
-  edit.setAttribute("aria-keyshortcuts", "Control+Alt+R");
-  edit.textContent = "Rename";
-  edit.onclick = () => {
-    menu.hidePopover();
-    rename();
+  function item(label: string, shortcut: string, select: () => void) {
+    const action = document.createElement("button");
+    action.type = "button";
+    action.setAttribute("role", "menuitem");
+    action.setAttribute("aria-keyshortcuts", shortcut);
+    action.textContent = label;
+    action.onclick = () => {
+      menu.hidePopover();
+      select();
+    };
+    menu.append(action);
+    return action;
+  }
+  const edit = item("Rename", "Control+Alt+R", rename);
+  const discard = item("Delete", "Control+Shift+Delete", remove);
+  discard.className = "destructive";
+  menu.onkeydown = event => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    event.preventDefault();
+    (document.activeElement === edit ? discard : edit).focus();
   };
-  menu.append(edit);
   menu.ontoggle = () => {
     if (!menu.matches(":popover-open")) return;
     const anchor = options.getBoundingClientRect();

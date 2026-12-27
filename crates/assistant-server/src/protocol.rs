@@ -35,6 +35,9 @@ pub(super) enum Command {
     Remember {
         drafts: Drafts,
     },
+    Delete {
+        thread: String,
+    },
     Ask {
         thread: String,
         id: String,
@@ -63,6 +66,10 @@ pub(super) enum Event {
     },
     Storage {
         unsaved: bool,
+    },
+    Deletion {
+        thread: String,
+        removed: bool,
     },
     Review {
         id: String,

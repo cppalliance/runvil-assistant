@@ -360,6 +360,30 @@ async function checkFormattedReply(page, prompt, fixture) {
   }
 }
 
+async function checkDelete(page, name) {
+  const chat = page.getByRole("button", { name, exact: true });
+  const dialog = page.getByRole("dialog", { name: "Delete chat?" });
+  await chat.click({ button: "right" });
+  await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "menuitem"
+    && document.activeElement.textContent === "Rename");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await dialog.getByText(name, { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), "Cancel");
+  await page.keyboard.press("Escape");
+  assert.ok(await chat.isVisible());
+  await chat.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(await chat.count(), 0);
+  await page.keyboard.press("Control+k");
+  const search = page.getByRole("combobox", { name: "Search chats" });
+  await search.fill(name);
+  await page.getByText("No matches", { exact: true }).waitFor();
+  await search.press("Escape");
+}
+
 async function checkRename(page, editor) {
   await editor.press("Control+Alt+r");
   const title = page.getByRole("textbox", { name: "Chat title" });
@@ -394,10 +418,10 @@ async function checkDraftFailure(page, editor, path) {
   // Wait until the preceding edit is on disk. Block replacement in this
   // disposable profile without relying on administrator or ACL behavior.
   for (let attempt = 0; attempt < 100; attempt++) {
-    if (!(await readFile(path, "utf8")).includes("Written while offline")) break;
+    if (!/Written while offline|Keep this draft/.test(await readFile(path, "utf8"))) break;
     await delay(50);
   }
-  assert.doesNotMatch(await readFile(path, "utf8"), /Written while offline/);
+  assert.doesNotMatch(await readFile(path, "utf8"), /Written while offline|Keep this draft/);
   const previous = path + ".before";
   await rename(path, previous);
   await mkdir(path);
@@ -524,6 +548,11 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   await answer.getByText("Hello", { exact: true }).waitFor();
   assert.equal(fixture.exchanges[0].path, "/v1/chat/completions");
   assert.equal(fixture.exchanges[0].model, "vendor/fixture");
+  await prompt.press("Control+Shift+Delete");
+  const confirm = page.getByRole("dialog", { name: "Delete chat?" });
+  await confirm.getByRole("button", { name: "Delete", exact: true }).click();
+  await confirm.getByText(/Finish or stop the running request/).waitFor();
+  await confirm.getByRole("button", { name: "Cancel" }).click();
   await page.getByRole("button", { name: "First draft" }).click();
   fixture.finish();
   assert.equal(await prompt.inputValue(), "First draft\nline two");
@@ -567,6 +596,10 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   assert.equal(await page.locator(".question .file").count(), 2);
   await checkScrolling(page, prompt, fixture);
   await checkShell(page, prompt, fixture);
+  await page.getByRole("button", { name: "Show sidebar" }).click();
+  await checkDelete(page, "Hello there");
+  assert.equal(await prompt.inputValue(), "Keep this draft");
+  await page.getByRole("button", { name: "Hide sidebar" }).click();
   await page.getByRole("button", { name: "New chat" }).click();
   await page.getByTitle("Select model").click();
   await page.getByRole("button", { name: /vendor\/fixture.*Recent/i }).click();
@@ -638,7 +671,16 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   assert.equal(await second.page.getByRole("button", { name: "Written while offline" }).count(), 0);
   await second.page.getByRole("button", { name: "Notes for later" }).click();
   assert.equal(await editor.inputValue(), "First draft\nline two");
+  await checkDelete(second.page, "Keep this draft");
+  assert.equal(await editor.inputValue(), "First draft\nline two");
   await checkDraftFailure(second.page, editor, path);
+  await editor.press("Control+Shift+Delete");
+  const removal = second.page.getByRole("dialog", { name: "Delete chat?" });
+  await removal.getByText("Notes for later", { exact: true }).waitFor();
+  await removal.getByRole("button", { name: "Delete", exact: true }).press("Enter");
+  await removal.waitFor({ state: "hidden" });
+  assert.equal(await editor.inputValue(), "");
+  assert.equal(await second.page.evaluate(() => document.activeElement?.id), "prompt");
   await second.close();
-  assert.doesNotMatch(await readFile(path, "utf8"), /Written while offline/);
+  assert.deepEqual(JSON.parse(await readFile(path, "utf8")), { items: [], selected: null });
 });

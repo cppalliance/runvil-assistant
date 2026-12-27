@@ -6,11 +6,11 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Delete a chat with confirmation, starting in its sidebar menu. Use
-sidebarElectron.deleteThreadDialog as the reference. Escape must keep the
-chat. Verify removal from the sidebar, search, and saved drafts, without
-losing an unrelated draft. Keep running requests safe and acknowledge
-removal of in-memory history on the Rust side.
+Pick a model without knowing its full name. Let the user explicitly
+request a configured endpoint's models through Runvil Client::fetch_models,
+filter the list and choose one. Keep saved/recent choices and manual input
+available. No automatic requests on launch. Test known and missing models,
+provider errors, cancellation and late replies with a loopback fixture.
 
 ## Where to resume
 
@@ -40,7 +40,9 @@ or Ctrl+Alt+R. Saved drafts retain custom names. The desktop supports Ctrl+B,
 Ctrl+Shift+S, Ctrl+Alt+Left and Right, bracket
 equivalents and Ctrl+Alt+A for the next chat waiting for approval.
 Long replies can be read while streaming. Scroll to bottom resumes following.
-Check Actions and PR feedback after each commit. Green through 21513d9.
+Delete via the sidebar or Ctrl+Shift+Delete with confirmation. The Rust
+server acknowledges removal, then the UI updates draft storage.
+Check Actions and PR feedback after each commit. Green through 095f8ef.
 The real WebView2 test uses a temporary standard
 user on disposable GitHub runners, with its own profile. Verify each push.
 
@@ -68,7 +70,7 @@ and transitions in the running app.
 ## Candidates
 
 - Resume a full conversation and recover after a broken socket.
-- Let the user find models through the Runvil client, where supported.
+- Make settings like reasoning effort follow the selected model's capabilities.
 - Make it easier to quote a previous message in a follow-up.
 - Leave GitHub login and other expensive optional integrations until late.
 

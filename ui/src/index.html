@@ -80,6 +80,16 @@
         </div>
       </section>
     </main>
+    <dialog id="delete-chat" aria-labelledby="delete-heading" aria-describedby="delete-name delete-help">
+      <h2 id="delete-heading">Delete chat?</h2>
+      <p id="delete-name"></p>
+      <p id="delete-help">This permanently deletes the chat and its drafts from this app. This cannot be undone.</p>
+      <p role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" autofocus>Cancel</button>
+        <button type="button" class="danger">Delete</button>
+      </div>
+    </dialog>
     <dialog id="rename" aria-labelledby="rename-heading" aria-describedby="rename-help">
       <form>
         <h2 id="rename-heading">Rename chat</h2>

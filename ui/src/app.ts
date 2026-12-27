@@ -2,6 +2,7 @@ import { describe, read } from "./attachment";
 import type { Selection } from "./attachment";
 import type { Attachment, Drafts } from "./protocol";
 import { connect } from "./connection";
+import { deleteChatDialog } from "./delete-chat";
 import { answerActions } from "./clipboard";
 import { renderAnswer } from "./markdown";
 import { chatSearch } from "./search";
@@ -230,6 +231,24 @@ function renameChat(chat: Chat) {
   });
 }
 
+const deletion = deleteChatDialog(element("delete-chat", HTMLDialogElement), thread => {
+  if (pending) return "Finish or stop the running request before deleting a chat.";
+  if (!online || !transmit({ kind: "delete", thread })) return "Reconnect and try again.";
+  return null;
+}, thread => {
+  const index = allChats.findIndex(chat => chat.id === thread);
+  if (index < 0) return;
+  const [removed] = allChats.splice(index, 1);
+  if (!removed) return;
+  removed.button.closest("li")?.remove();
+  if (active === removed) select();
+  else {
+    remember();
+    if (!sidebar.hidden && active) active.button.focus({ preventScroll: true });
+    else prompt.focus();
+  }
+});
+
 function addChat(): Chat {
   const button = document.createElement("button");
   button.type = "button";
@@ -240,7 +259,9 @@ function addChat(): Chat {
   };
   allChats.push(chat);
   button.onclick = () => { select(chat); };
-  chats.prepend(sidebarRow(button, () => { renameChat(chat); }));
+  chats.prepend(sidebarRow(button, () => { renameChat(chat); }, () => {
+    deletion.open(chat.id, button.textContent);
+  }));
   button.setAttribute("aria-current", "page");
   transcript.replaceChildren(chat.body);
   layout.observe(chat.body);
@@ -400,6 +421,10 @@ function finish(label: string, restore: boolean) {
 }
 
 function receive(event: Event) {
+  if (event.kind === "deletion") {
+    deletion.complete(event.thread, event.removed);
+    return;
+  }
   if (event.kind === "storage") {
     unsaved = event.unsaved;
     draftWarning();
@@ -459,6 +484,7 @@ function receive(event: Event) {
 
 function disconnected() {
   online = false;
+  deletion.disconnected();
   retry.hidden = false;
   finish("Connection lost. The request may have completed.", true);
   refresh();
@@ -507,6 +533,11 @@ function moveInSidebar(previous: boolean) {
 document.addEventListener("keydown", event => {
   if (document.querySelector("dialog[open], :popover-open") || event.isComposing) return;
   const primary = event.ctrlKey || event.metaKey;
+  if (primary && event.shiftKey && !event.altKey && event.code === "Delete" && active) {
+    event.preventDefault();
+    if (!event.repeat) deletion.open(active.id, active.button.textContent);
+    return;
+  }
   if (primary && !event.altKey && !event.shiftKey && event.code === "KeyK") {
     event.preventDefault();
     search();

@@ -163,6 +163,8 @@
 
   .chat-menu button { width: 100%; }
 
+  .destructive { color: light-dark(#b42318, #ff938a); }
+
   .waiting::before {
     content: "";
     display: inline-block;
@@ -714,6 +716,22 @@
     background: var(--ink);
     color: var(--paper);
   }
+
+  #delete-name {
+    color: var(--ink);
+    font-weight: 500;
+    margin-block-end: 8px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .danger {
+    color: white;
+    background: #b42318;
+  }
+
+  .danger:enabled:hover { background: #971b11; }
 
   .switcher {
     width: min(92vw, 540px);

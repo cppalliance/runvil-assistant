@@ -18,6 +18,7 @@ const message = z.discriminatedUnion("kind", [
     }).nullable(),
   }),
   z.object({ kind: z.literal("storage"), unsaved: z.boolean() }),
+  z.object({ kind: z.literal("deletion"), thread: z.string(), removed: z.boolean() }),
   z.object({ kind: z.literal("review"), id: z.string(), step: z.int().positive(), command: z.string(), directory: z.string() }),
   z.object({
     kind: z.literal("output"), id: z.string(), step: z.int().positive(),

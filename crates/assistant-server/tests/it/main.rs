@@ -96,6 +96,20 @@ async fn exercise_session() {
     let event: serde_json::Value = serde_json::from_str(&failure).unwrap();
     assert_eq!(event["kind"], "failed");
     assert_eq!(event["id"], "test");
+    for _ in 0..2 {
+        socket
+            .send(Message::text(r#"{"kind":"delete","thread":"thread"}"#))
+            .await
+            .unwrap();
+        let text = socket.next().await.unwrap().unwrap().into_text().unwrap();
+        let removed: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(
+            removed,
+            serde_json::json!({
+                "kind": "deletion", "thread": "thread", "removed": true,
+            })
+        );
+    }
     stop.send(()).unwrap();
     task.await.unwrap().unwrap();
     assert!(matches!(socket.next().await, Some(Ok(Message::Close(_)))));

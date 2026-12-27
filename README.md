@@ -11,6 +11,12 @@ Open **•••** on a chat and choose **Rename**, or use **Ctrl+Alt+R** on
 the current chat. Press Enter to save or Escape to cancel. A custom title
 is independent of the first line of your draft.
 
+To delete a chat, open **•••** or right-click its title and choose **Delete**.
+**Ctrl+Shift+Delete** opens the confirmation for the current chat.
+Cancel or press Escape to keep it. Finish or stop the running request first.
+Deletion removes this app's in-memory history and updates saved drafts.
+It cannot recall anything already sent to a provider.
+
 Unsent new chats reopen with the app. The local draft file holds the text,
 model names and which draft was selected. Clear the text to remove a saved
 draft. File attachments, completed chats and follow-up drafts stay in memory.
