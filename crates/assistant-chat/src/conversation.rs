@@ -61,11 +61,7 @@ impl Conversation {
 
         let mut messages = self.history.clone();
         messages.push(message);
-        let tools = Tools::open(&snapshot).await?;
-        let tools = match project {
-            Some(project) => tools.with_project(project),
-            None => tools,
-        };
+        let tools = Tools::open(&snapshot, project).await?;
         let mut step = 0;
         loop {
             let events = progress.clone();

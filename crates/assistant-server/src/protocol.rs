@@ -129,6 +129,13 @@ pub(super) enum Event {
         command: String,
         directory: String,
     },
+    ListDir {
+        id: String,
+        step: u32,
+        project: String,
+        path: String,
+        ignore: Vec<String>,
+    },
     Read {
         id: String,
         step: u32,

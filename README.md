@@ -132,6 +132,13 @@ without submitting or discarding your current draft.
 model. **Stop** ends the turn, including any outstanding approval. Each turn
 can request up to 12 tool calls.
 
+Ask “What files are in this project?” to let the model request **ListDir**.
+Its approval shows the directory, whether subfolders are included and
+any exclusion patterns. Allowing a listing shares names with the model.
+The standard plugin skips `.git` entries and lists links without following
+them. Expand **Listed files** to inspect the result. A listing gives no
+permission to read the files.
+
 In a project chat, try “Read line two of note.txt”. For a request such as
 `/project/note.txt`, check the project name, virtual path and line range.
 **Allow once** lets Runvil's standard **Read** plugin read that file and send
@@ -141,7 +148,7 @@ stay separate from completed reads. A plugin message after a successful
 disk read can still describe a problem such as an out-of-range offset.
 
 For temporary files, the linked Runvil Bashkit and standard plugins share an
-in-memory filesystem for that turn. The standard plugin exposes only **Read**. Its approval
+in-memory filesystem for that turn. The **Read** approval
 shows the path plus any requested line offset and limit. Under **Worked
 for …**, open **Read a file** to inspect the call and its output. Declined
 reads return a refusal to the model.

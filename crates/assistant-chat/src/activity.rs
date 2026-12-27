@@ -48,6 +48,7 @@ pub(super) async fn review(
         .ok_or("The model requested an unavailable tool.")?;
     let declined = match operation {
         Operation::Shell { .. } => "The user declined this command.",
+        Operation::ListDir { .. } => "The user declined this directory listing.",
         Operation::Read { .. } => "The user declined this file read.",
     };
     let (decision, wait) = oneshot::channel();

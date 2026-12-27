@@ -19,6 +19,7 @@ pub use project::Project;
 struct Files {
     access: Access,
     read: AtomicBool,
+    listed: AtomicBool,
 }
 
 impl ToolFiles for Files {
@@ -31,6 +32,9 @@ impl ToolFiles for Files {
             if result.is_err() || matches!(op, VfsOp::ReadRange { .. }) {
                 self.read.store(result.is_ok(), Ordering::Relaxed);
             }
+            if result.is_ok() && matches!(op, VfsOp::List { .. }) {
+                self.listed.store(true, Ordering::Relaxed);
+            }
             result
         })
     }
@@ -38,7 +42,7 @@ impl ToolFiles for Files {
 
 struct Request {
     call: ToolCall,
-    project: Option<project::ProjectRead>,
+    project: Option<project::Grant>,
     result: oneshot::Sender<Result<String, &'static str>>,
 }
 
@@ -147,7 +151,7 @@ impl Tools {
     ///
     /// # Errors
     /// Fails if either plugin cannot initialize or supply its expected tool.
-    pub async fn open(snapshot: &Snapshot) -> Result<Self, &'static str> {
+    pub async fn open(snapshot: &Snapshot, project: Option<Project>) -> Result<Self, &'static str> {
         let vfs = VfsRef::new(MemoryBackend::new());
         for (name, contents) in snapshot.files() {
             vfs.acquire(Origin::new("attachment"))
@@ -159,31 +163,17 @@ impl Tools {
         // Bashkit owns a Tokio runtime. Loading and finally dropping its
         // registry must both happen outside an async task.
         tokio::task::spawn_blocking(move || worker(ready, rx, &vfs));
-        let offers = opened.await.map_err(|_| "Runvil plugins unavailable.")?;
+        let mut offers = opened.await.map_err(|_| "Runvil plugins unavailable.")?;
+        if project.is_some() {
+            describe_project_tools(&mut offers);
+        } else {
+            offers.retain(|offer| offer.name != "ListDir");
+        }
         Ok(Self {
             offers,
             requests: tx,
-            project: None,
+            project,
         })
-    }
-
-    /// Let Read request a project file under a virtual prefix. No file is
-    /// opened until the reviewed call runs. Shell keeps its memory files.
-    #[must_use]
-    pub fn with_project(mut self, project: Project) -> Self {
-        for offer in &mut self.offers {
-            match offer.name.as_str() {
-                "Read" => offer.description.push_str(
-                    " For files in the current project use /project/ followed by the relative path. Each project read requires approval. Other paths refer to temporary files.",
-                ),
-                "Shell" => offer.description.push_str(
-                    " Shell can only use temporary files. Use Read for project files.",
-                ),
-                _ => {}
-            }
-        }
-        self.project = Some(project);
-        self
     }
 
     /// Identify the exact workspace, file or command for the approval card.
@@ -207,18 +197,23 @@ impl Tools {
     /// shell exit status is part of the plugin's normal text response.
     pub async fn run(&self, call: &ToolCall) -> Result<Execution, &'static str> {
         let operation = self.describe(call).ok_or("Unsupported tool request.")?;
-        let project = match operation {
+        let scope = match operation {
             Operation::Read {
                 path,
                 project: Some(_),
                 ..
-            } => Some(
+            } => Some(project::Scope::File(path)),
+            Operation::ListDir { path, .. } => Some(project::Scope::Listing(path)),
+            _ => None,
+        };
+        let project = match scope {
+            Some(scope) => Some(
                 self.project
                     .as_ref()
                     .ok_or("Project unavailable.")?
-                    .read(path),
+                    .grant(scope),
             ),
-            _ => None,
+            None => None,
         };
         let (result, response) = oneshot::channel();
         let request = Request {
@@ -232,6 +227,23 @@ impl Tools {
             .map_err(|_| "Workspace closed.")?;
         let text = response.await.map_err(|_| "Workspace closed.")??;
         Ok(execution(call, text))
+    }
+}
+
+fn describe_project_tools(offers: &mut [ToolOffer]) {
+    for offer in offers {
+        match offer.name.as_str() {
+            "Read" => offer.description.push_str(
+                " For files in the current project use /project/ followed by the relative path. Each project read requires approval. Other paths refer to temporary files.",
+            ),
+            "Shell" => offer.description.push_str(
+                " Shell can only use temporary files. Use Read for project files.",
+            ),
+            "ListDir" => offer.description.push_str(
+                " Use /project for the current project or /project/subdirectory for a smaller listing. Requires approval. Only project directories are available.",
+            ),
+            _ => {}
+        }
     }
 }
 
@@ -260,7 +272,10 @@ fn load_tools(runtime: &tokio::runtime::Handle) -> Option<Vec<Handler>> {
         runtime.block_on(pack.ready()).ok()?;
         for tool in pack.tools() {
             // Linking std must never grant the model its write or delete tools.
-            if matches!(tool.qualified_name().as_ref(), "bash/shell" | "std/read") {
+            if matches!(
+                tool.qualified_name().as_ref(),
+                "bash/shell" | "std/read" | "std/dir"
+            ) {
                 handlers.push(Handler {
                     pack: Arc::clone(&pack),
                     id: ToolId::from_tool_info(&tool).ok()?,
@@ -269,9 +284,13 @@ fn load_tools(runtime: &tokio::runtime::Handle) -> Option<Vec<Handler>> {
             }
         }
     }
-    handlers.sort_by_key(|handler| handler.offer.name != "Shell");
+    handlers.sort_by_key(|handler| match handler.offer.name.as_str() {
+        "Shell" => 0,
+        "Read" => 1,
+        _ => 2,
+    });
     let names = handlers.iter().map(|handler| handler.offer.name.as_str());
-    names.eq(["Shell", "Read"]).then_some(handlers)
+    names.eq(["Shell", "Read", "ListDir"]).then_some(handlers)
 }
 
 fn worker(
@@ -305,7 +324,7 @@ async fn execute(request: Request, handler: &Handler, vfs: &VfsRef) {
     if result.is_closed() {
         return;
     }
-    let approved = match project.map(project::ProjectRead::open).transpose() {
+    let approved = match project.map(project::Grant::open).transpose() {
         Ok(files) => files,
         Err(message) => {
             let _ = result.send(Err(message));
@@ -320,6 +339,7 @@ async fn execute(request: Request, handler: &Handler, vfs: &VfsRef) {
     let files = Files {
         access,
         read: AtomicBool::new(false),
+        listed: AtomicBool::new(false),
     };
     let origin = ToolCallOrigin::new("chat", ToolCaller::Model);
     let context = ToolContext::new(&handler.id, &origin, &files);
@@ -330,6 +350,9 @@ async fn execute(request: Request, handler: &Handler, vfs: &VfsRef) {
         output = tokio::time::timeout(Duration::from_secs(30), task) => match output {
             Ok(Ok(_)) if call.name == "Read" && !files.read.load(Ordering::Relaxed) => {
                 Err("Could not read this file. Check the path and file type.")
+            }
+            Ok(Ok(_)) if call.name == "ListDir" && !files.listed.load(Ordering::Relaxed) => {
+                Err("Could not list this directory. Check the project and path.")
             }
             Ok(Ok(output)) => Ok(output.text().to_owned()),
             Ok(Err(_)) => Err("The plugin rejected the call."),
@@ -368,7 +391,7 @@ mod tests {
             ("end".into(), " tail".into()),
         ])
         .unwrap();
-        let shell = Tools::open(&files).await.unwrap();
+        let shell = Tools::open(&files, None).await.unwrap();
         let read = shell.run(&call("cat /note /end")).await.unwrap();
         assert_eq!(read.exit_code, Some(0));
         assert_eq!(read.output, "original tail\n");
@@ -398,7 +421,7 @@ mod tests {
         );
         drop(shell);
         assert_eq!(files.files().next(), Some(("note", "original")));
-        let another = Tools::open(&Snapshot::default()).await.unwrap();
+        let another = Tools::open(&Snapshot::default(), None).await.unwrap();
         assert!(
             !another
                 .run(&call("cat /note"))

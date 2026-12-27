@@ -2,12 +2,16 @@ import { renderAnswer } from "./markdown";
 import { copyButton } from "./clipboard";
 import type { Event } from "./protocol";
 
-type Review = Extract<Event, { kind: "review" | "read" }>;
+type Review = Extract<Event, { kind: "review" | "read" | "listDir" }>;
 type Output = Extract<Event, { kind: "output" }>;
 
 function describe(event: Review) {
   if (event.kind === "review") {
     return { tool: "Shell", target: event.command, detail: "Working directory " + event.directory };
+  }
+  if (event.kind === "listDir") {
+    const filters = event.ignore.length ? " · Exclude " + event.ignore.join(", ") : "";
+    return { tool: "ListDir", target: event.path, detail: "Project " + event.project + " · Include subfolders" + filters };
   }
   const range = [];
   if (event.project !== null) range.push("Project " + event.project, "Read-only");
@@ -71,24 +75,31 @@ function toolGroup(first: Review) {
   icon.setAttribute("viewBox", "0 0 20 20");
   icon.classList.add("tool-icon");
   icon.setAttribute("aria-hidden", "true");
-  path.setAttribute("d", first.kind === "read"
+  path.setAttribute("d", first.kind === "listDir"
+    ? "M2 5a2 2 0 0 1 2-2h3l3 3h6a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2ZM2 8h16"
+    : first.kind === "read"
     ? "M6 2h6l4 4v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2ZM11 2v5h5M7 10h6M7 13h4"
     : "M4.5 3.5h11A2.5 2.5 0 0 1 18 6v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 2 14V6a2.5 2.5 0 0 1 2.5-2.5ZM5.5 7l3 3-3 3m5 0h4");
   icon.append(path);
   const label = document.createTextNode("");
   summary.append(icon, label);
   const paths = new Set<string>();
-  let commands = 0;
+  const counts = new Map<Review["kind"], number>();
 
   function append(request: Review, item: HTMLDetailsElement) {
     if (request.kind === "read") paths.add(request.path);
-    else commands++;
-    const read = paths.size === 1 ? "Read a file" : "Read " + paths.size.toString() + " files";
-    const ran = commands === 1 ? "Ran a command" : "Ran " + commands.toString() + " commands";
-    if (!commands) label.textContent = read;
-    else if (!paths.size) label.textContent = ran;
-    else label.textContent = first.kind === "read"
-      ? read + ", " + ran.toLowerCase() : ran + ", " + read.toLowerCase();
+    counts.set(request.kind, request.kind === "read" ? paths.size : (counts.get(request.kind) ?? 0) + 1);
+    const parts = Array.from(counts, ([kind, total], index) => {
+      const count = total.toString();
+      let text: string;
+      switch (kind) {
+        case "read": text = total === 1 ? "Read a file" : "Read " + count + " files"; break;
+        case "listDir": text = total === 1 ? "Listed files" : "Listed files " + count + " times"; break;
+        case "review": text = total === 1 ? "Ran a command" : "Ran " + count + " commands"; break;
+      }
+      return index ? text.toLowerCase() : text;
+    });
+    label.textContent = parts.join(", ");
     group.append(item);
   }
   return { group, append };
@@ -138,24 +149,31 @@ export function activity(filenames: string[]): {
 
   function review(event: Review, decide: (allow: boolean) => boolean) {
     const { tool, target, detail } = describe(event);
-    const read = event.kind === "read";
+    const copy = {
+      review: ["Command approval", "Allow Runvil to run this command?", "Running command…"],
+      read: ["File read approval", "Allow Runvil to read this file?", "Reading file…"],
+      listDir: ["Directory listing approval", "Allow Runvil to list this directory?", "Listing files…"],
+    } as const;
+    const [label, question, running] = copy[event.kind];
     const card = document.createElement("section");
     card.className = "approval";
     card.tabIndex = -1;
-    card.setAttribute("aria-label", read ? "File read approval" : "Command approval");
+    card.setAttribute("aria-label", label);
     const heading = document.createElement("h2");
-    heading.textContent = read ? "Allow Runvil to read this file?" : "Allow Runvil to run this command?";
+    heading.textContent = question;
     const note = document.createElement("p");
-    if (event.kind === "read" && event.project !== null) {
+    if (event.kind === "listDir") {
+      note.textContent = "ListDir · " + detail + ". File and folder names will be sent to the model.";
+    } else if (event.kind === "read" && event.project !== null) {
       note.textContent = "Read · " + detail + ". The result will be sent to the model.";
     } else note.textContent = tool + " · In-memory files only · " + detail;
-    if (!read) for (const filename of filenames) note.append(" · File copy /" + filename);
+    if (event.kind === "review") for (const filename of filenames) note.append(" · File copy /" + filename);
     const actions = document.createElement("div");
     actions.className = "dialog-actions";
     function respond(allow: boolean) {
       if (!decide(allow)) return;
       actions.replaceChildren();
-      heading.textContent = allow ? (read ? "Reading file…" : "Running command…") : "Declined";
+      heading.textContent = allow ? running : "Declined";
     }
     const allow = action("Allow once", () => { respond(true); });
     allow.className = "allow";
@@ -179,7 +197,7 @@ export function activity(filenames: string[]): {
     const location = document.createElement("p");
     location.textContent = detail;
     item.group.append(location);
-    if (request.kind === "read") {
+    if (request.kind !== "review") {
       const result = document.createElement("div");
       result.className = "shell-result";
       result.append(shellLine(event.text, false));

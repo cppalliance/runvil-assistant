@@ -9,6 +9,15 @@ pub enum Operation {
         /// Virtual working directory.
         directory: String,
     },
+    /// Inspect the names below one project directory.
+    ListDir {
+        /// Project shown in the approval card.
+        project: String,
+        /// Virtual root of this listing.
+        path: String,
+        /// Patterns the plugin should skip.
+        ignore: Vec<String>,
+    },
     /// Read a text file or line range from that workspace.
     Read {
         /// Local project label. Absent for an in-memory file.
@@ -41,6 +50,31 @@ impl Operation {
                 (!command.trim().is_empty() && command.len() <= 16 * 1024).then(|| Self::Shell {
                     command: command.into(),
                     directory: directory.into(),
+                })
+            }
+            "ListDir" => {
+                let project = project?;
+                let path = args.get("target_directory")?.as_str()?;
+                if !crate::project::directory(path) {
+                    return None;
+                }
+                let mut ignore = Vec::new();
+                if let Some(values) = args.get("ignore_globs") {
+                    for value in values.as_array()? {
+                        let pattern = value.as_str()?;
+                        if pattern.len() > 1024
+                            || ignore.len() >= 32
+                            || pattern.chars().any(char::is_control)
+                        {
+                            return None;
+                        }
+                        ignore.push(pattern.to_owned());
+                    }
+                }
+                Some(Self::ListDir {
+                    project: project.name.clone(),
+                    path: path.into(),
+                    ignore,
                 })
             }
             "Read" => {

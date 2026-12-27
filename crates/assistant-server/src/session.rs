@@ -248,6 +248,17 @@ async fn forward(
                     command,
                     directory,
                 },
+                Operation::ListDir {
+                    project,
+                    path,
+                    ignore,
+                } => Event::ListDir {
+                    id,
+                    step,
+                    project,
+                    path,
+                    ignore,
+                },
                 Operation::Read {
                     project,
                     path,

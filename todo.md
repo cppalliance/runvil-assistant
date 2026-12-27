@@ -6,9 +6,10 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Add project ListDir from std/dir. The plugin lists
-recursively, no depth option. Show target_directory and ignore_globs
-in approval and allow only names and metadata below the selected path.
+Keep a large project tidy with Show more after five chats and Show less
+when expanded. Keep search, keyboard switching and current draft selection
+working with hidden rows. Match the reference sidebar. Check
+sidebarElectron.showMore and sidebarElectron.showLess.
 
 ## Where to resume
 
@@ -20,7 +21,8 @@ a project. Read requests under /project/ require approval and use the
 Runvil rooted read-only backend with an exact path policy. The desktop
 test verifies a single line, refusal, a junction outside the root and
 Bashkit isolation. No host paths in requests. Failed reads and denials
-appear separately.
+appear separately. Standard ListDir offers a recursive tree under /project
+with a separate names-only policy. See target/listing.png.
 Public text accompanying tool calls now appears
 between dimmed groups. Expand one during a turn and it stays open even
 after the final answer. See target/timeline.png.
@@ -54,8 +56,8 @@ code. Each decision is scoped to both turn and step. See README.md for commands.
 Ctrl+Alt+A jumps to an approval in another chat. Scroll to bottom resumes
 following. Use tools/build-portable.ps1 to build and exercise the Windows ZIP from
 an isolated directory. Last verified with the shutdown fix.
-Check Actions and PR feedback after each commit. Green through 7f9f808.
-Check project removal and reasoning option reuse.
+Check Actions and PR feedback after each commit. Green through dbdc93b.
+Check reasoning option reuse and ListDir.
 The real WebView2 test uses a temporary standard
 user on disposable GitHub runners, with its own profile. Verify each push.
 
@@ -97,7 +99,7 @@ and transitions in the running app.
 
 - Resume a full conversation and recover after a broken socket.
 - Read larger attached text files on demand, keeping them out of the initial prompt.
-- Limit each sidebar project to five recent chats with Show more.
+- Search a scoped project folder via the Runvil standard plugin.
 - Quote selected answer text in a follow-up.
 - Leave GitHub login and other expensive optional integrations until late.
 

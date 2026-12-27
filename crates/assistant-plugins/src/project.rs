@@ -19,20 +19,35 @@ impl Project {
         Self { name, root }
     }
 
-    pub(super) fn read(&self, path: String) -> ProjectRead {
-        ProjectRead {
+    pub(super) fn grant(&self, scope: Scope) -> Grant {
+        Grant {
             root: self.root.clone(),
-            path,
+            scope,
         }
     }
 }
 
-pub(super) struct ProjectRead {
+pub(super) struct Grant {
     root: PathBuf,
-    path: String,
+    scope: Scope,
+}
+
+pub(super) enum Scope {
+    File(String),
+    Listing(String),
+}
+
+pub(super) fn directory(path: &str) -> bool {
+    (path == "/project" || valid(path))
+        && !path
+            .split('/')
+            .any(|part| part.eq_ignore_ascii_case(".git"))
 }
 
 pub(super) fn valid(path: &str) -> bool {
+    if path.len() > 4096 || path.chars().any(char::is_control) {
+        return false;
+    }
     path.strip_prefix("/project/").is_some_and(|relative| {
         relative.split('/').all(|part| {
             !matches!(part, "" | "." | "..")
@@ -45,10 +60,14 @@ pub(super) fn valid(path: &str) -> bool {
     })
 }
 
-impl ProjectRead {
+impl Grant {
     pub(super) fn open(self) -> Result<VfsRef, &'static str> {
         let missing = "The project folder is unavailable. Reopen it and try again.";
-        if !valid(&self.path) || !self.root.canonicalize().is_ok_and(|path| path == self.root) {
+        let allowed = match &self.scope {
+            Scope::File(path) => valid(path),
+            Scope::Listing(path) => directory(path),
+        };
+        if !allowed || !self.root.canonicalize().is_ok_and(|path| path == self.root) {
             return Err(missing);
         }
         let backend = RealBackend::rooted(self.root)
@@ -56,19 +75,29 @@ impl ProjectRead {
             .with_writability(Writability::ReadOnly);
         Ok(VfsRef::builder()
             .mount("/project", backend)
-            .policy(OnlyFile(self.path))
+            .policy(self.scope)
             .build())
     }
 }
 
-struct OnlyFile(String);
-
-impl Policy for OnlyFile {
+impl Policy for Scope {
     fn check(&self, op: Op, path: &VfsPath) -> Verdict {
-        if matches!(op, Op::Stat | Op::Read) && path.as_str() == self.0 {
+        let path = path.as_str();
+        let allowed = match self {
+            Self::File(file) => matches!(op, Op::Stat | Op::Read) && path == file,
+            Self::Listing(root) => {
+                matches!(op, Op::Stat | Op::List)
+                    && directory(path)
+                    && (path == root
+                        || path
+                            .strip_prefix(root.as_str())
+                            .is_some_and(|rest| rest.starts_with('/')))
+            }
+        };
+        if allowed {
             Verdict::Allow
         } else {
-            Verdict::Deny("Only the approved file can be read.".into())
+            Verdict::Deny("Outside the approved project operation.".into())
         }
     }
 }
@@ -77,6 +106,25 @@ impl Policy for OnlyFile {
 mod tests {
     use super::*;
     use runvil_vfs::Origin;
+
+    #[test]
+    fn listing_is_limited_to_names_in_one_subtree() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for path in ["src", "src/deep", "src/.git", "src-other"] {
+            std::fs::create_dir(root.join(path)).unwrap();
+        }
+        std::fs::write(root.join("src/deep/file"), b"private").unwrap();
+        let project = Project::new("Sample".into(), root.canonicalize().unwrap());
+        let grant = project.grant(Scope::Listing("/project/src".into()));
+        let files = grant.open().unwrap();
+        let access = files.acquire(Origin::new("ListDir")).unwrap();
+        assert_eq!(access.list("/project/src/deep").unwrap().len(), 1);
+        assert!(access.read("/project/src/deep/file").is_err());
+        for path in ["/project", "/project/src-other", "/project/src/.git"] {
+            assert!(access.list(path).is_err());
+        }
+    }
 
     #[test]
     fn only_one_canonical_project_file_can_be_read() {
@@ -94,9 +142,12 @@ mod tests {
             "/project/a\\b",
             "/project/one.",
         ] {
-            assert!(project.read(path.into()).open().is_err());
+            assert!(project.grant(Scope::File(path.into())).open().is_err());
         }
-        let files = project.read("/project/one".into()).open().unwrap();
+        let files = project
+            .grant(Scope::File("/project/one".into()))
+            .open()
+            .unwrap();
         let access = files.acquire(Origin::new("Read")).unwrap();
         assert_eq!(access.read("/project/one").unwrap(), b"one");
         assert!(access.read("/project/two").is_err());

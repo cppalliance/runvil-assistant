@@ -591,6 +591,7 @@ function receive(event: Event) {
   const follow = pending.chat === active && atBottom();
   const { view, started } = pending;
   switch (event.kind) {
+    case "listDir":
     case "read":
     case "review":
       pending.approval = view.activity.review(event, allow => {

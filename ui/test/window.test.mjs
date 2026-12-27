@@ -99,7 +99,7 @@ async function provider(t) {
         index, id: "call" + index, type: "function",
         function: typeof command === "string"
           ? { name: "Shell", arguments: JSON.stringify({ command }) }
-          : { name: "Read", arguments: JSON.stringify(command) },
+          : { name: "target_directory" in command ? "ListDir" : "Read", arguments: JSON.stringify(command) },
       }));
       commands = [];
       if (progress) {
@@ -1150,6 +1150,7 @@ test("group project drafts and reopen the selected chat", { skip: process.platfo
   assert.equal(await group.locator("[aria-current]").textContent(), "runvil-assistant");
   await checkTimeline(second.page, fixture);
   await checkProjectRead(second.page, fixture, project, profile);
+  await checkListing(second.page, fixture, project);
   await group.getByRole("button", { name: "Project options" }).click();
   await second.page.getByRole("menuitem", { name: "Remove project" }).click();
   const dialog = second.page.getByRole("dialog", { name: "Remove Runvil?" });
@@ -1287,4 +1288,41 @@ async function checkProjectRead(page, fixture, project, profile) {
   await row.getByText("Read · /project/note.txt", { exact: true }).click();
   await row.locator(".output").getByText("approved content").waitFor();
   assert.equal(await readFile(join(project.path, "note.txt"), "utf8"), text);
+}
+
+async function checkListing(page, fixture, project) {
+  await mkdir(join(project.path, "src"));
+  await mkdir(join(project.path, ".git"));
+  await writeFile(join(project.path, "src", "example.rs"), "private program text");
+  await writeFile(join(project.path, ".git", "internal"), "private metadata");
+  fixture.requestCommands(
+    { target_directory: "/project", ignore_globs: ["*.txt"] },
+    { target_directory: "/project/src" },
+  );
+  await page.locator("#prompt").fill("What source files are here?");
+  await page.locator("#prompt").press("Enter");
+  const card = page.getByRole("region", { name: "Directory listing approval" });
+  await card.getByText("/project", { exact: true }).waitFor();
+  await card.getByText(/Project Runvil · Include subfolders · Exclude \*\.txt/).waitFor();
+  await card.getByText(/File and folder names will be sent to the model/).waitFor();
+  const offered = fixture.exchanges.at(-1).tools.map(t => t.function.name);
+  assert.deepEqual(offered, ["Shell", "Read", "ListDir"]);
+  if (process.env.ASSISTANT_SCREENSHOT) {
+    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../listing.png"), scale: "css" });
+  }
+  await card.getByRole("button", { name: "Allow once" }).press("Enter");
+  await card.getByText("/project/src", { exact: true }).waitFor();
+  await card.getByRole("button", { name: "Deny" }).click();
+  const row = page.locator("article").last();
+  await row.locator(".answer").getByText("Hello", { exact: true }).waitFor();
+  const messages = fixture.exchanges.at(-1).messages;
+  const tree = JSON.stringify(messages.at(-2));
+  assert.match(tree, /example\.rs/);
+  assert.doesNotMatch(tree, /private program text|internal|\.git|note\.txt|other\.txt|skip\.txt/);
+  assert.match(JSON.stringify(messages.at(-1)), /declined this directory listing/);
+  fixture.finish(" from the directory.");
+  await row.getByText(/Worked for/).click();
+  await row.getByText("Listed files", { exact: true }).press("Enter");
+  await row.getByText("ListDir · /project", { exact: true }).click();
+  await row.locator(".output").getByText(/example\.rs/).waitFor();
 }
