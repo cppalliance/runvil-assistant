@@ -1,0 +1,258 @@
+---
+description: Design and review software from the caller's perspective.
+alwaysApply: true
+---
+
+# Design: start with what the user writes or does
+
+Use this section when designing a feature or public API, writing or implementing a plan, or writing or changing code.
+
+For a public API, show the code a caller would write. For a user-facing feature, walk through the interaction. State the expected result, then work backward to the smallest change that delivers it. Justify each addition by a concrete need in the example.
+
+Judge simplicity by what the caller must know, decide and get right. A single function can still force every caller to learn a complicated procedure.
+
+- Hide difficult work behind a clear operation. Solve shared problems such as validation, cleanup and recovery once.
+- Give each decision an owner. If every caller must follow the same rule, enforce it inside the module. When applications make different promises to users, let them choose the policy and let the module carry it out.
+- Use names, types and defaults that guide the caller. Preserve meaningful choices: opening a persistent store and creating a temporary one deserve distinct names.
+- Make results compose. Follow one value into the next operation and remove conversions, error translations and lifetime rules the caller needlessly manages.
+- Define what success and failure mean, what may already have changed and when a retry is safe.
+- Keep related decisions together. A maintainer should be able to change one policy by understanding a small part of the program.
+
+# Review from the caller's perspective
+
+Use this section when reviewing a library, public API, proposed interface or software architecture, or evaluating a refactoring.
+
+How much can a caller accomplish, and how little must they know to do it correctly?
+
+## Try it before reading the implementation
+
+Start with public declarations, comments and examples. Set aside private code and automated warnings. State the responsibility in one sentence and name the decisions the interface makes for callers.
+
+Walk through a routine task, recovery from a failure and a plausible change in requirements. Use real examples where possible. Predict which operation to choose, what it requires, what each result means and what to do next.
+
+Before looking inside, record the exact question and your first answer. For example: “If the save times out, is it safe to retry?” Keep the prediction even when it proves wrong.
+
+## Check the evidence
+
+Compare your predictions with the implementation, tests and actual callers. Distinguish documented guarantees from incidental behavior. State where the evidence ends.
+
+- Which names or choices confuse callers? Which hidden rules must they discover?
+- Follow one value across a boundary. What conversions, cleanup or error handling do callers repeat?
+- Change one policy. Which callers and tests must change together, and who should own that decision?
+
+Look for one cause behind recurring problems. Test your explanation against the most demanding caller and the strongest reason to keep the current design.
+
+## Recommend changes
+
+Compare designs on the same tasks. Rank findings by mistakes prevented, work saved and migration cost. For each, cite the obstacle in source, name the exact change, show the improved caller example, explain the tradeoff and give a verification test. Keep the current design when the benefit falls short of the cost.
+
+# Runvil Assistant
+
+This is the permanent design document. **Never edit it during project work.**
+Keep decisions in progress, priorities and handoffs in the tracked root
+`todo.md`. The design and review rules above are copied verbatim from
+`design-and-review.mdc`. Apply them to **every interface** in every language,
+including Rust, TypeScript, plugins, protocols, build tools and the GUI.
+
+## Codex is the product specification
+
+Reproduce the look and behavior of the working Codex desktop app exactly,
+one interaction at a time. Implement it independently in the stack below.
+**When in doubt, look in the Codex bundle.** Let Codex answer routine design
+questions, including what appears on first launch and what happens on return.
+
+1. Start with the visible control. Record what you think it does, then try it
+   in Codex. Observe the states before, during and after the action, including
+   how to cancel, recover or return. Keep the initial prediction for review.
+2. Use the available Codex bundle. Nearby builds are close enough for reference.
+   On Windows, start at the Codex package's `app` directory under
+   `C:\Program Files\WindowsApps`. Inspect `resources\webview.asar` for the HTML,
+   CSS, JavaScript, labels, icons and fonts. Follow a visible label or message
+   ID to its controls, event handlers, state and styles. Check
+   `resources\app.asar` for desktop behavior. Chunk names change across builds.
+3. Use the **same icons and fonts**. Trace the actual glyph, size, stroke,
+   font family, weight, line height and fallbacks used by that element. A file
+   in the archive alone doesn't establish where it appears. Match wording,
+   layout, spacing, colors, emphasis, animations and their timing.
+4. Compare the same task side by side at matching window size, display scale,
+   zoom, theme and data state. Check screenshots for appearance and repeat the
+   interaction for behavior. Compare hover, focus, shortcuts, selection,
+   scrolling, disclosure, persistence and recovery. A screenshot alone cannot
+   establish parity.
+5. Distinguish observation, bundle evidence and inference. If the running app
+   and bundle disagree, check build, settings and state. If an element's purpose
+   or behavior remains unclear, **skip it and move on**. Leave a short note in
+   `todo.md` if it matters to a later story. Never invent a substitute control
+   or let one mystery block the rest of the app.
+
+## Apply the caller's perspective to the UI
+
+The person using the app is the caller. A control is an operation. Its label,
+placement, enabled state and default convey what it accepts. The visible change
+and the next available action are its result.
+
+- Walk through a routine task, a failure and a change in circumstances using
+  the user's own actions. Ask what they must know, decide, remember and repeat.
+  For launch, opening the app should be enough to reach the composer. The app
+  takes care of starting the server, locating the UI and connecting to it.
+- Give each decision one owner. Apply validation and recovery consistently
+  across clicks, keyboard shortcuts and menus. Preserve the choices Codex gives
+  the user. Follow a draft or selection across actions just as you would follow
+  a value through API calls. Look for avoidable retyping and lost context.
+- Before inspecting code, record questions like “If I stop this turn, which
+  commands have already run?” Check what the interface communicates, what
+  changed, what survives and whether retry can repeat an effect. Compare the
+  answer with the actual events and tests.
+- For activity, trace the whole gesture from the dimmed elapsed-time label
+  through the grouped command count to one shell invocation and its result.
+  Check singular and plural labels, updates while open, collapse, keyboard
+  focus and reading position. Use real public events and timings. Keep private
+  reasoning out of the transcript.
+- When reviewing a discrepancy, identify the exact gesture and state, show
+  Codex's result beside ours, locate the responsible code and give a test that
+  reproduces the difference. Fix the cause once for all affected paths.
+
+## Start here, including after compaction
+
+1. Read this file and `todo.md`. Check the latest user direction, current branch,
+   working tree and recent commits. Respect work in progress and any pause for
+   discussion. Resolve discrepancies against the code, tests and user decisions.
+2. Name the **one thing the user should be able to do next**. Walk through the
+   action and expected result before opening implementation files. If the story
+   is in progress, resume from its last verified point.
+3. Choose the smallest change that delivers that result. Carry it through the
+   interface, Rust and tests as far as the interaction requires. Justify every
+   new control, dependency, type and crate by a need in that story.
+4. Update `todo.md` when the story, evidence or next action changes, before a
+   handoff or compaction, and with each commit. A fresh session must be able to
+   resume from the repository alone.
+
+Keep `todo.md` near 1,000 tokens with a hard limit of 2,000. Include one active
+story, its observable acceptance criteria, the last verified state, the next
+action, open decisions or blockers, and a short ranked list of other outcomes.
+Delete completed work, stale guesses and superseded plans. Git holds the history.
+
+After each story, whenever priorities change and periodically during longer
+work, reconsider the remaining user journeys. **Do the easiest high-value
+features first.** Weigh benefit, frequency and what each unlocks against
+implementation and verification effort. Choose a small useful result that can
+ship on its own. Defer expensive integrations until a priority story needs them.
+Keep speculative infrastructure out of the current story.
+
+## Architecture and ownership
+
+Use the existing Runvil crates for inference, plugin loading and execution,
+and other services they provide. Write the Assistant's own orchestration in
+Rust. **Never use `runvil-engine` or `runvil-harness`**, including through
+transitive dependencies. Inspect the resolved dependency graph. All other
+repositories are read-only. If Runvil lacks a required capability, record the
+blocked user action, the crate and the specific gap in `todo.md` for the owner
+to fix. Continue with an independent story. Do not fork, patch or duplicate the
+missing service here.
+
+- **Desktop.** Rust and Tauri own startup, the embedded system webview, window
+  lifecycle and shutdown. Run Tokio and Axum in process. Axum serves the built
+  single-page application to that webview. Use a socket for interactive traffic.
+- **Interface.** Build TypeScript, HTML and CSS with Node.js at build time.
+  Ship the resulting assets with the app. A user can run it without Node.js,
+  a development server or a terminal. The UI owns presentation, focus, drafts
+  and disclosure state. Keep one connection owner separate from view rendering.
+- **Harness.** Rust owns conversations, context selection and compaction, turn
+  execution, permissions, cancellation and authoritative outcomes. Integrate the
+  owner's inference implementation through a narrow adapter. Tools execute via
+  plugins. Keep provider and plugin details behind those boundaries. Never infer
+  that a tool succeeded from a closed socket or a finished animation.
+- **Crates.** Keep the desktop entry point small. Isolate the server so it can
+  run under tests without a window. Keep the harness independent of Tauri,
+  Axum and the DOM. Extract crates when they enforce dependency direction,
+  isolate a heavy dependency or support independent testing or reuse. Use
+  focused private modules within each. Keep the workspace graph shallow and
+  acyclic. Introduce each boundary when its first real caller needs it.
+
+## Delivery and data
+
+- Bind locally on an OS-assigned loopback port. Open the window only when its
+  origin is ready. Restrict navigation and privileges to the intended origin.
+  Check Host, reject cross-site requests, verify the exact Origin on WebSocket
+  upgrades and require the appropriate content type on writes. Apply the same
+  asset and path restrictions in development and release.
+- Define wire messages and errors once in Rust. Generate TypeScript definitions,
+  check for drift and validate incoming data at runtime. Keep routes thin.
+  Use established framing libraries. Distinguish a request being accepted from
+  work completing. Identify conversations, turns and tool calls so reconnecting
+  can restore state without duplicating actions.
+- Bound queues, request deadlines, startup and shutdown. Treat long streams
+  separately. Handle lag, disconnect, cancellation, failure and completion
+  explicitly. Retry safe operations with bounded jittered backoff that resets
+  on useful progress. Coalesce frequent display updates without losing events.
+  Propagate cancellation to owned work and await cleanup.
+- Constrain file access to approved roots. For file replacement use a private
+  temporary file in the same directory, sync and atomically replace, then clean
+  up abandoned temporaries. Keep secrets out of UI errors and logs.
+
+## Implementation standards
+
+**Rust.** Use stable Rust, edition 2024 and resolver 3. Share workspace metadata,
+dependencies and lints in Cargo manifests. Verify package identity and features
+before adding dependencies. Commit lockfiles. Use typed inputs, `Result` for
+expected failure and panics only for broken invariants. Restructure ownership
+to solve borrowing problems. Keep blocking work and held sync locks off async
+waits. Document public items, applicable Errors, Panics and Safety sections,
+and runnable examples as doctests.
+
+**TypeScript.** Group by feature. Use `strict`, `noUncheckedIndexedAccess`,
+`verbatimModuleSyntax` and `isolatedModules`. Use direct imports, `import type`,
+explicit exported return types, discriminated unions and `as const`. Avoid
+`any`, enums and application barrels. Treat external data as `unknown` and
+validate with a schema. Handle every promise, dispose subscriptions and cancel
+obsolete work. Derive view state from one source per fact. Update affected
+elements without recreating the transcript or composer.
+
+**HTML and CSS.** Use native semantics first, one main landmark and one h1,
+ordered headings, buttons for actions, links for navigation and associated
+labels for inputs. Give images dimensions and appropriate alt text. Support
+keyboard navigation, visible focus, zoom, reduced motion and light and dark
+themes. Meet WCAG 2.2 AA including 4.5 to 1 body text contrast. Use shared CSS
+custom properties, cascade layers, low specificity, Grid, Flexbox and intrinsic
+sizing. Check narrow windows, long commands and growing transcripts.
+
+## Test and commit
+
+Every commit must deliver **one tested, visible unit of functionality**. Include
+its tests and the updated `todo.md`. Exercise the actual user gesture and its
+failure path. Test domain rules in isolation, the real Axum listener on port
+zero with built assets and a socket client where relevant, and interactions in
+the webview. Compare observable results with the reference. Use deterministic
+fixtures for inference and plugins. Keep test data separate from user data.
+
+Before committing, run `cargo fmt --all --check`,
+`cargo clippy --workspace --all-targets --all-features -- -D warnings`,
+`cargo test --locked --workspace --all-features`, and the UI type check
+(`tsc --noEmit`), lint, build and applicable interaction tests. Report what
+passed and any gaps. Keep unfinished or unverified work uncommitted.
+
+Work on the current branch. Never create topical branches or merge commits.
+Integrate by fast-forward only. Stop on divergence. Rebase or squash requires
+explicit authorization.
+
+## Continuous delivery and review
+
+Start GitHub Actions with the first runnable story. Push each tested commit
+to the current branch. Check the run for that exact commit and any existing
+pull request for new reviews, comments and replies. Keep working while CI runs.
+Check back between changes, diagnose failures from the logs, fix them and
+verify the resulting run goes green. If there is no PR, follow the push
+workflow directly. Keep unresolved feedback and pending checks in `todo.md`.
+
+Immediately after the first commit adding a Rust crate, run `cargo vibelight`
+from this root, then follow `../vibelight/tools/vibelight.md` on its generated
+index. Repeat both steps every 50 commits from that first crate commit
+(offsets 0, 50, 100, …). Use Git history to check the count after resuming.
+Track the last reviewed commit and next due point in `todo.md`. Commit
+`vibelight.toml` and the generated ignore rules. Keep generated outlines
+and reports local. Verify findings against callers and tests before acting.
+
+The design sources in the parent workspace are
+`../.cursor/rules/design-and-review.mdc`,
+`../tools-public/exhibits/what-to-steal/compare-spa-crate-server-idioms.md`
+and the Rust, TypeScript and HTML/CSS rulebooks in `../tools-public/rulebooks/`.

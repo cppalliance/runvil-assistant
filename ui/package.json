@@ -1,0 +1,20 @@
+{
+  "name": "runvil-assistant-ui",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "check": "tsc --noEmit && eslint src && stylelint src/*.css",
+    "pretest": "cargo build --locked --quiet",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "eslint": "^10.0.0",
+    "playwright-core": "^1.60.0",
+    "stylelint": "^17.0.0",
+    "stylelint-config-standard": "^40.0.0",
+    "typescript": "^6.0.0",
+    "typescript-eslint": "^8.60.0"
+  }
+}
