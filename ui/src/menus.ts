@@ -2,23 +2,41 @@ type Item = { label: string; keys?: string; run: () => void };
 
 type Section = { label: string; items: () => Item[] };
 
-function editing(editor: HTMLTextAreaElement, notice: HTMLElement): Item[] {
+type PasteTarget = {
+  chatId: () => string | undefined;
+  attachPaste: (text: string) => boolean;
+};
+
+function editing(editor: HTMLTextAreaElement, notice: HTMLElement, target: PasteTarget): Item[] {
   // WebView2's native editing operations preserve its undo history.
   const apply = (operation: string, value?: string) => {
     editor.focus();
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- No replacement yet for undoable native text edits.
     document.execCommand(operation, false, value);
   };
+  let request = 0;
+  let timer: number | undefined;
   const paste = async () => {
+    clearTimeout(timer);
+    notice.textContent = "";
     editor.focus();
-    const initial = editor.value;
+    const attempt = ++request;
+    const chat = target.chatId();
+    const { value, selectionStart, selectionEnd } = editor;
+    // Permission prompts can outlive a chat switch, even to an identical draft.
+    const current = () => attempt === request && chat === target.chatId()
+      && document.activeElement === editor && value === editor.value
+      && selectionStart === editor.selectionStart && selectionEnd === editor.selectionEnd;
+    let text: string;
     try {
-      const text = await navigator.clipboard.readText();
-      if (document.activeElement === editor && initial === editor.value && text) apply("insertText", text);
+      text = await navigator.clipboard.readText();
     } catch {
+      if (!current()) return;
       notice.textContent = "Use Ctrl+V to paste into the message.";
-      window.setTimeout(() => { notice.textContent = ""; }, 4000);
+      timer = window.setTimeout(() => { notice.textContent = ""; }, 4000);
+      return;
     }
+    if (current() && text && !target.attachPaste(text)) apply("insertText", text);
   };
   return [
     { label: "Undo", keys: "Ctrl+Z", run: () => { apply("undo"); } },
@@ -41,7 +59,7 @@ export function desktopMenus(
   editor: HTMLTextAreaElement,
   help: HTMLDialogElement,
   notice: HTMLElement,
-  actions: {
+  actions: PasteTarget & {
     openFolder: () => void;
     create: () => void;
     search: () => void;
@@ -52,13 +70,14 @@ export function desktopMenus(
 ): void {
   const root = document.documentElement;
   const shortcuts = () => { help.showModal(); };
+  const editItems = editing(editor, notice, actions);
   const sections: Section[] = [
     { label: "File", items: () => [
       { label: "New chat", keys: "Ctrl+N", run: actions.create },
       { label: "Open Folder…", keys: "Ctrl+O", run: actions.openFolder },
     ] },
     { label: "Edit", items: () => [
-      ...editing(editor, notice),
+      ...editItems,
       { label: "Find", keys: "Ctrl+F", run: actions.find },
     ] },
     { label: "View", items: () => [

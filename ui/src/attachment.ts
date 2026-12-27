@@ -74,7 +74,7 @@ export function fileTransfers(
       add(Array.from(data.files));
     } else {
       const text = data.getData("text/plain");
-      if (text.length >= 5000 && paste(text)) event.preventDefault();
+      if (paste(text)) event.preventDefault();
     }
   });
 }
@@ -109,7 +109,7 @@ function checkBatch(files: Picked[], batch: Pick<File, "name" | "type" | "size">
 
 // Fall through to the editor's normal paste unless the entire text fits.
 export function pastedText(files: Picked[], text: string): Picked | undefined {
-  if (text.length > maxBytes || text.includes("\0")) return undefined;
+  if (text.length < 5000 || text.length > maxBytes || text.includes("\0")) return undefined;
   const size = new TextEncoder().encode(text).length;
   let name = "Pasted text.txt";
   for (let i = 2; files.some(file => file.name.toLowerCase() === name.toLowerCase()); i++) {

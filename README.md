@@ -132,7 +132,7 @@ left and right arrows to step through images in the same draft or message.
 Escape returns to the thumbnail.
 If a batch fails, the earlier selections stay in place. Use **×** to remove one.
 
-Paste 5,000 characters or more into the composer to attach the text as
+Use **Ctrl+V** or **Edit → Paste** with 5,000 characters or more to attach the text as
 **Pasted text.txt**. Add a message to send it. **Show in text field**
 inserts the full text at the caret or replaces your selection. If the
 attachment would exceed the file count or byte limit, the paste goes

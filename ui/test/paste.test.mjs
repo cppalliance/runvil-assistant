@@ -14,6 +14,52 @@ function pasteText(prompt, text) {
   }, text);
 }
 
+async function checkEditPaste(page, prompt, selected) {
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { readText: () => new Promise((resolve, reject) => {
+        window.clipboardRequest = { resolve, reject };
+      }) },
+    });
+  });
+  async function paste() {
+    await page.evaluate(() => { window.clipboardRequest = null; });
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Paste" }).click();
+    await page.waitForFunction(() => !!window.clipboardRequest);
+  }
+  const resolve = value => page.evaluate(text => { window.clipboardRequest.resolve(text); }, value);
+  const hint = page.getByText("Use Ctrl+V to paste into the message.", { exact: true });
+  await prompt.fill("Keep this");
+  await paste();
+  await page.evaluate(() => { window.clipboardRequest.reject(new Error("denied")); });
+  await hint.waitFor();
+  await paste();
+  await resolve(" line");
+  assert.equal(await prompt.inputValue(), "Keep this line");
+  assert.ok(await hint.isHidden());
+  await prompt.press("Control+z");
+  assert.equal(await prompt.inputValue(), "Keep this");
+
+  const long = "Long Edit paste ".repeat(320);
+  await paste();
+  await resolve(long);
+  await selected.getByRole("button", { name: "Show in text field" }).waitFor();
+  assert.equal(await prompt.inputValue(), "Keep this");
+  await selected.getByRole("button", { name: "Remove pasted text attachment" }).click();
+  await paste();
+  await prompt.evaluate(node => node.select());
+  await resolve("stale selection");
+  assert.equal(await prompt.inputValue(), "Keep this");
+  await prompt.evaluate(node => node.setSelectionRange(node.value.length, node.value.length));
+  await paste();
+  await page.keyboard.press("Control+n");
+  await prompt.fill("Keep this");
+  await resolve(long);
+  assert.ok(await selected.isHidden());
+  assert.equal(await prompt.inputValue(), "Keep this");
+}
+
 test("restore, remove and send long pastes", { skip: process.platform !== "win32", timeout: 40000 }, async t => {
   const { profile, fixture, launch } = await session(t);
   const desktop = await launch();
@@ -58,6 +104,7 @@ test("restore, remove and send long pastes", { skip: process.platform !== "win32
   assert.equal(await page.getByRole("button", { name: "Show in text field" }).count(), 0);
   fixture.finish(" pasted");
   await answer.getByText("Hello pasted", { exact: true }).waitFor();
+  await checkEditPaste(page, prompt, selected);
   await desktop.close(true);
   assert.doesNotMatch(await readFile(join(profile, "state", "drafts.json"), "utf8"), /Unabridged clipboard text/);
 });

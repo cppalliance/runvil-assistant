@@ -517,7 +517,9 @@ fileInput.onchange = () => {
   fileInput.value = "";
   addFiles(files);
 };
-fileTransfers(prompt, element("drop-target", HTMLElement), addFiles, text => {
+fileTransfers(prompt, element("drop-target", HTMLElement), addFiles, attachPaste);
+
+function attachPaste(text: string) {
   if (active?.selection && active.selection.kind !== "ready") return false;
   const files = active?.selection?.files ?? [];
   const paste = pastedText(files, text);
@@ -526,7 +528,7 @@ fileTransfers(prompt, element("drop-target", HTMLElement), addFiles, text => {
   active.selection = { kind: "ready", files: [...files, paste] };
   refresh();
   return true;
-});
+}
 
 function addFiles(files: File[]) {
   if (!files.length || attach.disabled) return;
@@ -826,6 +828,8 @@ desktopMenus(
       openFolder, create: () => { select(); }, search, sidebar: () => { setSidebar(!!sidebar.hidden); },
       toggleTheme: appearance.toggleTheme,
       find: openFind,
+      chatId: () => active?.id,
+      attachPaste,
     },
 );
 element("close-search", HTMLButtonElement).onclick = () => { switcher.close(); };

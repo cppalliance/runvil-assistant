@@ -17,10 +17,11 @@ and portable ZIP. On this machine ~3s smoke, ~7s smoke plus paste,
 
 ## Current story
 
-Edit → Paste should treat long text the same as Ctrl+V. Use the same
-attachment check, normal editor insertion with undo for short pastes,
-and discard stale clipboard results after a change of chat, text or
-selection. Exercise success, permission errors and retry in paste suite.
+Reconnect after an established local socket drops. Keep explicit
+Reconnect and stop after bounded automatic retries with jitter. No replay
+of asks or tool approvals. Exercise mid-turn loss, recovery while typing,
+manual retry and repeated failure. Keep connection ownership in
+ui/src/connection.ts. Check window.test.mjs around line 920.
 
 ## Verified state
 
@@ -28,6 +29,8 @@ See README.md for how to run the app and full features. Desktop tests
 redirect RUNVIL_ASSISTANT_DATA_DIR and use a local provider fixture
 through runvil-client. No live provider calls. Run tools/build-portable.ps1
 for an extracted ZIP test. All four suites passed at 8e1502a.
+Edit → Paste now uses the Ctrl+V long-text card. The paste test verifies
+undo, retry and stale permission results when switching identical drafts.
 Ctrl+Shift+; copies the last rendered assistant snippet from the active
 chat (182679 and 139684). Code suite checks selection, multiple snippets,
 clipboard failure and switching chats. No system clipboard access in tests.
@@ -66,7 +69,7 @@ for all controls and activity. Attachments, quoted passages and completed
 exchanges stay in memory. First message drafts, theme, sidebar sections
 and registered projects persist locally.
 Never wait for GHA. Track exact SHAs while continuing development.
-Green through 0fca4c5, no PR. Check 63b8717 and HEAD (copy last code).
+Green through 63b8717, no PR. Check efcfd8c and HEAD (menu paste).
 
 ## VibeLight
 
