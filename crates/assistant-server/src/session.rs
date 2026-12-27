@@ -114,6 +114,7 @@ async fn session(
             model,
             effort,
             prompt,
+            quotes,
             files,
         } = next
         else {
@@ -123,6 +124,9 @@ async fn session(
             return None;
         }
         let mut question = Question::new(prompt);
+        for text in quotes {
+            question = question.with_quote(text);
+        }
         if let Some(project) = project {
             let Some(folder) = inbox.updates.project(&project) else {
                 send(

@@ -602,6 +602,58 @@
     padding-block-end: 10px;
   }
 
+  #add-quote, .quote-preview {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    padding: 6px 12px;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: var(--panel);
+    box-shadow: 0 4px 14px #0002;
+    color: var(--ink);
+    font-size: 13px;
+  }
+
+  #add-quote:hover { background: var(--selected); }
+  #add-quote:not(:popover-open) { display: none; }
+
+  .quote-preview {
+    width: max-content;
+    max-width: min(320px, 90vw);
+    max-height: min(224px, 45vh);
+    overflow: auto;
+    border-radius: 12px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .quote-preview span { display: block; }
+  .quote-preview span + span { margin-top: 6px; }
+
+  .quote-chip {
+    display: flex;
+    width: fit-content;
+    margin: 0 0 8px;
+    padding-inline: 3px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--paper);
+    font-size: 13px;
+  }
+
+  .quote-chip button {
+    min-height: 26px;
+    padding-inline: 7px;
+    border-radius: 12px;
+  }
+
+  .quote-chip button:first-child::before {
+    content: "❞";
+    color: var(--secondary);
+  }
+
+
   .composer .file:not([hidden]) {
     padding: 2px 2px 2px 12px;
     margin: 0;

@@ -269,6 +269,53 @@ async function checkFind(page, prompt) {
   await prompt.fill("");
 }
 
+async function checkQuoting(page, prompt, fixture) {
+  const before = fixture.exchanges.length;
+  const reply = page.locator(".answer").last();
+  const add = page.getByRole("button", { name: "Add to chat" });
+  const chip = page.locator("#quotes");
+  const strong = reply.locator("strong");
+  await prompt.fill("Write a long answer");
+  await strong.scrollIntoViewIfNeeded();
+  await strong.selectText();
+  await add.waitFor();
+  await page.keyboard.press("Escape");
+  await add.waitFor({ state: "hidden" });
+  assert.ok(await chip.isHidden());
+  await strong.selectText();
+  await add.click();
+  await chip.getByText("1 selection").click();
+  await chip.getByText("“again”").waitFor();
+  await page.keyboard.press("Escape");
+  await chip.getByRole("button", { name: "Remove selected text attachment" }).click();
+  assert.ok(await chip.isHidden());
+  assert.equal(await prompt.inputValue(), "Write a long answer");
+  await reply.locator("p").first().selectText();
+  await add.click();
+  await reply.locator("th").first().scrollIntoViewIfNeeded();
+  await reply.locator("th").first().selectText();
+  await add.click();
+  await chip.getByText("2 selections").waitFor();
+  await page.keyboard.press("Control+Alt+ArrowRight");
+  assert.ok(await chip.isHidden());
+  await page.keyboard.press("Control+Alt+ArrowLeft");
+  await chip.getByText("2 selections").click();
+  await chip.getByText("“Hello again. Try this Rust example.”").waitFor();
+  await chip.getByText("“Action”").waitFor();
+  if (process.env.ASSISTANT_SCREENSHOT) {
+    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../quotes.png"), scale: "css" });
+  }
+  await page.keyboard.press("Escape");
+  assert.equal(await prompt.inputValue(), "Write a long answer");
+  assert.equal(fixture.exchanges.length, before);
+  fixture.fail();
+  await prompt.press("Enter");
+  await page.locator("article").last().getByText(/model request failed/i).waitFor();
+  await chip.getByText("2 selections").waitFor();
+  assert.equal(await prompt.inputValue(), "Write a long answer");
+  assert.equal(fixture.exchanges.length, before + 1);
+}
+
 async function checkScrolling(page, prompt, fixture) {
   const transcript = page.getByRole("log");
   const latest = page.getByRole("button", { name: "Scroll to bottom" });
@@ -276,10 +323,15 @@ async function checkScrolling(page, prompt, fixture) {
     const node = document.getElementById("transcript");
     return node.scrollHeight - node.clientHeight - node.scrollTop <= 1;
   });
-  await prompt.fill("Write a long answer");
+  await checkQuoting(page, prompt, fixture);
   await prompt.press("Enter");
   const answer = page.locator(".answer").last();
   await answer.getByText("Hello", { exact: true }).waitFor();
+  assert.ok(await page.locator("#quotes").isHidden());
+  await page.locator(".question").last().getByText("2 selections").waitFor();
+  const sent = JSON.stringify(fixture.exchanges.at(-1).messages.at(-1));
+  assert.match(sent, /Write a long answer.*Selected text:.*Hello again\. Try this Rust example\..*Selected text:.*Action/);
+  assert.doesNotMatch(sent, /println|Shell path|Attached file/);
   await bottom();
   assert.equal(await latest.count(), 0);
   const position = await transcript.evaluate(node => {

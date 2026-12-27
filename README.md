@@ -17,6 +17,12 @@ Use **Edit → Find** or **Ctrl+F** to search visible text in this chat.
 Expand a command first to include its output. Use Enter or Shift+Enter
 to cycle through matches, including matches in code blocks. Escape returns
 to your draft. Find highlights up to 1,000 matches.
+
+Select part of a rendered reply and choose **Add to chat**. Click the
+selection count to review the passages or **×** to remove the group.
+You can attach up to eight passages totaling 64 KB. They go to the model
+as quoted text when you send a follow-up. Shell cannot access them as
+files. You can still inspect the selections on a sent message.
 Open **•••** on a chat and choose **Rename**, or use **Ctrl+Alt+R** on
 the current chat. Press Enter to save or Escape to cancel. A custom title
 is independent of the first line of your draft.

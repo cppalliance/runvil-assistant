@@ -2,10 +2,11 @@ import { activity } from "./activity";
 import { fileChip } from "./attachment";
 import type { Picked } from "./attachment";
 import { copyButton } from "./clipboard";
+import { quoteChip } from "./quotes";
 
 // A chat owns its transcript nodes. Switching away detaches them, so
 // ongoing replies cannot overwrite the selected chat or move its scroll.
-export function turn(prompt: string, model: string, files: Picked[]): {
+export function turn(prompt: string, model: string, files: Picked[], quotes: string[]): {
   row: HTMLElement;
   answer: HTMLElement;
   status: HTMLElement;
@@ -15,6 +16,7 @@ export function turn(prompt: string, model: string, files: Picked[]): {
   const question = document.createElement("p");
   question.className = "question";
   const filenames: string[] = [];
+  if (quotes.length) question.append(quoteChip(quotes));
   for (const { name, payload } of files) {
     if (payload.kind === "text") filenames.push(name);
     question.append(fileChip(name, payload));

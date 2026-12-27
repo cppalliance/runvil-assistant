@@ -13,6 +13,7 @@ import { answerActions } from "./clipboard";
 import { renderAnswer } from "./markdown";
 import { chatSearch } from "./search";
 import { findInChat } from "./find";
+import { quoteSelection, quoteChip } from "./quotes";
 import { sidebarOptions } from "./sections";
 import { windowAppearance } from "./appearance";
 import { chatMenu, renameDialog, sidebarRow } from "./sidebar";
@@ -107,6 +108,32 @@ const status = element("connection", HTMLElement);
 const attach = element("attach", HTMLButtonElement);
 const fileInput = element("source", HTMLInputElement);
 const selected = element("selected", HTMLElement);
+const quotes = element("quotes", HTMLElement);
+const clearSelection = quoteSelection(transcript, element("add-quote", HTMLButtonElement), text => {
+  if (!active) return;
+  const passages = [...active.quotes, text];
+  if (passages.length > 8 || new TextEncoder().encode(passages.join("")).length > 65536) {
+    prompt.setCustomValidity("Choose up to 8 passages totaling 64 KB or less.");
+    prompt.reportValidity();
+    return;
+  }
+  prompt.setCustomValidity("");
+  active.quotes = passages;
+  showQuotes();
+  prompt.focus();
+});
+function showQuotes() {
+  quotes.replaceChildren();
+  quotes.hidden = !active?.quotes.length;
+  if (!active?.quotes.length) return;
+  const chat = active;
+  quotes.append(quoteChip(chat.quotes, () => {
+    chat.quotes = [];
+    showQuotes();
+    prompt.setCustomValidity("");
+    prompt.focus();
+  }));
+}
 imagePreview(element("image-preview", HTMLDialogElement));
 const showFiles = fileList(selected, element("remove-file", HTMLTemplateElement), files => {
   if (!active) return;
@@ -124,6 +151,7 @@ const rename = renameDialog(element("rename", HTMLDialogElement));
 const catalog = modelCatalog(picker, command => transmit(command), useModel);
 
 type Chat = {
+  quotes: string[];
   pinned: boolean;
   project: string | null;
   id: string;
@@ -139,6 +167,7 @@ type Chat = {
 };
 
 type Pending = {
+  quotes: string[];
   id: string;
   chat: Chat;
   prompt: string;
@@ -291,6 +320,7 @@ latest.onclick = () => {
 };
 
 function select(chat?: Chat, project = chat?.project ?? null) {
+  clearSelection();
   if (chat !== active) find.reset();
   if (active) {
     active.button.removeAttribute("aria-current");
@@ -298,6 +328,7 @@ function select(chat?: Chat, project = chat?.project ?? null) {
     layout.unobserve(active.body);
   }
   active = chat;
+  showQuotes();
   activeProject = project;
   if (chat?.pinned) {
     if (pinned.hidden) pinnedHeading.click();
@@ -424,6 +455,7 @@ function addChat(draft?: Draft): Chat {
   button.type = "button";
   button.textContent = "New chat";
   const chat: Chat = {
+    quotes: [],
     id: crypto.randomUUID(), button, project: activeProject, title: null, pinned: false,
     text: prompt.value, model: defaultModel, effort: null,
     ...draft,
@@ -567,6 +599,7 @@ function submit() {
   }
   const id = crypto.randomUUID();
   const text = active.text;
+  const passages = active.quotes;
   const files = active.selection?.files ?? [];
   if (new TextEncoder().encode(text).length > 65536) {
     prompt.setCustomValidity("Shorten your message to 64 KB or less.");
@@ -575,12 +608,14 @@ function submit() {
   }
   if (!transmit({
     kind: "ask", thread: active.id, project: active.project, id, model: selector, effort: active.effort,
-    prompt: text, files: files.map(file => file.payload),
+    prompt: text, quotes: passages, files: files.map(file => file.payload),
   })) return;
   delete active.selection;
+  active.quotes = [];
+  showQuotes();
   active.model = selector;
-  const view = turn(text, selector, files);
-  pending = { id, chat: active, prompt: text, files, started: performance.now(), view, stopping: false };
+  const view = turn(text, selector, files, passages);
+  pending = { id, chat: active, prompt: text, files, quotes: passages, started: performance.now(), view, stopping: false };
   active.body.append(view.row);
   transcript.hidden = false;
   prompt.value = active.text = "";
@@ -595,10 +630,14 @@ function finish(label: string, restore: boolean) {
   const { view, chat } = pending;
   view.status.textContent = label;
   view.activity.end();
-  if (restore && !chat.text && !chat.selection) {
+  if (restore && !chat.text && !chat.selection && !chat.quotes.length) {
     chat.text = pending.prompt;
+    chat.quotes = pending.quotes;
     if (pending.files.length) chat.selection = { kind: "ready", files: pending.files };
-    if (chat === active) prompt.value = chat.text;
+    if (chat === active) {
+      prompt.value = chat.text;
+      showQuotes();
+    }
   }
   markApproval(chat, false);
   chat.button.classList.remove("running");

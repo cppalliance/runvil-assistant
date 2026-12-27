@@ -34,6 +34,7 @@ fn image_size(url: &str, remaining: usize) -> Result<usize, &'static str> {
 /// question never opens a path on the machine.
 pub struct Question {
     text: String,
+    quotes: Vec<String>,
     pub(super) project: Option<crate::Project>,
     files: Vec<(String, String)>,
     images: Vec<String>,
@@ -45,6 +46,7 @@ impl Question {
     pub fn new(text: String) -> Self {
         Self {
             text,
+            quotes: Vec::new(),
             project: None,
             files: Vec::new(),
             images: Vec::new(),
@@ -65,6 +67,13 @@ impl Question {
         self
     }
 
+    /// Include a selected passage as context for the model only.
+    #[must_use]
+    pub fn with_quote(mut self, text: String) -> Self {
+        self.quotes.push(text);
+        self
+    }
+
     /// Include an inline PNG or JPEG for the model only. No shell copy.
     #[must_use]
     pub fn with_image(mut self, data: String) -> Self {
@@ -79,11 +88,23 @@ impl Question {
         if self.text.len() > 64 * 1024 {
             return Err("Shorten your message to 64 KB or less.");
         }
+        if self.quotes.len() > 8 || self.quotes.iter().map(String::len).sum::<usize>() > 64 * 1024 {
+            return Err("Choose up to 8 passages totaling 64 KB or less.");
+        }
         if self.files.len() + self.images.len() > 8 {
             return Err("Choose up to 8 files.");
         }
         let snapshot = Snapshot::new(self.files)?;
         let mut blocks = vec![MessageBlock::text(self.text)];
+        for quote in self.quotes {
+            if quote.trim().is_empty() {
+                return Err("Select some text first.");
+            }
+            let quoted = quote.replace('\n', "\n> ");
+            blocks.push(MessageBlock::text(format!(
+                "\n\nSelected text:\n> {quoted}"
+            )));
+        }
         for (name, contents) in snapshot.files() {
             blocks.push(MessageBlock::text(format!(
                 "\n\nAttached file: {name}\nShell path for this turn: /{name}\n{contents}"
@@ -101,6 +122,22 @@ impl Question {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quote_only_the_selected_lines_without_creating_shell_files() {
+        let question = || Question::new("Explain this".into());
+        let (message, snapshot) = question().with_quote("one\ntwo".into()).prepare().unwrap();
+        assert_eq!(
+            message.visible_text(),
+            "Explain this\n\nSelected text:\n> one\n> two"
+        );
+        assert_eq!(snapshot.files().count(), 0);
+        assert!(question().with_quote("  ".into()).prepare().is_err());
+        let too_many = (0..9).fold(question(), |q, _| q.with_quote("word".into()));
+        assert!(too_many.prepare().is_err());
+        let total = question().with_quote("é".repeat(32 * 1024));
+        assert!(total.with_quote("a".into()).prepare().is_err());
+    }
 
     #[test]
     fn only_inline_images_reach_the_model_and_never_the_shell() {

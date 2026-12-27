@@ -81,6 +81,8 @@ pub(super) enum Command {
         effort: Option<String>,
         prompt: String,
         #[serde(default)]
+        quotes: Vec<String>,
+        #[serde(default)]
         files: Vec<Attachment>,
     },
     Decide {
