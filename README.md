@@ -83,6 +83,11 @@ after the app successfully replaces the draft file. If you must close
 while this warning is visible, copy any new text first. A failed final save
 can leave older drafts on disk, including ones you just deleted.
 
+Launchers can set `RUNVIL_ASSISTANT_DATA_DIR` to an absolute folder to
+keep drafts and project registrations separate. Leave the variable unset
+to use the normal profile. An empty or relative override leaves storage
+unavailable for that window. Correct the path and relaunch to save drafts.
+
 ## Chat
 
 Use the top arrows to move between chats. Click **Recents** to fold or
@@ -152,9 +157,10 @@ again. Stopping cannot undo provider usage. On a failure or cancellation
 the app restores your prompt if you haven't started another one. A lost
 connection can leave the outcome uncertain. After a working local connection
 drops, the app tries to reconnect up to three times. You can keep typing or
-press **Reconnect** to try immediately. If the first launch fails or automatic
-retries run out, use **Reconnect**. Reconnecting never resends a prompt or
-repeats a tool decision.
+press **Reconnect** to try immediately. If the window opens but cannot
+connect or the retries run out, use **Reconnect**. If the app reports
+that it could not open, dismiss the message and launch it again.
+Reconnecting never resends a prompt or repeats a tool decision.
 
 If the server finished but the final reply never reached the window,
 reconnection can recover it. The server keeps one last reply in memory

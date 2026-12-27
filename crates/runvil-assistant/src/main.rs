@@ -3,6 +3,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::error::Error;
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -46,15 +47,27 @@ fn main() -> ExitCode {
     ExitCode::SUCCESS
 }
 
+// An explicit location requests a separate profile. A bad override
+// must never silently redirect reads or writes to the user's real drafts.
+fn draft_directory(
+    requested: Option<PathBuf>,
+    default: impl FnOnce() -> Option<PathBuf>,
+) -> Option<PathBuf> {
+    match requested {
+        Some(dir) => dir.is_absolute().then_some(dir),
+        None => default(),
+    }
+}
+
 fn launch() -> Result<(), Problem> {
     let app = tauri::Builder::default()
         .build(tauri::generate_context!())
         .map_err(|e| Problem::Startup(e.into()))?;
     let server = async_runtime::block_on(Server::bind()).map_err(|e| Problem::Startup(e.into()))?;
-    let path = std::env::var_os("RUNVIL_ASSISTANT_DATA_DIR")
-        .map(std::path::PathBuf::from)
-        .filter(|path| path.is_absolute())
-        .or_else(|| app.path().app_local_data_dir().ok());
+    let path = draft_directory(
+        std::env::var_os("RUNVIL_ASSISTANT_DATA_DIR").map(PathBuf::from),
+        || app.path().app_local_data_dir().ok(),
+    );
     let server = if let Some(dir) = path {
         server.with_drafts_in(dir)
     } else {
@@ -121,6 +134,22 @@ fn outcome(window: Result<(), Failure>, cleanup: Result<(), Failure>) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_an_absent_override_can_select_the_default_profile() {
+        let normal = std::env::current_dir().unwrap().join("normal");
+        let isolated = normal.with_file_name("isolated");
+        let unexpected = || panic!("unexpected default profile access");
+        assert_eq!(draft_directory(None, || Some(normal.clone())), Some(normal));
+        assert_eq!(draft_directory(None, || None), None);
+        assert_eq!(
+            draft_directory(Some(isolated.clone()), unexpected),
+            Some(isolated)
+        );
+        for path in ["", "relative", "./drafts", "../state"] {
+            assert_eq!(draft_directory(Some(path.into()), unexpected), None);
+        }
+    }
 
     #[test]
     fn report_the_failure_the_user_encountered() {

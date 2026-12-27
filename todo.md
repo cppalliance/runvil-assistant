@@ -14,10 +14,11 @@ and UI checks. No live provider calls. Use `ui/test/<suite>.test.mjs`.
 
 ## Current story
 
-A/I. Never open default drafts when RUNVIL_ASSISTANT_DATA_DIR is
-set but relative or empty. Preserve the default for no override.
-Test the unavailable-storage warning, isolated startup and relaunch.
-Explain when to relaunch vs use Reconnect in the README.
+C. In a project chat, an attachment named project sits at /project.
+Read must reach only that copy. Do not advertise impossible searches.
+Check sole and mixed selections, no project, prompt, offers and tooltip.
+Keep ALL attachment paths in the permission check so Grep cannot fall
+through from the ambiguous path to disk.
 
 ## Verified state
 
@@ -25,6 +26,9 @@ README.md lists features, shortcuts and suites. Windows desktop tests
 redirect RUNVIL_ASSISTANT_DATA_DIR and use a local provider through
 runvil-client. Run tools/build-portable.ps1 for an extracted ZIP test.
 All 37 desktop scenarios passed on the extracted ZIP fd16e28 in 276s.
+Profile tests prove relative overrides never open default drafts, keep
+changes in memory and preserve the absolute profile across relaunch.
+Full portable run with the extended launch fixture in progress.
 Queue (HnJW, 227463, nABZ) uses Ctrl+Enter while a reply runs. See
 queue and recovery for separate drafts, files, interruption and failure.
 Queue is in memory and capped at eight. See target/queue.png.
@@ -73,14 +77,15 @@ See recovery and reconnect suites for interruptions and offline edits.
 Drafts, registered projects and appearance persist locally. Completed
 chats, attachments and quotes stay in memory.
 
-GitHub Actions green through fd16e28. Check 921d0d6, HEAD (timeouts). No PR.
+GitHub Actions green through 921d0d6. Check 3205db7 and HEAD (profile).
+No PR at last check.
 Never wait for CI. Check pushed SHAs and PRs between local changes.
 
 ## VibeLight
 
 Ran cargo vibelight at fd16e28 (offset 100 from 7c15d22). Four outlines
 complete plus architectural pass and challenge. Next at offset 150.
-F, D and G addressed. Next A/I relative draft overrides and startup,
+F, D/G and A/I addressed. Next
 C align /project collision guidance and offers while preserving Read,
 B/H validate new project labels using the shared predicate and document
 idempotent removal. E drop old effort inspections and clear stale choices

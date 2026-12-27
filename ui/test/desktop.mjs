@@ -139,7 +139,7 @@ async function provider(t) {
   };
 }
 
-async function start(cleanup, profile, fixture, binary) {
+async function start(cleanup, profile, fixture, binary, { relativeState = false } = {}) {
   const webview = await mkdtemp(join(profile, "browser-"));
   const reservation = createServer();
   const port = await listen(reservation);
@@ -149,7 +149,7 @@ async function start(cleanup, profile, fixture, binary) {
     env: {
       ...process.env,
       RUNVIL_CREDENTIALS_DIR: join(profile, "vault"),
-      RUNVIL_ASSISTANT_DATA_DIR: join(profile, "state"),
+      RUNVIL_ASSISTANT_DATA_DIR: relativeState ? "state" : join(profile, "state"),
       OPENROUTER_BASE_URL: fixture.url,
       OPENROUTER_API_KEY: "sk-or-test-only",
       NO_PROXY: "127.0.0.1,localhost",
@@ -218,7 +218,7 @@ export async function session(t) {
     await rm(profile, { force: true, recursive: true, maxRetries: 5, retryDelay: 150 });
   });
   const binary = await executable(profile);
-  return { profile, fixture, launch: () => start(cleanup, profile, fixture, binary) };
+  return { profile, fixture, launch: options => start(cleanup, profile, fixture, binary, options) };
 }
 
 export async function chooseModel(page) {
