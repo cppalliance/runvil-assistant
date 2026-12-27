@@ -736,6 +736,10 @@ such as `.gitignore` and folders such as `.github` are still available.
 Expand **Listed files** to inspect the result. A listing gives no
 permission to read the files.
 
+Approval cards and activity show repeated spaces and invisible formatting
+characters in paths as JSON escapes. Opening a completed Read still uses
+its original path. Copied Markdown includes the scope of each search.
+
 **ListDir** and **Glob** accept the trailing slash shown in directory
 listings. For example, `/project/My Folder/` and `/project/My Folder`
 both ask you to approve the same folder. File reads still need a file path.

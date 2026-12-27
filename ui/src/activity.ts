@@ -2,19 +2,13 @@ import { renderMarkdown } from "./markdown";
 import { copyButton } from "./clipboard";
 import { menuNavigation } from "./menus";
 import { referenceButton } from "./project-reference";
+import { toolPathLabel, visibleJson } from "./tool-labels";
 import { toolSummary, type Review } from "./tool-summary";
 import type { TurnSource } from "./conversation-copy";
 import type { Decision, Event } from "./protocol";
 
 type Decide = (decision: Decision) => boolean;
 type Output = Extract<Event, { kind: "output" }>;
-
-// JSON preserves commas and spaces. Encode invisible formatting as JSON
-// escapes too, including the two UTF-16 units of a supplementary character.
-function exclusions(patterns: readonly string[]): string {
-  return JSON.stringify(patterns).replace(/\p{Cf}/gu, mark =>
-    mark.split("").map(unit => "\\u" + unit.charCodeAt(0).toString(16).padStart(4, "0")).join(""));
-}
 
 function describe(event: Review) {
   if (event.kind === "mcp") {
@@ -25,31 +19,32 @@ function describe(event: Review) {
   if (event.kind === "review") {
     const limit = event.timeoutMs % 1000 === 0
       ? (event.timeoutMs / 1000).toString() + " s" : event.timeoutMs.toString() + " ms";
-    const detail = "Working directory " + event.directory + " · Time limit " + limit;
+    const detail = "Working directory " + toolPathLabel(event.directory) + " · Time limit " + limit;
     return { tool: "Shell", target: event.command, detail };
   }
+  const path = toolPathLabel(event.path);
   if (event.kind === "passages") {
     if (event.project !== null) {
-      return { tool: "SearchProjectFile", target: event.query, detail: "Project " + event.project + " · " + event.path };
+      return { tool: "SearchProjectFile", target: event.query, detail: "Project " + event.project + " · " + path };
     }
-    return { tool: "SearchAttachment", target: event.query, detail: "In-memory file only · " + event.path };
+    return { tool: "SearchAttachment", target: event.query, detail: "In-memory file only · " + path };
   }
   if (event.kind === "grep") {
     const scope = event.project === null ? "In-memory file only" : "Project " + event.project;
-    const detail = [scope, event.path, ...event.options].join(" · ");
+    const detail = [scope, path, ...event.options].join(" · ");
     // Keep line endings distinct from literal escapes, even in a one-line summary.
     const multiline = event.options.includes("multiline=true");
     const target = multiline ? JSON.stringify(event.pattern) : event.pattern;
-    return { tool: "Grep", target, detail, multiline, searchPath: event.path };
+    return { tool: "Grep", target, detail, multiline, searchPath: path };
   }
   if (event.kind === "glob") {
-    const detail = "Project " + event.project + " · " + event.path + " · Include subfolders";
-    return { tool: "Glob", target: event.pattern, detail };
+    const detail = "Project " + event.project + " · " + path + " · Include subfolders";
+    return { tool: "Glob", target: event.pattern, detail, searchPath: path };
   }
   if (event.kind === "listDir") {
     // A comma can belong to one literal pattern. Keep the array intact in both views.
-    const filters = event.ignore.length ? " · Exclude " + exclusions(event.ignore) : "";
-    return { tool: "ListDir", target: event.path, detail: "Project " + event.project + " · Include subfolders" + filters };
+    const filters = event.ignore.length ? " · Exclude " + visibleJson(event.ignore) : "";
+    return { tool: "ListDir", target: path, detail: "Project " + event.project + " · Include subfolders" + filters };
   }
   const range = [];
   if (event.project !== null) range.push("Project " + event.project, "Read-only");
@@ -57,7 +52,7 @@ function describe(event: Review) {
   if (event.limit !== null) range.push("Limit " + event.limit.toString());
   if (event.offset === null && event.limit === null) range.push("Whole file");
   if (event.automatic) range.push("Allowed for this turn");
-  return { tool: "Read", target: event.path, detail: range.join(" · ") };
+  return { tool: "Read", target: path, detail: range.join(" · ") };
 }
 
 function block(text: string) {
@@ -422,7 +417,7 @@ export function activity(model: string, filenames: string[], source: TurnSource,
     } else note.textContent = tool + " · In-memory files only · " + detail;
     if (event.kind === "review") {
       if (event.automatic) note.append(" · Allowed for this turn");
-      for (const filename of filenames) note.append(" · File copy /" + filename);
+      for (const filename of filenames) note.append(" · File copy " + toolPathLabel("/" + filename));
       if (filenames.length) note.append(". Shell can read all these copies and share command output with the model.");
     } else if (event.kind === "read" && event.project === null) {
       note.append(". The requested text will be sent to the model.");
@@ -474,7 +469,8 @@ export function activity(model: string, filenames: string[], source: TurnSource,
     if (!pending || pending.event.step !== event.step) return;
     const { event: request } = pending;
     const { tool, target, detail, multiline, searchPath } = describe(request);
-    source.tool(tool, target, event.outcome, event.exit, searchPath);
+    const scope = request.kind === "passages" ? toolPathLabel(request.path) : searchPath;
+    source.tool(tool, target, event.outcome, event.exit, scope);
     dismiss();
     pending = undefined;
     show();
@@ -488,7 +484,8 @@ export function activity(model: string, filenames: string[], source: TurnSource,
     // Only a completed project Read identifies a file. Never infer a path
     // from output text, including paths printed by Shell or an MCP tool.
     if (request.kind === "read" && request.project !== null && event.outcome === "completed") {
-      const link = referenceButton(request.path);
+      const link = referenceButton(request.path, target);
+      link.title = target;
       link.role = "link";
       item.summary.replaceChildren(label + " · ", link);
     }

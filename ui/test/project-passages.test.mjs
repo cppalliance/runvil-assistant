@@ -79,5 +79,18 @@ test("rank bounded passages in one approved project file without sharing its nei
   await page.getByText("Searched files", { exact: true }).click();
   await page.getByText("SearchProjectFile · heron", { exact: true }).click();
   assert.equal(await page.locator(".passages pre:visible").textContent(), result);
+
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async text => { window.copied = text; };
+  });
+  await page.getByRole("button", { name: "Current chat options" }).click();
+  await page.getByRole("menuitem", { name: "Copy as Markdown", exact: true }).click();
+  await page.getByText("Copied conversation as Markdown", { exact: true }).waitFor();
+  const copied = await page.evaluate(() => window.copied);
+  assert.deepEqual(copied.match(/^- .*SearchProjectFile .*$/gm), [
+    "- Declined SearchProjectFile `heron` in `/project/neighbor.md`",
+    "- SearchProjectFile `heron` in `/project/guide.md`",
+  ]);
+  assert.doesNotMatch(copied, /outside\.md|private neighbor|maintenance|west pond/);
   await desktop.close(true);
 });

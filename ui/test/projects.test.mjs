@@ -436,6 +436,7 @@ async function checkListing(page, fixture, project) {
   await row.getByText("Listed files", { exact: true }).press("Enter");
   await row.getByText("ListDir · /project", { exact: true }).click();
   await row.locator(".output").getByText(/example\.rs/).waitFor();
+  assert.equal(await row.locator("button.file-reference").count(), 0);
 }
 
 async function checkGlob(page, fixture, project) {
@@ -467,8 +468,22 @@ async function checkGlob(page, fixture, project) {
   fixture.finish(" from the file search.");
   await row.getByText(/Worked for/).click();
   await row.getByText("Searched files", { exact: true }).press("Enter");
-  await row.getByText("Glob · *.rs", { exact: true }).click();
+  const summary = row.getByText("Glob · *.rs in /project/src", { exact: true });
+  await summary.click();
+  assert.equal(await summary.getAttribute("title"), "Glob · *.rs in /project/src");
+  await row.getByText("Declined · *.md in /project", { exact: true }).waitFor();
   await row.locator(".output").getByText("/project/src/example.rs", { exact: true }).waitFor();
+  assert.equal(await row.locator("button.file-reference").count(), 0);
+
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async text => { window.copied = text; };
+  });
+  await page.getByRole("button", { name: "Current chat options" }).click();
+  await page.getByRole("menuitem", { name: "Copy as Markdown", exact: true }).click();
+  await page.getByText("Copied conversation as Markdown", { exact: true }).waitFor();
+  const copied = await page.evaluate(() => window.copied);
+  assert.ok(copied.includes("- Glob `*.rs` in `/project/src`"));
+  assert.ok(copied.includes("- Declined Glob `*.md` in `/project`"));
 }
 
 async function checkMessageNavigation(page) {

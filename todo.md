@@ -3,12 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — tell similar paths apart when reviewing tools
+## Next story — make invisible characters visible in MCP reviews
 
-Complete VibeLight at 200 first. Review a search for Team  Notes next
-to Team Notes. Show differences in approvals and results, including
-Glob's directory. Open and copy using original paths. Apply -3 target/
-glob-scope.patch then -2 target/project-approval/tool-paths-after-glob.patch.
+Inspect a remote call with similar keys including U+206A and U+1D173.
+Reject unsafe names, escape controls in review JSON and dispatch
+the original keys and values once. Check formatted byte cap.
 
 ## Architecture checkpoint
 
@@ -22,20 +21,26 @@ loader directly until Runvil exposes its engine-independent PluginSet.
 
 Main orchestrates on master. Check all three roles every 30 minutes, at
 each handoff and after compaction per AGENTS.md. Preserve active diffs.
-threads (-1) owns draft deletion and removal.ts. desktop (-3) owns
-its UI integration and file notes. agent_loop (-2) owns project lookup
-and approval labels. Only main integrates, runs desktop/live tests,
-updates contracts, commits and tracks CI.
+threads (-1) owns recovery, removal.ts and draft IDs. desktop (-3)
+owns file notes and draft ID UI. agent_loop (-2) owns MCP and project
+tools. Only main integrates, runs desktop/live tests, updates contracts,
+commits and tracks CI.
 
 ## Queue after architectural prerequisites
 
-Two loop outcomes since preview. Land approval labels next, then
-reconcile draft removal (-1 target/delete-recheck and target/registry/
-terminal/writer/atomic.patch with -3 draft-identity.patch). Defer earlier
-history. Add coverage for recovery after external plugin errors.
+Approval labels complete the UI turn. Next two loop outcomes are MCP
+review clarity and coherent reload of queued steering, then UI file notes.
+Integrate draft IDs together with deletion retry (-1 target/delete-recheck
+and target/registry/terminal/writer/atomic.patch and -3 draft-identity.patch).
+Also check stale project references on save and hidden path components.
+Earlier history deferred.
 
 ## Verified state
 
+- Tool labels distinguish repeated spaces and format characters. Read
+  uses original paths. Copied searches include their scope. Test tool-paths,
+  projects, read-preview, shell-time, search-filters, search-recovery,
+  project-passages and passages.
 - Direct /project/ paths work beyond 1,000 entries with no change
   to the tree cap. Test project-prefix, file-filter, file-mentions,
   project-files and Rust prefix_results_stay_sorted_in_oversized_folders.
@@ -50,20 +55,19 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-checked a 1,001-entry folder, Files and @. First attempt blocked
-on an omitted line range. With explicit scopes, approved one line and
-denied a whole-file Read without dispatch. Use --select. Release built
-at b5e1ebb. Model switches and MCP use isolated fixtures.
+approved Grep in a folder with two spaces and denied the other
+with one. Checked the path in each review and result. Use --select.
+Release built at b5e1ebb. Model switches and MCP use isolated fixtures.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `5594ead`. Check large folder search commit.
+Push CI passed through `e6e39f0`. Check approval paths commit.
 No open PR at last check. Monitor Actions without waiting.
 
-VibeLight and companion completed at `ab85eb8` (150), all seven outlines.
-Next due at 200. Recount with `git rev-list --count 7c15d22..HEAD`.
+VibeLight and companion completed at `e6e39f0` (200), all seven outlines.
+Next due at 250. Recount with `git rev-list --count 7c15d22..HEAD`.
 See the VibeLight plan in chat for follow-ups. Reproduce against callers.
 
 ## Runvil gaps for the owner
