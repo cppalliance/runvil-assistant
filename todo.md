@@ -6,15 +6,20 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Add new project from the sidebar. Choose a local folder, collapse and
-expand it, start a chat in it and restore the grouped draft on restart.
-Do not send local paths to providers. Inspect sidebarElectron.addGenericWorkspaceRoot,
-newThreadInGroup and collapseFolder. Next let Read inspect approved files
-via runvil-vfs RealBackend::rooted with read-only access. Keep Bashkit
-isolated. Follow with the activity timeline from the real screenshot.
+See each public assistant update in order with its dimmed tool summary,
+then Thinking while the next answer streams. Reopen Worked for to see
+the timeline after the turn. Keep tool groups expandable, approvals visible,
+and never include private reasoning. Use the real screenshot and check
+localConversation.agentActivity.summary and workedFor in webview.asar.
+Next let Read inspect approved project files via runvil-vfs RealBackend::rooted
+read-only. Keep Bashkit isolated.
 
 ## Where to resume
 
+Add new project via the sidebar or Ctrl+O. The native picker chooses a
+folder. The webview receives its ID and label. Chats and saved drafts group
+beneath it, and search reveals a collapsed group. No project access yet.
+Rust socket tests inject the picker. The desktop test uses a saved folder.
 The desktop can send and stop streaming requests, switch drafts, keep
 completed exchanges in memory and recover the composer on errors.
 The context ring uses the last response's total token count and the Runvil
@@ -55,9 +60,9 @@ Long replies can be read while streaming. Scroll to bottom resumes following.
 Delete via the sidebar or Ctrl+Shift+Delete with confirmation. The Rust
 server acknowledges removal, then the UI updates draft storage.
 Use tools/build-portable.ps1 to build and exercise the Windows ZIP from
-an isolated directory. Last verified with the Windows title bar in this commit.
-Check Actions and PR feedback after each commit. Green through ef2871b.
-Check menu and window control commits.
+an isolated directory. Last verified at d2f8ff8.
+Check Actions and PR feedback after each commit. Green through d2f8ff8.
+Check project folders.
 The real WebView2 test uses a temporary standard
 user on disposable GitHub runners, with its own profile. Verify each push.
 
@@ -93,7 +98,7 @@ and transitions in the running app.
 
 - Resume a full conversation and recover after a broken socket.
 - Read larger attached text files on demand, keeping them out of the initial prompt.
-- Let a user select project files for a chat, constrained to approved locations.
+- Remove a project while keeping its chats. Limit the list with Show more.
 - Quote selected answer text in a follow-up.
 - Leave GitHub login and other expensive optional integrations until late.
 

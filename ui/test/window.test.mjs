@@ -1052,3 +1052,60 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   await second.close();
   assert.deepEqual(JSON.parse(await readFile(path, "utf8")), { items: [], selected: null });
 });
+
+test("group project drafts and reopen the selected chat", { skip: process.platform !== "win32", timeout: 50000 }, async t => {
+  const profile = await mkdtemp(join(tmpdir(), "runvil-project-"));
+  const cleanup = [];
+  t.after(async () => {
+    for (const stop of cleanup) await stop();
+    await rm(profile, { force: true, recursive: true, maxRetries: 5, retryDelay: 150 });
+  });
+  const fixture = await provider(t);
+  const binary = await executable(profile);
+  const project = { name: "Runvil", id: "local", path: join(profile, "Runvil") };
+  await mkdir(project.path);
+  await mkdir(join(profile, "state"));
+  const state = join(profile, "state", "drafts.json");
+  await writeFile(state, JSON.stringify({ items: [], selected: null, projects: [project] }));
+  const first = await start(cleanup, profile, fixture, binary);
+  const { page } = first;
+  await page.setViewportSize({ width: 1121, height: 758 });
+  const editor = page.getByRole("textbox", { name: "Message" });
+  await editor.fill("Outside the project");
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Open Folder…" }).waitFor();
+  await page.keyboard.press("Escape");
+  const folder = page.getByRole("group", { name: "Runvil", exact: true });
+  const create = folder.getByRole("button", { name: "Start new chat in Runvil" });
+  await create.click();
+  assert.equal(await editor.inputValue(), "");
+  assert.equal(await page.locator("#project-name").innerText(), "Runvil");
+  await editor.fill("Teachpad");
+  await create.click();
+  await editor.fill("runvil-assistant");
+  await folder.getByRole("button", { name: "Collapse folder Runvil" }).click();
+  assert.ok(await folder.getByText("Teachpad").isHidden());
+  assert.equal(await editor.inputValue(), "runvil-assistant");
+  await page.getByRole("button", { name: "Outside the project" }).click();
+  await page.keyboard.press("Control+k");
+  await page.locator("#query").fill("runvil-assistant");
+  await page.keyboard.press("Enter");
+  await folder.getByText("Teachpad").waitFor();
+  assert.equal(await editor.inputValue(), "runvil-assistant");
+  if (process.env.ASSISTANT_SCREENSHOT) {
+    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../projects.png"), scale: "css" });
+  }
+  await first.close(true);
+  const saved = JSON.parse(await readFile(state, "utf8"));
+  assert.deepEqual(saved.projects, [project]);
+  assert.equal(saved.items[saved.selected].project, project.id);
+  assert.equal(saved.items.find(item => item.text === "Outside the project").project, null);
+  const second = await start(cleanup, profile, fixture, binary);
+  const group = second.page.getByRole("group", { name: "Runvil", exact: true });
+  assert.equal(await group.locator("[aria-current]").textContent(), "runvil-assistant");
+  await group.getByText("Teachpad").click();
+  assert.equal(await second.page.locator("#prompt").inputValue(), "Teachpad");
+  await second.page.keyboard.press("Control+n");
+  assert.ok(await second.page.locator("#project-name").isHidden());
+  await second.close(true);
+});

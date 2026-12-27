@@ -1,16 +1,54 @@
-//! Store only unsent text and the user's choice of model.
+//! Store unsent drafts and the folders chosen in the native dialog.
 //! Attachment bytes and completed exchanges never enter this file.
 
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
+use serde::{Deserialize, Serialize};
 use tempfile::NamedTempFile;
 use tokio::sync::watch;
 
-use crate::protocol::Drafts;
+use crate::protocol::{Draft, Drafts, Project};
 
-const LIMIT: u64 = 768 * 1024;
+const LIMIT: u64 = 1024 * 1024;
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Folder {
+    id: String,
+    name: String,
+    path: PathBuf,
+}
+
+impl Folder {
+    fn summary(&self) -> Project {
+        Project {
+            id: self.id.clone(),
+            name: self.name.clone(),
+        }
+    }
+}
+
+// Only Rust can update the registered paths. Keep the original draft
+// fields at the top level so existing installations reopen as before.
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct State {
+    items: Vec<Draft>,
+    selected: Option<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    projects: Vec<Folder>,
+}
+
+pub(super) fn directory(path: &Path) -> io::Result<PathBuf> {
+    let path = path.canonicalize()?;
+    if !path.is_dir() || path.file_name().is_none() || path.to_str().is_none() {
+        return Err(io::Error::other("Select a project directory."));
+    }
+    Ok(path)
+}
 
 struct Store {
     root: PathBuf,
@@ -18,7 +56,7 @@ struct Store {
 }
 
 impl Store {
-    fn open(root: PathBuf) -> io::Result<(Self, Drafts)> {
+    fn open(root: PathBuf) -> io::Result<(Self, State)> {
         fs::create_dir_all(&root)?;
         let lease = File::options()
             .create(true)
@@ -35,7 +73,7 @@ impl Store {
                 }
                 serde_json::from_slice(&bytes)?
             }
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Drafts::default(),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => State::default(),
             Err(error) => return Err(error),
         };
         Ok((
@@ -47,9 +85,12 @@ impl Store {
         ))
     }
 
-    fn save(&self, drafts: &Drafts) -> io::Result<()> {
+    fn save(&self, drafts: &State) -> io::Result<()> {
         let mut file = NamedTempFile::new_in(&self.root)?;
         serde_json::to_writer(&mut file, drafts)?;
+        if file.as_file().metadata()?.len() > LIMIT {
+            return Err(io::Error::other("Draft data exceeds the storage limit."));
+        }
         file.flush()?;
         file.as_file().sync_all()?;
         file.persist(self.root.join("drafts.json"))?;
@@ -57,12 +98,74 @@ impl Store {
     }
 }
 
-pub(super) type Snapshots = watch::Sender<Option<Drafts>>;
+pub(super) type Picker = Arc<dyn Fn() -> Option<PathBuf> + Send + Sync>;
 
 #[derive(Clone)]
 pub(super) struct Updates {
-    pub(super) snapshots: Snapshots,
+    snapshots: watch::Sender<Option<State>>,
     pub(super) failure: watch::Receiver<bool>,
+    pub(super) pick: Picker,
+}
+
+impl Updates {
+    pub(super) fn initial(&self) -> (Option<Drafts>, Vec<Project>) {
+        let snapshot = self.snapshots.borrow();
+        let Some(state) = snapshot.as_ref() else {
+            return (None, Vec::new());
+        };
+        let drafts = Drafts {
+            items: state.items.clone(),
+            selected: state.selected,
+        };
+        (
+            Some(drafts),
+            state.projects.iter().map(Folder::summary).collect(),
+        )
+    }
+
+    pub(super) fn remember(&self, drafts: Drafts) {
+        self.snapshots.send_if_modified(|current| {
+            let Some(state) = current else { return false };
+            state.items = drafts.items;
+            state.selected = drafts.selected;
+            true
+        });
+    }
+
+    pub(super) fn register(&self, path: PathBuf) -> io::Result<Project> {
+        let mut result = None;
+        self.snapshots.send_if_modified(|current| {
+            let Some(state) = current else { return false };
+            if let Some(folder) = state.projects.iter().find(|folder| folder.path == path) {
+                result = Some(folder.summary());
+                return false;
+            }
+            let Some(base) = path.file_name().and_then(|s| s.to_str()) else {
+                return false;
+            };
+            let mut name = base.to_owned();
+            let mut number = 1;
+            while state.projects.iter().any(|folder| folder.name == name) {
+                number += 1;
+                name = format!("{base} ({number})");
+            }
+            let folder = Folder {
+                id: uuid::Uuid::new_v4().to_string(),
+                name,
+                path,
+            };
+            result = Some(folder.summary());
+            state.projects.push(folder);
+            // Reserve the draft budget independently of project paths.
+            if serde_json::to_vec(&state.projects).map_or(true, |data| data.len() > 240 * 1024) {
+                state.projects.pop();
+                result = None;
+                return false;
+            }
+            true
+        });
+        result.ok_or_else(|| io::Error::other("Unable to add this project."))
+    }
 }
 
 /// The UI can keep running in memory when another instance holds the lease,
@@ -77,7 +180,7 @@ pub(super) async fn start(
             _ => (None, None),
         }
     } else {
-        (None, Some(Drafts::default()))
+        (None, Some(State::default()))
     };
     let (snapshots, mut rx) = watch::channel(initial);
     let (status, failure) = watch::channel(false);
@@ -107,13 +210,19 @@ pub(super) async fn start(
         }
         last_write
     });
-    (Updates { snapshots, failure }, writer)
+    (
+        Updates {
+            snapshots,
+            failure,
+            pick: Arc::new(|| None),
+        },
+        writer,
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::protocol::Draft;
 
     #[tokio::test]
     async fn close_flushes_latest_draft_and_respects_the_writer_lease() {
@@ -121,23 +230,40 @@ mod tests {
         let (updates, task) = start(Some(dir.path())).await;
         assert!(Store::open(dir.path().into()).is_err());
         for text in ["early", "final"] {
-            updates.snapshots.send_replace(Some(Drafts {
+            updates.remember(Drafts {
                 selected: Some(0),
                 items: vec![Draft {
                     text: text.into(),
                     model: "one".into(),
                     title: None,
                     effort: None,
+                    project: None,
                 }],
-            }));
+            });
         }
         drop(updates);
         task.await.unwrap().unwrap();
         let (store, drafts) = Store::open(dir.path().into()).unwrap();
         assert_eq!(drafts.items[0].text, "final");
-        store.save(&Drafts::default()).unwrap();
+        store.save(&State::default()).unwrap();
         drop(store);
         assert!(Store::open(dir.path().into()).unwrap().1.items.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_project_survives_draft_updates_and_can_only_come_from_the_desktop() {
+        let dir = tempfile::tempdir().unwrap();
+        let (updates, task) = start(Some(dir.path())).await;
+        let folder = directory(dir.path()).unwrap();
+        let project = updates.register(folder.clone()).unwrap();
+        updates.remember(Drafts::default());
+        drop(updates);
+        task.await.unwrap().unwrap();
+        let (_, state) = Store::open(dir.path().into()).unwrap();
+        assert_eq!(state.projects[0].id, project.id);
+        assert_eq!(state.projects[0].path, folder);
+        let forged = r#"{"items":[],"selected":null,"projects":[]}"#;
+        assert!(serde_json::from_str::<Drafts>(forged).is_err());
     }
 
     #[tokio::test]
@@ -158,20 +284,21 @@ mod tests {
         let path = dir.path().join("drafts.json");
         let (mut updates, task) = start(Some(dir.path())).await;
         fs::create_dir(&path).unwrap();
-        updates.snapshots.send_replace(Some(Drafts::default()));
+        updates.remember(Drafts::default());
         updates.failure.changed().await.unwrap();
         assert!(*updates.failure.borrow_and_update());
         fs::remove_dir(&path).unwrap();
         assert!(Store::open(dir.path().into()).is_err());
-        updates.snapshots.send_replace(Some(Drafts {
+        updates.remember(Drafts {
             selected: Some(0),
             items: vec![Draft {
                 text: "latest".into(),
                 model: "local".into(),
                 title: None,
                 effort: None,
+                project: None,
             }],
-        }));
+        });
         updates.failure.changed().await.unwrap();
         assert!(!*updates.failure.borrow_and_update());
         drop(updates);

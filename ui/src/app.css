@@ -199,13 +199,52 @@
     font-weight: 600;
   }
   .caption svg { width: 14px; }
-  .caption[aria-expanded="true"] svg { transform: rotate(90deg); }
+  .caption:where([aria-expanded="true"]) svg { transform: rotate(90deg); }
+
+  .chat-lists {
+    overflow: auto;
+    scrollbar-width: thin;
+  }
+
+  .chat-lists :focus-visible { outline-offset: -2px; }
 
   nav ul {
     list-style: none;
-    overflow: auto;
     padding: 2px 0;
   }
+
+  .project-heading, .project-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .project-heading .icon { color: var(--secondary); }
+  .project-heading svg, .project-row svg { width: 16px; }
+  .project-row button { min-block-size: 30px; }
+  .project-row svg { flex-shrink: 0; }
+  .folder[aria-expanded="true"] .closed, .folder[aria-expanded="false"] .lid { display: none; }
+
+  .folder {
+    padding-inline: 7px;
+    flex: 1;
+    min-width: 0;
+    gap: 7px;
+  }
+
+  .folder span, #project-name {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  #project-name {
+    padding-inline: 9px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  #recents { margin-top: 16px; }
 
   nav li { position: relative; }
 
@@ -259,6 +298,7 @@
   }
 
   @media (hover: hover) {
+    .project-row:not(:hover, :focus-within) .start-chat { opacity: 0; }
     li:not(:hover, :focus-within) .options { opacity: 0; }
     li:is(:hover, :focus-within) .running::after { display: none; }
   }

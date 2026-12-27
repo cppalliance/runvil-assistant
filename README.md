@@ -16,6 +16,14 @@ Open **•••** on a chat and choose **Rename**, or use **Ctrl+Alt+R** on
 the current chat. Press Enter to save or Escape to cancel. A custom title
 is independent of the first line of your draft.
 
+To group chats under a folder, choose **+** beside **Projects**, use
+**File → Open Folder…** or press **Ctrl+O**. Select a folder to start
+a draft there. Click the folder to collapse or expand it. Hover or tab
+to the compose icon on its right to start another chat under it.
+**New chat** starts outside the project. The app keeps folder paths in
+its local draft file. Adding a project does not send its path or contents
+to the model or give plugins access to the folder.
+
 To delete a chat, open **•••** or right-click its title and choose **Delete**.
 **Ctrl+Shift+Delete** opens the confirmation for the current chat.
 Cancel or press Escape to keep it. Finish or stop the running request first.

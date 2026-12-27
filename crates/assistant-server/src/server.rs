@@ -24,6 +24,7 @@ pub struct Server {
     address: SocketAddr,
     token: uuid::Uuid,
     draft_dir: Option<PathBuf>,
+    pick: drafts::Picker,
 }
 
 impl Server {
@@ -39,6 +40,7 @@ impl Server {
             address,
             token: uuid::Uuid::new_v4(),
             draft_dir: None,
+            pick: Arc::new(|| None),
         })
     }
 
@@ -47,6 +49,17 @@ impl Server {
     #[must_use]
     pub fn with_drafts_in(mut self, path: PathBuf) -> Self {
         self.draft_dir = Some(path);
+        self
+    }
+
+    /// Ask the desktop to let the user select a local directory. The
+    /// callback runs on a blocking worker and returns None on cancel.
+    #[must_use]
+    pub fn with_project_picker(
+        mut self,
+        pick: impl Fn() -> Option<PathBuf> + Send + Sync + 'static,
+    ) -> Self {
+        self.pick = Arc::new(pick);
         self
     }
 
@@ -72,12 +85,13 @@ impl Server {
         self,
         shutdown: impl Future<Output = ()> + Send + 'static,
     ) -> io::Result<()> {
-        let (drafts, writer) = drafts::start(self.draft_dir.as_deref()).await;
+        let (mut drafts, writer) = drafts::start(self.draft_dir.as_deref()).await;
         let host = self.address.to_string();
         let origin = self.origin();
         let (stop, stopped) = watch::channel(false);
         let chats = Arc::default();
         let token = self.window_token();
+        drafts.pick = self.pick;
         let app = assets::routes()
             .route(SOCKET_PATH, routing::get(move |ws: WebSocketUpgrade| async move {
                 ws.max_message_size(MAX_COMMAND).max_frame_size(MAX_COMMAND)

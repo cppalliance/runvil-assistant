@@ -17,6 +17,7 @@ pub(super) struct Inbox {
     pub(super) catalog: assistant_chat::Catalog,
     listing: JoinSet<(String, Option<assistant_chat::ProviderModels>)>,
     inspection: JoinSet<Event>,
+    picking: JoinSet<std::io::Result<Option<std::path::PathBuf>>>,
 }
 
 impl Inbox {
@@ -26,6 +27,7 @@ impl Inbox {
             catalog: assistant_chat::Catalog::default(),
             listing: JoinSet::new(),
             inspection: JoinSet::new(),
+            picking: JoinSet::new(),
         }
     }
 
@@ -35,6 +37,14 @@ impl Inbox {
                 Ok(()) = self.updates.failure.changed() => {
                     let unsaved = *self.updates.failure.borrow_and_update();
                     return Some(Incoming::Notify(Event::Storage { unsaved }));
+                }
+                Some(result) = self.picking.join_next() => {
+                    let picked = result.ok()?.and_then(|path| {
+                        path.map(|path| self.updates.register(path)).transpose()
+                    });
+                    return Some(Incoming::Notify(Event::ProjectPicked {
+                        failed: picked.is_err(), project: picked.unwrap_or_default(),
+                    }));
                 }
                 Some(result) = self.listing.join_next() => {
                     let (id, loaded) = result.ok()?;
@@ -66,10 +76,17 @@ impl Inbox {
                         Event::Levels { model, levels }
                     });
                 }
+                Command::AddProject => {
+                    if self.picking.is_empty() {
+                        let pick = self.updates.pick.clone();
+                        self.picking.spawn_blocking(move || {
+                            pick().as_deref().map(crate::drafts::directory).transpose()
+                        });
+                    }
+                }
                 Command::Remember { drafts } => {
-                    let updates = &self.updates.snapshots;
-                    if text.len() <= 768 * 1024 && updates.borrow().is_some() {
-                        updates.send_replace(Some(drafts));
+                    if text.len() <= 768 * 1024 {
+                        self.updates.remember(drafts);
                     }
                 }
                 Command::Browse { id, provider } => {

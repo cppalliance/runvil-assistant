@@ -7,19 +7,23 @@ declare global {
   }
 }
 
+const project = z.object({ id: z.string(), name: z.string() });
+
 const message = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("ready"),
+    projects: z.array(project),
     unsaved: z.boolean(),
     providers: z.array(z.string()),
     models: z.record(z.string(), z.string()),
     drafts: z.object({
       items: z.array(z.object({
-        text: z.string(), model: z.string(), title: z.string().nullable(), effort: z.string().nullable(),
+        project: z.string().nullable(), text: z.string(), model: z.string(), title: z.string().nullable(), effort: z.string().nullable(),
       })),
       selected: z.int().nonnegative().nullable(),
     }).nullable(),
   }),
+  z.object({ kind: z.literal("projectPicked"), project: project.nullable(), failed: z.boolean() }),
   z.object({ kind: z.literal("storage"), unsaved: z.boolean() }),
   z.object({ kind: z.literal("levels"), model: z.string(), levels: z.array(z.string()) }),
   z.object({

@@ -41,13 +41,14 @@ export function desktopMenus(
   editor: HTMLTextAreaElement,
   help: HTMLDialogElement,
   notice: HTMLElement,
-  actions: { create: () => void; search: () => void; sidebar: () => void },
+  actions: { openFolder: () => void; create: () => void; search: () => void; sidebar: () => void },
 ): void {
   const root = document.documentElement;
   const shortcuts = () => { help.showModal(); };
   const sections: Section[] = [
     { label: "File", items: () => [
       { label: "New chat", keys: "Ctrl+N", run: actions.create },
+      { label: "Open Folder…", keys: "Ctrl+O", run: actions.openFolder },
     ] },
     { label: "Edit", items: () => editing(editor, notice) },
     { label: "View", items: () => [

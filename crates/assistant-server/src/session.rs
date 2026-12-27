@@ -58,7 +58,7 @@ async fn session(
     })
     .await
     .unwrap_or_default();
-    let drafts = updates.snapshots.borrow().clone();
+    let (drafts, projects) = updates.initial();
     let unsaved = *updates.failure.borrow_and_update();
     send(
         socket,
@@ -66,6 +66,7 @@ async fn session(
             models,
             providers,
             drafts,
+            projects,
             unsaved,
         },
     )
@@ -186,7 +187,7 @@ async fn turn(
                 Command::Delete { thread } => {
                     send(socket, &Event::Deletion { thread, removed: false }).await?;
                 }
-                Command::Remember { .. } | Command::Browse { .. } | Command::Inspect { .. } | Command::CancelBrowse
+                Command::AddProject | Command::Remember { .. } | Command::Browse { .. } | Command::Inspect { .. } | Command::CancelBrowse
                     | Command::Stop { .. } | Command::Decide { .. } => (),
                 Command::Ask { id: extra, .. } => send(socket, &Event::Failed { id: extra, message: "Wait for this reply or stop it first.".into() }).await?,
                 }

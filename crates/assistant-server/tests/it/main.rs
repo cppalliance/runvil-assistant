@@ -27,7 +27,8 @@ async fn launch_serve_and_close() {
 }
 
 async fn exercise_session() {
-    let server = Server::bind().await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let server = project_server(root.path()).await;
     let origin = server.origin();
     let token = server.window_token();
     let address = origin.strip_prefix("http://").unwrap();
@@ -85,6 +86,8 @@ async fn exercise_session() {
     let ready = socket.next().await.unwrap().unwrap().into_text().unwrap();
     let event: serde_json::Value = serde_json::from_str(&ready).unwrap();
     assert_eq!(event["kind"], "ready");
+    assert_eq!(event["projects"], serde_json::json!([]));
+    exercise_picker(&mut socket).await;
 
     for command in [
         r#"{"kind":"stop","id":"late"}"#,
@@ -114,4 +117,49 @@ async fn exercise_session() {
     task.await.unwrap().unwrap();
     assert!(matches!(socket.next().await, Some(Ok(Message::Close(_)))));
     assert!(TcpStream::connect(address).await.is_err());
+}
+
+async fn project_server(root: &std::path::Path) -> Server {
+    let project = root.join("Runvil");
+    let other = root.join("second").join("Runvil");
+    std::fs::create_dir(&project).unwrap();
+    std::fs::create_dir_all(&other).unwrap();
+    let picks = std::sync::Mutex::new(
+        [
+            None,
+            Some(root.join("missing")),
+            Some(project.clone()),
+            Some(project),
+            Some(other),
+        ]
+        .into_iter(),
+    );
+    Server::bind()
+        .await
+        .unwrap()
+        .with_project_picker(move || picks.lock().unwrap().next().unwrap())
+}
+
+async fn exercise_picker(
+    socket: &mut tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<TcpStream>>,
+) {
+    let mut picked = Vec::new();
+    for _ in 0..5 {
+        socket
+            .send(Message::text(r#"{"kind":"addProject"}"#))
+            .await
+            .unwrap();
+        let text = socket.next().await.unwrap().unwrap().into_text().unwrap();
+        let event: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(event["kind"], "projectPicked");
+        assert!(event["project"].get("path").is_none());
+        picked.push(event);
+    }
+    assert!(picked[0]["project"].is_null());
+    assert_eq!(picked[0]["failed"], false);
+    assert_eq!(picked[1]["failed"], true);
+    assert_eq!(picked[2]["project"]["name"], "Runvil");
+    assert_eq!(picked[2], picked[3]);
+    assert_eq!(picked[4]["project"]["name"], "Runvil (2)");
+    assert_ne!(picked[4]["project"]["id"], picked[2]["project"]["id"]);
 }

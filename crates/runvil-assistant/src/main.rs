@@ -58,6 +58,11 @@ fn launch() -> Result<(), Problem> {
     } else {
         server
     };
+    let server = server.with_project_picker(|| {
+        rfd::FileDialog::new()
+            .set_title("Add new project")
+            .pick_folder()
+    });
     let url = tauri::Url::parse(&server.origin()).map_err(|e| Problem::Startup(e.into()))?;
     #[cfg(windows)]
     app.add_capability(

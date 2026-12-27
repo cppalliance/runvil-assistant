@@ -10,6 +10,7 @@ pub(super) struct Draft {
     pub(super) model: String,
     pub(super) title: Option<String>,
     pub(super) effort: Option<String>,
+    pub(super) project: Option<String>,
 }
 
 #[derive(Clone, Default, Deserialize, Serialize)]
@@ -18,6 +19,13 @@ pub(super) struct Draft {
 pub(super) struct Drafts {
     pub(super) items: Vec<Draft>,
     pub(super) selected: Option<u32>,
+}
+
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub(super) struct Project {
+    pub(super) id: String,
+    pub(super) name: String,
 }
 
 #[derive(Deserialize)]
@@ -42,6 +50,7 @@ pub(super) enum Command {
         provider: String,
     },
     CancelBrowse,
+    AddProject,
     Remember {
         drafts: Drafts,
     },
@@ -75,7 +84,12 @@ pub(super) enum Event {
         model: String,
         levels: Vec<String>,
     },
+    ProjectPicked {
+        project: Option<Project>,
+        failed: bool,
+    },
     Ready {
+        projects: Vec<Project>,
         drafts: Option<Drafts>,
         unsaved: bool,
         providers: Vec<String>,
@@ -141,7 +155,8 @@ mod tests {
     #[test]
     fn frontend_contract_is_current() {
         let source = format!(
-            "// Generated from assistant-server/src/protocol.rs.\nexport {}\nexport {}\nexport {}\nexport {}\nexport {}\n",
+            "// Generated from assistant-server/src/protocol.rs.\nexport {}\nexport {}\nexport {}\nexport {}\nexport {}\nexport {}\n",
+            Project::decl(),
             Draft::decl(),
             Drafts::decl(),
             Attachment::decl(),

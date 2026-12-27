@@ -1,5 +1,6 @@
 import { fileList, fileTransfers, read } from "./attachment";
 import { imagePreview } from "./image-preview";
+import { projectGroups } from "./projects";
 import { desktopMenus } from "./menus";
 import { titlebar } from "./titlebar";
 import type { Picked, Selection } from "./attachment";
@@ -26,6 +27,14 @@ function element<T extends HTMLElement>(id: string, type: new () => T): T {
 const prompt = element("prompt", HTMLTextAreaElement);
 const toggle = element("toggle", HTMLButtonElement);
 const sidebar = element("sidebar", HTMLElement);
+const addProject = element("add-project", HTMLButtonElement);
+const projectName = element("project-name", HTMLElement);
+const projectWarning = element("project-warning", HTMLElement);
+const projects = projectGroups(
+  element("projects", HTMLElement),
+  element("folder", HTMLTemplateElement),
+  id => { select(undefined, id); },
+);
 const chats = element("chats", HTMLUListElement);
 const create = element("create", HTMLButtonElement);
 const searchButton = element("search", HTMLButtonElement);
@@ -91,6 +100,7 @@ const rename = renameDialog(element("rename", HTMLDialogElement));
 const catalog = modelCatalog(picker, command => transmit(command), useModel);
 
 type Chat = {
+  project: string | null;
   id: string;
   title: string | null;
   text: string;
@@ -115,6 +125,16 @@ type Pending = {
 };
 
 let active: Chat | undefined;
+let activeProject: string | null = null;
+let picking = false;
+
+function openFolder() {
+  if (addProject.disabled) return;
+  projectWarning.hidden = true;
+  picking = transmit({ kind: "addProject" });
+  refresh();
+}
+addProject.onclick = openFolder;
 let pending: Pending | undefined;
 let online = false;
 let defaultModel = "";
@@ -143,7 +163,7 @@ function remember() {
   const open = allChats.filter(chat => !chat.body.childElementCount && chat.text.trim());
   const selected = active ? open.indexOf(active) : -1;
   const snapshot: Drafts = {
-    items: open.map(({ text, model, title, effort }) => ({ text, model, title, effort })),
+    items: open.map(({ text, model, title, effort, project }) => ({ text, model, title, effort, project })),
     selected: selected === -1 ? null : selected,
   };
   oversized = new TextEncoder().encode(JSON.stringify(snapshot)).length > 760 * 1024;
@@ -158,7 +178,7 @@ function restore(savedDrafts: Drafts | null) {
     // Preserve text already entered while waiting for the first handshake.
     const current = active;
     const recovered = savedDrafts.items.map(item => {
-      const chat = addChat();
+      const chat = addChat(projects.find(item.project) ? item.project : null);
       chat.text = item.text;
       chat.model = item.model;
       chat.effort = item.effort;
@@ -202,6 +222,9 @@ function refresh() {
   nextChat.disabled = index <= 0;
   current.hidden = !active || (!active.title && !active.body.childElementCount);
   currentTitle.textContent = current.hidden ? "" : active?.button.textContent ?? "";
+  addProject.disabled = !online || picking || !writable;
+  projectName.textContent = projects.find(activeProject)?.name ?? "";
+  projectName.hidden = !current.hidden || !projectName.textContent;
   const stopping = pending?.stopping === true;
   const running = pending !== undefined && pending.chat === active;
   send.title = running ? "Stop" : "Send";
@@ -248,13 +271,16 @@ latest.onclick = () => {
   prompt.focus({ preventScroll: true });
 };
 
-function select(chat?: Chat) {
+function select(chat?: Chat, project = chat?.project ?? null) {
   if (active) {
     active.button.removeAttribute("aria-current");
     active.scroll = atBottom() ? null : transcript.scrollTop;
     layout.unobserve(active.body);
   }
   active = chat;
+  activeProject = project;
+  projects.find(project)?.expand();
+  if (chat && !project && chats.hidden) recents.click();
   active?.button.setAttribute("aria-current", "page");
   prompt.setCustomValidity("");
   prompt.value = chat?.text ?? "";
@@ -312,17 +338,21 @@ current.after(chatMenu(current, () => {
   if (active) deletion.open(active.id, active.button.textContent);
 }));
 
-function addChat(): Chat {
+function addChat(project = activeProject): Chat {
   const button = document.createElement("button");
   button.type = "button";
   button.textContent = "New chat";
   const chat: Chat = {
-    id: crypto.randomUUID(), button, title: null, text: prompt.value, model: defaultModel, effort: null,
+    id: crypto.randomUUID(), project, button, title: null, text: prompt.value, model: defaultModel, effort: null,
     body: document.createElement("div"), scroll: null,
   };
   allChats.push(chat);
   button.onclick = () => { select(chat); };
-  chats.prepend(sidebarRow(button, () => { renameChat(chat); }, () => {
+  const group = projects.find(project);
+  group?.expand();
+  if (!group && chats.hidden) recents.click();
+  const list = group?.list ?? chats;
+  list.prepend(sidebarRow(button, () => { renameChat(chat); }, () => {
     deletion.open(chat.id, button.textContent);
   }));
   button.setAttribute("aria-current", "page");
@@ -503,6 +533,16 @@ function receive(event: Event) {
     deletion.complete(event.thread, event.removed);
     return;
   }
+  if (event.kind === "projectPicked") {
+    picking = false;
+    projectWarning.hidden = !event.failed;
+    projectWarning.textContent = event.failed ? "Couldn’t add project. Choose another folder." : "";
+    if (event.project) {
+      projects.add(event.project);
+      select(undefined, event.project.id);
+    } else refresh();
+    return;
+  }
   if (event.kind === "storage") {
     unsaved = event.unsaved;
     draftWarning();
@@ -514,6 +554,7 @@ function receive(event: Event) {
     unsaved = event.unsaved;
     saved = event.models;
     defaultModel = saved.default ?? "";
+    event.projects.forEach(projects.add);
     restore(event.drafts);
     refresh();
     return;
@@ -564,6 +605,7 @@ function receive(event: Event) {
 
 function disconnected() {
   online = false;
+  picking = false;
   catalog.configure([]);
   deletion.disconnected();
   retry.hidden = false;
@@ -603,7 +645,7 @@ searchButton.onclick = search;
 desktopMenus(
   element("menus", HTMLElement), prompt,
   element("keyboard", HTMLDialogElement), element("edit-notice", HTMLElement),
-  { create: () => { select(); }, search, sidebar: () => { setSidebar(!!sidebar.hidden); } },
+  { openFolder, create: () => { select(); }, search, sidebar: () => { setSidebar(!!sidebar.hidden); } },
 );
 element("close-search", HTMLButtonElement).onclick = () => { switcher.close(); };
 
@@ -622,6 +664,11 @@ document.addEventListener("keydown", event => {
   if (primary && event.shiftKey && !event.altKey && event.code === "Delete" && active) {
     event.preventDefault();
     if (!event.repeat) deletion.open(active.id, active.button.textContent);
+    return;
+  }
+  if (primary && !event.altKey && !event.shiftKey && event.code === "KeyO") {
+    event.preventDefault();
+    if (!event.repeat) openFolder();
     return;
   }
   if (primary && !event.altKey && !event.shiftKey && event.code === "KeyK") {
