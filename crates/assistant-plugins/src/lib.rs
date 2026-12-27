@@ -59,43 +59,52 @@ fn execution(call: &ToolCall, text: String) -> Execution {
     }
 }
 
-/// The only initial file a turn can expose to its shell. It has no link
-/// to the original on disk.
+/// A turn's initial files, in selection order. The contents have no link
+/// to the originals on disk.
+#[derive(Default)]
 pub struct Snapshot {
-    name: String,
-    contents: String,
+    files: Vec<(String, String)>,
 }
 
 impl Snapshot {
-    /// Accept a single named, bounded UTF-8 source file.
+    /// Accept a group of named UTF-8 files as a single operation.
     ///
     /// # Errors
-    /// Rejects path components, reserved names, binary and oversize input.
-    pub fn new(name: String, contents: String) -> Result<Self, &'static str> {
-        if name.trim().is_empty()
-            || matches!(name.as_str(), "." | "..")
-            || name.len() > 1024
-            || name.contains(['/', '\\', ':'])
-            || name.chars().any(char::is_control)
-        {
-            return Err("Choose a file with a valid name.");
+    /// Rejects invalid or ambiguous names, binary data and selections
+    /// larger than eight files or 64 KB combined.
+    pub fn new(files: Vec<(String, String)>) -> Result<Self, &'static str> {
+        if files.len() > 8 {
+            return Err("Choose up to 8 files.");
         }
-        if contents.contains('\0') || contents.len() > 64 * 1024 {
-            return Err("Choose a UTF-8 text file of 64 KB or less.");
+        let mut names = std::collections::HashSet::new();
+        let mut remaining: usize = 64 * 1024;
+        for (name, contents) in &files {
+            if name.trim().is_empty()
+                || matches!(name.as_str(), "." | "..")
+                || name.len() > 1024
+                || name.contains(['/', '\\', ':'])
+                || name.chars().any(char::is_control)
+            {
+                return Err("Choose a file with a valid name.");
+            }
+            if !names.insert(name.to_lowercase()) {
+                return Err("Choose files with different names.");
+            }
+            if contents.contains('\0') {
+                return Err("Choose readable UTF-8 text files.");
+            }
+            remaining = remaining
+                .checked_sub(contents.len())
+                .ok_or("Choose files totaling 64 KB or less.")?;
         }
-        Ok(Self { name, contents })
+        Ok(Self { files })
     }
 
-    /// Filename relative to the root of the turn's virtual files.
-    #[must_use]
-    pub fn name(&self) -> &str {
-        &self.name
-    }
-
-    /// Original contents, independent of subsequent shell changes.
-    #[must_use]
-    pub fn contents(&self) -> &str {
-        &self.contents
+    /// Iterate over the original names and text, before any shell edits.
+    pub fn files(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.files
+            .iter()
+            .map(|(name, contents)| (name.as_str(), contents.as_str()))
     }
 }
 
@@ -111,13 +120,11 @@ impl Shell {
     ///
     /// # Errors
     /// Fails if the linked plugin cannot initialize or offer the shell tool.
-    pub async fn open(snapshot: Option<&Snapshot>) -> Result<Self, &'static str> {
+    pub async fn open(snapshot: &Snapshot) -> Result<Self, &'static str> {
         let vfs = VfsRef::new(MemoryBackend::new());
-        if let Some(file) = snapshot {
+        for (name, contents) in snapshot.files() {
             vfs.acquire(Origin::new("attachment"))
-                .and_then(|access| {
-                    access.write(&format!("/{}", file.name()), file.contents().as_bytes())
-                })
+                .and_then(|access| access.write(&format!("/{name}"), contents.as_bytes()))
                 .map_err(|_| "Could not copy the attachment into the shell.")?;
         }
         let (ready, opened) = oneshot::channel();
@@ -256,11 +263,15 @@ mod tests {
 
     #[tokio::test]
     async fn only_run_the_offered_plugin_in_ephemeral_files() {
-        let file = Snapshot::new("note".into(), "original".into()).unwrap();
-        let shell = Shell::open(Some(&file)).await.unwrap();
-        let read = shell.run(&call("cat /note")).await.unwrap();
+        let files = Snapshot::new(vec![
+            ("note".into(), "original".into()),
+            ("end".into(), " tail".into()),
+        ])
+        .unwrap();
+        let shell = Shell::open(&files).await.unwrap();
+        let read = shell.run(&call("cat /note /end")).await.unwrap();
         assert_eq!(read.exit_code, Some(0));
-        assert_eq!(read.output, "original\n");
+        assert_eq!(read.output, "original tail\n");
         assert_eq!(shell.offer().name, "Shell");
         assert!(shell.command(&call(" ")).is_none());
         let mut unsupported = call("echo no");
@@ -280,8 +291,8 @@ mod tests {
                 .contains("apple")
         );
         drop(shell);
-        assert_eq!(file.contents(), "original");
-        let another = Shell::open(None).await.unwrap();
+        assert_eq!(files.files().next(), Some(("note", "original")));
+        let another = Shell::open(&Snapshot::default()).await.unwrap();
         assert!(
             !another
                 .run(&call("cat /note"))

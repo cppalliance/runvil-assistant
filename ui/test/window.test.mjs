@@ -218,16 +218,31 @@ async function checkShell(page, prompt, fixture) {
   await effort.selectOption({ label: "High" });
   assert.equal(await meter.count(), 0);
   const question = "Calculate using a shell";
-  fixture.requestCommands("cat /report.txt", "printf denied");
-  await page.locator("#source").setInputFiles({
-    name: "report.txt", mimeType: "text/plain", buffer: Buffer.from("42 is from the snapshot"),
-  });
-  await page.locator("#filename").getByText("report.txt", { exact: true }).waitFor();
+  const file = (name, text) => ({ name, mimeType: "text/plain", buffer: Buffer.from(text) });
+  const source = page.locator("#source");
+  const selected = page.locator("#selected");
+  const files = [file("report.txt", "42 is from the snapshot\n"), file("tail.txt", "Another line")];
+  fixture.requestCommands("cat /report.txt /tail.txt", "printf denied");
+  await source.setInputFiles([...files, file("omit.txt", "removed text")]);
+  await selected.getByText("omit.txt", { exact: true }).waitFor();
+  await selected.locator(".file").filter({ hasText: "omit.txt" }).getByRole("button").click();
+  assert.equal(await selected.locator(".file").count(), 2);
+  await source.setInputFiles([file("ignore.txt", "bad batch"), file("REPORT.TXT", "duplicate")]);
+  await selected.getByText("Choose files with different names.").waitFor();
+  await selected.getByRole("button", { name: "Dismiss" }).click();
+  assert.equal(await selected.locator(".file").count(), 2);
+  await source.setInputFiles(file("too-big", "x".repeat(65534)));
+  await selected.getByText("Choose files totaling 64 KB or less.").waitFor();
+  await selected.getByRole("button", { name: "Dismiss" }).click();
   await prompt.fill(question);
   await prompt.press("Enter");
   const approval = page.locator(".approval");
-  await approval.getByText("cat /report.txt").waitFor();
+  await approval.getByText("cat /report.txt /tail.txt").waitFor();
   await approval.getByText(/File copy \/report\.txt/).waitFor();
+  await approval.getByText(/File copy \/tail\.txt/).waitFor();
+  const sentFiles = JSON.stringify(fixture.exchanges.at(-1).messages.at(-1));
+  assert.match(sentFiles, /Attached file: report\.txt.*Attached file: tail\.txt.*Another line/);
+  assert.doesNotMatch(sentFiles, /removed text|bad batch|duplicate/);
   await page.getByRole("button", { name: "New chat" }).click();
   await prompt.fill("Keep this draft");
   await page.getByText("Command approval · Ctrl+Alt+A").waitFor();
@@ -286,11 +301,11 @@ async function checkShell(page, prompt, fixture) {
   const row = page.locator("article").last();
   await row.getByText(/Worked for/).click();
   await row.getByText("Ran a command", { exact: true }).press("Enter");
-  await row.getByText("Shell · cat /report.txt", { exact: true }).click();
+  await row.getByText("Shell · cat /report.txt /tail.txt", { exact: true }).click();
   await row.locator("pre").filter({ hasText: "42" }).last().waitFor();
   assert.match(await row.locator("pre").last().textContent(), /declined/);
   const output = row.locator("pre").nth(1);
-  assert.equal(await output.textContent(), "42 is from the snapshot\n");
+  assert.equal(await output.textContent(), "42 is from the snapshot\nAnother line\n");
   await row.getByText("Exit code 0", { exact: true }).waitFor();
   const command = row.getByRole("button", { name: "Copy command" });
   const copy = row.getByRole("button", { name: "Copy output" });
@@ -301,9 +316,9 @@ async function checkShell(page, prompt, fixture) {
   });
   await row.getByRole("button", { name: "Copy failed" }).press("Enter");
   await row.getByRole("button", { name: "Copied" }).waitFor();
-  assert.equal(await page.evaluate(() => window.copiedValue), "cat /report.txt");
+  assert.equal(await page.evaluate(() => window.copiedValue), "cat /report.txt /tail.txt");
   await copy.click();
-  await page.waitForFunction(() => window.copiedValue === "42 is from the snapshot\n");
+  await page.waitForFunction(() => window.copiedValue === "42 is from the snapshot\nAnother line\n");
   await page.waitForFunction(node => node.getBoundingClientRect().bottom <=
     node.closest(".transcript").getBoundingClientRect().bottom, await output.elementHandle());
   await page.waitForFunction(node => {
@@ -343,12 +358,15 @@ async function checkShell(page, prompt, fixture) {
   await row.getByText("Shell · cat /note; cat /report.txt", { exact: true }).click();
   await row.getByText(/^Exit code [1-9]/).waitFor();
   fixture.requestCommands("printf canceled");
+  await source.setInputFiles(files);
+  await selected.getByText("tail.txt", { exact: true }).waitFor();
   await prompt.fill("Stop before execution");
   await prompt.press("Enter");
   await approval.getByText("printf canceled").waitFor();
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await page.locator("article").last().getByText("Stopped", { exact: true }).waitFor();
   assert.equal(await prompt.inputValue(), "Stop before execution");
+  assert.equal(await selected.locator(".file").count(), 2);
   assert.equal(await approval.count(), 0);
   assert.equal(await waiting.count(), 0);
   await page.getByRole("button", { name: "Show sidebar" }).click();
@@ -372,7 +390,7 @@ async function checkAttachment(page, fixture) {
   await attach(Buffer.alloc(65537));
   await page.getByText("Choose a file of 64 KB or less.").waitFor();
   await page.getByRole("button", { name: "Dismiss" }).click();
-  const selected = page.locator("#filename");
+  const selected = page.locator("#selected");
   await attach(Buffer.from("wrong file"));
   await selected.getByText("example.rs", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Remove attachment" }).click();
@@ -495,7 +513,7 @@ async function checkRename(page, editor) {
   await title.press("Enter");
   await page.getByRole("button", { name: "Notes for later" }).waitFor();
   assert.equal(await editor.inputValue(), "Written while offline");
-  assert.equal(await page.locator("#filename").textContent(), "private.txt");
+  assert.equal(await page.locator("#selected").textContent(), "private.txt");
   await page.keyboard.press("Control+k");
   const search = page.getByRole("combobox", { name: "Search chats" });
   await search.fill("Notes for later");
@@ -675,7 +693,7 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   await activity.getByText(/model request failed/i).waitFor();
   assert.equal(await prompt.inputValue(), "Already writing");
   assert.doesNotMatch(await page.locator("body").textContent(), /sensitive test error/);
-  assert.equal(await page.locator("#filename").textContent(), "example.rs");
+  assert.equal(await page.locator("#selected").textContent(), "example.rs");
   const sent = JSON.stringify(fixture.exchanges[3].messages.at(-1));
   assert.match(sent, /Attached file: example.rs/);
   assert.match(sent, /fn café/);
@@ -738,7 +756,7 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   await page.locator("#source").setInputFiles({
     name: "private.txt", mimeType: "text/plain", buffer: Buffer.from("excluded-attachment"),
   });
-  await page.locator("#filename").getByText("private.txt").waitFor();
+  await page.locator("#selected").getByText("private.txt").waitFor();
   await checkRename(page, prompt);
   const count = fixture.exchanges.length;
   await desktop.close();

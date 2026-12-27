@@ -101,7 +101,7 @@ async fn session(
             model,
             effort,
             prompt,
-            file,
+            files,
         } = next
         else {
             continue;
@@ -110,7 +110,7 @@ async fn session(
             return None;
         }
         let mut question = Question::new(prompt);
-        if let Some(file) = file {
+        for file in files {
             question = question.with_file(file.name, file.text);
         }
         let event = {

@@ -41,17 +41,15 @@
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.5v13M4.5 11l5.5 5.5 5.5-5.5"/></svg>
           </button>
           <p id="draft-warning" class="draft-warning" role="alert" hidden></p>
-          <div id="selected" class="file" hidden>
-            <span id="filename" aria-live="polite"></span>
-            <button type="button" class="icon" id="remove" aria-label="Remove attachment">
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M6 14l8-8"/></svg>
-            </button>
-          </div>
+          <div id="selected" aria-live="polite" hidden></div>
+          <template id="remove-file">
+            <button type="button" class="icon"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M6 14l8-8"/></svg></button>
+          </template>
           <label class="sr-only" for="prompt">Message</label>
           <textarea id="prompt" rows="2" placeholder="Ask Runvil to do anything" autofocus></textarea>
           <div class="actions">
-            <input type="file" id="source" hidden aria-label="Text file">
-            <button type="button" class="icon" id="attach" aria-label="Attach file" title="Attach a text file">
+            <input type="file" id="source" multiple hidden aria-label="Text files">
+            <button type="button" class="icon" id="attach" aria-label="Attach files" title="Attach text files">
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v14M3 10h14"/></svg>
             </button>
             <button type="button" id="choose" aria-haspopup="dialog" title="Select model">

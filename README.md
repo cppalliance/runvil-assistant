@@ -52,9 +52,10 @@ request. Stopping cannot undo provider usage. On a failure or cancellation
 the app restores your prompt if you haven't started another one. A lost
 connection can leave the outcome uncertain. Reconnect does not resend.
 
-Use **+** to attach one UTF-8 text file up to 64 KB. The app reads a snapshot.
-Remove it with **×** before sending to keep it out of the request. Sending
-includes the filename and contents in this conversation's model context.
+Use **+** to attach up to eight UTF-8 files totaling 64 KB. Select them
+together or add more later. Each needs a different filename. If a batch
+fails, the earlier selections stay in place. Use **×** to remove one.
+Sending includes the selected names and contents in the model context.
 
 Completed answers support Markdown, including tables and fenced code.
 Hover over an answer or focus its actions with Tab. **Copy** preserves
@@ -85,9 +86,9 @@ can request up to 12 commands.
 
 The linked Runvil Bashkit plugin uses an in-memory filesystem for that turn.
 Files can pass between commands in one turn. They disappear at the end.
-The plugin has no workspace mount or network access. Attach a text file to
-give that turn a copy at `/filename`. The approval card shows its virtual
-path. Commands can edit the copy. The original file stays untouched.
+The plugin has no workspace mount or network access. Each attached file
+gets its own copy at `/filename`. The approval card shows all virtual paths.
+Commands can edit the copies. The originals stay untouched.
 
 Open **Worked for …**, then **Ran a command** and the **Shell** row to see
 the script, result and exit code. Hover over a line or use Tab to reach

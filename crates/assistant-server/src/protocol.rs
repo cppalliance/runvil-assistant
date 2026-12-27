@@ -53,7 +53,8 @@ pub(super) enum Command {
         model: String,
         effort: Option<String>,
         prompt: String,
-        file: Option<Attachment>,
+        #[serde(default)]
+        files: Vec<Attachment>,
     },
     Decide {
         id: String,

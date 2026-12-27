@@ -6,10 +6,10 @@ missing capabilities here for the owner.
 
 ## Current story
 
-Choose multiple source files for a single question. Show each filename
-and let the user remove just one. Keep the 64 KB total text budget, avoid
-duplicate paths, and give approved commands the same snapshots shown to the
-model. Test invalid input, cancellation, per-chat isolation and real reads.
+Drop files on a chat or paste them into the composer. Reuse the attachment
+picker's checks, preserve text paste, and avoid navigation on file drop.
+Verify the visible target, cancellation, invalid files and a real send.
+Enable HTML drag and drop in Tauri's WebView2 host.
 
 ## Where to resume
 
@@ -27,7 +27,8 @@ lookup. No inference or model discovery request at startup.
 The composer offers model-specific reasoning effort via Runvil's local
 profile. An explicit level applies to all requests in the turn. Selecting
 a different model clears it.
-The composer accepts one explicit UTF-8 file up to 64 KB. Completed
+The composer accepts eight UTF-8 text files, 64 KB total. Duplicate names
+are rejected and a failed batch preserves earlier choices. Completed
 answers support Markdown, tables, copying the original Markdown, and code
 with copy and wrapping. Links
 and images stay inert. Tests use a local HTTP provider via the Runvil
@@ -48,7 +49,7 @@ Delete via the sidebar or Ctrl+Shift+Delete with confirmation. The Rust
 server acknowledges removal, then the UI updates draft storage.
 Use tools/build-portable.ps1 to build and exercise the Windows ZIP from
 an isolated directory. Last verified with app features through c8aff9a.
-Check Actions and PR feedback after each commit. Green through 317da8d.
+Check Actions and PR feedback after each commit. Green through c8aff9a.
 The real WebView2 test uses a temporary standard
 user on disposable GitHub runners, with its own profile. Verify each push.
 
@@ -77,7 +78,7 @@ and transitions in the running app.
 
 - Resume a full conversation and recover after a broken socket.
 - Use the verified context windows returned by provider catalogs when available.
-- Make it easier to quote a previous message in a follow-up.
+- Attach a screenshot as a Runvil image block for models with vision.
 - Leave GitHub login and other expensive optional integrations until late.
 
 Re-rank after each delivery and remove completed items.

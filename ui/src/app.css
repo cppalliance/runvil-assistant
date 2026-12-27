@@ -260,7 +260,19 @@
     overflow-wrap: anywhere;
   }
 
-  .composer .file:not([hidden]) { padding: 2px 2px 2px 12px; }
+  #selected:not([hidden]) {
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+    max-height: 22dvh;
+    overflow: auto;
+    padding-block-end: 10px;
+  }
+
+  .composer .file:not([hidden]) {
+    padding: 2px 2px 2px 12px;
+    margin: 0;
+  }
   .file button, #attach { flex: none; }
   #attach:disabled { opacity: 0.5; }
 

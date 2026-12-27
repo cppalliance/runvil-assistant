@@ -1,4 +1,4 @@
-import { describe, read } from "./attachment";
+import { fileList, read } from "./attachment";
 import type { Selection } from "./attachment";
 import type { Attachment, Drafts } from "./protocol";
 import { connect } from "./connection";
@@ -46,8 +46,13 @@ const status = element("connection", HTMLElement);
 const attach = element("attach", HTMLButtonElement);
 const fileInput = element("source", HTMLInputElement);
 const selected = element("selected", HTMLElement);
-const filename = element("filename", HTMLElement);
-const remove = element("remove", HTMLButtonElement);
+const showFiles = fileList(selected, element("remove-file", HTMLTemplateElement), files => {
+  if (!active) return;
+  if (files.length) active.selection = { kind: "ready", files };
+  else delete active.selection;
+  refresh();
+  prompt.focus();
+});
 const picker = element("picker", HTMLDialogElement);
 const model = element("model", HTMLInputElement);
 const choose = element("choose", HTMLButtonElement);
@@ -73,7 +78,7 @@ type Pending = {
   id: string;
   chat: Chat;
   prompt: string;
-  file: Attachment | null;
+  files: Attachment[];
   started: number;
   view: ReturnType<typeof turn>;
   approval?: HTMLElement;
@@ -169,11 +174,8 @@ function refresh() {
   send.setAttribute("aria-label", send.title);
   send.classList.toggle("stop", running);
   const selection = active?.selection;
-  selected.hidden = !selection;
-  const label = selection ? describe(selection) : "";
-  if (filename.textContent !== label) filename.textContent = label;
-  remove.setAttribute("aria-label", selection?.kind === "failed" ? "Dismiss" : "Remove attachment");
-  attach.disabled = !!selection && selection.kind !== "failed";
+  showFiles(selection);
+  attach.disabled = selection?.kind === "reading";
   const blocked = selection && selection.kind !== "ready";
   send.disabled = !online || (pending ? !running || stopping : !!blocked || !prompt.value.trim());
   choose.disabled = running;
@@ -299,25 +301,20 @@ prompt.oninput = () => {
 
 attach.onclick = () => { fileInput.click(); };
 fileInput.onchange = () => {
-  const file = fileInput.files?.[0];
+  const files = Array.from(fileInput.files ?? []);
   fileInput.value = "";
-  if (!file) return;
+  if (!files.length) return;
   active ??= addChat();
   const chat = active;
-  const reading: Selection = { kind: "reading", name: file.name };
+  const reading: Selection = { kind: "reading", files: chat.selection?.files ?? [] };
   chat.selection = reading;
   refresh();
   prompt.focus();
-  void read(file).then(selection => {
+  void read(reading.files, files).then(selection => {
     if (chat.selection !== reading) return;
     chat.selection = selection;
     if (chat === active) refresh();
   });
-};
-remove.onclick = () => {
-  if (active) delete active.selection;
-  refresh();
-  prompt.focus();
 };
 
 function useModel(selector: string) {
@@ -403,17 +400,17 @@ function submit() {
   }
   const id = crypto.randomUUID();
   const text = active.text;
-  const file = active.selection?.kind === "ready" ? active.selection.file : null;
+  const files = active.selection?.files ?? [];
   if (new TextEncoder().encode(text).length > 65536) {
     prompt.setCustomValidity("Shorten your message to 64 KB or less.");
     prompt.reportValidity();
     return;
   }
-  if (!transmit({ kind: "ask", thread: active.id, id, model: selector, effort: active.effort, prompt: text, file })) return;
+  if (!transmit({ kind: "ask", thread: active.id, id, model: selector, effort: active.effort, prompt: text, files })) return;
   delete active.selection;
   active.model = selector;
-  const view = turn(text, selector, file?.name);
-  pending = { id, chat: active, prompt: text, file, started: performance.now(), view, stopping: false };
+  const view = turn(text, selector, files.map(file => file.name));
+  pending = { id, chat: active, prompt: text, files, started: performance.now(), view, stopping: false };
   active.body.append(view.row);
   transcript.hidden = false;
   prompt.value = active.text = "";
@@ -430,7 +427,7 @@ function finish(label: string, restore: boolean) {
   view.activity.end();
   if (restore && !chat.text && !chat.selection) {
     chat.text = pending.prompt;
-    if (pending.file) chat.selection = { kind: "ready", file: pending.file };
+    if (pending.files.length) chat.selection = { kind: "ready", files: pending.files };
     if (chat === active) prompt.value = chat.text;
   }
   markApproval(chat, false);

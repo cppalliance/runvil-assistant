@@ -60,7 +60,7 @@ impl Conversation {
 
         let mut messages = self.history.clone();
         messages.push(message);
-        let shell = Shell::open(snapshot.as_ref()).await?;
+        let shell = Shell::open(&snapshot).await?;
         let offers = [shell.offer().clone()];
         let mut step = 0;
         loop {
