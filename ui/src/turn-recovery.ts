@@ -4,6 +4,7 @@ import type { RestoredTurn, TurnKey } from "./protocol";
 // This window can retrieve its pending turn only from the same authenticated
 // server. Never put a credential, prompt, attachment or decision in storage.
 const storageKey = "runvil.pendingTurn";
+const stopKey = "runvil.pendingStop";
 const projectKey = "runvil.activeProject";
 const key = z.object({ thread: z.uuid(), id: z.uuid() });
 
@@ -26,9 +27,9 @@ export function selectedProject(): string | null {
   }
 }
 
-export function interruptedTurn(): TurnKey | null {
+function readKey(name: string): TurnKey | null {
   try {
-    const saved = sessionStorage.getItem(storageKey);
+    const saved = sessionStorage.getItem(name);
     if (saved) return key.parse(JSON.parse(saved) as unknown);
   } catch {
     // Ignore stale data and profiles that disallow browser storage.
@@ -36,13 +37,34 @@ export function interruptedTurn(): TurnKey | null {
   return null;
 }
 
-export function rememberTurn(turn: TurnKey | null): void {
+function writeKey(name: string, turn: TurnKey | null) {
   try {
-    if (turn) sessionStorage.setItem(storageKey, JSON.stringify({ thread: turn.thread, id: turn.id }));
-    else sessionStorage.removeItem(storageKey);
+    if (turn) sessionStorage.setItem(name, JSON.stringify({ thread: turn.thread, id: turn.id }));
+    else sessionStorage.removeItem(name);
+    return true;
   } catch {
     // A storage failure must not interrupt normal socket recovery.
+    return false;
   }
+}
+
+export function interruptedTurn(): TurnKey | null {
+  return readKey(storageKey);
+}
+
+export function rememberTurn(turn: TurnKey | null): void {
+  writeKey(storageKey, turn);
+  writeKey(stopKey, null);
+}
+
+// The one remaining Stop retry belongs to this exact turn, even across reloads.
+export function interruptedStop(turn: TurnKey): boolean {
+  const stop = readKey(stopKey);
+  return stop?.thread === turn.thread && stop.id === turn.id;
+}
+
+export function rememberStop(turn: TurnKey | null): boolean {
+  return writeKey(stopKey, turn);
 }
 
 const attachment = z.discriminatedUnion("kind", [

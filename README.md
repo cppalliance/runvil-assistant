@@ -328,7 +328,11 @@ the latest turn in memory until the next request, deletion or app shutdown.
 
 If the webview reloads while a turn is pending, it can recover that turn
 from the running app. The window keeps only two random IDs in session
-storage for this purpose. The server supplies the original prompt, submitted
+storage for this purpose. If the window reloads just after **Stop**, the
+same IDs mark the pending cancellation. After catching up, the app tries
+Stop once more only if that turn is still running and the marker can be
+cleared. With read-only storage, press Stop again to cancel manually.
+The server supplies the original prompt, submitted
 copies and activity. You can inspect earlier commands and answer the current
 approval or press **Stop**. A reply completed during the reload also returns.
 The model keeps the same chat history for follow-ups. If you start typing

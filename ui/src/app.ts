@@ -18,7 +18,7 @@ import { desktopMenus } from "./menus";
 import { titlebar } from "./titlebar";
 import type { Selection } from "./attachment";
 import type { Draft, Drafts, Instructions, QueuedText, RestoredTurn, TurnInput, TurnKey } from "./protocol";
-import { interruptedTurn, rememberProject, rememberTurn, selectedProject } from "./turn-recovery";
+import { interruptedStop, interruptedTurn, rememberProject, rememberStop, rememberTurn, selectedProject } from "./turn-recovery";
 import { connect } from "./connection";
 import type { Offline } from "./connection";
 import { removalDialog } from "./removal";
@@ -259,7 +259,7 @@ type Pending = Outgoing & {
   view: ReturnType<typeof turn>;
   retryDraft?: boolean;
   rememberedFollowUp?: { text: string; queue: QueuedText[] };
-  stopping?: "requested" | "replay" | "retried";
+  stopping?: "requested" | "replay" | "restored" | "retried";
   seen: number;
   replay?: Resume;
 };
@@ -799,6 +799,7 @@ element("model-form", HTMLFormElement).onsubmit = event => {
 function stopTurn() {
   if (!pending || pending.chat !== active || pending.stopping) return;
   pending.stopping = "requested";
+  rememberStop(pending.key);
   transmit({ kind: "stop", key: pending.key });
   pending.view.activity.stop();
   refresh();
@@ -984,6 +985,7 @@ function displayTurn(chat: Chat, message: Outgoing, input: TurnInput, recovery?:
     ...message, key: { thread, id }, chat, model, usage: chat.usage, effort: chat.effort, started, view, seen: 0,
     rememberedFollowUp: { text: recovery?.followUp ?? "", queue: recovery?.queue ?? [] },
   };
+  if (recovery && interruptedStop(pending.key)) pending.stopping = "restored";
   chat.body.append(view.row);
   if (chat === active) {
     transcript.hidden = false;
@@ -1083,7 +1085,16 @@ function retractRetryDraft(turn: Pending) {
 // A late answer or Stopped may already be in the replay. Only a turn
 // still pending after its final replay item needs cancellation again.
 function retryStop() {
-  if (pending?.stopping !== "replay" || pending.seen !== pending.replay?.through) return;
+  if (!pending?.replay || pending.seen !== pending.replay.through) return;
+  if (pending.stopping !== "replay" && pending.stopping !== "restored") return;
+  // A retry recovered from storage must be spent before it is sent.
+  // Same-window retries are already bounded by the in-memory state.
+  if (!rememberStop(null) && pending.stopping === "restored") {
+    delete pending.stopping;
+    pending.view.activity.resume(pending.replay.approval, true);
+    refresh();
+    return;
+  }
   pending.stopping = "retried";
   transmit({ kind: "stop", key: pending.key });
 }
@@ -1107,7 +1118,7 @@ function resumeTurn(resume: Resume | null) {
   view.answer.replaceChildren();
   pending.replay = resume;
   if (pending.stopping && pending.stopping !== "retried") {
-    pending.stopping = "replay";
+    if (pending.stopping === "requested") pending.stopping = "replay";
     view.activity.stop();
     retryStop();
   } else {

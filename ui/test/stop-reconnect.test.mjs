@@ -68,6 +68,12 @@ for (const scenario of ["pending approval", "two lost writes", "completed reply"
     await prompt.fill("Still queued");
     await prompt.press("Control+Enter");
     await prompt.fill("Separate draft");
+    // Losing optional storage cannot strand a same-window cancellation.
+    if (twice) await page.evaluate(() => {
+      Object.defineProperty(window, "sessionStorage", {
+        get() { throw new DOMException("Storage blocked", "SecurityError"); },
+      });
+    });
     await stop.click();
 
     // A second loss must not start a reconnect loop or disable manual Stop.

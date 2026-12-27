@@ -4,10 +4,12 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { chooseModel, session } from "./desktop.mjs";
 
-for (const [scenario, steer, missStop, consume] of [
-  ["pending approval", false, false],
-  ["unconsumed steering and a missed Stop", true, true],
-  ["a missed steering confirmation", true, false, true],
+for (const [scenario, steer, lost, readOnly] of [
+  ["pending approval", false],
+  ["unconsumed steering and a lost Stop request", true, "stop"],
+  ["a lost Stop and read-only recovery storage", true, "stop", true],
+  ["unconsumed steering and a lost Stopped reply", true, "stopped"],
+  ["a missed steering confirmation", true, "steered"],
 ]) {
   test("reload keeps two messages paused across " + scenario, {
     skip: process.platform !== "win32", timeout: 55000,
@@ -21,10 +23,10 @@ for (const [scenario, steer, missStop, consume] of [
     const draft = "  queue-private-draft\n  Keep these spaces.  \n";
     const asks = [], commands = [], steeringEvents = [], recovered = [];
     const saved = Promise.withResolvers();
-    const stopped = Promise.withResolvers();
+    const dropped = Promise.withResolvers();
     const consumed = Promise.withResolvers();
     const marker = crypto.randomUUID();
-    let withhold = missStop;
+    let withhold = lost;
     await page.routeWebSocket("**/socket", client => {
       const server = client.connectToServer();
       client.onMessage(frame => {
@@ -32,6 +34,10 @@ for (const [scenario, steer, missStop, consume] of [
         if (command.kind === "ask") asks.push(command);
         if (["decide", "steer", "stop"].includes(command.kind)) commands.push(command);
         if (command.restore) recovered.push(command.recover);
+        if (command.kind === "stop" && withhold === "stop") {
+          withhold = undefined;
+          return dropped.resolve(command.key.id);
+        }
         server.send(frame);
         // The draft follows both enqueues and any steer. Fence those writes
         // with a read that cannot touch a real project.
@@ -43,12 +49,12 @@ for (const [scenario, steer, missStop, consume] of [
         const event = JSON.parse(frame);
         if (event.kind === "folder" && event.id === marker) return saved.resolve();
         if (["steered", "steerRejected"].includes(event.kind)) steeringEvents.push(event.kind);
-        if (consume && event.kind === "steered" && steeringEvents.length === 1) {
+        if (lost === "steered" && event.kind === "steered" && steeringEvents.length === 1) {
           return consumed.resolve(event.request);
         }
-        if (event.kind === "stopped" && withhold) {
-          withhold = false;
-          return stopped.resolve(event.id);
+        if (event.kind === "stopped" && withhold === "stopped") {
+          withhold = undefined;
+          return dropped.resolve(event.id);
         }
         client.send(frame);
       });
@@ -96,7 +102,7 @@ for (const [scenario, steer, missStop, consume] of [
     assert.equal(await remove.isDisabled(), steer);
     assert.ok(await resume.isDisabled());
     await checkDraft();
-    if (consume) {
+    if (lost === "steered") {
       await card.getByRole("button", { name: "Deny" }).click();
       assert.equal(await consumed.promise, commands[0].request);
       await page.reload();
@@ -117,10 +123,25 @@ for (const [scenario, steer, missStop, consume] of [
       return;
     }
     await stop.click();
-    if (missStop) {
-      assert.equal(await stopped.promise, key.id);
+    if (lost) {
+      assert.equal(await dropped.promise, key.id);
       assert.deepEqual(await page.evaluate(() => JSON.parse(sessionStorage.getItem("runvil.pendingTurn"))), key);
+      assert.deepEqual(await page.evaluate(() => JSON.parse(sessionStorage.getItem("runvil.pendingStop"))), key);
+      if (readOnly) await page.addInitScript(() => {
+        const remove = Storage.prototype.removeItem;
+        Storage.prototype.removeItem = function (name) {
+          if (name !== "runvil.pendingStop") return remove.call(this, name);
+          Storage.prototype.removeItem = remove;
+          throw new DOMException("Storage is read-only", "SecurityError");
+        };
+      });
       await page.reload();
+      if (readOnly) {
+        await review.waitFor();
+        assert.deepEqual(commands.map(command => command.kind), ["steer", "stop"]);
+        assert.ok(await stop.isEnabled());
+        await stop.click();
+      }
     }
     await page.getByText("Stopped", { exact: true }).waitFor();
     await queue.getByText("Queue paused because you interrupted").waitFor();
@@ -129,7 +150,8 @@ for (const [scenario, steer, missStop, consume] of [
     assert.deepEqual(await busy(), []);
     assert.ok(await remove.isEnabled());
     assert.ok(await resume.isEnabled());
-    assert.deepEqual(recovered, missStop ? [key, key] : [key]);
+    assert.equal(await page.evaluate(() => sessionStorage.getItem("runvil.pendingStop")), null);
+    assert.deepEqual(recovered, lost ? [key, key] : [key]);
     assert.equal(asks.length, 1);
     assert.equal(fixture.exchanges.length, 1);
     assert.doesNotMatch(JSON.stringify(fixture.exchanges[0].messages), /queue-private/);
@@ -154,12 +176,11 @@ for (const [scenario, steer, missStop, consume] of [
     assert.deepEqual(asks.map(ask => ask.prompt), [original, first, second]);
     assert.ok(asks.every(ask => ask.thread === key.thread));
     assert.equal(new Set(asks.map(ask => ask.id)).size, 3);
-    assert.deepEqual(commands.map(command => command.kind), steer ? ["steer", "stop"] : ["stop"]);
-    assert.deepEqual(commands.at(-1).key, key);
-    if (steer) {
-      assert.deepEqual(commands[0].key, key);
-      assert.equal(commands[0].text, second);
-    }
+    const expected = steer ? ["steer", "stop"] : ["stop"];
+    if (lost === "stop") expected.push("stop");
+    assert.deepEqual(commands.map(command => command.kind), expected);
+    for (const command of commands) assert.deepEqual(command.key, key);
+    if (steer) assert.equal(commands[0].text, second);
     assert.deepEqual(steeringEvents, []);
     assert.equal(fixture.exchanges.length, 3);
     await desktop.close(true);

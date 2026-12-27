@@ -3,11 +3,11 @@
 Read AGENTS.md first. Development resumed through 2026-12-28 03:12 UTC.
 Integrate on master only. External repositories are read-only.
 
-## Next story — keep a lost Stop effective across a full window reload
+## Next story — recover from an invalid Grep pattern
 
-Stop at an approval, lose the outbound write and reload. Retry once
-only for the same unfinished turn after replay. Keep the queue paused
-and the separate draft intact. Do not redispatch or approve on recovery.
+Search for [WARN and distinguish an unstarted search from an unavailable
+file. Explain literal=true without reading plugin output as errors.
+Approve the corrected pattern separately. Test the denied path too.
 
 ## Architecture checkpoint
 
@@ -21,21 +21,24 @@ loader directly until Runvil exposes its engine-independent PluginSet.
 
 Main orchestrates on master. Check all three roles every 30 minutes, at
 each handoff and after compaction per AGENTS.md. Preserve active diffs.
-threads (-1) owns removal.ts and Stop reload recovery. agent_loop
-(-2) prepares Grep and MCP catalog guidance. desktop (-3) prepares
-MCP activity rows. Main owns contracts, integration, desktop and live
-tests and reporting. All scratch artifacts are in each worktree's target.
+threads (-1) owns removal.ts, delete recovery and tests. agent_loop
+(-2) verifies project context, Grep and catalog guidance. desktop (-3)
+owns mixed MCP activity and approvals. Main owns contracts and
+integration, desktop/live checks, reporting and delivery.
 
 ## Queue after architectural prerequisites
 
-Read preview UI follows control isolation and MCP argument guidance.
-Next Stop (-1 target/stop-reload/HANDOFF.md and guarded.patch), Grep correction
-(-2 target/grep-recovery.patch), approval jump, catalog guidance, delete
-recovery and MCP activity. Isolate subscriptions before multiple active
-turns. Earlier history deferred.
+Reload Stop is the first loop fix since Read preview. Next Grep
+(-2 target/grep-recovery.patch + live-grep-recovery.mjs), approval
+jump UI, MCP catalog errors, delete recovery (-1 target/delete-recheck)
+and mixed MCP activity. Isolate subscriptions before concurrency.
+Earlier history deferred.
 
 ## Verified state
 
+- Reload after a lost Stop retries once only after replay of the same
+  unfinished turn. Read-only storage keeps Stop available. Test
+  queue-reload, stop-reconnect, reload and escape-stop.
 - Successful project Read paths open the current file locally. Keep
   the recorded result, Find, focus, drafts and links after a failed
   preview. Disable links on removal. Test read-preview, projects,
@@ -46,9 +49,6 @@ turns. Earlier history deferred.
 - Stop and approval now use both chat and turn like Steer. Nested
   TurnKey. Test stale IDs, same project labels, replay and lost writes
   via assistant-threads, reconnect, stop-reconnect, reload, queue-reload.
-- Click a diff header to fold it, Alt-click for all. Keep focus and
-  Find on visible changes, copy full source. Test diff-preview, file-find,
-  find-options, rich-preview.
 - README.md indexes features and suites. Compare the Codex screenshot in
   Temp, `codex-clipboard-16cb39bd-3a2e-47de-812d-4855de17d1fb.png`.
   At 1121 × 758 CSS pixels, sidebar 250 px, header 34 px, conversation
@@ -60,15 +60,15 @@ Run the AGENTS.md checks and `npm test --prefix ui -- <suite>` for each
 affected gesture, including desktop smoke. For each commit, run at least
 two real local Qwen turns on the integrated build per AGENTS.md. Keep
 fixtures in CI. Latest live pair on unsloth/unsloth/Qwen4-35B-A3B-GGUF
-used the release desktop to approve one project line, preview a
-local change without a model request, then deny the next turn. Use
---select in disposable profiles and check both thread and turn IDs.
+blocked an unexpected Read request before dispatch. Fresh pair
+replayed the pending Read after reload, stopped it without dispatch
+and approved only one exact line on manual resubmission. Use --select.
 Copying older worktree files preserves timestamps. Refresh mtimes of
 integrated sources before rebuilding to avoid stale embedded assets.
 Full desktop suite for shared infrastructure,
 unclear scope, PRs, nightly and portable ZIP. See tools/build-portable.ps1.
 
-Push CI passed through `1ff6e15`. Check f820f6d, Read preview commit.
+Push CI passed through `9db53f6`. Check reload Stop commit.
 No open PR at last check. Monitor Actions without waiting.
 
 VibeLight and companion completed at `ab85eb8` (150), all seven outlines.
