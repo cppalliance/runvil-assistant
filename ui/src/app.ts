@@ -810,6 +810,12 @@ function moveInSidebar(previous: boolean) {
 document.addEventListener("keydown", event => {
   if (document.querySelector("dialog[open], :popover-open") || event.isComposing) return;
   const primary = event.ctrlKey || event.metaKey;
+  if (event.altKey && !primary && !event.shiftKey && !event.defaultPrevented
+    && (event.key === "ArrowUp" || event.key === "ArrowDown")
+    && !(event.target instanceof HTMLSelectElement) && !find.isOpen()) {
+    if (messages.move(event.key === "ArrowDown")) event.preventDefault();
+    return;
+  }
   if (primary && !event.shiftKey && !event.altKey && event.code === "KeyF") {
     event.preventDefault();
     openFind();

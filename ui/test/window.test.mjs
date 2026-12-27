@@ -1711,9 +1711,24 @@ async function checkMessageNavigation(page) {
   await first.press("Enter");
   assert.equal(await log.evaluate(node => node.scrollTop), 0);
   assert.equal(await log.locator(".question").first().evaluate(node => node.getAnimations().length), 0);
-  await page.emulateMedia({ reducedMotion: null });
   await page.setViewportSize({ width: 390, height: 720 });
   await rail.waitFor({ state: "hidden" });
+  await prompt.focus();
+  await prompt.evaluate(node => node.setSelectionRange(4, 8));
+  await prompt.press("Alt+ArrowDown");
+  const secondOffset = await log.evaluate(node => node.scrollTop);
+  assert.ok(secondOffset > 0);
+  assert.ok(await log.evaluate(node => Math.abs(node.querySelectorAll(".question")[1].getBoundingClientRect().top
+    - node.getBoundingClientRect().top - 28) <= 1));
+  await log.evaluate(node => { node.scrollTop += 80; });
+  await prompt.press("Alt+ArrowUp");
+  assert.equal(await log.evaluate(node => node.scrollTop), secondOffset);
+  await prompt.press("Alt+ArrowUp");
+  assert.equal(await log.evaluate(node => node.scrollTop), 0);
+  assert.deepEqual(await prompt.evaluate(node => [
+    node === document.activeElement, node.selectionStart, node.selectionEnd,
+  ]), [true, 4, 8]);
+  await page.emulateMedia({ reducedMotion: null });
   await page.setViewportSize({ width: 1121, height: 758 });
   await rail.waitFor();
   await second.hover();

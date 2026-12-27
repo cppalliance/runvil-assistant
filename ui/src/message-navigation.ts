@@ -3,6 +3,7 @@
 export function messageNavigation(transcript: HTMLElement, rail: HTMLElement): {
   show: (body?: HTMLElement) => void;
   append: (row: HTMLElement) => void;
+  move: (next: boolean) => boolean;
 } {
   const list = document.createElement("div");
   const preview = document.createElement("div");
@@ -49,6 +50,38 @@ export function messageNavigation(transcript: HTMLElement, rail: HTMLElement): {
     }
   }, { root: transcript, rootMargin: "-16px 0px 0px" });
 
+  function jump(question: Element, highlight: boolean) {
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    question.scrollIntoView({ block: "start", behavior: reduce ? "instant" : "smooth" });
+    if (!highlight || reduce) return;
+    const flash = "color-mix(in srgb, var(--ink) 14%, transparent)";
+    question.animate([
+      { backgroundColor: flash },
+      { backgroundColor: flash, offset: 0.35 },
+      { backgroundColor: "var(--panel)" },
+    ], { duration: 1400, easing: "ease-out" });
+  }
+
+  // In the middle of a long answer, Up first returns to its prompt.
+  // Within 24px of that prompt, Up moves to the preceding turn.
+  function move(next: boolean) {
+    const top = transcript.getBoundingClientRect().top + parseFloat(getComputedStyle(transcript).scrollPaddingTop);
+    const questions = Array.from(markers.keys());
+    let target: Element | undefined;
+    for (const [index, question] of questions.entries()) {
+      const offset = question.getBoundingClientRect().top - top;
+      if (offset > 24) {
+        if (next) target = question;
+        break;
+      }
+      if (!next) target = offset < -24 ? question : questions[index - 1];
+    }
+    if (!target) return false;
+    dismiss();
+    jump(target, false);
+    return true;
+  }
+
   function mark(row: HTMLElement) {
     const question = row.querySelector<HTMLElement>(".question");
     if (!question) return;
@@ -69,17 +102,7 @@ export function messageNavigation(transcript: HTMLElement, rail: HTMLElement): {
     button.onpointerenter = reveal;
     button.onfocus = reveal;
     button.onblur = () => { if (selected === button) dismiss(); };
-    button.onclick = () => {
-      const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-      question.scrollIntoView({ block: "start", behavior: reduce ? "instant" : "smooth" });
-      if (reduce) return;
-      const highlight = "color-mix(in srgb, var(--ink) 14%, transparent)";
-      question.animate([
-        { backgroundColor: highlight },
-        { backgroundColor: highlight, offset: 0.35 },
-        { backgroundColor: "var(--panel)" },
-      ], { duration: 1400, easing: "ease-out" });
-    };
+    button.onclick = () => { jump(question, true); };
     list.append(button);
     markers.set(question, button);
     visible.observe(question);
@@ -91,6 +114,7 @@ export function messageNavigation(transcript: HTMLElement, rail: HTMLElement): {
   };
 
   return {
+    move,
     show(body) {
       dismiss();
       visible.disconnect();

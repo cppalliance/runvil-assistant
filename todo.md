@@ -6,12 +6,10 @@ runvil-engine or runvil-harness. Record gaps for the owner here.
 
 ## Current story
 
-Navigate prompts with Alt+Up/Down even in narrow windows. Start in
-the composer and leave the unsent text, caret and focus unchanged.
-Local webview.asar mb4B (774610) and rr (234070) use a 24px tolerance
-around the scroll padding. Also follow the pointer while dragging between
-marks. Jump to each new target once and keep the release position.
-Check the pointer capture handlers in ZkIU (142398).
+Follow the pointer while dragging between user message markers.
+Jump immediately to each new target once and keep the release position.
+Check the pointer capture handlers in ZkIU (142398). Keep keyboard
+and click behavior. Then address the missing storage warning.
 
 ## Verified state
 
@@ -19,6 +17,10 @@ See README.md for how to run the app and full features. Desktop tests
 redirect RUNVIL_ASSISTANT_DATA_DIR and use a local provider fixture
 through runvil-client. No live provider calls. Run tools/build-portable.ps1
 for an extracted ZIP test. Last verified at 4ba8186.
+Alt+Up/Down moves through messages with the composer selection intact
+even in a 390px window. Local webview.asar mb4B (774610) and rr (234070)
+use a 24px tolerance around scroll padding. Up within a long response
+first returns to the question, then the previous one.
 Open a thread with four sent messages and at least 48px in the left
 margin for the User messages markers. Hover or focus to preview, click or
 press Enter to jump. The desktop test verifies alignment, reduced motion,
@@ -46,7 +48,7 @@ and registered projects persist locally.
 Check GitHub Actions and PR replies after each push. No PR at 4ba8186.
 Green there and for 0edb135 and 3d2b164 on retry. Old c2e2aa1 through
 d13a3af failed the narrow submenu test. Verified fixed from 17f90ec.
-Check c97d550 and message navigation. CI runs desktop tests as a temporary standard user.
+Stop green. Check 06ad772 and Alt shortcuts. CI runs desktop tests as a temporary standard user.
 
 ## VibeLight
 
