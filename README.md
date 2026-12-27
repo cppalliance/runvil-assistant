@@ -17,6 +17,10 @@ request. Stopping cannot undo provider usage. On a failure or cancellation
 the app restores your prompt if you haven't started another one. A lost
 connection can leave the outcome uncertain. Reconnect does not resend.
 
+Completed answers support Markdown, including tables and fenced code. Use
+**Copy code** for the original code or **Enable word wrap** to read long
+lines. Links and images are displayed as text.
+
 Only one turn runs at a time. You can move between chats and keep drafting
 while it runs. Chats and drafts are held in memory for this session.
 

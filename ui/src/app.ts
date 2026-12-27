@@ -1,4 +1,5 @@
 import { connect } from "./connection";
+import { renderAnswer } from "./markdown";
 import type { Event } from "./protocol";
 import { duration, turn } from "./transcript";
 
@@ -194,7 +195,7 @@ function receive(event: Event) {
       view.answer.append(event.text);
       break;
     case "answer":
-      view.answer.textContent = event.text;
+      renderAnswer(view.answer, event.text);
       finish("Worked for " + duration(started) + (event.partial ? " · Incomplete" : ""), false);
       break;
     case "stopped":

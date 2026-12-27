@@ -58,13 +58,68 @@ async function provider(t) {
   return {
     url: "http://127.0.0.1:" + port + "/v1",
     exchanges,
-    finish() {
-      exchanges.at(-1).res.end('data: {"choices":[{"index":0,"delta":{"content":" <world>"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
+    finish(content = " <world>") {
+      const end = { choices: [{ index: 0, delta: { content }, finish_reason: "stop" }] };
+      exchanges.at(-1).res.end("data: " + JSON.stringify(end) + "\n\ndata: [DONE]\n\n");
     },
   };
 }
 
-test("launch the desktop, switch drafts and close the listener", { skip: process.platform !== "win32", timeout: 55000 }, async t => {
+async function checkFormattedReply(page, prompt, fixture) {
+  // Use an isolated clipboard double so the test never changes the user's clipboard.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async text => { window.copiedValue = text; } },
+      configurable: true,
+    });
+  });
+  await prompt.fill("Can you show an example?");
+  await prompt.press("Enter");
+  const answer = page.locator(".answer").last();
+  await answer.getByText("Hello", { exact: true }).waitFor();
+  const code = 'fn main() {\n    println!("Hello, world!");\n}\n// ' + "long-line".repeat(24);
+  fixture.finish([
+    " **again**. Try this `Rust` example.",
+    "",
+    "```rust",
+    code,
+    "```",
+    "",
+    "| Action | Shortcut |",
+    "| --- | --- |",
+    "| Send | Enter |",
+    "",
+    "<script>throw Error('untrusted')</script>",
+    "",
+    "![image](https://invalid.example/never) [link](javascript:void) <img src=/never>",
+  ].join("\n"));
+  await answer.getByRole("button", { name: "Copy code" }).waitFor();
+  assert.equal(await answer.locator("pre code").textContent(), code);
+  assert.equal(await answer.locator("strong").textContent(), "again");
+  assert.equal(await answer.locator("th").count(), 2);
+  assert.equal(await answer.locator("script, img, a, iframe").count(), 0);
+  await answer.getByRole("button", { name: "Copy code" }).click();
+  await answer.getByText("Copied", { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => window.copiedValue), code);
+  const pre = answer.locator("pre");
+  assert.ok(await pre.evaluate(node => node.scrollWidth > node.clientWidth));
+  await answer.getByRole("button", { name: "Enable word wrap" }).click();
+  assert.ok(await pre.evaluate(node => node.scrollWidth <= node.clientWidth));
+  await answer.getByRole("button", { name: "Disable word wrap" }).click();
+  assert.ok(await pre.evaluate(node => node.scrollWidth > node.clientWidth));
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async () => { throw Error("clipboard unavailable"); };
+  });
+  await answer.getByRole("button", { name: "Copy code" }).click();
+  await answer.getByText("Copy failed", { exact: true }).waitFor();
+  await page.setViewportSize({ width: 390, height: 720 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  if (process.env.ASSISTANT_SCREENSHOT) {
+    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../code.png"), scale: "css" });
+  }
+}
+
+test("launch, switch drafts, stream replies, recover and close the desktop", { skip: process.platform !== "win32", timeout: 55000 }, async t => {
   const profile = await mkdtemp(join(tmpdir(), "runvil-assistant-"));
   const fixture = await provider(t);
   const reservation = createServer();
@@ -153,6 +208,7 @@ test("launch the desktop, switch drafts and close the listener", { skip: process
   await activity.getByText(/model request failed/i).waitFor();
   assert.equal(await prompt.inputValue(), "Already writing");
   assert.doesNotMatch(await page.locator("body").textContent(), /sensitive test error/);
+  await checkFormattedReply(page, prompt, fixture);
   let failNext = true;
   await page.routeWebSocket("**/socket", socket => {
     if (failNext) {

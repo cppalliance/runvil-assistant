@@ -112,13 +112,13 @@
     font-weight: 500;
   }
 
-  ul {
+  nav ul {
     list-style: none;
     overflow: auto;
     padding: 2px;
   }
 
-  li button {
+  nav li button {
     display: block;
     width: 100%;
     text-align: start;
@@ -275,6 +275,101 @@
   }
 
   .answer { white-space: pre-wrap; }
+  .formatted { white-space: normal; }
+
+  :where(.formatted) :where(h2, h3, h4, h5, h6) {
+    font-size: 1.1em;
+    line-height: 1.35;
+    font-weight: 600;
+    margin: 0;
+  }
+
+  :where(.formatted) h2 { font-size: 1.25em; }
+  .formatted > * + * { margin-block-start: 0.9em; }
+
+  .formatted :where(ul, ol) {
+    margin-block-end: 0;
+    padding-inline-start: 1.5em;
+  }
+
+  .formatted li + li { margin-block-start: 0.25em; }
+
+  .formatted blockquote {
+    margin-inline: 0;
+    border-inline-start: 3px solid var(--line);
+    padding-inline-start: 12px;
+  }
+
+  .table-scroll { overflow-x: auto; }
+
+  .formatted table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 0.93em;
+  }
+
+  .formatted :where(th, td) {
+    text-align: start;
+    padding: 8px 10px;
+    min-width: 6em;
+    border-bottom: 1px solid var(--line);
+  }
+
+  code {
+    font-family: ui-monospace, SFMono-Regular, "SF Mono", menlo, consolas, "Liberation Mono", monospace;
+    font-size: 0.875rem;
+  }
+
+  :not(pre) > code {
+    padding: 0.12em 0.3em;
+    background: var(--hover);
+    border-radius: 5px;
+  }
+
+  .snippet {
+    border-radius: 1.25rem;
+    border: 1px solid var(--line);
+    overflow: clip;
+  }
+
+  .snippet-bar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 48px;
+    padding: 6px 6px 6px 20px;
+    font-size: 14px;
+    font-weight: 500;
+    user-select: none;
+  }
+
+  .snippet-bar span:first-child {
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .snippet-bar button { flex: none; }
+  .snippet-bar [aria-pressed="true"] { background: var(--hover); }
+
+  .snippet pre {
+    overflow: auto;
+    outline-offset: -2px;
+    margin: 0;
+    padding: 0 20px 12px;
+    line-height: 1;
+  }
+
+  .snippet code {
+    display: block;
+    line-height: max(1.5em, 20px);
+  }
+
+  .snippet .wrapped {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
 
   dialog {
     border: 1px solid var(--line);
@@ -288,7 +383,7 @@
 
   dialog::backdrop { background: #0004; }
 
-  h2 {
+  dialog h2 {
     font-size: 18px;
     font-weight: 600;
     margin: 0 0 18px;
