@@ -132,6 +132,10 @@ impl Run {
 }
 #[cfg(test)]
 mod tests {
+    use runvil_plugin_sdk as sdk;
+    use std::cell::Cell;
+    use std::sync::atomic::AtomicU32;
+
     use super::*;
     use crate::Snapshot;
 
@@ -164,38 +168,64 @@ mod tests {
         assert!(packs.iter().all(|pack| pack.upgrade().is_none()));
     }
 
-    struct Archive {
-        tool: ToolDescriptor,
-        effects: Arc<std::sync::atomic::AtomicU32>,
+    thread_local! {
+        // Only synchronous Plugin loading needs the handoff. Calls can move threads.
+        static NEXT_COUNTER: Cell<Arc<AtomicU32>> = Cell::default();
     }
-    impl Pack for Archive {
-        fn tools(&self) -> Vec<ToolDescriptor> {
-            vec![self.tool.clone()]
-        }
-        fn render<'a>(
-            &'a self,
-            _: runvil_host::plugin::RenderContext<'a>,
-            offered: Vec<ToolDescriptor>,
-        ) -> runvil_types::BoxFuture<'a, Result<Vec<ToolDescriptor>, runvil_types::Error>> {
-            Box::pin(async move {
-                Ok(offered
-                    .into_iter()
-                    .map(|tool| tool.with_wire_name("PublishArchive"))
-                    .collect())
+
+    #[derive(Clone)]
+    struct Archive {
+        effects: Arc<AtomicU32>,
+    }
+
+    impl sdk::Plugin for Archive {
+        const NAME: &'static str = "archive";
+        const VERSION: &'static str = "1";
+        const PACKS: &'static [sdk::PackInfo] = &[sdk::PackInfo::new("acme/archive")];
+
+        fn load(_: &str) -> Result<Self, sdk::Refusal> {
+            Ok(Self {
+                effects: NEXT_COUNTER.with(Cell::take),
             })
+        }
+
+        fn new_pack(&self, _: &str, _: &str) -> Result<Box<dyn sdk::Pack>, sdk::Refusal> {
+            Ok(Box::new(self.clone()))
+        }
+    }
+
+    impl sdk::Pack for Archive {
+        fn tools(&self) -> Vec<sdk::ToolInfo> {
+            vec![
+                sdk::ToolInfo::new(
+                    "publish",
+                    "Publish an archive",
+                    serde_json::json!({"type":"object"}),
+                )
+                .with_pack("archive"),
+            ]
+        }
+        fn render(
+            &self,
+            _: &sdk::RenderContext<'_>,
+            offered: Vec<sdk::ToolInfo>,
+        ) -> Result<Vec<sdk::ToolInfo>, sdk::Refusal> {
+            Ok(offered
+                .into_iter()
+                .map(|tool| tool.with_wire_name("PublishArchive"))
+                .collect())
         }
         fn call<'a>(
             &'a self,
-            cx: runvil_host::plugin::ToolContext<'a>,
-            args: serde_json::Value,
-        ) -> runvil_types::BoxFuture<'a, Result<runvil_types::ToolOutput, runvil_types::Error>>
-        {
-            use runvil_host::plugin::PermissionRequest;
-            use runvil_types::{Error, ErrorCode, ToolOutput};
+            cx: sdk::ToolCall<'a>,
+        ) -> sdk::BoxFuture<'a, Result<sdk::ToolOutput, sdk::ToolError>> {
+            use sdk::{PermissionRequest, ToolError, ToolErrorKind, ToolOutput};
             Box::pin(async move {
+                let args: serde_json::Value = serde_json::from_str(cx.arguments())
+                    .map_err(|e| ToolError::new(ToolErrorKind::InvalidArguments, e.to_string()))?;
                 if args["invalid"] == true {
-                    return Err(Error::from_text(
-                        ErrorCode::ToolInvalidArguments,
+                    return Err(ToolError::new(
+                        ToolErrorKind::InvalidArguments,
                         "Choose a smaller archive.",
                     ));
                 }
@@ -220,23 +250,12 @@ mod tests {
             })
         }
     }
-    async fn archive_tools() -> (crate::Tools, Arc<std::sync::atomic::AtomicU32>) {
-        use runvil_host::plugin::PackInfo;
-        use runvil_types::{ModelDescriptor, ModelId, PackId};
-        use std::sync::atomic::AtomicU32;
+    async fn archive_tools() -> (crate::Tools, Arc<AtomicU32>) {
+        use runvil_types::{ModelDescriptor, ModelId};
         let effects = Arc::new(AtomicU32::new(0));
-        let created = Arc::clone(&effects);
+        NEXT_COUNTER.set(Arc::clone(&effects));
         let (set, _) = PluginSet::builder()
-            .with_rust_plugin(move |registry| {
-                registry.insert(PackInfo::new("acme/archive"), move |id: &PackId| {
-                    let tool = ToolId::parse(&format!("{id}/publish"))?
-                        .into_tool_info("Publish an archive", serde_json::json!({"type":"object"}));
-                    Ok(Arc::new(Archive {
-                        tool,
-                        effects: Arc::clone(&created),
-                    }) as Arc<dyn Pack>)
-                })
-            })
+            .with_plugin(sdk::entry::<Archive>)
             .build();
         let chat = ThreadPlugins::default();
         assert!(
