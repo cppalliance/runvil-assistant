@@ -42,8 +42,8 @@ async function intercept(page, project, secrets, item) {
       if (failure) return;
       const m = JSON.parse(frame);
       if (m.kind === undefined) {
-        if (joined || gen > 2 || (gen && !fenced) || m.seen !== 0 || m.restore !== !!gen
-          || !same(m.recover, gen ? keys[gen-1] : null)) return block("Unexpected recovery");
+        if (joined || gen > 2 || (gen && !fenced)
+          || !same(m.recover, gen ? [{ key: keys[gen-1], seen: 0, restore: true }] : [])) return block("Unexpected recovery");
         joined = true;
       } else if (!ready) return block("Command before Ready");
       else if (m.kind === "ask" || m.kind === "askQueued") {
@@ -98,7 +98,8 @@ async function intercept(page, project, secrets, item) {
       if (String(frame).includes(secrets[1]) || (!decisions.length && String(frame).includes(secrets[0]))) {
         return block("Unexpected file value exposed");
       }
-      const e = JSON.parse(frame);
+      const wire = JSON.parse(frame);
+      const e = wire.kind === "turn" ? wire.event : wire;
       if (e.kind === "folder" && e.id === "written") {
         if (gen || queued.length !== 2 || fenced || e.entries !== null) return block("Unexpected save fence");
         fenced = true;
@@ -106,18 +107,20 @@ async function intercept(page, project, secrets, item) {
       }
       if (e.kind === "storage" && e.unsaved) return block("Draft save failed");
       if (e.kind === "ready") {
-        if (!joined || ready || e.unsaved || !validDrafts(e.drafts) || (!gen && (e.resume || e.restore))) return block("Unexpected Ready");
-        if (gen) {
-          const r = e.restore, i = gen - 1;
-          if (!keys[i] || !same(e.resume, { id: keys[i].id, through: 3, approval: { step: 1, request: 1 }, steering: null })
-            || !same(r?.input, input(keys[i], i)) || !same(r.queue, queued.slice(i)) || r.followUp !== draft
-            || r.steering !== null || !Number.isInteger(r.elapsedMs) || r.elapsedMs < 0) {
-            return block("Restored review, prompt or queue changed");
-          }
-          restored = gen;
-        }
+        if (!joined || ready || e.unsaved || !validDrafts(e.drafts)) return block("Unexpected Ready");
         ready = true;
+      } else if (e.kind === "resumed") {
+        if (!ready || !gen || restored === gen || !same(e.key, keys[gen-1])) return block("Unexpected Resumed");
+        const r = e.restore, i = gen - 1;
+        if (!keys[i] || !same(e.resume, { id: keys[i].id, through: 3, approval: { step: 1, request: 1 }, steering: null })
+          || !same(r?.input, input(keys[i], i)) || !same(r.queue, queued.slice(i)) || r.followUp !== draft
+          || r.steering !== null || !Number.isInteger(r.elapsedMs) || r.elapsedMs < 0) {
+          return block("Restored review, prompt or queue changed");
+        }
+        restored = gen;
       } else if (e.step !== undefined || ["update", "answer", "failed", "stopped", "steered", "steerRejected"].includes(e.kind)) {
+        const expected = gen && replay < 3 ? keys[gen-1] : keys.at(-1);
+        if (wire.kind !== "turn" || !same(wire.key, expected)) return block("Unexpected turn identity");
         if (gen && replay < 3) {
           if (restored !== gen || !same(e, events[gen-1][replay])) return block("Unexpected replay");
           if (++replay === 3) completed++;

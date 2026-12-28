@@ -1,16 +1,18 @@
 import type { Chat, Workspace } from "./chat";
 import { reportedUsage } from "./context";
+import { resumeTurn, retryStop } from "./turn-replay";
+import { MAX_RECOVERED_CHATS } from "./protocol";
 import type { Usage } from "./context";
 import { sendTurn } from "./follow-up-sync";
 import type { Outgoing, QueuedMessage, StartResult, Submission } from "./follow-ups";
 import { displayTurn, rebuildTurn, showReply } from "./pending-turn";
 import type { Pending } from "./pending-turn";
-import type { Command, Draft, Hello, Resume, ServerEvent, TurnEvent, TurnInput } from "./protocol";
+import type { Command, Draft, Hello, Recovery, ServerEvent, TurnInput, TurnNotification } from "./protocol";
 import { markUnread } from "./sidebar";
-import { interruptedTurn, rememberStop, rememberTurn } from "./turn-recovery";
+import { forgetTurn, interruptedTurns, rememberStop, rememberTurn } from "./turn-recovery";
 
-type Ready = Extract<ServerEvent, { kind: "ready" }>;
-type Incoming = TurnEvent | Extract<ServerEvent, { kind: "steerRejected" }>;
+type Resumed = Extract<ServerEvent, { kind: "resumed" }>;
+type Incoming = TurnNotification | Extract<ServerEvent, { kind: "steerRejected" }>;
 
 type Host = {
   transmit: (command: Command) => boolean;
@@ -29,13 +31,16 @@ type Host = {
 
 export type TurnController = {
   readonly current: Pending | undefined;
+  readonly all: Pending[];
+  readonly recovering: boolean;
   submit: (chat: Chat, message: Outgoing) => boolean;
   stopTurn: () => void;
   steerQueued: (message: QueuedMessage) => void;
   resumeQueue: () => void;
   rememberFollowUp: () => void;
   refreshFollowUps: () => void;
-  ready: (event: Ready) => Chat | undefined;
+  ready: () => void;
+  resumed: (event: Resumed) => Chat | undefined;
   receive: (event: Incoming) => void;
   disconnected: () => void;
   recovery: (restored: boolean) => Omit<Hello, "token">;
@@ -43,9 +48,13 @@ export type TurnController = {
 
 export function turnController(workspace: Workspace, host: Host): TurnController {
   const { transmit, refresh, transcript, prompt } = host;
-  let pending: Pending | undefined;
+  const turns = new Map<string, Pending>();
+  const recovering = new Map<string, Recovery>();
+  const recoveryDrafts = new Map<string, string>();
+  const selected = () => workspace.active && turns.get(workspace.active.id);
 
   function stopTurn() {
+    const pending = selected();
     if (!pending || pending.chat !== workspace.active || pending.stopping) return;
     pending.stopping = "requested";
     rememberStop(pending.key);
@@ -54,18 +63,19 @@ export function turnController(workspace: Workspace, host: Host): TurnController
     refresh();
   }
 
-  function rememberFollowUp() {
+  function rememberFollowUp(pending = selected()) {
     if (!pending || !workspace.online) return;
     const { chat, followUp, retryDraft } = pending;
     followUp.remember(chat.queue.snapshot(chat.text), transmit, retryDraft);
   }
 
   function refreshFollowUps() {
-    rememberFollowUp();
+    for (const pending of turns.values()) rememberFollowUp(pending);
     refresh();
   }
 
   function steerQueued(message: QueuedMessage) {
+    const pending = selected();
     if (!pending || !workspace.active || pending.chat !== workspace.active || pending.stopping || !workspace.online) return;
     const { key } = pending;
     workspace.active.queue.steer(message, (request, text) => transmit({ kind: "steer", key, request, text }));
@@ -82,7 +92,7 @@ export function turnController(workspace: Workspace, host: Host): TurnController
   // the live composer, switch threads, or move the user's reading position.
   function startTurn(chat: Chat, submission: Submission): StartResult {
     const model = host.modelFor(chat);
-    if (pending || !workspace.online || !model) return "unavailable";
+    if (turns.has(chat.id) || turns.size >= MAX_RECOVERED_CHATS || !workspace.online || !model) return "unavailable";
     const id = crypto.randomUUID();
     const { message, fromQueue, remaining } = submission;
     const { prompt: text, files, quotes } = message;
@@ -99,78 +109,35 @@ export function turnController(workspace: Workspace, host: Host): TurnController
   }
 
   function attach(current: Pending) {
-    pending = current;
+    turns.set(current.key.thread, current);
     if (current.chat !== workspace.active) return;
     markUnread(current.chat.button, false);
     transcript.hidden = false;
     host.messages.append(current.view.row);
   }
 
-  function releaseTurn() {
-    if (!pending) return;
+  function releaseTurn(pending: Pending) {
     pending.chat.queue.endTurn();
-    pending = undefined;
-    rememberTurn(null);
+    turns.delete(pending.key.thread);
+    forgetTurn(pending.key);
     refresh();
   }
 
-  function interrupt(label: string, restore = true) {
-    if (!pending) return;
+  function interrupt(pending: Pending, label: string, restore = true) {
     const { view, chat } = pending;
     chat.queue.pause(pending.stopping !== undefined || label === "Stopped");
     view.activity.end(label);
     view.finish(label);
     if (restore) host.restorePrompt(pending);
-    releaseTurn();
+    releaseTurn(pending);
   }
 
-  // A late answer or Stopped may already be in the replay. Only a turn
-  // still pending after its final replay item needs cancellation again.
-  function retryStop() {
-    if (!pending?.replay || pending.seen !== pending.replay.through) return;
-    if (pending.stopping !== "replay" && pending.stopping !== "restored") return;
-    // A retry recovered from storage must be spent before it is sent.
-    // Same-window retries are already bounded by the in-memory state.
-    if (!rememberStop(null) && pending.stopping === "restored") {
-      delete pending.stopping;
-      pending.view.activity.resume(pending.replay.approval, true);
-      refresh();
-      return;
-    }
-    pending.stopping = "retried";
-    transmit({ kind: "stop", key: pending.key });
-  }
+  const replayHost = { transmit, refresh, rememberFollowUp, workspace, transcript, host };
 
-  function resumeTurn(resume: Resume | null) {
-    if (!pending) return;
-    if (!resume || pending.key.id !== resume.id) {
-      // The prompt was already offered at disconnect and may have been cleared.
-      interrupt("Connection lost. The request may have completed.", false);
-      return;
-    }
-    const { chat, view } = pending;
-    const follow = chat === workspace.active && host.shouldFollow();
-    chat.queue.reconcileSteering(resume.steering);
-    rememberFollowUp();
-    host.retractRetryDraft(pending);
-    // The server streams any missed items and a fresh preview. Keep the
-    // completed activity nodes and their disclosure state intact.
-    view.answer.replaceChildren();
-    pending.replay = resume;
-    if (pending.stopping && pending.stopping !== "retried") {
-      if (pending.stopping === "requested") pending.stopping = "replay";
-      view.activity.stop();
-      retryStop();
-    } else {
-      // If the retry was also lost, leave Stop available to the user.
-      delete pending.stopping;
-      view.activity.resume(resume.approval, pending.seen === resume.through);
-    }
-    if (follow) transcript.scrollTop = transcript.scrollHeight;
-  }
-
-  function receive(event: Incoming) {
-    if (!pending || event.id !== pending.key.id) return;
+  function receive(incoming: Incoming) {
+    const pending = turns.get(incoming.key.thread);
+    if (!pending || incoming.key.id !== pending.key.id) return;
+    const event = incoming.kind === "turn" ? incoming.event : incoming;
     if (event.kind === "steerRejected") {
       // Rejections are socket responses, never part of the replay cursor.
       pending.chat.queue.rejectSteering(event.request, event.message);
@@ -186,7 +153,7 @@ export function turnController(workspace: Workspace, host: Host): TurnController
         view.activity.permission(event, event.automatic
           || (pending.replay && (pending.replay.approval?.step !== event.step
             || pending.replay.approval.request !== event.request)) ? undefined : decision => {
-          if (!pending || pending.key !== key || pending.chat !== workspace.active || pending.stopping || !workspace.online) return false;
+          if (turns.get(key.thread) !== pending || pending.chat !== workspace.active || pending.stopping || !workspace.online) return false;
           const ok = transmit({ kind: "decide", key: pending.key, step: event.step, request: event.request, decision });
           if (ok) {
             refresh();
@@ -205,7 +172,8 @@ export function turnController(workspace: Workspace, host: Host): TurnController
         pending.prompt += "\n\n" + event.text;
         chat.history.record(event.text);
         view.steer(event.text);
-        refreshFollowUps();
+        rememberFollowUp(pending);
+        refresh();
         break;
       }
       case "toolStarted":
@@ -247,23 +215,25 @@ export function turnController(workspace: Workspace, host: Host): TurnController
         host.usedModel(pending.model, pending.effort);
         showReply(pending, event, workspace.active);
         if (stopping || event.partial) chat.queue.pause(stopping !== undefined);
-        releaseTurn();
+        releaseTurn(pending);
         nextFollowUp(chat);
         break;
       }
       case "stopped":
-        interrupt("Stopped");
+        interrupt(pending, "Stopped");
         break;
       case "failed":
-        interrupt(event.message);
+        interrupt(pending, event.message);
         break;
     }
-    retryStop();
+    if (turns.get(key.thread) === pending) retryStop(pending, replayHost);
     if (follow) transcript.scrollTop = transcript.scrollHeight;
   }
 
   return {
-    get current() { return pending; },
+    get current() { return selected(); },
+    get all() { return [...turns.values()]; },
+    get recovering() { return recovering.size > 0; },
     submit(chat, message) {
       if (chat !== workspace.active) return false;
       const sent = chat.queue.submit(message, submission => startTurn(chat, submission));
@@ -272,28 +242,44 @@ export function turnController(workspace: Workspace, host: Host): TurnController
     },
     stopTurn, steerQueued, rememberFollowUp, refreshFollowUps, receive,
     resumeQueue() {
-      if (!workspace.active || !workspace.online || pending) return;
+      if (!workspace.active || !workspace.online || selected()) return;
       nextFollowUp(workspace.active, true);
       prompt.focus();
     },
-    ready(event) {
-      const restored = event.restore ? rebuildTurn(event.restore, host.addChat) : undefined;
-      if (restored) attach(restored);
-      if (!event.resume) rememberTurn(null);
-      resumeTurn(event.resume);
-      return restored?.chat;
+    ready() {
+      for (const { key, restore } of recovering.values()) {
+        const chat = workspace.chats.find(chat => chat.id === key.thread);
+        if (restore && chat && !recoveryDrafts.has(key.thread)) recoveryDrafts.set(key.thread, chat.text);
+      }
+    },
+    resumed(event) {
+      recovering.delete(event.key.thread);
+      let pending = turns.get(event.key.thread);
+      if (event.restore) {
+        const chat = workspace.chats.find(chat => chat.id === event.key.thread);
+        const edited = chat && recoveryDrafts.has(chat.id) && chat.text !== recoveryDrafts.get(chat.id) ? chat.text : undefined;
+        pending = rebuildTurn(event.restore, host.addChat);
+        if (edited !== undefined) pending.chat.text = edited;
+        attach(pending);
+      }
+      recoveryDrafts.delete(event.key.thread);
+      if (!pending || pending.key.id !== event.key.id) { forgetTurn(event.key); return; }
+      if (!event.resume) interrupt(pending, "Connection lost. The request may have completed.", false);
+      else resumeTurn(pending, event.resume, replayHost);
+      return event.restore ? pending.chat : undefined;
     },
     disconnected() {
-      if (!pending) return;
-      pending.followUp.disconnected();
-      pending.chat.queue.pause(pending.stopping !== undefined);
-      pending.view.activity.suspend();
-      pending.retryDraft ||= host.restorePrompt(pending);
+      for (const pending of turns.values()) {
+        pending.followUp.disconnected();
+        pending.chat.queue.pause(pending.stopping !== undefined);
+        pending.view.activity.suspend();
+        pending.retryDraft ||= host.restorePrompt(pending);
+      }
     },
     recovery(restored) {
-      if (pending) return { recover: pending.key, seen: pending.seen, restore: false };
-      const recover = restored ? null : interruptedTurn();
-      return { recover, seen: 0, restore: recover !== null };
+      if (!restored) for (const key of interruptedTurns()) recovering.set(key.thread, { key, seen: 0, restore: true });
+      for (const { key, seen } of turns.values()) recovering.set(key.thread, { key, seen, restore: false });
+      return { recover: [...recovering.values()] };
     },
   };
 }

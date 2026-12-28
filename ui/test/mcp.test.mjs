@@ -194,7 +194,8 @@ test("only the selected MCP server connects and every call needs its own approva
   await page.routeWebSocket("**/socket", socket => {
     const server = socket.connectToServer();
     server.onMessage(frame => {
-      const event = JSON.parse(frame);
+      const wire = JSON.parse(frame);
+      const event = wire.kind === "turn" ? wire.event : wire;
       if (event.kind === "mcpServers") {
         listings.push(event);
         if (onlyBroken) return socket.send(JSON.stringify({
@@ -398,10 +399,11 @@ test("reconnect shows the approved MCP call still running without asking or invo
     const server = socket.connectToServer();
     drop = () => Promise.all([socket.close(), server.close()]);
     server.onMessage(frame => {
-      const event = JSON.parse(frame);
+      const wire = JSON.parse(frame);
+      const event = wire.kind === "turn" ? wire.event : wire;
       socket.send(frame);
       if (event.kind === "started") started.resolve(event);
-      if (event.kind === "ready" && event.resume) resumed.resolve(event.resume);
+      if (event.kind === "resumed" && event.resume) resumed.resolve(event.resume);
     });
   });
   await page.reload();
@@ -464,8 +466,9 @@ test("replay a stopped MCP call with an unknown outcome and no second dispatch",
       server.send(frame);
     });
     server.onMessage(frame => {
-      const event = JSON.parse(frame);
-      if (event.kind === "ready") resume = event.resume;
+      const wire = JSON.parse(frame);
+      const event = wire.kind === "turn" ? wire.event : wire;
+      if (event.kind === "resumed") resume = event.resume;
       // Lose the terminal frame so reload has to reconstruct the entire turn.
       if (event.kind === "stopped" && !interrupted) {
         interrupted = true;

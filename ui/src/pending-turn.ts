@@ -52,6 +52,7 @@ export function rebuildTurn(recovery: RestoredTurn, addChat: (draft: Draft) => C
   const { thread, prompt, quotes, model, effort, project } = input;
   const chat = addChat({ id: thread, text: prompt, model, effort, project, pinned: false, title: null });
   chat.text = followUp;
+  chat.effort = effort;
   chat.queue.restore(queue, steering);
   const message = { prompt, quotes, files: input.files.map(restoredFile) };
   return displayTurn(chat, message, input, { text: followUp, queue }, recovery);

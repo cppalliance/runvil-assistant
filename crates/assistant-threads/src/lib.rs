@@ -14,8 +14,8 @@ use std::sync::Arc;
 
 use assistant_chat::{Activity, Answer, Conversation, ModelSettings, Question, Steering};
 use assistant_protocol::{
-    ApprovalKey, Decision, PendingMessages, QueuedText, RestoredTurn, Resume, TurnEvent, TurnInput,
-    TurnKey,
+    ApprovalKey, Decision, MAX_RECOVERED_CHATS, PendingMessages, QueuedText, RestoredTurn, Resume,
+    TurnEvent, TurnInput, TurnKey,
 };
 use tokio::sync::{Mutex, mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
@@ -28,12 +28,11 @@ use timeline::{Cursor, Timeline};
 const TURN_ENDED: &str = "This turn is no longer running.";
 const TEXT_LIMIT: usize = 64 * 1024;
 
-/// Each live thread owns a conversation and its plugin runs. The window
-/// tracks the latest turn separately so a reconnect can replay its events.
-/// A completed turn stays available until deletion or the next request.
+/// Each thread owns its conversation, plugin runs and latest turn. Different
+/// threads run independently. A completed turn stays replayable until that
+/// thread is deleted or accepts its next request.
 pub struct Threads {
     entries: HashMap<String, Thread>,
-    latest: Option<Turn>,
     approval_mode: watch::Sender<bool>,
 }
 
@@ -41,7 +40,6 @@ impl Default for Threads {
     fn default() -> Self {
         Self {
             entries: HashMap::new(),
-            latest: None,
             approval_mode: watch::Sender::new(false),
         }
     }
@@ -56,6 +54,7 @@ struct TurnState {
 struct Thread {
     conversation: Arc<Mutex<Conversation>>,
     submitted: HashSet<String>,
+    latest: Option<Turn>,
 }
 
 struct Turn {
@@ -102,18 +101,19 @@ impl Threads {
     /// A project cannot be renamed or detached during a review or execution.
     #[must_use]
     pub fn busy(&self) -> bool {
-        self.latest
-            .as_ref()
-            .is_some_and(|turn| !turn.feed.borrow().finished() && !turn.task.is_finished())
+        self.entries.values().any(Thread::busy)
     }
 
     /// Start one turn and retain its input and remaining drafts for a window reload.
-    /// The server keeps the task alive across socket changes.
+    /// The server keeps the task alive across socket changes. Other chats can
+    /// start and continue work independently; only this chat's replay is replaced.
     ///
     /// # Errors
-    /// Returns a user-facing explanation if the window already has a running
+    /// Returns a user-facing explanation if the same chat already has a running
     /// turn, the same chat has previously accepted this turn id or the remaining
-    /// drafts are invalid. Retry a failed or stopped request with a fresh id.
+    /// drafts are invalid. At most [`MAX_RECOVERED_CHATS`] chats can run at once;
+    /// completed chats do not count. Rejected input is not admitted. Retry a
+    /// failed or stopped request with a fresh id.
     pub fn start(
         &mut self,
         input: TurnInput,
@@ -121,14 +121,22 @@ impl Threads {
         question: Question,
         remaining: PendingMessages,
     ) -> Result<Subscription, &'static str> {
-        if self.busy() {
+        if self.entries.get(&input.thread).is_some_and(Thread::busy) {
             return Err("Wait for this reply or stop it first.");
         }
         let follow_up = FollowUp::new(remaining)?;
-        let history = self.entries.entry(input.thread.clone()).or_default();
-        if !history.submitted.insert(input.id.clone()) {
+        if self
+            .entries
+            .get(&input.thread)
+            .is_some_and(|thread| thread.submitted.contains(&input.id))
+        {
             return Err("This request has already been submitted.");
         }
+        if self.entries.values().filter(|thread| thread.busy()).count() >= MAX_RECOVERED_CHATS {
+            return Err("64 chats are already running. Stop a reply or wait for one to finish.");
+        }
+        let history = self.entries.entry(input.thread.clone()).or_default();
+        history.submitted.insert(input.id.clone());
         let conversation = Arc::clone(&history.conversation);
         let (control, commands) = mpsc::channel(8);
         let (publish, feed) = watch::channel(Timeline::default());
@@ -154,7 +162,7 @@ impl Threads {
             task,
         };
         let stream = turn.subscribe(0).ok_or("Unable to open this turn.")?;
-        self.latest = Some(turn);
+        history.latest = Some(turn);
         Ok(stream)
     }
 
@@ -162,28 +170,39 @@ impl Threads {
     /// A mismatched identity or impossible position exposes no history.
     #[must_use]
     pub fn resume(&self, key: &TurnKey, seen: u32) -> Option<Subscription> {
-        self.latest
+        self.entries
+            .get(&key.thread)?
+            .latest
             .as_ref()
             .filter(|turn| matches_turn(&turn.input, key))?
             .subscribe(seen as usize)
     }
 
-    /// Release the conversation and its replay data. Repeated deletion is safe.
+    /// Release an idle chat and its replay data. Repeated deletion is safe.
+    /// Returns false only when this chat is running; other chats are unaffected.
     pub fn forget(&mut self, thread: &str) -> bool {
-        if self.busy() {
+        if self.entries.get(thread).is_some_and(Thread::busy) {
             return false;
         }
         self.entries.remove(thread);
-        self.latest.take_if(|turn| turn.input.thread == thread);
         true
     }
 
-    /// Cancel outstanding work, wait for the turn task and release all conversations.
+    /// Cancel every turn before waiting for cleanup and releasing all conversations.
     pub async fn shutdown(&mut self) {
-        if let Some(turn) = &mut self.latest {
+        for turn in self
+            .entries
+            .values()
+            .filter_map(|thread| thread.latest.as_ref())
+        {
             let _ = turn.control.send(Control::Stop).await;
+        }
+        for turn in self
+            .entries
+            .values_mut()
+            .filter_map(|thread| thread.latest.as_mut())
+        {
             let _ = (&mut turn.task).await;
-            self.latest = None;
         }
         self.entries.clear();
     }
@@ -193,9 +212,21 @@ impl Drop for Threads {
     fn drop(&mut self) {
         // Dropping the owner without shutdown must not leave work running
         // just because a window still holds a subscription.
-        if let Some(turn) = &self.latest {
+        for turn in self
+            .entries
+            .values()
+            .filter_map(|thread| thread.latest.as_ref())
+        {
             turn.task.abort();
         }
+    }
+}
+
+impl Thread {
+    fn busy(&self) -> bool {
+        self.latest
+            .as_ref()
+            .is_some_and(|turn| !turn.feed.borrow().finished() && !turn.task.is_finished())
     }
 }
 

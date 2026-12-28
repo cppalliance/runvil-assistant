@@ -180,8 +180,8 @@ saves only unsent first messages across launches.
 
 To delete a chat, open **•••** or right-click its title and choose **Delete**.
 **Ctrl+Shift+Delete** opens the confirmation for the current chat.
-Before confirming, cancel or press Escape to keep it. Finish or stop the
-running request first. Once confirmed, deletion removes the chat and its
+Before confirming, cancel or press Escape to keep it. Finish or stop this
+chat’s running request first; an idle chat can be deleted while others work. Once confirmed, deletion removes the chat and its
 saved draft together. Other drafts with identical titles or text stay put.
 It cannot recall anything already sent to a provider.
 
@@ -367,7 +367,7 @@ missed events first. It retries Stop once if the same turn is still
 running. If the retry also loses connection, you can press **Stop**
 again after reconnecting.
 
-If the connection drops, the current turn keeps running in the app.
+If the connection drops, active turns keep running independently in the app.
 Reconnect to catch up on missed output or see the same unanswered approval.
 If a click never reached the server, the original question returns. Check
 the command and choose again. Once the harness dispatches an approved
@@ -378,11 +378,12 @@ Queued messages stay paused and edits made offline stay in the composer.
 The server checks both the chat and turn before returning activity,
 stopping work or applying an approval. Switching chats cannot redirect
 a late approval or Stop to another turn. The server keeps
-the latest turn in memory until the next request, deletion or app shutdown.
+each chat’s latest turn in memory until that chat’s next request, deletion or app shutdown.
 
-If the webview reloads while a turn is pending, it can recover that turn
-from the running app. The window keeps only two random IDs in session
-storage for this purpose. If the window reloads just after **Stop**, the
+If the webview reloads while turns are pending, it recovers each from the
+running app while preserving the selected chat or unsent draft. The window
+keeps only opaque chat and turn IDs in session storage for this purpose,
+plus the selected chat ID. If the window reloads just after **Stop**, the
 same IDs mark the pending cancellation. After catching up, the app tries
 Stop once more only if that turn is still running and the marker can be
 cleared. With read-only storage, press Stop again to cancel manually.
@@ -406,7 +407,7 @@ the queue stays paused so you can shorten the draft or remove an attachment.
 Once the reloaded window rejoins the turn, delayed saves from the old
 connection cannot overwrite your draft or restore a removed message.
 
-The reloaded page shows only the recovered turn. Earlier transcript rows,
+The reloaded page shows only the recovered turn in each pending chat. Earlier transcript rows,
 unsent attachments and quotes, entire queued messages containing either,
 and edits that never reached the app are lost. Closing the app ends the
 session.
@@ -548,7 +549,14 @@ names, public progress, tool commands and final answers. It omits unsent
 drafts, attachment bodies and raw tool results. Review the text before
 sharing it, since commands and answers may include sensitive information.
 
-Only one turn runs at a time. While a reply is running, type a follow-up in
+Chats run independently: send in chat A, switch to B, and send another
+request while A continues. Each chat has its own progress, approvals, Stop
+action, and queue. Up to 64 chats can run at once; finish or stop one to
+make room when that limit is reached. The sidebar shows each active chat
+and flags chats needing approval. **Disable approvals until restart**
+still applies across the process.
+
+Only one turn runs within each chat. While a reply is running, type a follow-up in
 that chat and choose **Queue** or press **Ctrl+Enter**. You can queue up to
 eight messages with their own attachments and selected passages. To read
 clipped text, hover over the message, click it or focus it and press **Enter**.

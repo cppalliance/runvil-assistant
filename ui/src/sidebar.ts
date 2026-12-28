@@ -26,26 +26,37 @@ export function renameDialog(dialog: HTMLDialogElement): (initial: string, save:
   };
 }
 
-// The pending chat can move between lists while a turn is running.
-// Its own list heading is the only one that should mirror its activity.
-export function sectionActivity(): (chat: HTMLButtonElement | undefined, approval: string | null) => void {
-  const indicator = document.createElement("span");
-  indicator.className = "section-activity";
-  indicator.setAttribute("role", "status");
-  return (chat, approval) => {
-    const list = chat?.closest("#pinned[hidden]") ?? chat?.closest(".project > ul, #pinned, #chats");
-    const heading = list?.previousElementSibling;
-    if (!heading) {
-      indicator.remove();
-      return;
+// A section mirrors its own active chats, with approvals taking priority.
+export function sectionActivity(): (chats: { button: HTMLButtonElement; approval: string | null }[]) => void {
+  const indicators = new Map<Element, HTMLElement>();
+  return chats => {
+    const headings = new Map<Element, { approval: boolean; names: string[] }>();
+    for (const { button, approval } of chats) {
+      const list = button.closest("#pinned[hidden]") ?? button.closest(".project > ul, #pinned, #chats");
+      const heading = list?.previousElementSibling;
+      if (!heading) continue;
+      const state = headings.get(heading) ?? { approval: false, names: [] };
+      state.approval ||= !!approval;
+      state.names.push(button.textContent + (button.title ? " · " + button.title : ""));
+      headings.set(heading, state);
     }
-    if (indicator.parentElement !== heading) heading.append(indicator);
-    const label = approval ? "Needs approval" : "Working";
-    if (indicator.ariaLabel !== label) {
+    for (const [heading, indicator] of indicators) {
+      if (!headings.has(heading)) { indicator.remove(); indicators.delete(heading); }
+    }
+    for (const [heading, state] of headings) {
+      let indicator = indicators.get(heading);
+      if (!indicator) {
+        indicator = document.createElement("span");
+        indicator.className = "section-activity";
+        indicator.setAttribute("role", "status");
+        heading.append(indicator);
+        indicators.set(heading, indicator);
+      }
+      const label = state.approval ? "Needs approval" : "Working";
       indicator.ariaLabel = label;
-      indicator.textContent = approval ? label : "";
+      indicator.textContent = state.approval ? label : "";
+      indicator.title = state.names.join(" · ");
     }
-    indicator.title = chat?.title || label;
   };
 }
 

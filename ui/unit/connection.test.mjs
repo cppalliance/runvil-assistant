@@ -6,7 +6,7 @@ const { connect } = await loadSource("connection.ts");
 const key = { thread: "chat", id: "turn" };
 const resume = { id: key.id, through: 1, approval: null, steering: null };
 const ready = {
-  kind: "ready", approvalsDisabled: false, resume: null, restore: null, projects: [], unsaved: false,
+  kind: "ready", approvalsDisabled: false, projects: [], unsaved: false,
   providers: [], models: {}, drafts: null,
 };
 
@@ -14,7 +14,7 @@ function session(t, jitter = []) {
   const timers = new Map();
   const sent = [], statuses = [], events = [];
   let now = 0, sequence = 0, socket;
-  let recover = null;
+  let recover = [];
   t.mock.method(Math, "random", () => jitter.shift() ?? 0.5);
   globalThis.window = {
     assistantToken: "test", location: { href: "http://localhost/" },
@@ -34,15 +34,17 @@ function session(t, jitter = []) {
   };
   t.after(() => { delete globalThis.window; });
   const client = connect(event => events.push(event), state => statuses.push(state),
-    () => ({ recover, seen: recover ? 1 : 0, restore: false }));
-  const receive = event => socket.onmessage({ data: JSON.stringify(event) });
+    () => ({ recover: recover.map(key => ({ key, seen: 1, restore: false })) }));
+  const receive = event => socket.onmessage({ data: JSON.stringify(["preview", "stopped"].includes(event.kind) ? { kind: "turn", key: { ...key, id: event.id }, event } : event) });
   return {
     ...client, sent, events, statuses, timers, receive,
     close() { socket.close(); },
-    resumeTurn() { recover = key; },
+    resumeTurn() { recover = [key]; },
+    resumeTurns(keys) { recover = keys; },
     authenticate() {
       socket.onopen();
-      receive(recover ? { ...ready, resume } : ready);
+      receive(ready);
+      for (const key of recover) receive({ kind: "resumed", key, resume: { ...resume, id: key.id }, restore: null });
       assert.equal(timers.size, 0);
     },
     idle(ms) { now += ms; },
@@ -79,7 +81,7 @@ test("Ready, settings refreshes and replayed text cannot keep reconnecting", t =
   assert.equal(c.timers.size, 0);
   c.reconnect();
   c.authenticate();
-  assert.deepEqual(c.sent.at(-1), { token: "test", recover: key, seen: 1, restore: false });
+  assert.deepEqual(c.sent.at(-1), { token: "test", recover: [{ key, seen: 1, restore: false }] });
   assert.deepEqual(c.sent.filter(frame => frame.kind), [decision]);
 
   // New text at the end of the resumed snapshot counts as progress.
@@ -124,4 +126,40 @@ test("initial timeout waits for manual reconnect and invalid events fail closed"
   c.receive(ready);
   c.runTimer(1200);
   assert.deepEqual(c.events, [ready, ready]);
+});
+
+
+test("replayed previews from two chats with the same turn id do not refill retries", t => {
+  const c = session(t);
+  c.authenticate();
+  const keys = [key, { ...key, thread: "other" }];
+  c.resumeTurns(keys);
+  const frames = keys.map((key, index) => ({ kind: "turn", key, event: { kind: "preview", id: key.id, text: index ? "B" : "A long preview" } }));
+  frames.forEach(c.receive);
+  c.close();
+  for (const delay of [600, 1200, 2400]) {
+    c.runTimer(delay);
+    c.authenticate();
+    frames.forEach(c.receive);
+    c.close();
+  }
+  assert.equal(c.statuses.at(-1), "disconnected");
+});
+
+test("missing recovery responses time out and a mismatched envelope fails closed", t => {
+  const c = session(t);
+  c.authenticate();
+  c.resumeTurns([key, { ...key, thread: "other" }]);
+  c.close();
+  c.runTimer(600);
+  c.receive(ready);
+  c.receive({ kind: "resumed", key, resume, restore: null });
+  c.runTimer(6000);
+  assert.equal(c.statuses.at(-1), "waiting");
+  c.runTimer(1200);
+  c.authenticate();
+  const count = c.events.length;
+  c.receive({ kind: "turn", key, event: { kind: "preview", id: "wrong", text: "Invalid" } });
+  assert.equal(c.events.length, count);
+  assert.equal(c.statuses.at(-1), "waiting");
 });

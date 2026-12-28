@@ -22,8 +22,7 @@ export function connect(
   let send: Send | undefined;
   let remaining: readonly number[] | undefined;
   let readySince: number | undefined;
-  let previewLength = 0;
-  let longestPreview = 0;
+  const previews = new Map<string, { length: number; longest: number }>();
 
   function receive(event: Event) {
     if (event.kind === "ready") {
@@ -31,22 +30,24 @@ export function connect(
       // refreshes must not refill the budget on a flapping connection.
       remaining ??= delays;
       readySince = window.performance.now();
-      previewLength = 0;
-      if (!event.resume) longestPreview = 0;
-    } else if (event.kind === "preview") {
-      // Resume replays the current preview from its beginning.
-      previewLength += event.text.length;
-      if (previewLength > longestPreview) {
-        longestPreview = previewLength;
+      for (const preview of previews.values()) preview.length = 0;
+    } else if (event.kind === "resumed" && !event.resume) {
+      previews.delete(JSON.stringify([event.key.thread, event.key.id]));
+    } else if (event.kind === "turn") {
+      const key = JSON.stringify([event.key.thread, event.key.id]);
+      const item = event.event;
+      if (item.kind === "preview") {
+        const preview = previews.get(key) ?? { length: 0, longest: 0 };
+        preview.length += item.text.length;
+        if (preview.length > preview.longest) {
+          preview.longest = preview.length;
+          remaining = delays;
+        }
+        previews.set(key, preview);
+      } else if (item.kind === "update" || item.kind === "answer" || item.kind === "failed" || item.kind === "stopped") {
+        previews.delete(key);
         remaining = delays;
-      }
-    } else if (event.kind === "update" || event.kind === "answer"
-        || event.kind === "failed" || event.kind === "stopped") {
-      previewLength = 0;
-      longestPreview = 0;
-      remaining = delays;
-    } else if ("step" in event || event.kind === "steered") {
-      remaining = delays;
+      } else remaining = delays;
     }
     onEvent(event);
   }
@@ -84,6 +85,7 @@ function openSocket(
 ): Send {
   const socket = new window.WebSocket(new URL("/socket", window.location.href));
   let ready = false;
+  const recovering = new Map(recovery.recover.map(item => [JSON.stringify([item.key.thread, item.key.id]), item]));
   const timeout = window.setTimeout(() => { socket.close(); }, 6000);
   socket.onopen = () => {
     const token = window.assistantToken;
@@ -106,17 +108,22 @@ function openSocket(
       socket.close();
       return;
     }
-    if (result.data.kind === "ready") {
-      const { resume, restore } = result.data;
-      const key = recovery.recover;
-      if ((resume && (resume.id !== key?.id || resume.through < recovery.seen))
-          || (!!restore !== (recovery.restore && !!resume))
-          || (restore && (restore.input.id !== key?.id || restore.input.thread !== key.thread))) {
+    if (result.data.kind === "resumed") {
+      const { key, resume, restore } = result.data;
+      const identity = JSON.stringify([key.thread, key.id]);
+      const requested = recovering.get(identity);
+      if (!requested || (resume && (resume.id !== key.id || resume.through < requested.seen))
+          || (!!restore !== (requested.restore && !!resume))
+          || (restore && (restore.input.id !== key.id || restore.input.thread !== key.thread))) {
         socket.close();
         return;
       }
+      recovering.delete(identity);
+    } else if (result.data.kind === "turn" && result.data.event.id !== result.data.key.id) {
+      socket.close();
+      return;
     }
-    window.clearTimeout(timeout);
+    if (!recovering.size) window.clearTimeout(timeout);
     ready = true;
     onEvent(result.data);
   };

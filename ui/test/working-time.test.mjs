@@ -11,15 +11,16 @@ test("a silent turn shows elapsed time, catches up on reload and freezes at comp
   await page.routeWebSocket("**/socket", client => {
     const server = client.connectToServer();
     server.onMessage(frame => {
-      const event = JSON.parse(frame);
-      if (event.kind === "ready" && event.restore) {
+      const wire = JSON.parse(frame);
+      const event = wire.kind === "turn" ? wire.event : wire;
+      if (event.kind === "resumed" && event.restore) {
         // Exercise a long-running turn without a five-minute wait.
         event.restore.elapsedMs = 345000;
-        frame = JSON.stringify(event);
+        frame = JSON.stringify(wire);
       } else if (event.kind === "answer") {
         // The final duration belongs to the actor even if delivery is delayed.
         event.elapsedMs = 387654;
-        frame = JSON.stringify(event);
+        frame = JSON.stringify(wire);
       }
       client.send(frame);
     });

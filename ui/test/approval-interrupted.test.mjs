@@ -17,7 +17,7 @@ test("a disconnected approval cannot take focus from another draft or its Files 
     drop = () => Promise.all([client.close(), server.close()]);
     client.onMessage(async frame => {
       const { kind, recover } = JSON.parse(frame);
-      if (recover) await reconnect.promise;
+      if (recover?.length) await reconnect.promise;
       if (["ask", "decide", "stop"].includes(kind)) sent.push(kind);
       server.send(frame);
     });

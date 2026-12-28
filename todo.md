@@ -4,24 +4,26 @@ Read [api-design-rulebook.md](../tools-public/rulebooks/api-design-rulebook.md),
 
 ## Active story
 
-Run independent turns in multiple chats. Send a request in chat A, switch to chat B and send another without stopping A. Each chat keeps its own progress, approvals, Stop action, queued messages, and reconnect replay.
+Independent chats are complete. Send a request in chat A, switch to chat B and send another without stopping A. Each chat keeps its own progress, approvals, Stop action, queued messages, and reconnect replay.
 
-The generic Plugin API 0.16 cleanup and two UI outcomes, discoverable Files and project image previews, are complete. Plugins own behavior, permission policy, and enforcement; Assistant provides generic integration and consent. Deliver the independent-chat harness feature next.
+The approved delivery sequence is complete: generic Plugin API 0.16 cleanup, discoverable Files, project image previews, then independent chats. Plugins own behavior, permission policy, and enforcement; Assistant provides generic integration and consent. The next delivery cycle starts with two substantial UI outcomes.
 
-### Acceptance criteria
+### Verified behavior
 
 - A and B run concurrently; a second active turn in the same chat still rejects. Stop, steering, decisions, drafts, and queued follow-ups affect only their exact chat and turn.
 - One socket carries keyed turn events. Reconnect/reload restores each turn independently without resubmission or re-execution, preserving the selected chat and unrelated drafts.
 - Each chat retains its latest replay until its next accepted turn or deletion. Deleting an idle chat and stopping A do not disturb B. Shutdown cleans up every task.
 - Sidebar activity and approvals reflect each chat; Files remains responsive. Disable approvals stays process-wide and memory-only.
+- Up to 64 turns can run concurrently; completed chats do not consume that capacity. Recovery keys and Stop retry markers contain no prompts, outputs, or permission choices.
 
 ### Team and next action
 
 - Main owns orchestration, review, shared tracking, integration, combined verification, commits, pushes, and CI triage. Workers own implementation and test authoring in detached worktrees. Keep the main checkout clean until a tested handoff is ready to land.
-- Worker 1 owns per-chat turn retention, admission, cancellation, and thread tests.
-- Worker 2 owns keyed wire events, multi-turn socket delivery/recovery, generated declarations, and listener tests.
-- Worker 3 owns per-chat UI activity, composer/recovery behavior, and desktop tests. Agree the wire contract before editing callers.
+- Worker 1 delivered per-chat ownership and thread tests, plus assigned desktop fixture migrations.
+- Worker 2 delivered keyed wire events, socket recovery, listener tests, and the equal-turn-ID desktop scenario.
+- Worker 3 delivered UI activity/recovery, updated docs, and integrated desktop verification. All handoffs are complete; synchronize workers to the tested commit before new assignments.
 - Main runs combined/native checks in the designated verification worktree before landing. Serialize native desktop runs so tests do not compete for focus.
+- Next action: re-rank the next two UI outcomes against the current app and in-scope design guides before assigning implementation. Do not start another harness expansion first.
 
 ### Evidence and verification
 
@@ -31,6 +33,7 @@ The generic Plugin API 0.16 cleanup and two UI outcomes, discoverable Files and 
 - Two real desktop turns passed with `unsloth/unsloth/gemma-4-26B-A4B-it-GGUF`: an approved read returned the requested line, and a denied read withheld it. Use `ASSISTANT_TEST_HIDDEN=1` for native checks.
 - Files now has a visible header control and a useful no-project state. Cancel/failure preserve the draft, and successful project selection opens the tree while retaining the old draft. UI checks/unit tests, relevant desktop gestures, visual review, and workspace checks passed.
 - Image previews passed workspace checks, UI checks/unit tests, listener byte-preservation tests, and desktop PNG/JPEG, narrow layout, error, navigation, stale-decode, and draft checks. Text/Markdown/diff regressions pass. Reads remain project-scoped and bounded to 1 MiB text or 4 MiB images, with no model call or approval.
+- Independent chats passed workspace formatting/Clippy/tests, generated-type checks, UI checks/unit tests, relevant desktop regressions, and both configured real-model consent turns. Native scenarios cover equal turn IDs, concurrent approvals, independent Stop/queues, one chat finishing while another streams, multi-chat reconnect/reload, and edits or selection changes during delayed recovery.
 - CI standard-user smoke is blocked by WebView2 starting in Windows Session 0 without an interactive desktop. Local hidden checks pass. The runner needs a signed-in user session; do not add browser/bootstrap workarounds to Assistant.
 - The installed Codex bundle and local source are available as references. Live automation of Codex was blocked by the desktop tool. Distinguish bundle/source evidence from observed UI behavior.
 
@@ -39,10 +42,10 @@ The generic Plugin API 0.16 cleanup and two UI outcomes, discoverable Files and 
 1. Completed prerequisite: generic plugin invocation, consent, progress, and lifetime cleanup.
 2. Completed UI outcome — discoverable Files button, useful no-project state, and existing right-side project browser.
 3. Completed UI outcome — project PNG/JPEG previews alongside chat, retaining source/Markdown/diff viewers, tree navigation, and drafts.
-4. Harness outcome — independent active turn and replay per chat, replacing the registry-wide latest slot and global admission guard.
+4. Completed harness outcome — independent active turn and replay per chat, replacing the registry-wide latest slot and global admission guard.
 5. Continue two substantial UI outcomes for each harness outcome. Track completed outcomes here at handoff.
 
-Current feature balance after the architectural prerequisite is two UI outcomes delivered; the independent-chat harness feature is next.
+Current feature balance after the architectural prerequisite is two UI outcomes and one harness outcome delivered. The next pair should improve visible window controls or workflows, using Codex as a guide and existing Runvil services.
 
 ## Upstream gaps and deferred work
 

@@ -32,7 +32,7 @@ for (const scenario of [
       }));
       client.onMessage(frame => {
         const message = JSON.parse(frame);
-        if (message.recover && !message.restore) reconnect = true;
+        if (message.recover?.some(item => !item.restore)) reconnect = true;
         if (message.kind === "ask") asks.push(message.id);
         if (message.kind === "decide") decisions.push(message.decision);
         if (message.kind === "rememberFollowUp" && message.queue) {
@@ -68,7 +68,8 @@ for (const scenario of [
         server.send(frame);
       });
       server.onMessage(frame => {
-        const event = JSON.parse(frame);
+        const wire = JSON.parse(frame);
+        const event = wire.kind === "turn" ? wire.event : wire;
         if (event.kind === "folder") {
           if (event.id === "admitted") return disconnect();
           if (event.id === "reasserted") {

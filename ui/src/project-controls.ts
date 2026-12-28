@@ -11,7 +11,7 @@ export type ProjectEvent = Extract<ServerEvent, { kind: "projectPicked" | "proje
 
 export type ProjectActions = {
   select: (chat?: Chat, project?: string | null) => void;
-  pending: () => Chat | undefined;
+  pending: (thread?: string) => boolean;
   transmit: (command: Command) => boolean;
   dismissReferences: () => void;
   refresh: () => void;
@@ -40,7 +40,7 @@ export function projectControls(
   let pickerFailed = false;
 
   function renameProject(id: string, name: string) {
-    const busy = !!actions.pending();
+    const busy = actions.pending();
     if (!busy && workspace.online && actions.transmit({ kind: "renameProject", id, name })) {
       warning.hidden = true;
       return;

@@ -32,7 +32,8 @@ function markApproval(chat: Chat, approval: string | null) {
     chat.button.setAttribute("aria-keyshortcuts", "Control+Alt+A");
   } else {
     chat.button.removeAttribute("title");
-    chat.button.removeAttribute("aria-description");
+    if (chat.button.classList.contains("unread")) chat.button.setAttribute("aria-description", "Unread");
+    else chat.button.removeAttribute("aria-description");
     chat.button.removeAttribute("aria-keyshortcuts");
   }
 }
@@ -42,9 +43,9 @@ export function chatList(workspace: Workspace, actions: Actions): {
   add: (draft: Draft) => Chat;
   create: (text: string, model: string) => Chat;
   reveal: () => void;
-  sync: (writable: boolean, approval: string | null) => void;
+  sync: (writable: boolean, activity: { chat: Chat; approval: string | null }[]) => void;
   appearance: () => Appearance;
-  restore: (drafts: Drafts, reloaded?: Chat) => Chat | undefined;
+  restore: (drafts: Drafts) => Chat | undefined;
   hasProject: (id: string | null) => boolean;
   deleting: (thread: string) => boolean;
   receive: (event: ListEvent) => void;
@@ -74,8 +75,7 @@ export function chatList(workspace: Workspace, actions: Actions): {
   const rename = renameDialog(element("rename", HTMLDialogElement));
   const showSectionActivity = sectionActivity();
   const narrow = matchMedia("(width < 720px)");
-  let running: Chat | undefined;
-  let approvalLabel: string | null = null;
+  let running: { button: HTMLButtonElement; approval: string | null }[] = [];
 
   chatNumbers(sidebar);
   const appearance = windowAppearance(
@@ -107,7 +107,7 @@ export function chatList(workspace: Workspace, actions: Actions): {
     heading.onclick = () => {
       list.hidden = !list.hidden;
       heading.setAttribute("aria-expanded", String(!list.hidden));
-      if (running) showSectionActivity(running.button, approvalLabel);
+      showSectionActivity(running);
     };
     return () => { if (list.hidden) heading.click(); };
   }
@@ -128,7 +128,7 @@ export function chatList(workspace: Workspace, actions: Actions): {
   const deleteDialog = element("delete-chat", HTMLDialogElement);
   deleteDialog.onclose = refresh;
   const deletion = removalDialog(deleteDialog, thread => {
-    if (actions.pending()) return "Finish or stop the running request before deleting a chat.";
+    if (actions.pending(thread)) return "Finish or stop this chat’s running request before deleting it.";
     if (!workspace.online || !actions.transmit({ kind: "delete", thread })) return "Reconnect and try again.";
     return null;
   }, (thread, foreground) => {
@@ -175,7 +175,7 @@ export function chatList(workspace: Workspace, actions: Actions): {
   function chatActions(get: () => Chat | undefined): ChatActions {
     function readable() {
       const chat = get();
-      return chat?.hasTurns && actions.pending() !== chat ? chat : undefined;
+      return chat?.hasTurns && !actions.pending(chat.id) ? chat : undefined;
     }
     return {
       rename() {
@@ -250,33 +250,28 @@ export function chatList(workspace: Workspace, actions: Actions): {
       dismissSidebar();
       if (!sidebar.hidden) active?.button.scrollIntoView({ block: "nearest" });
     },
-    sync(writable, approval) {
+    sync(writable, activity) {
       const { active, chats } = workspace;
       const index = position();
       previousChat.disabled = index >= chats.length - 1;
       nextChat.disabled = index <= 0;
       current.hidden = !active || (!active.title && !active.hasTurns);
       currentTitle.textContent = current.hidden ? "" : active?.button.textContent ?? "";
-      const next = actions.pending();
-      if (running && running !== next) {
-        markApproval(running, null);
-        running.button.classList.remove("running");
+      for (const chat of chats) {
+        const state = activity.find(item => item.chat === chat);
+        markApproval(chat, state?.approval ?? null);
+        chat.button.classList.toggle("running", !!state);
       }
-      approvalLabel = approval;
-      running = next;
-      if (running) {
-        markApproval(running, approval);
-        running.button.classList.add("running");
-      }
-      showSectionActivity(running?.button, approval);
+      running = activity.map(({ chat, approval }) => ({ button: chat.button, approval }));
+      showSectionActivity(running);
       projects.sync(writable, current.hidden);
     },
     appearance: () => appearance.read(groups.pinnedIds()),
-    restore(drafts, reloaded) {
+    restore(drafts) {
       appearance.restore(drafts.appearance);
       groups.restorePins(drafts.appearance.pinnedProjects);
       // A first Send can reach Rust just before its draft update is lost.
-      const saved = drafts.items.map(item => item.id === reloaded?.id ? reloaded : add(item));
+      const saved = drafts.items.map(item => workspace.chats.find(chat => chat.id === item.id) ?? add(item));
       for (const id of groups.ids()) groups.find(id)?.refresh();
       return drafts.selected === null ? undefined : saved[drafts.selected];
     },

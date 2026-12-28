@@ -22,7 +22,7 @@ test("reload keeps the pending decision and its unsent follow-up without sending
     client.onMessage(frame => {
       const command = JSON.parse(frame);
       if (command.kind === "ask") asks.push({ thread: command.thread, id: command.id });
-      if (command.recover) recovered.push(command.recover);
+      if (command.recover?.length) recovered.push(...command.recover.map(item => item.key));
       if (command.kind === "decide") decisions.push([command.key, command.step, command.decision]);
       if (command.kind === "stop") stops.push(command.key);
       if (command.kind === "rememberFollowUp") {
@@ -67,7 +67,7 @@ test("reload keeps the pending decision and its unsent follow-up without sending
   const draft = "private-follow-up\n  Keep this line too.\n";
   await prompt.fill(draft);
   await checkStorage();
-  assert.deepEqual(await page.evaluate(() => JSON.parse(sessionStorage.getItem("runvil.pendingTurn"))), asks[0]);
+  assert.deepEqual(await page.evaluate(() => JSON.parse(sessionStorage.getItem("runvil.pendingTurn"))), [asks[0]]);
 
   // Observe between replay frames, before Playwright can query the final card.
   await page.addInitScript(() => {
@@ -187,16 +187,17 @@ test("a reload recovers a committed reply and leaves a new draft alone", {
     client.onMessage(async frame => {
       const command = JSON.parse(frame);
       if (command.kind === "ask") asks.push(command.id);
-      if (command.restore) {
+      if (command.recover?.some(item => item.restore)) {
         restoring = true;
         await handshake.promise;
       }
       server.send(frame);
     });
     server.onMessage(frame => {
-      const event = JSON.parse(frame);
+      const wire = JSON.parse(frame);
+      const event = wire.kind === "turn" ? wire.event : wire;
       if (!restoring && event.kind === "answer") return final.resolve(event.elapsedMs);
-      if (restoring && event.kind === "ready") restoredMs = event.restore?.elapsedMs;
+      if (restoring && event.kind === "resumed") restoredMs = event.restore?.elapsedMs;
       if (restoring && event.kind === "answer") replayedMs = event.elapsedMs;
       client.send(frame);
     });

@@ -19,7 +19,8 @@ test("steer a running turn, deny a tool separately and replay the instruction af
       server.send(frame);
     });
     server.onMessage(frame => {
-      const event = JSON.parse(frame);
+      const wire = JSON.parse(frame);
+      const event = wire.kind === "turn" ? wire.event : wire;
       if (event.kind === "steered" && !lost) {
         lost = true;
         return Promise.all([client.close(), server.close()]);
@@ -94,10 +95,12 @@ test("steering while streaming retains unsent text after a rejection or Stop", {
   const received = new Promise(resolve => { admitted = resolve; });
   await page.routeWebSocket("**/socket", client => {
     const server = client.connectToServer();
+    let rejected;
     client.onMessage(frame => {
       const command = JSON.parse(frame);
       if (command.kind !== "steer") return server.send(frame);
       if (stale) {
+        rejected = { key: { ...command.key }, request: command.request };
         command.key.thread = "unrelated";
         stale = false;
       }
@@ -109,7 +112,16 @@ test("steering while streaming retains unsent text after a rejection or Stop", {
       }
     });
     server.onMessage(frame => {
-      if (JSON.parse(frame).id === "marker") admitted();
+      const event = JSON.parse(frame);
+      if (event.kind === "steerRejected" && rejected && event.request === rejected.request
+          && event.key.thread === "unrelated" && event.key.id === rejected.key.id) {
+        // Keep Rust's real rejection, addressed to the request this fixture
+        // intercepted. An unrelated chat's rejection must remain ignorable.
+        event.key = rejected.key;
+        rejected = undefined;
+        frame = JSON.stringify(event);
+      }
+      if (event.id === "marker") admitted();
       else client.send(frame);
     });
   });
@@ -176,7 +188,7 @@ for (const [scenario, lost] of [
       let closed = false;
       client.onMessage(async frame => {
         const command = JSON.parse(frame);
-        if (command.recover) {
+        if (command.recover?.length) {
           reconnect.resolve();
           await release.promise;
         }
@@ -185,7 +197,8 @@ for (const [scenario, lost] of [
       });
       server.onMessage(frame => {
         if (closed) return;
-        if (!dropped && JSON.parse(frame).kind === lost) {
+        const wire = JSON.parse(frame);
+        if (!dropped && (wire.kind === "turn" ? wire.event.kind : wire.kind) === lost) {
           closed = dropped = true;
           return Promise.all([client.close(), server.close()]);
         }

@@ -37,7 +37,7 @@ for (const [scenario, steer, lost, readOnly] of [
         // work even when only its submission reached Rust before the reload.
         if (!steer && asks.length === 2 && command.kind === "rememberFollowUp") return;
         if (["decide", "steer", "stop"].includes(command.kind)) commands.push(command);
-        if (command.restore) recovered.push(command.recover);
+        if (command.recover?.some(item => item.restore)) recovered.push(...command.recover.map(item => item.key));
         if (command.kind === "stop" && withhold === "stop") {
           withhold = undefined;
           return dropped.resolve(command.key.id);
@@ -50,7 +50,8 @@ for (const [scenario, steer, lost, readOnly] of [
         }
       });
       server.onMessage(frame => {
-        const event = JSON.parse(frame);
+        const wire = JSON.parse(frame);
+        const event = wire.kind === "turn" ? wire.event : wire;
         if (event.kind === "folder" && event.id === marker) return saved.resolve();
         if (["steered", "steerRejected"].includes(event.kind)) steeringEvents.push(event.kind);
         if (lost === "steered" && event.kind === "steered" && steeringEvents.length === 1) {
@@ -143,8 +144,8 @@ for (const [scenario, steer, lost, readOnly] of [
     await stop.click();
     if (lost) {
       assert.equal(await dropped.promise, key.id);
-      assert.deepEqual(await page.evaluate(() => JSON.parse(sessionStorage.getItem("runvil.pendingTurn"))), key);
-      assert.deepEqual(await page.evaluate(() => JSON.parse(sessionStorage.getItem("runvil.pendingStop"))), key);
+      assert.deepEqual(await page.evaluate(() => JSON.parse(sessionStorage.getItem("runvil.pendingTurn"))), [key]);
+      assert.deepEqual(await page.evaluate(() => JSON.parse(sessionStorage.getItem("runvil.pendingStop"))), [key]);
       if (readOnly) await page.addInitScript(() => {
         const remove = Storage.prototype.removeItem;
         Storage.prototype.removeItem = function (name) {

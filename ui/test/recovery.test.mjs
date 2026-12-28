@@ -19,11 +19,12 @@ test("recover a committed reply if only its final frame is lost", {
     socket.onMessage(message => {
       const data = JSON.parse(message);
       if (data.kind === "ask") asks.push({ id: data.id, thread: data.thread });
-      if (data.recover) requests.push(data.recover);
+      if (data.recover?.length) requests.push(...data.recover.map(item => item.key));
       server.send(message);
     });
     server.onMessage(async message => {
-      const data = JSON.parse(message);
+      const wire = JSON.parse(message);
+      const data = wire.kind === "turn" ? wire.event : wire;
       if (data.kind === "answer" && !dropped.has(data.id)) {
         dropped.add(data.id);
         await Promise.all([socket.close(), server.close()]);
@@ -104,7 +105,7 @@ test("editing a queued follow-up offline does not restore the running prompt aft
     const server = socket.connectToServer();
     drop = () => Promise.all([socket.close(), server.close()]);
     socket.onMessage(async message => {
-      if (JSON.parse(message).recover) await hold;
+      if (JSON.parse(message).recover?.length) await hold;
       server.send(message);
     });
   });

@@ -23,7 +23,10 @@ for (const approved of [true, false]) {
         if (command.kind === "ask") asks.push(command);
         if (command.kind === "decide") decisions.push(command);
       });
-      socket.on("framereceived", ({ payload }) => events.push(JSON.parse(String(payload))));
+      socket.on("framereceived", ({ payload }) => {
+        const wire = JSON.parse(String(payload));
+        events.push(wire.kind === "turn" ? wire.event : wire);
+      });
     });
     await page.reload();
     await page.waitForFunction(() => document.querySelector("#model-name")?.textContent

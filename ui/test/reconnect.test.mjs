@@ -16,7 +16,7 @@ test("a lost Allow needs a new decision and Stop ends the original turn", {
     const server = socket.connectToServer();
     socket.onMessage(async message => {
       const { kind, thread, id, step, request, decision, recover, key } = JSON.parse(message);
-      if (recover) await reconnect.promise;
+      if (recover?.length) await reconnect.promise;
       if (kind === "ask") requests.push({ thread, id });
       if (kind === "stop") stops.push(key);
       if (kind === "decide") {
@@ -88,11 +88,12 @@ test("rejoin an approval and a live response without replaying prompts or decisi
     const server = socket.connectToServer();
     drop = () => Promise.all([socket.close(), server.close()]);
     server.onMessage(message => {
-      const event = JSON.parse(message);
+      const wire = JSON.parse(message);
+      const event = wire.kind === "turn" ? wire.event : wire;
       if (event.kind === "permission") reviews.push([event.id, event.step]);
-      if (event.kind === "ready" && event.resume) resumed.push(event.resume);
+      if (event.kind === "resumed" && event.resume) resumed.push(event.resume);
       socket.send(message);
-      if (event.kind === "ready" && dropsAfterReady > 0) {
+      if (event.kind === "resumed" && dropsAfterReady > 0) {
         dropsAfterReady--;
         return drop();
       }

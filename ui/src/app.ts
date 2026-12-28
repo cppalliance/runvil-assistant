@@ -10,13 +10,14 @@ import { element } from "./element";
 import { findInView } from "./find";
 import { messageNavigation } from "./message-navigation";
 import { modelControls } from "./model-controls";
+import { MAX_RECOVERED_CHATS } from "./protocol";
 import type { Command, Event } from "./protocol";
 import { referenceMenu } from "./reference-menu";
 import { desktopShortcuts } from "./shortcuts";
 import { markUnread } from "./sidebar";
 import { titlebar } from "./titlebar";
 import { turnController } from "./turn-controller";
-import { rememberProject } from "./turn-recovery";
+import { rememberChat, rememberProject } from "./turn-recovery";
 
 const workspace: Workspace = { active: undefined, project: null, chats: [], online: false };
 const prompt = element("prompt", HTMLTextAreaElement);
@@ -46,7 +47,7 @@ function remember(): void {
 
 const list = chatList(workspace, {
   select, refresh, remember, transmit,
-  pending: () => controller.current?.chat,
+  pending: thread => controller.all.some(turn => thread === undefined || turn.chat.id === thread),
   copyMarkdown: clipboard.markdown,
   dismissReferences() {
     files.dismissMentions();
@@ -60,7 +61,7 @@ const models = modelControls(workspace, prompt, {
 const files = composerFiles(workspace, prompt, transcript, find, { actions, ensureChat, transmit, refresh });
 const controller = turnController(workspace, {
   transmit, refresh, transcript, messages, prompt,
-  addChat: list.add,
+  addChat: draft => workspace.chats.find(chat => chat.id === draft.id) ?? list.add(draft),
   shouldFollow: () => atBottom() && !find.hasMatch(),
   restorePrompt: turn => editor.restorePrompt(turn),
   retractRetryDraft: turn => { editor.retractRetryDraft(turn); },
@@ -80,7 +81,8 @@ const editor = composer(workspace, prompt, controller, {
 function actions(): ComposerActions {
   const { active } = workspace;
   return composerActions(workspace, controller.current, !!active && list.deleting(active.id),
-    models.defaultModel, active ? models.problem(active) : "");
+    models.defaultModel, controller.all.length >= MAX_RECOVERED_CHATS
+      ? "64 chats are running. Finish or stop one before sending another request." : active ? models.problem(active) : "");
 }
 
 const approvalJump = document.createElement("button");
@@ -88,7 +90,7 @@ approvalJump.type = "button";
 approvalJump.className = "approval-jump";
 approvalJump.setAttribute("aria-keyshortcuts", "Control+Alt+A");
 approvalJump.onclick = () => {
-  const pending = controller.current;
+  const pending = controller.all.find(turn => turn.chat !== workspace.active && turn.view.activity.approval);
   if (approvalJump.isConnected && pending?.view.activity.approval) select(pending.chat);
 };
 
@@ -98,12 +100,13 @@ function refresh(): void {
   // Start the model lookup before reporting whether the saved effort is valid.
   models.show(pending && pending.chat === active ? pending.usage : active?.usage);
   const available = actions();
-  const approval = pending?.view.activity.approval?.ariaLabel ?? null;
-  list.sync(drafts.writable, approval);
+  const waiting = controller.all.find(turn => turn.chat !== active && turn.view.activity.approval);
+  const approval = waiting?.view.activity.approval?.ariaLabel ?? null;
+  list.sync(drafts.writable, controller.all.map(turn => ({ chat: turn.chat, approval: turn.view.activity.approval?.ariaLabel ?? null })));
   editor.sync(available);
   files.sync(available);
 
-  const elsewhere = online && pending && !available.running;
+  const elsewhere = online && controller.all.some(turn => turn.chat !== active);
   if (elsewhere && approval) {
     const label = approval + " · Ctrl+Alt+A";
     if (approvalJump.textContent !== label) approvalJump.textContent = label;
@@ -138,6 +141,7 @@ function ensureChat(): Chat {
   transcript.replaceChildren(chat.body);
   layout.observe(chat.body);
   workspace.active = chat;
+  rememberChat(chat.id);
   return chat;
 }
 
@@ -157,6 +161,7 @@ function select(chat?: Chat, project = chat?.project ?? null): void {
   workspace.active = chat;
   workspace.project = project;
   rememberProject(project);
+  rememberChat(chat?.id ?? null);
   if (chat) markUnread(chat.button, false);
   prompt.setCustomValidity("");
   prompt.value = chat?.text ?? "";
@@ -180,16 +185,23 @@ function select(chat?: Chat, project = chat?.project ?? null): void {
 
 function receive(event: Event) {
   if (event.kind === "ready") {
-    workspace.online = true;
+    workspace.online = !controller.recovering;
     approvalMode.hidden = !event.approvalsDisabled;
     retry.hidden = true;
     models.configure(event);
     list.reconcile(event.projects);
-    // Rebuild the turn first so a stale draft can rejoin its original chat.
-    const reloaded = controller.ready(event);
     list.reconnect();
-    drafts.restore(event.drafts, event.unsaved, reloaded);
+    drafts.restore(event.drafts, event.unsaved);
+    controller.ready();
     refresh();
+    return;
+  }
+  if (event.kind === "resumed") {
+    const restored = controller.resumed(event);
+    if (restored) drafts.recovered(restored);
+    workspace.online = !controller.recovering;
+    if (workspace.online) { controller.refreshFollowUps(); remember(); }
+    else refresh();
     return;
   }
   if (event.kind === "approvalMode") {
@@ -244,8 +256,8 @@ desktopShortcuts(workspace, list.shortcuts, {
   editor: { attachPaste: files.attachPaste, undoQueuedEdit: editor.undoQueuedEdit },
   turn() {
     const pending = controller.current;
-    return pending && {
-      approval: pending.view.activity.approval ? pending.chat : undefined,
+    return {
+      approval: (pending?.view.activity.approval ? pending : controller.all.find(turn => turn.view.activity.approval))?.chat,
       stop: actions().escapeStops ? controller.stopTurn : undefined,
     };
   },

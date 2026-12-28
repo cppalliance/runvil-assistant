@@ -31,7 +31,7 @@ export function composerActions(
   const problem = deleting ? "Deletion is unconfirmed. Reconnect or try deleting this chat again."
     : online && !running ? effortProblem : "";
   const canStop = online && running && !stopping;
-  const canSend = online && !pending && !blocked && !problem && !blank;
+  const canSend = online && !running && !blocked && !problem && !blank;
   const showQueue = editing || (running && !stopping && !blank && !active.queue.paused);
 
   return {
@@ -41,10 +41,10 @@ export function composerActions(
     queue: !showQueue ? "hidden" : blocked || blank || deleting || (!online && !editing) ? "disabled"
       : editing ? "save" : "add",
     canEdit: !!active && !deleting && !editing && !blocked,
-    canResume: online && !pending && !problem,
+    canResume: online && !running && !problem,
     canSteer: canStop,
     canAttach: !deleting && selection?.kind !== "reading",
-    canShare: !pending && !editing && !deleting,
+    canShare: !running && !editing && !deleting,
     canChoose: !deleting && !running,
     escapeStops: canStop && !pending.view.activity.approval,
   };

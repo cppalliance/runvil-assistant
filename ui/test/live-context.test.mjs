@@ -14,9 +14,10 @@ test("context follows each inference across approval and reconnect, then rolls b
     const server = socket.connectToServer();
     drop = () => Promise.all([socket.close(), server.close()]);
     server.onMessage(frame => {
-      const event = JSON.parse(frame);
+      const wire = JSON.parse(frame);
+      const event = wire.kind === "turn" ? wire.event : wire;
       socket.send(frame);
-      if (event.kind === "ready" && event.resume) resumed.resolve(event.resume);
+      if (event.kind === "resumed" && event.resume) resumed.resolve(event.resume);
     });
   });
   await page.reload();

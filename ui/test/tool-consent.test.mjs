@@ -13,7 +13,8 @@ test("generic consent preserves the question on reload and honors deny and allow
   const permissions = [], decisions = [];
   page.on("websocket", socket => {
     socket.on("framereceived", ({ payload }) => {
-      const event = JSON.parse(String(payload));
+      const envelope = JSON.parse(String(payload));
+      const event = envelope.kind === "turn" ? envelope.event : envelope;
       if (event.kind === "permission") permissions.push(event);
     });
     socket.on("framesent", ({ payload }) => {

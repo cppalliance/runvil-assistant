@@ -1,6 +1,7 @@
 //! Verify the same loopback server, resources and socket as the desktop.
 
 mod images;
+mod independent;
 
 use std::time::Duration;
 
@@ -109,15 +110,19 @@ async fn exercise_session() {
     }
     let failure = socket.next().await.unwrap().unwrap().into_text().unwrap();
     let event: serde_json::Value = serde_json::from_str(&failure).unwrap();
-    assert_eq!(event["kind"], "failed");
-    assert_eq!(event["id"], "test");
+    assert_eq!(event["kind"], "turn");
+    assert_eq!(event["event"]["kind"], "failed");
+    assert_eq!(event["key"], json!({"thread":"thread","id":"test"}));
+    assert_eq!(event["event"]["id"], "test");
     socket.send(Message::text(
         r#"{"kind":"ask","thread":"thread","id":"unknown","project":"C:/unregistered","prompt":"hello","model":" "}"#
     )).await.unwrap();
     let refusal = socket.next().await.unwrap().unwrap().into_text().unwrap();
     let event: serde_json::Value = serde_json::from_str(&refusal).unwrap();
-    assert_eq!(event["id"], "unknown");
-    assert_eq!(event["kind"], "failed");
+    assert_eq!(event["key"], json!({"thread":"thread","id":"unknown"}));
+    assert_eq!(event["event"]["id"], "unknown");
+    assert_eq!(event["kind"], "turn");
+    assert_eq!(event["event"]["kind"], "failed");
     assert!(refusal.contains("Project unavailable"));
     assert!(!refusal.contains("unregistered"));
     for _ in 0..2 {
@@ -210,23 +215,27 @@ async fn queued_submission_alone_preserves_the_remaining_draft_and_order() {
         // Reject a corrupt queue before accepting the turn ID.
         ask["remaining"]["queue"][1]["id"] = "second".into();
         let rejected = round_trip(&mut socket, ask.clone()).await;
-        assert_eq!(rejected["kind"], "failed");
+        assert_eq!(rejected["kind"], "turn");
+        assert_eq!(rejected["event"]["kind"], "failed");
         assert!(!rejected.to_string().contains("Unsent"));
         ask["remaining"]["queue"] = queue.clone();
         // Blank selector fails locally. The submission is the only write
         // before disconnect, so no later draft update can repair the state.
         let result = round_trip(&mut socket, ask).await;
-        assert_eq!(result["kind"], "failed");
+        assert_eq!(result["kind"], "turn");
+        assert_eq!(result["event"]["kind"], "failed");
         socket.close(None).await.unwrap();
         let (mut socket, ready) = rejoin(
             address,
             &origin,
             json!({
-                "token":token,"recover":key,"seen":0,"restore":true
+                "token":token,"recover":[{"key":key,"seen":0,"restore":true}]
             }),
         )
         .await;
-        let restored = &ready["restore"];
+        assert!(ready.get("restore").is_none());
+        let resumed = resumed(&mut socket).await;
+        let restored = &resumed["restore"];
         assert_eq!(restored["input"]["prompt"], "Repeat");
         assert!(!restored["input"].to_string().contains("Unsent"));
         assert_eq!(restored["followUp"], "  Unsent\n");
@@ -279,15 +288,17 @@ async fn browsing_project_files_is_local_and_preserves_the_last_turn() {
         let mut ask = input.clone();
         ask["kind"] = "ask".into();
         let original = round_trip(&mut socket, ask).await;
-        assert_eq!(original["kind"], "failed");
+        assert_eq!(original["kind"], "turn");
+        assert_eq!(original["event"]["kind"], "failed");
         exercise_project_panel(&mut socket, project).await;
         socket.close(None).await.unwrap();
 
         // Neither listing names nor viewing a file may submit a new turn.
         let mut hello = json!({
-            "token": token, "recover": {"thread":"chat", "id":"before"}, "seen":0,
+            "token": token, "recover": [{"key":{"thread":"chat", "id":"before"}, "seen":0}],
         });
-        let (mut socket, ready) = rejoin(address, &origin, hello.clone()).await;
+        let (mut socket, _) = rejoin(address, &origin, hello.clone()).await;
+        let ready = resumed(&mut socket).await;
         assert_eq!(ready["resume"]["id"], "before");
         assert_eq!(ready.get("restore"), Some(&Value::Null));
         assert!(!ready.to_string().contains("Private attachment"));
@@ -295,8 +306,9 @@ async fn browsing_project_files_is_local_and_preserves_the_last_turn() {
         socket.close(None).await.unwrap();
 
         // Only the explicitly reloading window needs the user message.
-        hello["restore"] = true.into();
-        let (mut socket, ready) = rejoin(address, &origin, hello).await;
+        hello["recover"][0]["restore"] = true.into();
+        let (mut socket, _) = rejoin(address, &origin, hello).await;
+        let ready = resumed(&mut socket).await;
         assert!(!ready.to_string().contains(&token));
         assert!(
             !ready
@@ -409,7 +421,8 @@ async fn reconnect_only_returns_the_matching_turn_and_forget_removes_it() {
             .await
             .unwrap();
         let original = frame(&mut socket).await;
-        assert_eq!(original["kind"], "failed");
+        assert_eq!(original["kind"], "turn");
+        assert_eq!(original["event"]["kind"], "failed");
         let late = round_trip(
             &mut socket,
             json!({
@@ -418,7 +431,7 @@ async fn reconnect_only_returns_the_matching_turn_and_forget_removes_it() {
         )
         .await;
         assert_eq!(late["kind"], "steerRejected");
-        assert_eq!(late["id"], "a");
+        assert_eq!(late["key"], json!({"thread":"chat","id":"a"}));
         assert_eq!(late["request"], "late");
         // A rejection is not a replay item or a replacement for the original failure.
         socket.close(None).await.unwrap();
@@ -435,11 +448,13 @@ async fn reconnect_only_returns_the_matching_turn_and_forget_removes_it() {
                 address,
                 &origin,
                 json!({
-                    "token": token, "recover": {"thread": thread, "id": id}, "seen": seen,
-                    "restore": true,
+                    "token": token, "recover": [{"key":{"thread": thread, "id": id}, "seen":seen, "restore":true}],
                 }),
             )
             .await;
+            assert!(ready.get("resume").is_none());
+            let ready = resumed(&mut socket).await;
+            assert_eq!(ready["key"], json!({"thread":thread,"id":id}));
             if expected {
                 assert_eq!(
                     ready["resume"],
@@ -464,6 +479,12 @@ async fn reconnect_only_returns_the_matching_turn_and_forget_removes_it() {
     })
     .await
     .unwrap();
+}
+
+async fn resumed(socket: &mut Socket) -> Value {
+    let event = frame(socket).await;
+    assert_eq!(event["kind"], "resumed");
+    event
 }
 
 async fn frame(socket: &mut Socket) -> serde_json::Value {
@@ -491,7 +512,7 @@ async fn authenticated_window(address: &str, origin: &str, token: &str) -> Socke
         .unwrap();
     other
         .send(Message::text(
-            r#"{"token":"wrong token","recover":{"thread":"a","id":"1"},"restore":true}"#,
+            r#"{"token":"wrong token","recover":[{"key":{"thread":"a","id":"1"},"restore":true}]}"#,
         ))
         .await
         .unwrap();
@@ -500,7 +521,7 @@ async fn authenticated_window(address: &str, origin: &str, token: &str) -> Socke
     socket
         .send(Message::text(
             serde_json::json!({
-                "token": token, "recover": {"thread": "thread", "id": "unknown"}
+                "token": token
             })
             .to_string(),
         ))
@@ -510,7 +531,7 @@ async fn authenticated_window(address: &str, origin: &str, token: &str) -> Socke
     let event: serde_json::Value = serde_json::from_str(&ready).unwrap();
     assert_eq!(event["kind"], "ready");
     assert_eq!(event["approvalsDisabled"], false);
-    assert_eq!(event.get("resume"), Some(&serde_json::Value::Null));
+    assert!(event.get("resume").is_none());
     assert_eq!(event["projects"], serde_json::json!([]));
     socket
 }
@@ -592,17 +613,20 @@ async fn a_late_socket_cannot_overwrite_a_reloaded_draft_after_the_terminal() {
         // A blank model fails locally. The user has not seen the terminal yet.
         let ask = json!({"kind":"ask","thread":"chat","id":"turn","model":" ","prompt":"Original"});
         let result = round_trip(&mut first, ask).await;
-        assert_eq!(result["kind"], "failed");
+        assert_eq!(result["kind"], "turn");
+        assert_eq!(result["event"]["kind"], "failed");
         let queued = json!([{"id":"one","text":"Remove me"}]);
         edit(&mut first, &key, "draft", queued.clone()).await;
-        let hello = json!({"token":token,"recover":key,"seen":0,"restore":true});
-        let (mut current, ready) = rejoin(address, &origin, hello.clone()).await;
+        let hello = json!({"token":token,"recover":[{"key":key,"seen":0,"restore":true}]});
+        let (mut current, _) = rejoin(address, &origin, hello.clone()).await;
+        let ready = resumed(&mut current).await;
         assert_eq!(ready["restore"]["queue"], queued);
         assert_eq!(frame(&mut current).await, result);
         edit(&mut current, &key, "revised", json!([])).await;
         edit(&mut first, &key, "stale", queued).await;
 
-        let (mut last, ready) = rejoin(address, &origin, hello).await;
+        let (mut last, _) = rejoin(address, &origin, hello).await;
+        let ready = resumed(&mut last).await;
         assert_eq!(ready["restore"]["followUp"], "revised");
         assert_eq!(ready["restore"]["queue"], json!([]));
         assert_eq!(frame(&mut last).await, result);
@@ -743,13 +767,18 @@ async fn delete_survives_lost_ack_legacy_restart_and_other_draft_edits() {
         // for the pending turn and its stale first draft. No provider is used.
         let id = uuid::Uuid::new_v4().to_string();
         let ask = json!({"kind":"ask","thread":ids[0],"id":id,"model":" ","prompt":"Same text"});
-        assert_eq!(round_trip(&mut window, ask).await["kind"], "failed");
+        assert_eq!(
+            round_trip(&mut window, ask).await["event"]["kind"],
+            "failed"
+        );
         let recover = json!({"thread":ids[0],"id":id});
-        let resume = json!({"token":hello["token"],"recover":recover,"seen":0,"restore":true});
-        let (_, ready) = rejoin(address, &origin, resume).await;
-        assert_eq!(ready["restore"]["input"]["thread"], ids[0]);
+        let resume =
+            json!({"token":hello["token"],"recover":[{"key":recover,"seen":0,"restore":true}]});
+        let (mut socket, ready) = rejoin(address, &origin, resume).await;
         assert_eq!(ready["drafts"]["items"][0]["id"], ids[0]);
-        assert_eq!(ready["resume"]["id"], id);
+        let resumed = resumed(&mut socket).await;
+        assert_eq!(resumed["restore"]["input"]["thread"], ids[0]);
+        assert_eq!(resumed["resume"]["id"], id);
         stop.send(()).unwrap();
         task.await.unwrap().unwrap();
     })

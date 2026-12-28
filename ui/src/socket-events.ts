@@ -9,13 +9,36 @@ const update = z.object({
 });
 const reply = update.extend({ partial: z.boolean(), elapsedMs: z.uint32() }) satisfies z.ZodType<Reply>;
 
+const turnKey = z.object({ thread: z.string(), id: z.string() });
+const turn = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("permission"), id: z.string(), step: z.uint32().positive(), request: z.uint32().positive(),
+    action: z.string(), target: z.string(), details: z.array(z.tuple([z.string(), z.string()])), automatic: z.boolean(),
+  }),
+  z.object({
+    kind: z.literal("permissionResolved"), id: z.string(), step: z.uint32().positive(),
+    request: z.uint32().positive(), approved: z.boolean(),
+  }),
+  z.object({ kind: z.literal("toolProgress"), id: z.string(), step: z.uint32().positive(), text: z.string() }),
+  z.object({ kind: z.literal("started"), id: z.string(), step: z.uint32().positive() }),
+  z.object({
+    kind: z.literal("output"), id: z.string(), step: z.int().positive(),
+    durationMs: z.uint32().nullable(),
+    outcome: z.enum(["completed", "failed", "declined"]), exit: z.int32().nullable(), text: z.string(),
+  }),
+  z.object({ kind: z.literal("toolStarted"), id: z.string(), step: z.uint32().positive(), name: z.string() }),
+  z.object({ kind: z.literal("blocked"), id: z.string(), step: z.int().positive(), reason: z.string() }),
+  z.object({ kind: z.literal("steered"), id: z.string(), request: z.string(), text: z.string() }),
+  update.extend({ kind: z.literal("update") }),
+  z.object({ kind: z.literal("preview"), id: z.string(), text: z.string() }),
+  reply.extend({ kind: z.literal("answer") }),
+  z.object({ kind: z.literal("failed"), id: z.string(), message: z.string() }),
+  z.object({ kind: z.literal("stopped"), id: z.string() }),
+]);
+
 const schema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("ready"),
-    resume: z.object({
-      id: z.string(), approval: z.object({ step: z.uint32().positive(), request: z.uint32().positive() }).nullable(), steering: z.string().nullable(), through: z.uint32(),
-    }).nullable(),
-    restore: restoredTurn.nullable(),
     projects: z.array(project),
     unsaved: z.boolean(),
     approvalsDisabled: z.boolean(),
@@ -31,6 +54,12 @@ const schema = z.discriminatedUnion("kind", [
       })),
       selected: z.int().nonnegative().nullable(),
     }).nullable(),
+  }),
+  z.object({ kind: z.literal("resumed"), key: turnKey,
+    resume: z.object({
+      id: z.string(), approval: z.object({ step: z.uint32().positive(), request: z.uint32().positive() }).nullable(), steering: z.string().nullable(), through: z.uint32(),
+    }).nullable(),
+    restore: restoredTurn.nullable(),
   }),
   z.object({ kind: z.literal("projectPicked"), project: project.nullable(), failed: z.boolean() }),
   z.object({
@@ -59,30 +88,8 @@ const schema = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal("deletion"), thread: z.string(), removed: z.boolean() }),
   z.object({ kind: z.literal("approvalMode"), disabled: z.boolean() }),
-  z.object({
-    kind: z.literal("permission"), id: z.string(), step: z.uint32().positive(), request: z.uint32().positive(),
-    action: z.string(), target: z.string(), details: z.array(z.tuple([z.string(), z.string()])), automatic: z.boolean(),
-  }),
-  z.object({
-    kind: z.literal("permissionResolved"), id: z.string(), step: z.uint32().positive(),
-    request: z.uint32().positive(), approved: z.boolean(),
-  }),
-  z.object({ kind: z.literal("toolProgress"), id: z.string(), step: z.uint32().positive(), text: z.string() }),
-  z.object({ kind: z.literal("started"), id: z.string(), step: z.uint32().positive() }),
-  z.object({
-    kind: z.literal("output"), id: z.string(), step: z.int().positive(),
-    durationMs: z.uint32().nullable(),
-    outcome: z.enum(["completed", "failed", "declined"]), exit: z.int32().nullable(), text: z.string(),
-  }),
-  z.object({ kind: z.literal("toolStarted"), id: z.string(), step: z.uint32().positive(), name: z.string() }),
-  z.object({ kind: z.literal("blocked"), id: z.string(), step: z.int().positive(), reason: z.string() }),
-  z.object({ kind: z.literal("steerRejected"), id: z.string(), request: z.string(), message: z.string() }),
-  z.object({ kind: z.literal("steered"), id: z.string(), request: z.string(), text: z.string() }),
-  update.extend({ kind: z.literal("update") }),
-  z.object({ kind: z.literal("preview"), id: z.string(), text: z.string() }),
-  reply.extend({ kind: z.literal("answer") }),
-  z.object({ kind: z.literal("failed"), id: z.string(), message: z.string() }),
-  z.object({ kind: z.literal("stopped"), id: z.string() }),
+  z.object({ kind: z.literal("steerRejected"), key: turnKey, request: z.string(), message: z.string() }),
+  z.object({ kind: z.literal("turn"), key: turnKey, event: turn }),
 ]);
 
 // Every decoded value must fit the wire type, and every wire kind needs a

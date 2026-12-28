@@ -26,7 +26,8 @@ test("a failed whole-file Read needs fresh approval to recover one line", {
   await page.routeWebSocket("**/socket", client => {
     const server = client.connectToServer();
     server.onMessage(frame => {
-      const event = JSON.parse(frame);
+      const envelope = JSON.parse(frame);
+      const event = envelope.kind === "turn" ? envelope.event : envelope;
       if (event.step) steps.push([event.step, event.kind]);
       if (event.kind === "output") outputs.push([event.outcome, event.text]);
       client.send(frame);

@@ -1,11 +1,11 @@
 import { copyButton } from "./clipboard";
 import type { TurnSource } from "./conversation-copy";
 import { renderMarkdown } from "./markdown";
-import type { Event } from "./protocol";
+import type { TurnEvent } from "./protocol";
 import { permissionDetails, type ToolDescription } from "./tool-description";
 import { toolSummary } from "./tool-summary";
 
-export type Output = Extract<Event, { kind: "output" }>;
+export type Output = Extract<TurnEvent, { kind: "output" }>;
 
 export function toolBlock(text: string): HTMLPreElement {
   const pre = document.createElement("pre");

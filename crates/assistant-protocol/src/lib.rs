@@ -9,18 +9,32 @@ use serde::{Deserialize, Serialize};
 pub struct Hello {
     /// Per-launch credential, never placed in a URL.
     pub token: String,
-    /// Previously active turn, if the window lost its connection.
-    pub recover: Option<TurnKey>,
+    /// Latest turn in each chat to rejoin after a lost connection.
     #[serde(default)]
-    /// Number of recorded turn events applied, excluding `Preview` and `ToolProgress`.
+    pub recover: Vec<Recovery>,
+}
+
+/// Maximum simultaneous active chats and recovery requests on one connection.
+/// Completed conversations do not consume active capacity.
+pub const MAX_RECOVERED_CHATS: usize = 64;
+
+/// One independent replay request. A missing turn does not affect other chats.
+#[derive(Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub struct Recovery {
+    /// Exact chat and turn identity.
+    pub key: TurnKey,
+    /// Number of recorded events applied, excluding `Preview` and `ToolProgress`.
+    #[serde(default)]
     pub seen: u32,
-    /// Request the submitted input when rejoining from an empty transcript.
+    /// Include submitted input when rebuilding an empty transcript (`seen == 0`).
     #[serde(default)]
     pub restore: bool,
 }
 
 /// Identity of a turn within a conversation.
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
 pub struct TurnKey {
@@ -476,10 +490,6 @@ pub enum ServerEvent {
         /// Whether interactive approval is disabled until process restart.
         #[serde(rename = "approvalsDisabled")]
         approvals_disabled: bool,
-        /// Matching turn available for continued delivery.
-        resume: Option<Resume>,
-        /// Original input only for an explicit reload of the matching turn.
-        restore: Option<Box<RestoredTurn>>,
         /// Registered workspace labels.
         projects: Vec<Project>,
         /// Saved editor state.
@@ -490,6 +500,16 @@ pub enum ServerEvent {
         providers: Vec<String>,
         /// Model settings reported for this request.
         models: std::collections::BTreeMap<String, String>,
+    },
+    /// Recovery result for one requested key, before any of its replay events.
+    /// A null resume explicitly means unavailable; other chats remain usable.
+    Resumed {
+        /// Requested chat and turn identity.
+        key: TurnKey,
+        /// Matching turn available for continued delivery.
+        resume: Option<Resume>,
+        /// Submitted input only when explicitly requested with `seen == 0`.
+        restore: Option<Box<RestoredTurn>>,
     },
     /// Process-local interactive approval mode changed.
     ApprovalMode {
@@ -510,8 +530,8 @@ pub enum ServerEvent {
     },
     /// This instruction was rejected. The turn may already have ended.
     SteerRejected {
-        /// Target turn.
-        id: String,
+        /// Target chat and turn.
+        key: TurnKey,
         /// Identifier of the instruction that should remain queued.
         request: String,
         /// Explanation to show in the queue.
@@ -679,6 +699,20 @@ pub enum TurnEvent {
     },
 }
 
+/// Socket envelope. Inner turn IDs are local to their owning chat.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum TurnNotification<'a> {
+    /// Ordered activity from exactly one retained subscription.
+    Turn {
+        /// Identity captured when the subscription was admitted or recovered.
+        key: &'a TurnKey,
+        /// Existing per-turn activity; its id always matches `key.id`.
+        event: &'a TurnEvent,
+    },
+}
+
 impl TurnEvent {
     /// No more events will follow this outcome.
     #[must_use]
@@ -692,6 +726,8 @@ impl TurnEvent {
 
 #[cfg(test)]
 mod tests {
+    use std::fmt::Write as _;
+
     use ts_rs::TS as _;
 
     use super::*;
@@ -701,6 +737,7 @@ mod tests {
         let mut source = String::from("// Generated from assistant-protocol/src/lib.rs.\n");
         for declaration in [
             TurnKey::decl(),
+            Recovery::decl(),
             Hello::decl(),
             Reply::decl(),
             Decision::decl(),
@@ -723,6 +760,7 @@ mod tests {
             PreviewContent::decl(),
             ServerEvent::decl(),
             TurnEvent::decl(),
+            TurnNotification::decl(),
         ] {
             source.push_str("export ");
             for line in declaration.lines() {
@@ -730,7 +768,12 @@ mod tests {
                 source.push('\n');
             }
         }
-        source.push_str("export type Event = ServerEvent | TurnEvent;\n");
+        source.push_str("export type Event = ServerEvent | TurnNotification;\n");
+        writeln!(
+            source,
+            "export const MAX_RECOVERED_CHATS = {MAX_RECOVERED_CHATS};"
+        )
+        .unwrap();
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ui/src/protocol.ts");
         if std::env::var_os("UPDATE_ASSISTANT_TYPES").is_some() {
             std::fs::write(path, &source).unwrap();

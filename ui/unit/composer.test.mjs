@@ -30,7 +30,7 @@ test("every route to Send, Queue, and Stop uses the current thread and approval"
   const active = chat("a", "New text");
   const state = { active, online: true };
   const pending = { chat: active, view: { activity: {} } };
-  const actions = () => composerActions(state, pending, false, "", "unavailable");
+  const actions = () => composerActions(state, pending, false, "", "");
   assert.equal(actions().send, "stop");
   assert.equal(actions().queue, "add");
   assert.ok(actions().escapeStops);
@@ -45,8 +45,8 @@ test("every route to Send, Queue, and Stop uses the current thread and approval"
   assert.equal(actions().queue, "hidden");
   state.active = chat("b", "Other chat");
   assert.equal(actions().running, false);
-  assert.equal(actions().send, "disabled");
-  assert.equal(actions().canShare, false);
+  assert.equal(actions().send, "send");
+  assert.equal(actions().canShare, true);
   assert.equal(actions().canChoose, true);
 });
 

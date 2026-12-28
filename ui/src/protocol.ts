@@ -8,23 +8,28 @@ thread: string,
  * Unique request id within that thread.
  */
 id: string, };
+export type Recovery = {
+/**
+ * Exact chat and turn identity.
+ */
+key: TurnKey,
+/**
+ * Number of recorded events applied, excluding `Preview` and `ToolProgress`.
+ */
+seen: number,
+/**
+ * Include submitted input when rebuilding an empty transcript (`seen == 0`).
+ */
+restore: boolean, };
 export type Hello = {
 /**
  * Per-launch credential, never placed in a URL.
  */
 token: string,
 /**
- * Previously active turn, if the window lost its connection.
+ * Latest turn in each chat to rejoin after a lost connection.
  */
-recover: TurnKey | null,
-/**
- * Number of recorded turn events applied, excluding `Preview` and `ToolProgress`.
- */
-seen: number,
-/**
- * Request the submitted input when rejoining from an empty transcript.
- */
-restore: boolean, };
+recover: Array<Recovery>, };
 export type Reply = {
 /**
  * Originating turn.
@@ -484,14 +489,6 @@ removed: boolean, } | { "kind": "ready",
  */
 approvalsDisabled: boolean,
 /**
- * Matching turn available for continued delivery.
- */
-resume: Resume | null,
-/**
- * Original input only for an explicit reload of the matching turn.
- */
-restore: RestoredTurn | null,
-/**
  * Registered workspace labels.
  */
 projects: Array<Project>,
@@ -510,7 +507,19 @@ providers: Array<string>,
 /**
  * Model settings reported for this request.
  */
-models: { [key in string]?: string }, } | { "kind": "approvalMode",
+models: { [key in string]?: string }, } | { "kind": "resumed",
+/**
+ * Requested chat and turn identity.
+ */
+key: TurnKey,
+/**
+ * Matching turn available for continued delivery.
+ */
+resume: Resume | null,
+/**
+ * Submitted input only when explicitly requested with `seen == 0`.
+ */
+restore: RestoredTurn | null, } | { "kind": "approvalMode",
 /**
  * All pending and future requests are automatically approved.
  */
@@ -528,9 +537,9 @@ models: { [key in string]?: number | null } | null, } | { "kind": "storage",
  */
 unsaved: boolean, } | { "kind": "steerRejected",
 /**
- * Target turn.
+ * Target chat and turn.
  */
-id: string,
+key: TurnKey,
 /**
  * Identifier of the instruction that should remain queued.
  */
@@ -708,4 +717,14 @@ message: string, } | { "kind": "stopped",
  * Identifier of the corresponding request or resource.
  */
 id: string, };
-export type Event = ServerEvent | TurnEvent;
+export type TurnNotification = { "kind": "turn",
+/**
+ * Identity captured when the subscription was admitted or recovered.
+ */
+key: TurnKey,
+/**
+ * Existing per-turn activity; its id always matches `key.id`.
+ */
+event: TurnEvent, };
+export type Event = ServerEvent | TurnNotification;
+export const MAX_RECOVERED_CHATS = 64;

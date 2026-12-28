@@ -33,7 +33,8 @@ async fn image_previews_preserve_bytes_and_remain_local() {
         let original = round_trip(&mut socket, json!({
             "kind":"ask", "thread":"chat", "id":"before", "model":" ", "prompt":"Keep this turn",
         })).await;
-        assert_eq!(original["kind"], "failed");
+        assert_eq!(original["kind"], "turn");
+        assert_eq!(original["event"]["kind"], "failed");
         for (name, mime, data) in [("pixel.png", "image/png", PNG), ("pixel.jpeg", "image/jpeg", JPEG)] {
             let preview = round_trip(&mut socket, json!({
                 "kind":"previewFile", "id":name, "project":project, "path":format!("/project/{name}"),
@@ -63,9 +64,9 @@ async fn image_previews_preserve_bytes_and_remain_local() {
         }
         socket.close(None).await.unwrap();
         let (mut socket, ready) = rejoin(address, &origin, json!({
-            "token":token, "recover":{"thread":"chat", "id":"before"}, "seen":0,
+            "token":token, "recover":[{"key":{"thread":"chat", "id":"before"}, "seen":0}],
         })).await;
-        assert_eq!(ready["resume"], json!({"id":"before", "approval":null, "steering":null, "through":1}));
+        assert_eq!(resumed(&mut socket).await["resume"], json!({"id":"before", "approval":null, "steering":null, "through":1}));
         assert_eq!(ready["approvalsDisabled"], false);
         assert_eq!(frame(&mut socket).await, original);
         stop.send(()).unwrap();

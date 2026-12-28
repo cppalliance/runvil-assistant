@@ -781,7 +781,7 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   await prompt.press("Control+Shift+Delete");
   const confirm = page.getByRole("dialog", { name: "Delete chat?" });
   await confirm.getByRole("button", { name: "Delete", exact: true }).click();
-  await confirm.getByText(/Finish or stop the running request/).waitFor();
+  await confirm.getByText(/Finish or stop this chat/).waitFor();
   await confirm.getByRole("button", { name: "Cancel" }).click();
   await page.getByRole("button", { name: "First draft" }).click();
   fixture.finish(" <world>", 8000);

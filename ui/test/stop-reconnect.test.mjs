@@ -21,12 +21,12 @@ for (const scenario of ["pending approval", "two lost writes", "completed reply"
       let joining = false;
       client.onMessage(frame => {
         const command = JSON.parse(frame);
-        if (command.recover) {
+        if (command.recover?.length) {
           joining = true;
-          recoveries.push(command.recover);
+          recoveries.push(...command.recover.map(item => item.key));
           if (stale) {
-            // An expired key yields a genuine Ready without a subscription.
-            return server.send(JSON.stringify({ ...command, recover: { ...command.recover, id: "expired" } }));
+            // An expired key yields a genuine unavailable per-turn snapshot.
+            return server.send(JSON.stringify({ ...command, recover: command.recover.map(item => ({ ...item, key: { ...item.key, id: "expired" } })) }));
           }
         }
         if (command.kind === "ask") asks.push({ thread: command.thread, id: command.id });
@@ -46,8 +46,15 @@ for (const scenario of ["pending approval", "two lost writes", "completed reply"
         server.send(frame);
       });
       server.onMessage(frame => {
-        const event = JSON.parse(frame);
-        if (event.kind === "ready" && joining) resumes.push(event.resume);
+        const wire = JSON.parse(frame);
+        const event = wire.kind === "turn" ? wire.event : wire;
+        if (event.kind === "resumed" && joining) {
+          resumes.push(event.resume);
+          if (stale) {
+            event.key = asks[0];
+            frame = JSON.stringify(wire);
+          }
+        }
         if (event.kind === "started") started.push(event.step);
         if (event.kind === "answer" && late && !withheld) {
           withheld = true;

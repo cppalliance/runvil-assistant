@@ -1,6 +1,6 @@
 import { hasMessage, type Chat, type Workspace } from "./chat";
 import { element } from "./element";
-import { selectedProject } from "./turn-recovery";
+import { rememberChat, selectedChat, selectedProject } from "./turn-recovery";
 import type { Appearance, Command, Drafts } from "./protocol";
 import type { chatList } from "./chat-list";
 
@@ -25,11 +25,13 @@ export function draftStorage(
   readonly restored: boolean;
   readonly writable: boolean;
   remember: () => void;
-  restore: (drafts: Drafts | null, unsaved: boolean, reloaded?: Chat) => void;
+  restore: (drafts: Drafts | null, unsaved: boolean) => void;
+  recovered: (chat: Chat) => void;
   report: (unsaved: boolean) => void;
 } {
   const warning = element("draft-warning", HTMLElement);
   let restored = false;
+  let selection = selectedChat();
   let writable = false;
   let oversized = false;
   let unsaved = false;
@@ -57,18 +59,20 @@ export function draftStorage(
     draftWarning();
   }
 
-  function restore(drafts: Drafts | null, failed: boolean, reloaded?: Chat) {
+  function restore(drafts: Drafts | null, failed: boolean) {
     writable = drafts !== null;
     report(failed);
     if (!restored && drafts) {
       // Keep text typed before Ready and reuse a draft recovered as a turn.
       const current = workspace.active;
-      const saved = list.restore(drafts, reloaded);
-      const chat = current ?? reloaded ?? saved;
+      const saved = list.restore(drafts);
+      const chat = current ?? saved;
+      if (chat) selection = chat.id;
       const project = selectedProject();
       if (!chat && list.hasProject(project)) select(undefined, project);
       else select(chat);
-    } else if (!workspace.active && reloaded) select(reloaded);
+      if (!chat && selection) rememberChat(selection);
+    }
     restored = true;
     remember();
   }
@@ -77,5 +81,9 @@ export function draftStorage(
     get restored() { return restored; },
     get writable() { return writable; },
     remember, restore, report,
+    recovered(chat) {
+      // Draft selection wins. A background restored turn never steals focus.
+      if (workspace.active === chat || (!workspace.active && selectedChat() === chat.id)) select(chat);
+    },
   };
 }

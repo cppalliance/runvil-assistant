@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_RECOVERED_CHATS } from "./protocol";
 import type { RestoredTurn, TurnKey } from "./protocol";
 
 // This window can retrieve its pending turn only from the same authenticated
@@ -27,19 +28,33 @@ export function selectedProject(): string | null {
   }
 }
 
-function readKey(name: string): TurnKey | null {
+const selectionKey = "runvil.selectedChat";
+
+export function rememberChat(id: string | null): void {
+  try {
+    if (id) sessionStorage.setItem(selectionKey, id);
+    else sessionStorage.removeItem(selectionKey);
+  } catch { /* Selection recovery is optional. */ }
+}
+
+export function selectedChat(): string | null {
+  try { return sessionStorage.getItem(selectionKey); }
+  catch { return null; }
+}
+
+function readKeys(name: string): TurnKey[] {
   try {
     const saved = sessionStorage.getItem(name);
-    if (saved) return key.parse(JSON.parse(saved) as unknown);
+    if (saved) return z.array(key).max(MAX_RECOVERED_CHATS).parse(JSON.parse(saved) as unknown);
   } catch {
     // Ignore stale data and profiles that disallow browser storage.
   }
-  return null;
+  return [];
 }
 
-function writeKey(name: string, turn: TurnKey | null) {
+function writeKeys(name: string, turns: TurnKey[]) {
   try {
-    if (turn) sessionStorage.setItem(name, JSON.stringify({ thread: turn.thread, id: turn.id }));
+    if (turns.length) sessionStorage.setItem(name, JSON.stringify(turns.map(({ thread, id }) => ({ thread, id }))));
     else sessionStorage.removeItem(name);
     return true;
   } catch {
@@ -48,23 +63,29 @@ function writeKey(name: string, turn: TurnKey | null) {
   }
 }
 
-export function interruptedTurn(): TurnKey | null {
-  return readKey(storageKey);
+export function interruptedTurns(): TurnKey[] { return readKeys(storageKey); }
+
+export function rememberTurn(turn: TurnKey): void {
+  writeKeys(storageKey, [...readKeys(storageKey).filter(key => key.thread !== turn.thread), turn]);
+  forgetStop(turn);
 }
 
-export function rememberTurn(turn: TurnKey | null): void {
-  writeKey(storageKey, turn);
-  writeKey(stopKey, null);
+export function forgetTurn(turn: TurnKey): void {
+  writeKeys(storageKey, readKeys(storageKey).filter(key => key.thread !== turn.thread || key.id !== turn.id));
+  forgetStop(turn);
 }
 
-// The one remaining Stop retry belongs to this exact turn, even across reloads.
+// Each exact turn has its own one remaining Stop retry, including after reload.
 export function interruptedStop(turn: TurnKey): boolean {
-  const stop = readKey(stopKey);
-  return stop?.thread === turn.thread && stop.id === turn.id;
+  return readKeys(stopKey).some(key => key.thread === turn.thread && key.id === turn.id);
 }
 
-export function rememberStop(turn: TurnKey | null): boolean {
-  return writeKey(stopKey, turn);
+export function rememberStop(turn: TurnKey): boolean {
+  return writeKeys(stopKey, [...readKeys(stopKey).filter(key => key.thread !== turn.thread), turn]);
+}
+
+export function forgetStop(turn: TurnKey): boolean {
+  return writeKeys(stopKey, readKeys(stopKey).filter(key => key.thread !== turn.thread || key.id !== turn.id));
 }
 
 const attachment = z.discriminatedUnion("kind", [

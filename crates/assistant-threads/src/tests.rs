@@ -37,7 +37,7 @@ fn start(threads: &mut Threads, key: TurnKey) -> Result<Subscription, &'static s
 }
 
 #[tokio::test]
-async fn only_the_latest_turn_replays_but_each_chat_remembers_all_submitted_ids() {
+async fn each_chat_retains_its_latest_replay_and_all_submitted_ids() {
     let mut threads = Threads::default();
     let first = key("chat", "1");
     let second = key("chat", "2");
@@ -59,7 +59,7 @@ async fn only_the_latest_turn_replays_but_each_chat_remembers_all_submitted_ids(
         assert!(start(&mut threads, first.clone()).is_err());
     }
     assert!(threads.resume(&first, 0).is_none());
-    assert!(threads.resume(&second, 0).is_none());
+    assert!(threads.resume(&second, 0).is_some());
     assert!(threads.forget("chat"));
     assert!(threads.forget("chat"));
     assert!(threads.resume(&other, 0).is_some());
@@ -170,7 +170,12 @@ fn scripted_turn<F>(
 where
     F: Future<Output = Result<Answer, &'static str>> + Send + 'static,
 {
-    assert!(!threads.busy());
+    assert!(
+        !threads
+            .entries
+            .get(&request.thread)
+            .is_some_and(Thread::busy)
+    );
     let (tx, rx) = mpsc::channel(2);
     let (control, commands) = mpsc::channel(8);
     let (steering, input) = mpsc::channel(Steering::LIMIT);
@@ -188,7 +193,8 @@ where
             approval_mode: threads.approval_mode.clone(),
         },
     ));
-    threads.latest = Some(Turn {
+    let thread = threads.entries.entry(request.thread.clone()).or_default();
+    thread.latest = Some(Turn {
         input: Arc::new(request),
         follow_up: Arc::new(watch::Sender::new(FollowUp::default())),
         started,
@@ -201,6 +207,229 @@ where
 
 fn approval(step: u32) -> ApprovalKey {
     ApprovalKey { step, request: 1 }
+}
+
+#[tokio::test]
+async fn admission_is_per_chat_and_a_rejected_start_keeps_its_replay() {
+    let mut threads = Threads::default();
+    let a = key("A", "same-id");
+    let b = key("B", "same-id");
+    let mut first = start(&mut threads, a.clone()).unwrap();
+    let mut second = start(&mut threads, b.clone()).unwrap();
+    assert!(threads.busy());
+    assert!(start(&mut threads, key("A", "next")).is_err());
+    assert!(threads.resume(&a, 0).is_some());
+    assert!(threads.resume(&b, 0).is_some());
+    assert!(matches!(
+        &*first.next().await.unwrap(),
+        TurnEvent::Failed { .. }
+    ));
+    assert!(matches!(
+        &*second.next().await.unwrap(),
+        TurnEvent::Failed { .. }
+    ));
+    assert!(start(&mut threads, a.clone()).is_err());
+    assert!(threads.resume(&a, 0).is_some());
+    // A rejected id was never admitted; it remains usable after A finishes.
+    let _next = start(&mut threads, key("A", "next")).unwrap();
+    assert!(threads.resume(&a, 0).is_none());
+    assert!(threads.resume(&b, 0).is_some());
+    threads.shutdown().await;
+}
+
+fn another_turn(threads: &mut Threads) -> (mpsc::Sender<Activity>, mpsc::Receiver<Steering>) {
+    scripted_turn(
+        threads,
+        TurnInput {
+            thread: "other".into(),
+            id: "turn".into(),
+            ..TurnInput::default()
+        },
+        |_| pending(),
+    )
+}
+
+#[tokio::test]
+async fn active_capacity_does_not_limit_retained_chats_or_consume_rejected_ids() {
+    let mut threads = Threads::default();
+    // Completed conversations may exceed the active capacity.
+    for i in 0..=MAX_RECOVERED_CHATS {
+        let mut turn = start(&mut threads, key(&format!("completed-{i}"), "old")).unwrap();
+        turn.next().await.unwrap();
+    }
+    for i in 0..MAX_RECOVERED_CHATS {
+        scripted_turn(
+            &mut threads,
+            TurnInput {
+                thread: format!("active-{i}"),
+                id: "running".into(),
+                ..TurnInput::default()
+            },
+            |_| pending(),
+        );
+    }
+    assert!(matches!(
+        start(&mut threads, key("active-0", "next")),
+        Err("Wait for this reply or stop it first.")
+    ));
+    assert!(matches!(
+        start(&mut threads, key("completed-0", "old")),
+        Err("This request has already been submitted.")
+    ));
+    assert!(matches!(
+        start(&mut threads, key("completed-0", "next")),
+        Err("64 chats are already running. Stop a reply or wait for one to finish.")
+    ));
+    assert!(threads.resume(&key("completed-0", "old"), 0).is_some());
+    let stopped = key("active-0", "running");
+    let mut first = threads.resume(&stopped, 0).unwrap();
+    first.stop(&stopped).await;
+    first.next().await.unwrap();
+    let _accepted = start(&mut threads, key("completed-0", "next")).unwrap();
+    assert!(threads.resume(&key("completed-0", "old"), 0).is_none());
+    assert!(threads.resume(&key("completed-1", "old"), 0).is_some());
+    threads.shutdown().await;
+}
+
+#[tokio::test]
+async fn simultaneous_chats_keep_reviews_steering_and_stop_independent() {
+    timeout(Duration::from_secs(2), async {
+        let (mut threads, tx, mut input) = running();
+        let (other_tx, mut other_input) = another_turn(&mut threads);
+        let a = key("chat", "turn");
+        let b = key("other", "turn");
+        let mut first = threads.resume(&a, 0).unwrap();
+        let mut second = threads.resume(&b, 0).unwrap();
+        let first_review = review(&tx, 1);
+        let mut second_review = review(&other_tx, 1);
+        first.next().await.unwrap();
+        second.next().await.unwrap();
+        assert!(!threads.forget("chat"));
+        assert!(!threads.forget("other"));
+
+        first.stop(&b).await;
+        first.decide(&b, approval(1), Decision::Once).await;
+        assert!(
+            first
+                .steer(&b, "s".into(), "wrong chat".into())
+                .await
+                .is_err()
+        );
+        first.steer(&a, "s".into(), "A only".into()).await.unwrap();
+        assert_eq!(input.recv().await.unwrap().text, "A only");
+        assert!(other_input.try_recv().is_err());
+        first.decide(&a, approval(1), Decision::Once).await;
+        assert!(first_review.await.unwrap());
+        resolved(&mut first, approval(1), true).await;
+        assert!(second_review.try_recv().is_err());
+
+        first.stop(&a).await;
+        assert!(matches!(
+            &*first.next().await.unwrap(),
+            TurnEvent::Stopped { .. }
+        ));
+        assert!(threads.busy());
+        assert!(threads.forget("chat"));
+        assert!(threads.resume(&a, 0).is_none());
+        assert_eq!(second.status().approval, Some(approval(1)));
+        // B still admits input and can resolve its own outstanding request.
+        second.steer(&b, "s".into(), "B only".into()).await.unwrap();
+        assert_eq!(other_input.recv().await.unwrap().text, "B only");
+        second.decide(&b, approval(1), Decision::Deny).await;
+        assert!(!second_review.await.unwrap());
+        resolved(&mut second, approval(1), false).await;
+        threads.shutdown().await;
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn reconnect_keeps_each_cursor_review_and_follow_up_writer_separate() {
+    let (mut threads, tx, _) = running();
+    let (other_tx, _) = another_turn(&mut threads);
+    let a = key("chat", "turn");
+    let b = key("other", "turn");
+    let mut first = threads.resume(&a, 0).unwrap();
+    let mut second = threads.resume(&b, 0).unwrap();
+    let old_a_writer = first.follow_up_writer();
+    let b_writer = second.follow_up_writer();
+    old_a_writer.remember(&a, "A draft".into(), None);
+    b_writer.remember(&b, "B draft".into(), None);
+    let a_review = review(&tx, 1);
+    let b_review = review(&other_tx, 2);
+    let a_event = first.next().await.unwrap();
+    let b_event = second.next().await.unwrap();
+    drop((first, second));
+
+    let a_replay = threads.resume(&a, 1).unwrap();
+    let mut b_replay = threads.resume(&b, 0).unwrap();
+    assert_eq!(a_replay.status().approval, Some(approval(1)));
+    assert_eq!(b_replay.status().approval, Some(approval(2)));
+    assert!(Arc::ptr_eq(&b_event, &b_replay.next().await.unwrap()));
+    assert!(Arc::ptr_eq(
+        &a_event,
+        &threads.resume(&a, 0).unwrap().next().await.unwrap()
+    ));
+    let new_a_writer = a_replay.follow_up_writer();
+    old_a_writer.remember(&a, "stale A".into(), None);
+    b_writer.remember(&b, "current B".into(), None);
+    assert_eq!(a_replay.restore().follow_up, "A draft");
+    assert_eq!(b_replay.restore().follow_up, "current B");
+    new_a_writer.remember(&a, "current A".into(), None);
+    assert_eq!(a_replay.restore().follow_up, "current A");
+    assert_eq!(b_replay.restore().follow_up, "current B");
+    threads.shutdown().await;
+    assert!(!a_review.await.unwrap());
+    assert!(!b_review.await.unwrap());
+}
+
+#[tokio::test]
+async fn shutting_down_or_dropping_the_registry_cleans_up_every_chat() {
+    for graceful in [true, false] {
+        let (mut threads, tx, _) = running();
+        let (other_tx, _) = another_turn(&mut threads);
+        let mut first = threads.resume(&key("chat", "turn"), 0).unwrap();
+        let mut second = threads.resume(&key("other", "turn"), 0).unwrap();
+        let a_review = review(&tx, 1);
+        let b_review = review(&other_tx, 1);
+        first.next().await.unwrap();
+        second.next().await.unwrap();
+        if graceful {
+            timeout(Duration::from_secs(2), threads.shutdown())
+                .await
+                .unwrap();
+            assert!(!threads.busy());
+            assert!(threads.resume(&key("chat", "turn"), 0).is_none());
+            assert!(threads.resume(&key("other", "turn"), 0).is_none());
+        }
+        drop(threads);
+        timeout(Duration::from_secs(2), async {
+            tx.closed().await;
+            other_tx.closed().await;
+        })
+        .await
+        .unwrap();
+        if graceful {
+            assert_eq!(a_review.await, Ok(false));
+            assert_eq!(b_review.await, Ok(false));
+            resolved(&mut first, approval(1), false).await;
+            resolved(&mut second, approval(1), false).await;
+            assert!(matches!(
+                &*first.next().await.unwrap(),
+                TurnEvent::Stopped { .. }
+            ));
+            assert!(matches!(
+                &*second.next().await.unwrap(),
+                TurnEvent::Stopped { .. }
+            ));
+        } else {
+            assert!(a_review.await.is_err());
+            assert!(b_review.await.is_err());
+        }
+        assert!(first.next().await.is_none());
+        assert!(second.next().await.is_none());
+    }
 }
 
 fn review(tx: &mpsc::Sender<Activity>, step: u32) -> oneshot::Receiver<bool> {
@@ -351,11 +580,8 @@ async fn reconnect_only_answers_the_question_this_subscription_has_seen() {
 async fn disabling_review_resolves_pending_and_future_questions_until_restart() {
     timeout(Duration::from_secs(2), async {
         let (mut first, tx, _) = running();
-        let (mut second, _, _) = running();
-        second.shutdown().await;
-        second.approval_mode = first.approval_mode.clone();
         let (other_tx, _) = scripted_turn(
-            &mut second,
+            &mut first,
             TurnInput {
                 thread: "other".into(),
                 id: "turn".into(),
@@ -367,7 +593,7 @@ async fn disabling_review_resolves_pending_and_future_questions_until_restart() 
         let other = key("other", "turn");
         let mut window = first.resume(&turn, 0).unwrap();
         let mut observer = first.approval_mode();
-        let mut other_window = second.resume(&other, 0).unwrap();
+        let mut other_window = first.resume(&other, 0).unwrap();
         let decision = review(&tx, 1);
         let other_decision = review(&other_tx, 1);
         window.next().await.unwrap();
@@ -394,7 +620,6 @@ async fn disabling_review_resolves_pending_and_future_questions_until_restart() 
         assert_eq!(other_window.status().approval, None);
         // Mode belongs to the application registry, not a turn or socket.
         first.shutdown().await;
-        second.shutdown().await;
         assert!(*first.approval_mode().borrow());
         assert!(!*Threads::default().approval_mode().borrow());
     })
@@ -531,7 +756,12 @@ async fn losing_the_task_cannot_strand_a_window_on_an_unanswerable_review() {
     let mut window = threads.resume(&turn, 0).unwrap();
     let decision = review(&tx, 1);
     window.next().await.unwrap();
-    threads.latest.as_ref().unwrap().task.abort();
+    threads.entries["chat"]
+        .latest
+        .as_ref()
+        .unwrap()
+        .task
+        .abort();
     timeout(Duration::from_secs(2), tx.closed()).await.unwrap();
     assert!(decision.await.is_err());
     assert!(window.next().await.is_none());

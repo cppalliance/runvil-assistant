@@ -131,14 +131,14 @@ async function provider(t) {
     announce(message, ...scripts) { progress = message; commands = scripts; },
     pause() { pauseNext = true; },
     fail(status = 400, detail = "") { failNext = { status, detail }; },
-    preview(content) {
+    preview(content, exchange = exchanges.at(-1)) {
       const chunk = { choices: [{ index: 0, delta: { content }, finish_reason: null }] };
-      exchanges.at(-1).res.write("data: " + JSON.stringify(chunk) + "\n\n");
+      exchange.res.write("data: " + JSON.stringify(chunk) + "\n\n");
     },
-    finish(content = " <world>", tokens, reason = "stop") {
+    finish(content = " <world>", tokens, reason = "stop", exchange = exchanges.at(-1)) {
       const end = { choices: [{ index: 0, delta: { content }, finish_reason: reason }] };
       if (tokens) end.usage = { prompt_tokens: tokens - 50, completion_tokens: 50, total_tokens: tokens };
-      exchanges.at(-1).res.end("data: " + JSON.stringify(end) + "\n\ndata: [DONE]\n\n");
+      exchange.res.end("data: " + JSON.stringify(end) + "\n\ndata: [DONE]\n\n");
     },
   };
 }

@@ -1,12 +1,13 @@
 //! Authenticate a window and relay events. Losing a socket only drops its subscription.
 
+use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::Duration;
 
 use assistant_chat::{Catalog, Question};
 use assistant_protocol::{
-    ApprovalKey, Attachment, Command, Hello, PendingMessages, ServerEvent as Event, TurnEvent,
-    TurnInput,
+    ApprovalKey, Attachment, Command, Hello, MAX_RECOVERED_CHATS, PendingMessages, Recovery,
+    ServerEvent as Event, TurnEvent, TurnInput, TurnKey, TurnNotification,
 };
 use assistant_threads::{FollowUpWriter, Subscription, Threads};
 use axum::extract::ws::{Message, WebSocket};
@@ -52,21 +53,33 @@ async fn authenticate(socket: &mut WebSocket, token: &str) -> Option<Hello> {
     let Message::Text(value) = hello else {
         return None;
     };
-    if value.len() > 2048 {
+    // 64 recovery records, including maximally escaped 64-byte identities.
+    if value.len() > 64 * 1024 {
         return None;
     }
     let hello: Hello = serde_json::from_str(&value).ok()?;
-    if hello.token != token {
+    if hello.token != token || !valid_recovery(&hello) {
         return None;
     }
     Some(hello)
 }
 
+fn valid_key(key: &TurnKey) -> bool {
+    !key.id.is_empty() && key.id.len() <= 64 && !key.thread.is_empty() && key.thread.len() <= 64
+}
+
+fn valid_recovery(hello: &Hello) -> bool {
+    let mut threads = HashSet::new();
+    hello.recover.len() <= MAX_RECOVERED_CHATS
+        && hello
+            .recover
+            .iter()
+            .all(|item| valid_key(&item.key) && threads.insert(item.key.thread.as_str()))
+}
+
 async fn ready(
     socket: &mut WebSocket,
     updates: &mut Updates,
-    active: Option<&Subscription>,
-    restore: bool,
     approval_mode: &mut watch::Receiver<bool>,
 ) -> Option<()> {
     let (models, providers) = time::timeout(Duration::from_secs(3), async {
@@ -76,17 +89,11 @@ async fn ready(
     .unwrap_or_default();
     let (drafts, projects) = updates.initial();
     let unsaved = *updates.failure.borrow_and_update();
-    let (resume, restore) = active
-        .filter(|_| restore)
-        .map(Subscription::restore_with_status)
-        .unzip();
     let approvals_disabled = *approval_mode.borrow_and_update();
     send(
         socket,
         &Event::Ready {
             approvals_disabled,
-            resume: resume.or_else(|| active.map(Subscription::status)),
-            restore,
             models,
             providers,
             drafts,
@@ -97,11 +104,21 @@ async fn ready(
     .await
 }
 
-// Claim the composer under the same lock as admission or recovery. An older
-// socket must never take over after a newer one has obtained its snapshot.
-fn join(turn: Subscription) -> (Subscription, FollowUpWriter) {
+// The writer survives terminal delivery so late composer edits remain recoverable.
+// Claim it under the registry lock; an older socket cannot reclaim a newer lease.
+struct Joined {
+    key: TurnKey,
+    active: Option<Subscription>,
+    writer: FollowUpWriter,
+}
+
+fn join(key: TurnKey, turn: Subscription) -> Joined {
     let writer = turn.follow_up_writer();
-    (turn, writer)
+    Joined {
+        key,
+        active: Some(turn),
+        writer,
+    }
 }
 
 async fn admit(
@@ -109,7 +126,7 @@ async fn admit(
     inbox: &Inbox,
     input: TurnInput,
     remaining: PendingMessages,
-) -> Result<(Subscription, FollowUpWriter), &'static str> {
+) -> Result<Joined, &'static str> {
     // Prepare the potentially large copies outside the admission lock.
     // Keep the submitted input intact for reload.
     let model = inbox
@@ -142,18 +159,50 @@ async fn admit(
             .ok_or("Project unavailable. Reopen the folder and try again.")?;
         question = question.with_project(folder);
     }
-    threads.start(input, model, question, remaining).map(join)
+    let key = TurnKey {
+        thread: input.thread.clone(),
+        id: input.id.clone(),
+    };
+    threads
+        .start(input, model, question, remaining)
+        .map(|turn| join(key, turn))
 }
 
-async fn reject(socket: &mut WebSocket, id: String, message: &str) -> Option<()> {
-    send(
-        socket,
-        &TurnEvent::Failed {
-            id,
-            message: message.into(),
-        },
-    )
-    .await
+async fn reject(socket: &mut WebSocket, key: &TurnKey, message: &str) -> Option<()> {
+    let event = TurnEvent::Failed {
+        id: key.id.clone(),
+        message: message.into(),
+    };
+    send(socket, &TurnNotification::Turn { key, event: &event }).await
+}
+
+async fn restore_turns(
+    socket: &mut WebSocket,
+    recovered: Vec<(Recovery, Option<Joined>)>,
+) -> Option<VecDeque<Joined>> {
+    let mut joined = VecDeque::new();
+    // Every recovery result precedes replay, letting the window finish rebuilding
+    // its chats before any terminal event can submit a queued follow-up.
+    for (request, turn) in recovered {
+        let active = turn.as_ref().and_then(|turn| turn.active.as_ref());
+        let (resume, restore) = active
+            .filter(|_| request.restore && request.seen == 0)
+            .map(Subscription::restore_with_status)
+            .unzip();
+        send(
+            socket,
+            &Event::Resumed {
+                key: request.key,
+                resume: resume.or_else(|| active.map(Subscription::status)),
+                restore,
+            },
+        )
+        .await?;
+        if let Some(turn) = turn {
+            joined.push_back(turn);
+        }
+    }
+    Some(joined)
 }
 
 async fn session(
@@ -165,26 +214,28 @@ async fn session(
 ) -> Option<()> {
     let hello = authenticate(socket, &token).await?;
     updates.claim_drafts();
-    let (mut active, mut writer) = if let Some(key) = &hello.recover {
-        chats.lock().await.resume(key, hello.seen).map(join).unzip()
-    } else {
-        (None, None)
+    let recovered = {
+        let threads = chats.lock().await;
+        hello
+            .recover
+            .into_iter()
+            .map(|request| {
+                let turn = threads
+                    .resume(&request.key, request.seen)
+                    .map(|turn| join(request.key.clone(), turn));
+                (request, turn)
+            })
+            .collect::<Vec<_>>()
     };
     let mut approval_mode = chats.lock().await.approval_mode();
-    ready(
-        socket,
-        &mut updates,
-        active.as_ref(),
-        hello.restore && hello.seen == 0,
-        &mut approval_mode,
-    )
-    .await?;
+    ready(socket, &mut updates, &mut approval_mode).await?;
+    let mut joined = restore_turns(socket, recovered).await?;
     let mut inbox = Inbox::new(updates, catalog);
     loop {
-        let next = next_command(socket, &mut inbox, &mut active, &mut approval_mode).await?;
+        let next = next_command(socket, &mut inbox, &mut joined, &mut approval_mode).await?;
         if let Command::RememberFollowUp { key, text, queue } = next {
-            if let Some(writer) = &writer {
-                writer.remember(&key, text, queue);
+            if let Some(turn) = joined.iter().find(|turn| turn.key == key) {
+                turn.writer.remember(&key, text, queue);
             }
             continue;
         }
@@ -215,6 +266,9 @@ async fn session(
                 let mut threads = chats.lock().await;
                 inbox.updates.delete(&thread, || threads.forget(&thread))
             };
+            if removed {
+                joined.retain(|turn| turn.key.thread != thread);
+            }
             send(socket, &Event::Deletion { thread, removed }).await?;
             continue;
         }
@@ -223,64 +277,76 @@ async fn session(
             Command::AskQueued { input, remaining } => (input, remaining),
             _ => continue,
         };
-        if input.id.is_empty()
-            || input.id.len() > 64
-            || input.thread.is_empty()
-            || input.thread.len() > 64
-        {
+        let key = TurnKey {
+            thread: input.thread.clone(),
+            id: input.id.clone(),
+        };
+        if !valid_key(&key) {
             return None;
         }
-        if active.is_some() {
-            reject(socket, input.id, "Wait for this reply or stop it first.").await?;
+        if joined
+            .iter()
+            .any(|turn| turn.key.thread == key.thread && turn.active.is_some())
+        {
+            reject(socket, &key, "Wait for this reply or stop it first.").await?;
             continue;
         }
-        let id = input.id.clone();
         match admit(&chats, &inbox, input, remaining).await {
-            Ok((turn, editor)) => {
-                writer = Some(editor);
-                active = Some(turn);
+            Ok(turn) => {
+                joined.retain(|old| old.key.thread != key.thread);
+                joined.push_back(turn);
             }
-            Err(reason) => reject(socket, id, reason).await?,
+            Err(reason) => reject(socket, &key, reason).await?,
         }
     }
+}
+
+// Each next() is cancellation-safe. Borrow subscriptions only while polling;
+// rotating after delivery prevents one replay from starving another chat.
+async fn next_turn(joined: &mut VecDeque<Joined>) -> (usize, Option<Arc<TurnEvent>>) {
+    let waits = joined
+        .iter_mut()
+        .enumerate()
+        .filter_map(|(index, turn)| {
+            turn.active
+                .as_mut()
+                .map(|active| Box::pin(async move { (index, active.next().await) }))
+        })
+        .collect::<Vec<_>>();
+    if waits.is_empty() {
+        return std::future::pending().await;
+    }
+    futures_util::future::select_all(waits).await.0
 }
 
 // Relay public activity until the window needs a workspace operation.
 async fn next_command(
     socket: &mut WebSocket,
     inbox: &mut Inbox,
-    active: &mut Option<Subscription>,
+    joined: &mut VecDeque<Joined>,
     approval_mode: &mut watch::Receiver<bool>,
 ) -> Option<Command> {
     loop {
-        let incoming = if let Some(turn) = active.as_mut() {
-            tokio::select! {
-                changed = approval_mode.changed() => {
-                    changed.ok()?;
-                    let disabled = *approval_mode.borrow_and_update();
-                    send(socket, &Event::ApprovalMode { disabled }).await?;
-                    continue;
-                }
-                event = turn.next() => {
-                    let event = event?;
-                    send(socket, event.as_ref()).await?;
-                    if event.is_terminal() {
-                        *active = None;
-                    }
-                    continue;
-                }
-                incoming = inbox.next(socket) => incoming?,
+        let incoming = tokio::select! {
+            changed = approval_mode.changed() => {
+                changed.ok()?;
+                let disabled = *approval_mode.borrow_and_update();
+                send(socket, &Event::ApprovalMode { disabled }).await?;
+                continue;
             }
-        } else {
-            tokio::select! {
-                changed = approval_mode.changed() => {
-                    changed.ok()?;
-                    let disabled = *approval_mode.borrow_and_update();
-                    send(socket, &Event::ApprovalMode { disabled }).await?;
-                    continue;
+            (index, event) = next_turn(joined) => {
+                let mut turn = joined.remove(index)?;
+                if let Some(event) = event {
+                    send(socket, &TurnNotification::Turn { key: &turn.key, event: &event }).await?;
+                    if event.is_terminal() { turn.active = None; }
+                } else {
+                    reject(socket, &turn.key, "This turn is no longer available.").await?;
+                    turn.active = None;
                 }
-                incoming = inbox.next(socket) => incoming?,
+                joined.push_back(turn);
+                continue;
             }
+            incoming = inbox.next(socket) => incoming?,
         };
         let next = match incoming {
             Incoming::Notify(event) => {
@@ -290,10 +356,14 @@ async fn next_command(
             Incoming::Command(command) => command,
         };
         if let Command::Steer { key, request, text } = next {
-            if key.id.len() > 64 || key.thread.len() > 64 || request.len() > 64 {
+            if !valid_key(&key) || request.len() > 64 {
                 return None;
             }
-            let result = match active.as_ref() {
+            let result = match joined
+                .iter()
+                .find(|turn| turn.key == key)
+                .and_then(|turn| turn.active.as_ref())
+            {
                 Some(turn) => turn.steer(&key, request.clone(), text).await,
                 None => Err("This turn has ended."),
             };
@@ -301,7 +371,7 @@ async fn next_command(
                 send(
                     socket,
                     &Event::SteerRejected {
-                        id: key.id,
+                        key,
                         request,
                         message: message.into(),
                     },
@@ -311,7 +381,11 @@ async fn next_command(
             continue;
         }
         if let Command::Stop { key } = next {
-            if let Some(turn) = active.as_ref() {
+            if let Some(turn) = joined
+                .iter()
+                .find(|turn| turn.key == key)
+                .and_then(|turn| turn.active.as_ref())
+            {
                 turn.stop(&key).await;
             }
             continue;
@@ -323,7 +397,11 @@ async fn next_command(
             decision,
         } = next
         {
-            if let Some(turn) = active.as_ref() {
+            if let Some(turn) = joined
+                .iter()
+                .find(|turn| turn.key == key)
+                .and_then(|turn| turn.active.as_ref())
+            {
                 turn.decide(&key, ApprovalKey { step, request }, decision)
                     .await;
             }
@@ -337,7 +415,6 @@ async fn next_command(
 mod tests {
     use super::*;
     use crate::drafts::{self, Storage};
-    use assistant_protocol::TurnKey;
     use std::task::{Context, Waker};
 
     #[test]
@@ -386,7 +463,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn busy_delete_retry_after_a_lost_reply_keeps_the_other_edit_and_selection() {
+    async fn delete_retry_during_another_turn_keeps_the_other_edit_and_selection() {
         let dir = tempfile::tempdir().unwrap();
         let (first, writer) = drafts::start(Storage::Directory(dir.path().into())).await;
         let removed = uuid::Uuid::new_v4().to_string();
@@ -413,13 +490,13 @@ mod tests {
             id: "unrelated".into(),
             ..TurnInput::default()
         };
-        let (mut active, _) = admit(&chats, &inbox, input, PendingMessages::default())
+        let mut joined = admit(&chats, &inbox, input, PendingMessages::default())
             .await
             .unwrap();
         // No yield on this single-thread runtime until after the retry. The
         // new turn is busy, then its empty question fails without a provider.
         assert!(chats.try_lock().unwrap().busy());
-        assert!(!delete(&inbox.updates));
+        assert!(delete(&inbox.updates));
         let expected = {
             // A full draft save can progress even while admission is locked.
             let _guard = chats.try_lock().unwrap();
@@ -435,7 +512,7 @@ mod tests {
             serde_json::to_value(saved).unwrap()
         };
         assert!(matches!(
-            &*active.next().await.unwrap(),
+            &*joined.active.as_mut().unwrap().next().await.unwrap(),
             TurnEvent::Failed { .. }
         ));
         assert!(delete(&inbox.updates));

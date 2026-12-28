@@ -10,6 +10,7 @@ const { FollowUps } = await loadSource("follow-ups.ts");
 const key = { thread: crypto.randomUUID(), id: crypto.randomUUID() };
 const stop = { kind: "stop", key };
 const save = { kind: "rememberFollowUp", key, text: "", queue: [] };
+function receive(controller, event, turnKey = key) { controller.receive({ kind: "turn", key: { ...turnKey, id: event.id }, event }); }
 const resume = through => ({ id: key.id, approval: null, steering: null, through });
 
 beforeEach(t => {
@@ -29,35 +30,42 @@ beforeEach(t => {
 
 // Start each window at Ready, just before the restored chat is selected.
 function open(turnKey = key, through = 0) {
-  const workspace = { online: true };
+  const workspace = { online: true, chats: [] };
   const sent = [];
   const controller = turnController(workspace, {
-    addChat: draft => ({ ...draft, queue: new FollowUps(), history: { record() {} }, body: { append() {} } }),
+    addChat: draft => {
+      const existing = workspace.chats.find(chat => chat.id === draft.id);
+      if (existing) return existing;
+      const chat = { ...draft, queue: new FollowUps(), history: { record() {} }, body: { append() {} } };
+      workspace.chats.push(chat);
+      return chat;
+    },
     transmit(command) { sent.push(command); return true; },
     prompt: { focus() {} }, refresh() {}, shouldFollow: () => false, restorePrompt: () => false, retractRetryDraft() {},
   });
   const input = { ...turnKey, prompt: "Check", model: "test", effort: null, project: null,
     mcp: null, instructions: null, files: [], quotes: [] };
-  workspace.active = controller.ready({
+  workspace.active = controller.resumed({
+    key: turnKey,
     restore: { input, followUp: "", queue: [], steering: null, elapsedMs: 50 },
     resume: { ...resume(through), id: turnKey.id },
   });
-  return { controller, sent };
+  return { controller, sent, workspace };
 }
 
 test("Stop retries once after the replay boundary and a second loss enables manual Stop", () => {
   const { controller, sent } = open();
   controller.stopTurn();
   controller.disconnected();
-  controller.ready({ resume: resume(1) });
-  controller.receive({ kind: "preview", id: key.id, text: "Partial" });
-  controller.receive({ kind: "blocked", id: "stale", reason: "Old turn" });
-  assert.deepEqual(controller.recovery(true), { recover: key, seen: 0, restore: false });
+  controller.resumed({ key,  resume: resume(1) });
+  receive(controller, { kind: "preview", id: key.id, text: "Partial" });
+  receive(controller, { kind: "blocked", id: "stale", reason: "Old turn" });
+  assert.deepEqual(controller.recovery(true), { recover: [{ key, seen: 0, restore: false }] });
   assert.deepEqual(sent, [stop, save]);
-  controller.receive({ kind: "blocked", id: key.id, reason: "Skipped" });
+  receive(controller, { kind: "blocked", id: key.id, reason: "Skipped" });
   assert.deepEqual(sent, [stop, save, stop]);
   controller.disconnected();
-  controller.ready({ resume: resume(1) });
+  controller.resumed({ key,  resume: resume(1) });
   assert.deepEqual(sent, [stop, save, stop, save]);
   controller.stopTurn();
   assert.deepEqual(sent, [stop, save, stop, save, stop]);
@@ -67,8 +75,8 @@ test("a terminal replay cancels the retry without another submission", () => {
   const { controller, sent } = open();
   controller.stopTurn();
   controller.disconnected();
-  controller.ready({ resume: resume(1) });
-  controller.receive({ kind: "stopped", id: key.id });
+  controller.resumed({ key,  resume: resume(1) });
+  receive(controller, { kind: "stopped", id: key.id });
   assert.equal(controller.current, undefined);
   assert.deepEqual(sent, [stop, save]);
 });
@@ -79,7 +87,7 @@ test("a reloaded Stop is spent once for the exact chat and turn", () => {
   assert.deepEqual(open({ ...key, id: crypto.randomUUID() }).sent, []);
   const { controller, sent } = open(key, 1);
   assert.deepEqual(sent, []);
-  controller.receive({ kind: "blocked", id: key.id, reason: "Skipped" });
+  receive(controller, { kind: "blocked", id: key.id, reason: "Skipped" });
   assert.deepEqual(sent, [stop]);
   assert.deepEqual(open().sent, []);
 });
@@ -96,23 +104,54 @@ test("a read-only retry marker leaves manual Stop available after reload", () =>
 
 test("progress is provisional and a decision includes the exact granular request", () => {
   const { controller, sent } = open();
-  controller.receive({ kind: "toolStarted", id: key.id, step: 1, name: "Unfamiliar" });
-  controller.receive({ kind: "toolProgress", id: key.id, step: 1, text: "Preparing" });
-  assert.equal(controller.recovery(true).seen, 1);
-  controller.receive({ kind: "permission", id: key.id, step: 1, request: 2, action: "Publish", target: "draft", details: [], automatic: false });
+  receive(controller, { kind: "toolStarted", id: key.id, step: 1, name: "Unfamiliar" });
+  receive(controller, { kind: "toolProgress", id: key.id, step: 1, text: "Preparing" });
+  assert.equal(controller.recovery(true).recover[0].seen, 1);
+  receive(controller, { kind: "permission", id: key.id, step: 1, request: 2, action: "Publish", target: "draft", details: [], automatic: false });
   const question = controller.current.view.activity.question;
   assert.equal(question.decide("once"), true);
   assert.deepEqual(sent.at(-1), { kind: "decide", key, step: 1, request: 2, decision: "once" });
-  assert.equal(controller.recovery(true).seen, 2);
+  assert.equal(controller.recovery(true).recover[0].seen, 2);
 });
 
 test("replay offers only the server's exact outstanding question", () => {
   const { controller } = open(key, 3);
-  controller.ready({ resume: { ...resume(3), approval: { step: 1, request: 2 } } });
-  controller.receive({ kind: "toolStarted", id: key.id, step: 1, name: "Unknown" });
+  controller.resumed({ key,  resume: { ...resume(3), approval: { step: 1, request: 2 } } });
+  receive(controller, { kind: "toolStarted", id: key.id, step: 1, name: "Unknown" });
   const request = { kind: "permission", id: key.id, step: 1, action: "Invoke", target: "target", details: [], automatic: false };
-  controller.receive({ ...request, request: 1 });
+  receive(controller, { ...request, request: 1 });
   assert.equal(controller.current.view.activity.question.decide, undefined);
-  controller.receive({ ...request, request: 2 });
+  receive(controller, { ...request, request: 2 });
   assert.equal(typeof controller.current.view.activity.question.decide, "function");
+});
+
+
+test("same turn id in separate chats keeps decisions, Stop, and replay cursors independent", () => {
+  const { controller, sent, workspace } = open();
+  const first = workspace.active;
+  const secondKey = { ...key, thread: crypto.randomUUID() };
+  const second = controller.resumed({ key: secondKey, resume: resume(0), restore: {
+    input: { ...secondKey, prompt: "Other chat", model: "test", effort: null, project: null, mcp: null, instructions: null, files: [], quotes: [] },
+    followUp: "B draft", queue: [], steering: null, elapsedMs: 0,
+  } });
+  for (const turnKey of [key, secondKey]) {
+    receive(controller, { kind: "toolStarted", id: key.id, step: 1, name: "Unknown" }, turnKey);
+    receive(controller, { kind: "permission", id: key.id, step: 1, request: 1, action: "Invoke", target: turnKey.thread, details: [], automatic: false }, turnKey);
+  }
+  const a = controller.current;
+  assert.equal(a.chat, first);
+  workspace.active = second;
+  const b = controller.current;
+  assert.notEqual(a, b);
+  assert.equal(a.view.activity.question.decide("once"), false);
+  assert.equal(b.view.activity.question.decide("deny"), true);
+  assert.deepEqual(sent.at(-1).key, secondKey);
+  workspace.active = first;
+  controller.stopTurn();
+  assert.deepEqual(sent.at(-1), stop);
+  receive(controller, { kind: "stopped", id: key.id });
+  workspace.active = second;
+  assert.equal(controller.current, b);
+  assert.deepEqual(controller.recovery(true), { recover: [{ key: secondKey, seen: 2, restore: false }] });
+  assert.equal(second.text, "B draft");
 });

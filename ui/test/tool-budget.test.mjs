@@ -12,7 +12,8 @@ test("keep successful calls, stop after twelve tool errors and restore tools nex
   await page.routeWebSocket("**/socket", socket => {
     const server = socket.connectToServer();
     server.onMessage(frame => {
-      const event = JSON.parse(frame);
+      const wire = JSON.parse(frame);
+      const event = wire.kind === "turn" ? wire.event : wire;
       if (event.step >= 12) steps.push([event.kind, event.step]);
       socket.send(frame);
     });

@@ -27,7 +27,8 @@ test("deleting one of two identical legacy drafts survives a lost reply and relo
       if (command.kind === "remember" && deletes.length === 2) stale.resolve(ids(command.drafts));
     });
     server.onMessage(frame => {
-      const event = JSON.parse(frame);
+      const wire = JSON.parse(frame);
+      const event = wire.kind === "turn" ? wire.event : wire;
       if (event.kind === "ready") snapshots.push(ids(event.drafts));
       if (event.kind === "deletion") {
         replies.push([event.thread, event.removed]);
@@ -76,7 +77,7 @@ test("the first Send and a stale draft restore as one chat", desktopTest, async 
   await writeFile(join(profile, "state", "drafts.json"), JSON.stringify({ items: [draft], selected: 0 }));
   const { page, close } = await launch();
   const asks = [];
-  let restored;
+  let restored, draftIds;
   await page.routeWebSocket("**/socket", client => {
     const server = client.connectToServer();
     client.onMessage(frame => {
@@ -86,9 +87,11 @@ test("the first Send and a stale draft restore as one chat", desktopTest, async 
       server.send(frame);
     });
     server.onMessage(frame => {
-      const event = JSON.parse(frame);
-      if (event.kind === "ready" && event.restore) {
-        restored = [event.restore.input.thread, ...event.drafts.items.map(item => item.id)];
+      const wire = JSON.parse(frame);
+      const event = wire.kind === "turn" ? wire.event : wire;
+      if (event.kind === "ready") draftIds = event.drafts.items.map(item => item.id);
+      if (event.kind === "resumed" && event.restore) {
+        restored = [event.restore.input.thread, ...draftIds];
       }
       client.send(frame);
     });
