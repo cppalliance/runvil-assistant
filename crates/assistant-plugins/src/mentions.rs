@@ -32,8 +32,7 @@ impl Project {
     pub async fn mention_files(&self, query: &str) -> Result<Vec<String>, &'static str> {
         let absolute = query.starts_with("/project/");
         let query = query.strip_prefix("./").unwrap_or(query);
-        if query.is_empty() || query.contains(['*', '\\', ':']) || !crate::operation::visible(query)
-        {
+        if query.is_empty() || query.contains(['*', '\\', ':']) || !crate::visible(query) {
             return Ok(Vec::new());
         }
         if query.len() > 256 {

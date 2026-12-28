@@ -52,19 +52,19 @@ async function intercept(page, project, secrets, item) {
         const command = i ? { kind: "askQueued", input: input(key, i), remaining: { text: draft, queue: queued.slice(1) } }
           : { kind: "ask", ...input(key, i) };
         if (permit !== "ask" || i !== gen || i > 1 || !key.id || key.thread !== item.id
-          || (i && (events[0].length !== 5 || key.thread !== keys[0].thread || key.id === keys[0].id))
+          || (i && (events[0].length !== 7 || key.thread !== keys[0].thread || key.id === keys[0].id))
           || !same(m, command)) return block("Unexpected submission blocked");
         keys.push(key);
         permit = undefined;
       } else if (m.kind === "decide") {
         const i = decisions.length, decision = i ? "deny" : "once";
-        if (restored !== gen || gen !== i+1 || replay !== 2 || i >= 2 || permit !== decision || events[i].length !== 2
-          || !same(m, { kind: "decide", key: keys[i], step: 1, decision })) return block("Unexpected decision blocked");
+        if (restored !== gen || gen !== i+1 || replay !== 3 || i >= 2 || permit !== decision || events[i].length !== 3
+          || !same(m, { kind: "decide", key: keys[i], step: 1, request: 1, decision })) return block("Unexpected decision blocked");
         decisions.push(decision);
         permit = undefined;
       } else if (m.kind === "rememberFollowUp") {
         if (!keys.length || !same(m.key, keys.at(-1))) return block("Unexpected follow-up owner");
-        if (!gen && events[0].length === 2 && queued.length < 2) {
+        if (!gen && events[0].length === 3 && queued.length < 2) {
           const text = queued.length ? tail : prompts[1];
           if (!blankSeen && m.text === blank && m.queue === null) {
             blankSeen = true;
@@ -109,7 +109,7 @@ async function intercept(page, project, secrets, item) {
         if (!joined || ready || e.unsaved || !validDrafts(e.drafts) || (!gen && (e.resume || e.restore))) return block("Unexpected Ready");
         if (gen) {
           const r = e.restore, i = gen - 1;
-          if (!keys[i] || !same(e.resume, { id: keys[i].id, through: 2, approval: 1, steering: null })
+          if (!keys[i] || !same(e.resume, { id: keys[i].id, through: 3, approval: { step: 1, request: 1 }, steering: null })
             || !same(r?.input, input(keys[i], i)) || !same(r.queue, queued.slice(i)) || r.followUp !== draft
             || r.steering !== null || !Number.isInteger(r.elapsedMs) || r.elapsedMs < 0) {
             return block("Restored review, prompt or queue changed");
@@ -118,19 +118,20 @@ async function intercept(page, project, secrets, item) {
         }
         ready = true;
       } else if (e.step !== undefined || ["update", "answer", "failed", "stopped", "steered", "steerRejected"].includes(e.kind)) {
-        if (gen && replay < 2) {
+        if (gen && replay < 3) {
           if (restored !== gen || !same(e, events[gen-1][replay])) return block("Unexpected replay");
-          if (++replay === 2) completed++;
+          if (++replay === 3) completed++;
           return client.send(frame);
         }
         const i = keys.length - 1, turn = events[i];
-        const kinds = i ? ["update", "read", "output", "answer"] : ["update", "read", "toolStarted", "output", "answer"];
+        const kinds = i ? ["update", "toolStarted", "permission", "permissionResolved", "output", "answer"]
+          : ["update", "toolStarted", "permission", "permissionResolved", "started", "output", "answer"];
         if (!keys[i] || e.id !== keys[i].id || e.kind !== kinds[turn.length] || (e.step !== undefined && e.step !== 1)
-          || (turn.length >= 2 && (!decisions[i] || !gen))) return block("Unexpected tool or outcome");
-        if (e.kind === "read" && !same(e, { kind: "read", id: keys[i].id, step: 1,
-          automatic: false, project: project.name, ...ranges[i] })) return block("Unexpected Read scope");
+          || (turn.length >= 3 && (!decisions[i] || !gen))) return block("Unexpected tool or outcome");
+        if (e.kind === "permission" && (e.request !== 1 || e.action !== "files.read"
+          || e.target !== ranges[i].path || e.automatic)) return block("Unexpected Read scope");
         if (e.kind === "output" && (e.outcome !== (i ? "declined" : "completed")
-          || e.text !== (i ? "The user declined this file read." : secrets[0]))) return block("Unexpected Read result");
+          || (!i && !e.text.includes(secrets[0])))) return block("Unexpected Read result");
         if (e.kind === "answer" && (e.partial !== false || !e.text.trim() || (!i && !e.text.includes(secrets[0])))) {
           return block("Missing final answer or approved line");
         }
@@ -148,7 +149,7 @@ async function intercept(page, project, secrets, item) {
     finish() {
       if (failure) throw failure;
       assert.ok(restored === 2 && completed === 2 && connections === 3 && keys.length === 2);
-      assert.deepEqual(events.map(turn => turn.length), [5, 4]);
+      assert.deepEqual(events.map(turn => turn.length), [7, 6]);
       assert.deepEqual(decisions, ["once", "deny"]);
     },
   };
@@ -170,7 +171,7 @@ test("reload after a queued submission recovers the pending tail on " + model, {
   await gate.guard(page.reload());
   await gate.guard(page.getByRole("button", { name: item.title, exact: true }).click());
   const editor = page.locator("#prompt"), rows = page.locator("#transcript article");
-  const card = page.getByRole("region", { name: "File read approval", exact: true });
+  const card = page.getByRole("region", { name: "Permission requested · Read", exact: true });
   const queue = page.getByRole("region", { name: "Queued messages" });
   const resume = queue.getByRole("button", { name: "Resume", exact: true });
   const selected = async () => {
@@ -182,8 +183,9 @@ test("reload after a queued submission recovers the pending tail on " + model, {
     await selected();
     assert.equal(await rows.count(), count);
     assert.equal(await card.count(), 1);
-    assert.equal(await card.locator("pre code").textContent(), ranges[i].path);
-    await card.getByText("Project Runvil · Read-only · Offset 1 · Limit 1").waitFor();
+    assert.equal(await card.locator("dd").nth(1).textContent(), ranges[i].path);
+    await card.getByText("files.read", { exact: true }).waitFor();
+    assert.equal(await card.locator("dd").last().textContent(), "1");
     assert.ok(await card.getByRole("button", { name: "Allow once", exact: true }).isEnabled());
   };
   for (const i of [0, 1]) {

@@ -3,10 +3,9 @@ import { test } from "node:test";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { loadSource } from "./load-source.mjs";
 
-const { describeTool } = await loadSource("tool-description.ts");
 const { conversationMarkdown, turnSource } = await loadSource("conversation-copy.ts");
 
-test("copied MCP labels retain their exact meaning after Markdown parsing", () => {
+test("copied plugin labels retain their exact meaning after Markdown parsing", () => {
   const row = {};
   const source = turnSource(row, "Choose a tool", [], []);
   const server = "team  demo";
@@ -17,8 +16,8 @@ test("copied MCP labels retain their exact meaning after Markdown parsing", () =
     ["Zoë [say](hi) </details> `", "failed"],
   ];
   const labels = calls.map(([tool, outcome], index) => {
-    const request = { kind: "mcp", id: "turn", step: index + 1, server, tool, arguments: args };
-    const description = describeTool(request, []);
+    const request = { kind: "permission", id: "turn", step: index + 1, request: 1, action: "invoke", target: args, details: [["Server", server]], automatic: false };
+    const description = { step: index + 1, tool, permissions: [{ request, approved: outcome !== "declined" }] };
     source.tool(description, outcome, null);
     return description.tool;
   });
@@ -32,7 +31,7 @@ test("copied MCP labels retain their exact meaning after Markdown parsing", () =
   assert.equal(items[2][0].value, "Failed ");
 });
 
-test("an uncertain MCP call keeps the title literal and its warning separate", () => {
+test("an uncertain plugin call keeps the title literal and its warning separate", () => {
   const row = {};
   const source = turnSource(row, "Stop", [], []);
   const title = 'Outcome unknown · demo · "send\\\\u0020\\\\u0020now"';

@@ -60,7 +60,7 @@ test("a collapsed section shows work and requests for approval in its chats", {
   await folder.getByRole("button", { name: "Start new chat in Runvil" }).click();
   await editor.fill("Approve a command");
   await chooseModel(page);
-  fixture.requestCommands("pwd");
+  fixture.requestCommands({ path: "/probe.txt" });
   await editor.press("Enter");
   await page.getByRole("button", { name: "Allow once" }).waitFor();
   await folder.getByRole("button", { name: "Collapse folder Runvil" }).click();

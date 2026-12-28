@@ -261,6 +261,7 @@
           </template>
           <label class="sr-only" for="prompt">Message</label>
           <textarea id="prompt" rows="2" placeholder="Work with Runvil" aria-keyshortcuts="Alt+M" autofocus></textarea>
+          <p role="status" id="approval-mode" class="approval-mode" hidden>Approvals disabled until restart</p>
           <div class="actions">
             <input type="file" id="source" multiple hidden aria-label="Files and images">
             <button type="button" class="icon" id="attach" aria-label="Attach files" title="Attach files and images">
@@ -385,7 +386,7 @@
     </template>
     <div id="mcp-menu" class="chat-menu" role="menu" aria-label="MCP servers" aria-describedby="mcp-explanation" popover tabindex="-1" autofocus>
       <h2>MCP server for the next message</h2>
-      <p id="mcp-explanation">When you send your next message, Runvil will contact the selected server and may start its configured local process. Runvil will share tool descriptions with the model. Each tool call still needs your approval.</p>
+      <p id="mcp-explanation">When you send your next message, Runvil will contact the selected server and may start its configured local process. Runvil will share tool descriptions with the model. Plugins decide which operations need permission. You can approve or deny each request.</p>
       <p role="status"></p>
       <div role="none"></div>
     </div>

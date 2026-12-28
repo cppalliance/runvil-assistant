@@ -4,7 +4,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
 import { session } from "./desktop.mjs";
 
-test("read the project-named attachment without approving a search of the project", {
+test("reject a project-named attachment and read its renamed copy with generic consent", {
   skip: process.platform !== "win32", timeout: 45000,
 }, async t => {
   const { profile, fixture, launch } = await session(t);
@@ -24,48 +24,31 @@ test("read the project-named attachment without approving a search of the projec
   });
   const same = file("project", "match in memory");
   const tool = name => fixture.exchanges.at(-1).tools.map(t => t.function).find(fn => fn.name === name);
-  const blocked = () => page.locator("article").last().getByText("Tool request blocked", { exact: true });
   await page.locator("#source").setInputFiles(same);
-  const badge = page.locator("#selected .on-request");
-  await badge.waitFor();
-  assert.match(await badge.getAttribute("title"), /only outside a project chat/);
-  fixture.requestCommands({ path: "/project", pattern: "match" }, { path: "/project", limit: 1 });
+  await page.locator("#selected .on-request").waitFor();
   assert.equal(await editor.inputValue(), draft.text);
   await editor.click();
   await editor.press("Enter");
-  await card.getByText("/project", { exact: true }).waitFor();
-  assert.equal(await blocked().count(), 1);
+  await page.getByText("Rename the attachment named project before using a project workspace.", { exact: true }).waitFor().catch(async error => {
+    throw new Error("Collision state: " + JSON.stringify({ activity: await page.locator(".activity").allTextContents(), exchanges: fixture.exchanges.length, prompt: await editor.inputValue() }), { cause: error });
+  });
+  assert.equal(fixture.exchanges.length, 0);
+
+  await page.locator("#selected").getByRole("button", { name: "Remove attachment", exact: true }).click();
+  await page.locator("#source").setInputFiles(file("shared.txt", "match in memory"));
+  fixture.requestCommands({ path: "/shared.txt", limit: 1 });
+  await editor.fill("Read the renamed attachment");
+  await editor.press("Enter");
+  await card.getByText("/shared.txt", { exact: true }).waitFor();
+  assert.ok(tool("Read"));
   assert.equal(tool("SearchAttachment"), undefined);
-  assert.match(tool("Grep").description, /Do not search \/project\./);
-  assert.doesNotMatch(JSON.stringify(fixture.exchanges[0].messages), /match in memory|unshared|SearchAttachment|Grep/);
-  assert.match(await page.locator(".question .on-request").getAttribute("title"), /only outside a project chat/);
+  assert.doesNotMatch(JSON.stringify(fixture.exchanges[0].messages), /match in memory|unshared/);
   await card.getByRole("button", { name: "Allow once" }).click();
-  await page.locator(".answer").getByText("Hello", { exact: true }).waitFor();
+  await page.locator(".answer").last().getByText("Hello", { exact: true }).waitFor();
   const results = fixture.exchanges.at(-1).messages;
   assert.match(JSON.stringify(results.at(-1)), /match in memory/);
   assert.doesNotMatch(JSON.stringify(results), /match on disk|unshared/);
   fixture.finish(" read");
   await page.getByText("Hello read", { exact: true }).waitFor();
-
-  await page.locator("#source").setInputFiles([same, file("other.txt", "a heron")]);
-  await badge.nth(1).waitFor();
-  fixture.requestCommands({ path: "/project", query: "heron" }, { path: "/other.txt", query: "heron" });
-  await editor.fill("Search the other file");
-  await editor.press("Enter");
-  await card.getByText(/In-memory file only · \/other.txt/).waitFor();
-  assert.equal(await blocked().count(), 1);
-  assert.match(tool("SearchAttachment").description, /Do not search \/project\./);
-  await card.getByRole("button", { name: "Deny" }).click();
-  await page.locator(".answer").last().getByText("Hello", { exact: true }).waitFor();
-  assert.match(JSON.stringify(fixture.exchanges.at(-1).messages.at(-1)), /declined this passage search/);
-  for (const { messages } of fixture.exchanges) {
-    assert.equal(JSON.stringify(messages).match(/Workspace for this turn\./g)?.length, 1);
-    const [text] = messages.findLast(m => m.role === "user").content.split("\n\n");
-    assert.match(text, /^Workspace for this turn\. Project files under \/project\/ are read-only\./);
-    assert.match(text, /Read at \/project uses the attachment\./);
-    assert.match(text, /It starts with copies of this turn's text attachments\./);
-    assert.match(text, /Each tool call needs approval\./);
-    assert.doesNotMatch(text, /Folder|[A-Za-z]:[\\/]/);
-  }
   await desktop.close(true);
 });

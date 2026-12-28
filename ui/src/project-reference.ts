@@ -39,6 +39,11 @@ export function disableReferences(root: HTMLElement): void {
   }
 }
 
+export function isProjectPath(path: string): boolean {
+  return /^\/project\/[^\\:\p{Cc}]+$/u.test(path)
+    && !path.split("/").slice(2).some(part => !part || part === "." || part === "..");
+}
+
 // The draft and sent prompt must recognize exactly the same paths.
 export function* projectReferences(prompt: string): Generator<Match, void> {
   const reference = /(?<![!\\])\[(?:\\.|[^[\]\\\r\n])+\]\((\/project\/(?:\\\)|[^)\\:\p{Cc}])+)\)/gu;
@@ -46,7 +51,7 @@ export function* projectReferences(prompt: string): Generator<Match, void> {
     const href = match[1];
     if (!href) continue;
     const path = href.replaceAll("\\)", ")");
-    if (!path || path.split("/").slice(2).some(part => !part || part === "." || part === "..")) continue;
+    if (!isProjectPath(path)) continue;
     const { name, icon, markdown } = projectReference(path);
     if (markdown !== match[0]) continue;
     // Exclude the two parentheses and escaped destination from the label.

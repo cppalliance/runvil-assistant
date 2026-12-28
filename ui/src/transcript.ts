@@ -25,9 +25,8 @@ export function turn(
   const row = document.createElement("article");
   const { prompt, files, quotes } = input;
   const message = userMessage(input, inProject, instructions);
-  const filenames = files.filter(file => file.payload.kind !== "image").map(file => file.name);
   const source = turnSource(row, prompt, files, quotes, instructions?.path);
-  const progress = activity(model, filenames, source, () => duration(performance.now() - started));
+  const progress = activity(model, inProject, source, () => duration(performance.now() - started));
   const answer = document.createElement("div");
   answer.className = "answer";
   row.append(message, progress.element, answer);

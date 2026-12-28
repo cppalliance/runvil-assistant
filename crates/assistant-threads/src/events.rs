@@ -1,6 +1,6 @@
 //! Translate Runvil activity to public items without exposing decision handles.
 
-use assistant_chat::{Activity, Answer, Operation};
+use assistant_chat::{Activity, Answer};
 use assistant_protocol::{Outcome, Reply, TurnEvent as Event};
 use tokio::sync::mpsc;
 
@@ -39,106 +39,6 @@ pub(super) fn finish(
     events
 }
 
-pub(super) fn approval_event(
-    id: String,
-    step: u32,
-    operation: Operation,
-    automatic: bool,
-) -> Event {
-    match operation {
-        Operation::Shell {
-            command,
-            directory,
-            timeout_ms,
-        } => Event::Review {
-            id,
-            step,
-            automatic,
-            command,
-            directory,
-            timeout_ms,
-        },
-        Operation::Mcp {
-            server,
-            tool,
-            arguments,
-        } => Event::Mcp {
-            id,
-            step,
-            server,
-            tool,
-            arguments,
-        },
-        Operation::SearchAttachment { path, query } => Event::Passages {
-            id,
-            step,
-            project: None,
-            path,
-            query,
-        },
-        Operation::SearchProjectFile {
-            project,
-            path,
-            query,
-        } => Event::Passages {
-            id,
-            step,
-            project: Some(project),
-            path,
-            query,
-        },
-        Operation::Grep {
-            project,
-            path,
-            pattern,
-            options,
-        } => Event::Grep {
-            id,
-            step,
-            project,
-            path,
-            pattern,
-            options,
-        },
-        Operation::Glob {
-            project,
-            path,
-            pattern,
-        } => Event::Glob {
-            id,
-            step,
-            project,
-            path,
-            pattern,
-        },
-        Operation::ListDir {
-            project,
-            path,
-            ignore,
-        } => Event::ListDir {
-            id,
-            step,
-            project,
-            path,
-            ignore,
-        },
-        Operation::Read {
-            project,
-            path,
-            offset,
-            limit,
-        } => Event::Read {
-            id,
-            step,
-            automatic,
-            project,
-            path,
-            offset,
-            limit,
-        },
-    }
-}
-
 pub(super) fn progress(id: &str, update: Activity) -> Option<Event> {
     let id = id.to_owned();
     Some(match update {
@@ -160,7 +60,9 @@ pub(super) fn progress(id: &str, update: Activity) -> Option<Event> {
             reason: reason.into(),
         },
         Activity::Review { .. } => return None,
-        Activity::Started { step } => Event::ToolStarted { id, step },
+        Activity::ToolStarted { step, name } => Event::ToolStarted { id, step, name },
+        Activity::Started { step } => Event::Started { id, step },
+        Activity::ToolProgress { step, text } => Event::ToolProgress { id, step, text },
         Activity::Output {
             step,
             approved,
@@ -239,18 +141,15 @@ mod tests {
         .unwrap();
         tx.try_send(Activity::Review {
             step: 2,
-            operation: Operation::Shell {
-                command: "pwd".into(),
-                directory: "/".into(),
-                timeout_ms: 30_000,
-            },
+            request: 1,
+            permission: assistant_chat::PermissionRequest::new("fixture.inspect", "sample"),
             decision,
         })
         .unwrap();
 
         let events = finish("turn".into(), None, rx, 10);
         assert!(matches!(events.as_slice(), [
-            Event::ToolStarted { step: 1, .. },
+            Event::Started { step: 1, .. },
             Event::Output { step: 1, outcome: Outcome::Completed, duration_ms: Some(318), text, .. },
             Event::Update { text: update, tokens: Some(91), window: Some(32_000), .. },
             Event::Stopped { id },

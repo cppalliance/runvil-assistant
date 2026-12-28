@@ -70,7 +70,7 @@ test("an oversized message skips MCP discovery and retries on a larger model wit
   assert.equal(messages[0].content, "Remember this baseline");
   assert.equal(messages[1].content, "Hello baseline");
   assert.deepEqual(messages[2].content.split("\n\n").slice(1), [
-    request, "Attached file: data.txt\nShell path for this turn: /data.txt\n" + contents,
+    request, "Attached file: data.txt\nTemporary path for this turn: /data.txt\n" + contents,
   ]);
   fixture.finish(" recovered");
   await article.getByText("Hello recovered", { exact: true }).waitFor();

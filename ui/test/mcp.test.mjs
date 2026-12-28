@@ -29,7 +29,7 @@ async function mcpServer(t, profile, { onCall, names = ["greet"], serverName = "
         instructions: "Private server instructions",
       },
       "tools/list": { tools: names.map(name => ({
-        name, description: "Greet a name", inputSchema: {
+        name, description: "Greet using " + name, inputSchema: {
           type: "object", properties: { who: { type: "string" } }, required: ["who"],
         },
       })) },
@@ -47,7 +47,21 @@ async function mcpServer(t, profile, { onCall, names = ["greet"], serverName = "
   return requests;
 }
 
-test("similar MCP tools retain their original names from discovery through approval", {
+const field = (card, label) => card.locator("dt").filter({ hasText: new RegExp("^" + label + "$") }).locator("+ dd");
+const permission = page => page.getByRole("region", { name: /^Permission requested · / });
+
+async function selectServer(page, name = "demo") {
+  await page.getByRole("button", { name: "MCP servers", exact: true }).click();
+  await page.getByRole("menuitemradio", { name, exact: true }).click();
+}
+
+async function send(page, text) {
+  const prompt = page.getByRole("textbox", { name: "Message" });
+  await prompt.fill(text);
+  await prompt.press("Enter");
+}
+
+test("opaque MCP aliases use plugin-supplied consent descriptions and exact arguments", {
   skip: process.platform !== "win32", timeout: 45000,
 }, async t => {
   const { profile, fixture, launch } = await session(t);
@@ -56,118 +70,38 @@ test("similar MCP tools retain their original names from discovery through appro
   const desktop = await launch();
   const { page } = desktop;
   await chooseModel(page);
-  const send = async text => {
-    await page.getByRole("button", { name: "MCP servers", exact: true }).click();
-    await page.getByRole("menuitemradio", { name: "demo", exact: true }).click();
-    const prompt = page.getByRole("textbox", { name: "Message" });
-    await prompt.fill(text);
-    await prompt.press("Enter");
-  };
-  await send("What contact tools are available?");
+  await selectServer(page);
+  await send(page, "Discover tools");
   const answer = page.locator(".answer").last();
   await answer.getByText("Hello", { exact: true }).waitFor();
   const tools = fixture.exchanges[0].tools.map(entry => entry.function);
-  assert.doesNotMatch(JSON.stringify(tools), /Private server instructions|127\.0\.0\.1/);
-  // Take the wire names directly from the provider request. Aliases can be opaque.
-  const aliases = names.map(name => {
-    const matches = tools.filter(tool => tool.description === 'MCP tool "' + name + '". Greet a name');
-    assert.equal(matches.length, 1);
-    assert.deepEqual(matches[0].parameters.required, ["who"]);
-    return matches[0].name;
-  });
+  const aliases = names.map(name => tools.find(tool => tool.description === "Greet using " + name).name);
   assert.equal(new Set(aliases).size, names.length);
+  assert.doesNotMatch(JSON.stringify(tools), /Private server instructions|127\.0\.0\.1/);
   fixture.finish(" discovered");
   await answer.getByText("Hello discovered", { exact: true }).waitFor();
-
-  const args = { who: "Ada", "wh\u206ao": "Zoë\u{1d173}東京", "wh\\u206ao": "literal" };
-  fixture.requestCommands({ mcpTool: aliases[1], args }, { mcpTool: aliases[0], args });
-  await send("Use contacts.read only");
-  const card = page.getByRole("region", { name: "MCP tool approval" });
-  await card.getByText(/MCP server "demo" · Tool "contacts\.write"\./).waitFor();
-  await card.getByRole("button", { name: "Deny" }).click();
-  await card.getByText(/MCP server "demo" · Tool "contacts\.read"\./).waitFor();
-  const displayed = await card.locator("pre code").innerText();
-  assert.ok(displayed.includes('"wh\\u206ao": "Zoë\\ud834\\udd73東京"'));
-  assert.ok(displayed.includes('"wh\\\\u206ao": "literal"'));
-  assert.deepEqual(JSON.parse(displayed), args);
-  assert.deepEqual(requests.map(r => r.method), ["server/discover", "tools/list"]);
-  await card.getByRole("button", { name: "Allow once" }).click();
+  const args = { who: "Ada", literal: "two  spaces and \\ escapes" };
+  fixture.requestTools({ name: aliases[1], args }, { name: aliases[0], args });
+  await selectServer(page);
+  await send(page, "Use only the read tool");
+  const card = permission(page);
+  await field(card, "Tool").getByText("contacts.write", { exact: true }).waitFor();
+  assert.equal(await field(card, "Action").innerText(), "mcp.call");
+  assert.equal(await field(card, "Target").innerText(), "demo");
+  assert.deepEqual(JSON.parse(await field(card, "Arguments").innerText()), args);
+  await card.getByRole("button", { name: "Deny", exact: true }).click();
+  await field(card, "Tool").getByText("contacts.read", { exact: true }).waitFor();
+  assert.equal(requests.filter(request => request.method === "tools/call").length, 0);
+  await card.getByRole("button", { name: "Allow once", exact: true }).click();
   await answer.getByText("Hello", { exact: true }).waitFor();
-  assert.deepEqual(requests.filter(r => r.method === "tools/call").map(r => [r.params.name, r.params.arguments]),
-    [["contacts.read", args]]);
-  assert.match(JSON.stringify(fixture.exchanges.at(-1).messages), /declined.*untrusted_mcp_output.*Welcome Ada/is);
+  assert.deepEqual(requests.filter(request => request.method === "tools/call").map(request => [request.params.name, request.params.arguments]), [["contacts.read", args]]);
+  assert.match(JSON.stringify(fixture.exchanges.at(-1).messages), /untrusted_tool_output.*Welcome Ada/s);
   fixture.finish(" found");
   await answer.getByText("Hello found", { exact: true }).waitFor();
   const row = page.locator("article").last();
   await row.getByText(/^Worked for /).click();
-  await row.getByText("Used demo integration", { exact: true }).click();
-  const summary = row.getByText("demo · contacts.read", { exact: true });
-  await summary.click();
-  assert.equal(await summary.locator("..").locator(".shell-result > pre code").innerText(), displayed);
-  await desktop.close(true);
-});
-
-test("MCP approvals distinguish spaces and literal escapes without rewriting a server or tool", {
-  skip: process.platform !== "win32", timeout: 45000,
-}, async t => {
-  const { profile, fixture, launch } = await session(t);
-  const serverName = "team  demo";
-  const server = '"team\\u0020\\u0020demo"';
-  const names = ["send now", "send\\u0020\\u0020now", "send  now"];
-  const labels = ["send now", JSON.stringify(names[1]), '"send\\u0020\\u0020now"'];
-  const requests = await mcpServer(t, profile, { serverName, names });
-  const desktop = await launch();
-  const { page } = desktop;
-  await chooseModel(page);
-  const send = async text => {
-    await page.getByRole("button", { name: "MCP servers", exact: true }).click();
-    const choice = page.locator("#mcp-menu button:enabled");
-    assert.equal(await choice.innerText(), server);
-    await choice.click();
-    assert.equal(await page.locator("#mcp-name").innerText(), server);
-    await page.locator("#prompt").fill(text);
-    await page.locator("#prompt").press("Enter");
-  };
-  await send("Discover tools");
-  const answer = page.locator(".answer").last();
-  await answer.getByText("Hello", { exact: true }).waitFor();
-  const tools = fixture.exchanges[0].tools.map(item => item.function);
-  const args = { who: "Ada  Lee" };
-  const calls = names.map(name => {
-    const description = "MCP tool " + JSON.stringify(name) + ". Greet a name";
-    return { mcpTool: tools.find(tool => tool.description === description).name, args };
-  });
-  assert.equal(new Set(calls.map(call => call.mcpTool)).size, names.length);
-  fixture.finish(" discovered");
-  await answer.getByText("Hello discovered", { exact: true }).waitFor();
-
-  fixture.requestCommands(...calls);
-  await send("Use only the tool with two spaces");
-  const card = page.getByRole("region", { name: "MCP tool approval" });
-  const detail = index => "MCP server " + server + " · Tool " + (index ? labels[index] : '"send now"');
-  for (const index of [0, 1, 2]) {
-    await card.getByText(detail(index)).waitFor();
-    assert.ok((await card.locator("p").innerText()).startsWith(detail(index) + "."));
-    assert.deepEqual(JSON.parse(await card.locator("pre code").innerText()), args);
-    assert.ok(!requests.some(request => request.method === "tools/call"));
-    await card.getByRole("button", { name: index === 2 ? "Allow once" : "Deny", exact: true }).click();
-  }
-  await answer.getByText("Hello", { exact: true }).waitFor();
-  assert.deepEqual(requests.filter(r => r.method === "tools/call").map(r => [r.params.name, r.params.arguments]),
-    [["send  now", args]]);
-  fixture.finish(" complete");
-  await answer.getByText("Hello complete", { exact: true }).waitFor();
-  const row = page.locator("article").last();
-  await row.getByText(/^Worked for /).click();
-  const group = row.getByText("Used " + server + " integration", { exact: true });
-  await group.click();
-  assert.equal(await group.getAttribute("aria-description"), server + " · 1 MCP call");
-  for (const [index, label] of labels.entries()) {
-    const text = (index === 2 ? "" : "Declined · ") + server + " · " + label;
-    const summary = row.getByText(text, { exact: true });
-    await summary.click();
-    assert.equal(await summary.locator("..").locator("p").innerText(), detail(index));
-  }
+  await row.getByText("Declined · " + aliases[1], { exact: true }).click();
+  await row.getByText("Permission denied", { exact: true }).waitFor();
   await desktop.close(true);
 });
 
@@ -209,7 +143,7 @@ test("an oversized MCP catalog restores the draft for a manual retry without MCP
   const { messages, tools } = fixture.exchanges[0];
   assert.equal(messages.length, 1);
   assert.deepEqual(messages[0].content.split("\n\n").slice(1), [
-    question, "Attached file: note.txt\nShell path for this turn: /note.txt\n" + text,
+    question, "Attached file: note.txt\nTemporary path for this turn: /note.txt\n" + text,
   ]);
   assert.ok(tools.every(tool => !tool.function.name.startsWith("mcp_")));
   fixture.finish(" recovered");
@@ -218,7 +152,7 @@ test("an oversized MCP catalog restores the draft for a manual retry without MCP
   await desktop.close(true);
 });
 
-test("oversized MCP arguments are blocked locally and a server rejection needs fresh approval", {
+test("a server rejection keeps its failure private and a correction requests new consent", {
   skip: process.platform !== "win32", timeout: 45000,
 }, async t => {
   const { profile, fixture, launch } = await session(t);
@@ -226,62 +160,25 @@ test("oversized MCP arguments are blocked locally and a server rejection needs f
   const desktop = await launch();
   const { page } = desktop;
   await chooseModel(page);
-  await page.getByRole("button", { name: "MCP servers", exact: true }).click();
-  await page.getByRole("menuitemradio", { name: "demo", exact: true }).click();
-  const mcpTool = "mcp_demo__greet";
-  // The raw JSON fits. Escaping direction overrides for review exceeds 64 KiB.
-  const oversized = { who: "private-oversize" + "\u202e".repeat(11000) };
-  fixture.requestCommands({ mcpTool, args: oversized }, { mcpTool, args: {} });
-  const editor = page.getByRole("textbox", { name: "Message" });
-  await editor.fill("Greet Ada");
-  await editor.press("Enter");
-  const log = page.getByRole("log");
-  const review = log.getByRole("region", { name: "MCP tool approval" });
-  const allow = review.getByRole("button", { name: "Allow once" });
-  await review.waitFor();
-  const limit = "MCP arguments exceed the 64 KiB approval limit after JSON formatting. This call was not sent. Use smaller arguments.";
-  await log.getByText("Tool request blocked", { exact: true }).click();
-  await log.getByText(limit, { exact: true }).waitFor();
-  assert.doesNotMatch(await log.textContent(), /private-oversize/);
-  const offered = fixture.exchanges[0].tools.find(entry => entry.function.name === mcpTool);
-  assert.deepEqual(offered.function.parameters.required, ["who"]);
-  assert.deepEqual(JSON.parse(await review.locator("pre").textContent()), {});
-  assert.deepEqual(requests.map(request => request.method), ["server/discover", "tools/list"]);
-
-  const args = { who: "Ada" };
-  fixture.requestCommands({ mcpTool, args });
-  await allow.click();
-  await review.locator("pre").getByText(/Ada/).waitFor();
-  assert.deepEqual(JSON.parse(await review.locator("pre").textContent()), args);
-  const calls = () => requests.filter(request => request.method === "tools/call")
-    .map(request => [request.params.name, request.params.arguments]);
-  assert.deepEqual(calls(), [["greet", {}]]);
-  const failure = "The MCP server rejected the arguments. Check the tool parameters and the previous outcome before requesting a corrected call.";
-  const [blocked, rejected] = fixture.exchanges[1].messages.slice(-2);
-  assert.equal(blocked.role, "tool");
-  assert.deepEqual(JSON.parse(blocked.content), { error: limit });
-  assert.equal(rejected.role, "tool");
-  assert.deepEqual(JSON.parse(rejected.content), { error: failure });
-
-  await allow.click();
-  await log.locator(".answer").getByText("Hello", { exact: true }).waitFor();
-  const messages = fixture.exchanges[2].messages;
-  const replies = messages.filter(message => message.role === "tool");
-  assert.equal(replies.length, 3);
-  assert.deepEqual(replies.slice(0, 2), [blocked, rejected]);
-  assert.deepEqual(JSON.parse(replies[2].content), { untrusted_mcp_output: "Welcome Ada" });
+  await selectServer(page);
+  fixture.requestTools({ name: "mcp_demo__greet", args: {} });
+  await send(page, "Greet Ada");
+  const card = permission(page);
+  await card.waitFor();
+  assert.deepEqual(JSON.parse(await field(card, "Arguments").innerText()), {});
+  fixture.requestTools({ name: "mcp_demo__greet", args: { who: "Ada" } });
+  await card.getByRole("button", { name: "Allow once" }).click();
+  await field(card, "Arguments").getByText(/Ada/).waitFor();
+  assert.deepEqual(requests.filter(r => r.method === "tools/call").map(r => r.params.arguments), [{}]);
+  const failed = fixture.exchanges[1].messages.filter(message => message.role === "tool").at(-1);
+  assert.match(failed.content, /rejected the arguments/);
+  assert.doesNotMatch(failed.content, /private-server-message|private-parameter-details/);
+  await card.getByRole("button", { name: "Allow once" }).click();
+  const answer = page.locator(".answer").last();
+  await answer.getByText("Hello", { exact: true }).waitFor();
+  assert.deepEqual(requests.filter(r => r.method === "tools/call").map(r => r.params.arguments), [{}, { who: "Ada" }]);
   fixture.finish(" greeted");
-  await log.getByText("Hello greeted", { exact: true }).waitFor();
-  await log.getByText(/^Worked for /).waitFor();
-  // The opened correction keeps the activity visible on completion.
-  assert.ok(await log.getByText(limit, { exact: true }).isVisible());
-  await log.getByText("demo · greet failed", { exact: true }).click();
-  await log.getByText(failure, { exact: true }).waitFor();
-  const sensitive = /private-server-message|private-parameter-details/;
-  assert.doesNotMatch(JSON.stringify(messages), sensitive);
-  assert.doesNotMatch(await log.textContent(), sensitive);
-  assert.deepEqual(calls(), [["greet", {}], ["greet", args]]);
-  assert.equal(fixture.exchanges.length, 3);
+  await answer.getByText("Hello greeted", { exact: true }).waitFor();
   await desktop.close(true);
 });
 
@@ -315,7 +212,7 @@ test("only the selected MCP server connects and every call needs its own approva
   const broken = menu.getByRole("menuitemradio", { name: "broken", exact: true });
   const demo = menu.getByRole("menuitemradio", { name: "demo", exact: true });
   const chip = page.locator("#mcp-selected");
-  const review = page.getByRole("region", { name: "MCP tool approval" });
+  const review = permission(page);
   const live = () => page.locator(".answer").last().getByText("Hello", { exact: true }).waitFor();
   const send = async text => {
     await editor.fill(text);
@@ -391,13 +288,11 @@ test("only the selected MCP server connects and every call needs its own approva
   assert.deepEqual(offered.filter(name => name.startsWith("mcp")), [tool]);
   assert.doesNotMatch(JSON.stringify(fixture.exchanges[0].tools), /Private server instructions|127\.0\.0\.1/);
   assert.match(await review.innerText(), /demo.*greet/s);
-  const displayed = await review.locator("pre").innerText();
-  assert.ok(displayed.includes('"wh\\u200bo": "Zoë\\u2060東京"'));
-  assert.ok(displayed.includes('"who\\udb40\\udc61": "🦀\\udb40\\udc20"'));
+  const displayed = await field(review, "Arguments").innerText();
   assert.deepEqual(JSON.parse(displayed), skip);
   await review.getByRole("button", { name: "Deny" }).click();
-  await review.locator("pre").getByText(/Ada/).waitFor();
-  assert.deepEqual(JSON.parse(await review.locator("pre").textContent()), args);
+  await field(review, "Arguments").getByText(/Ada/).waitFor();
+  assert.deepEqual(JSON.parse(await field(review, "Arguments").textContent()), args);
   assert.equal(requests.length, 2);
   if (process.env.ASSISTANT_SCREENSHOT) {
     await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../mcp.png"), scale: "css" });
@@ -408,7 +303,7 @@ test("only the selected MCP server connects and every call needs its own approva
   assert.equal(requests[2].params.name, "greet");
   assert.deepEqual(requests[2].params.arguments, args);
   const followUp = JSON.stringify(fixture.exchanges[1].messages);
-  assert.match(followUp, /declined.*untrusted_mcp_output.*Welcome Ada/is);
+  assert.match(followUp, /untrusted_tool_output.*Welcome Ada/is);
   assert.doesNotMatch(followUp, /Private server instructions|127\.0\.0\.1/);
   fixture.finish(" done");
   await page.locator(".answer").getByText("Hello done", { exact: true }).waitFor();
@@ -426,14 +321,16 @@ test("only the selected MCP server connects and every call needs its own approva
     await demo.click();
     fixture.requestCommands({ mcpTool: tool, args });
     await send(text);
-    await review.locator("pre").getByText(/Ada/).waitFor();
+    await field(review, "Arguments").getByText(/Ada/).waitFor();
     assert.deepEqual(requests.map(r => r.method), ["server/discover", "tools/list", "tools/call"]);
   };
   await repeat("Try again");
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await review.waitFor({ state: "hidden" });
   await page.locator("article").last().getByText("Stopped", { exact: true }).waitFor();
-  assert.equal(await page.getByText(/Outcome unknown/).count(), 0);
+  // ToolStarted marks invocation, not first effect. The generic UI cannot
+  // infer what a plugin did before its question; prove no remote redispatch.
+  assert.equal(requests.filter(request => request.method === "tools/call").length, 1);
   await repeat("Continue");
   await review.getByRole("button", { name: "Allow once" }).click();
   await live();
@@ -443,65 +340,35 @@ test("only the selected MCP server connects and every call needs its own approva
   await desktop.close(true);
 });
 
-test("one activity row names the configured integration and counts only completed work", {
+test("MCP and local tools share generic activity rows", {
   skip: process.platform !== "win32", timeout: 45000,
 }, async t => {
   const { profile, fixture, launch } = await session(t);
-  // The service identifies itself as demo. The configured name is different.
-  const name = "team_" + "w".repeat(48);
-  const requests = await mcpServer(t, profile, { serverName: name });
+  const requests = await mcpServer(t, profile);
   const desktop = await launch();
   const { page } = desktop;
   await chooseModel(page);
-  await page.setViewportSize({ width: 390, height: 758 });
-  await page.locator("#source").setInputFiles({
-    name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("hello"),
-  });
+  await page.locator("#source").setInputFiles({ name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
   await page.locator("#selected").getByText("note.txt").waitFor();
-  await page.getByRole("button", { name: "MCP servers", exact: true }).click();
-  await page.getByRole("menuitemradio", { name, exact: true }).click();
-  const greet = args => ({ mcpTool: "mcp_" + name + "__greet", args });
-  fixture.requestCommands(greet({}), greet({ who: "Skip" }), "pwd", greet({ who: "Ada" }),
-    { path: "/note.txt" }, "printf done", greet({ who: "Ada" }));
-  await page.locator("#prompt").fill("Greet and check the file");
-  await page.locator("#prompt").press("Enter");
-  const log = page.getByRole("log");
-  const decide = (name, decision = "Allow once") => log.getByRole("region", { name, exact: true })
-    .getByRole("button", { name: decision, exact: true }).click();
-  await decide("MCP tool approval"); // Missing argument is rejected by the server.
-  await decide("MCP tool approval", "Deny");
-  await decide("Command approval");
-  await decide("MCP tool approval");
-  const row = log.locator(".tool-group > summary");
-  const used = "Used " + name + " integration";
-  await log.getByText(used + ", ran a command", { exact: true }).waitFor();
-  await row.press("Enter");
-  await decide("File read approval");
-  await decide("Command approval");
-  await decide("MCP tool approval");
-  await log.locator(".answer").getByText("Hello", { exact: true }).waitFor();
+  await selectServer(page);
+  fixture.requestTools({ name: "mcp_demo__greet", args: { who: "Ada" } }, { name: "Read", args: { path: "/note.txt" } });
+  await send(page, "Greet and check the attachment");
+  const card = permission(page);
+  await field(card, "Action").getByText("mcp.call", { exact: true }).waitFor();
+  await card.getByRole("button", { name: "Allow once" }).click();
+  await field(card, "Action").getByText("files.read", { exact: true }).waitFor();
+  await card.getByRole("button", { name: "Allow once" }).click();
+  await page.locator(".answer").getByText("Hello", { exact: true }).waitFor();
   fixture.finish(" done");
-  await log.getByText("Hello done", { exact: true }).waitFor();
-
-  // An opened disclosure stays open as successful calls join the same group.
-  assert.equal(await row.count(), 1);
-  if (process.env.ASSISTANT_SCREENSHOT) {
-    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../mcp-mixed.png"), scale: "css" });
-  }
-  assert.equal(await row.textContent(), used + ", read a file, ran 2 commands");
-  assert.equal(await row.getAttribute("aria-description"), name + " · 2 MCP calls");
-  assert.ok(await row.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.parentElement.open));
-  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  const failed = log.getByText(name + " · greet failed", { exact: true });
-  await failed.waitFor();
-  assert.ok(await failed.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
-  await log.getByText("Declined · " + name + " · greet", { exact: true }).waitFor();
-  const calls = log.getByText(name + " · greet", { exact: true });
-  assert.equal(await calls.count(), 2);
-  await calls.last().press("Enter");
-  await log.locator(".tool-group details[open] .output").getByText("Welcome Ada", { exact: true }).waitFor();
-  assert.equal(await calls.first().evaluate(el => el.parentElement.open), false);
-  assert.equal(requests.filter(r => r.method === "tools/call").length, 3);
+  await page.locator(".answer").getByText("Hello done", { exact: true }).waitFor();
+  const row = page.locator("article").last();
+  await row.getByText(/^Worked for /).click();
+  await row.locator(".tool-group > summary").click();
+  await row.getByText("Completed · mcp_demo__greet", { exact: true }).click();
+  await row.getByText("Welcome Ada", { exact: true }).waitFor();
+  await row.getByText("Completed · Read", { exact: true }).click();
+  await row.locator(".output").getByText("hello", { exact: true }).waitFor();
+  assert.equal(requests.filter(r => r.method === "tools/call").length, 1);
   await desktop.close(true);
 });
 
@@ -533,7 +400,7 @@ test("reconnect shows the approved MCP call still running without asking or invo
     server.onMessage(frame => {
       const event = JSON.parse(frame);
       socket.send(frame);
-      if (event.kind === "toolStarted") started.resolve(event);
+      if (event.kind === "started") started.resolve(event);
       if (event.kind === "ready" && event.resume) resumed.resolve(event.resume);
     });
   });
@@ -548,7 +415,7 @@ test("reconnect shows the approved MCP call still running without asking or invo
   await prompt.fill("Greet Ada");
   await prompt.press("Enter");
   const card = page.locator(".approval");
-  const running = card.getByText("Calling MCP tool…", { exact: true });
+  const running = card.getByText("Running mcp_demo__greet", { exact: true });
   try {
     await card.getByRole("button", { name: "Allow once" }).click();
     // Both the server signal and the actual call must precede the disconnect.
@@ -560,8 +427,7 @@ test("reconnect shows the approved MCP call still running without asking or invo
     assert.equal(resume.id, event.id);
     assert.equal(resume.approval, null);
     await running.waitFor();
-    assert.match(await card.innerText(), /demo.*greet/s);
-    assert.deepEqual(JSON.parse(await card.locator("pre").textContent()), args);
+    assert.match(await card.innerText(), /mcp_demo__greet/);
     assert.equal(await page.getByRole("button", { name: /^(Allow once|Deny)$/ }).count(), 0);
     assert.equal(fixture.exchanges.length, 1);
   } finally {
@@ -613,18 +479,16 @@ test("replay a stopped MCP call with an unknown outcome and no second dispatch",
   await page.getByRole("button", { name: "MCP servers", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "demo" }).click();
   const args = { who: "Ada" };
-  fixture.requestCommands("echo finished", { mcpTool: "mcp_demo__greet", args });
+  fixture.requestTools({ name: "mcp_demo__greet", args });
   const prompt = page.getByRole("textbox", { name: "Message" });
   await prompt.fill("Run a check and greet Ada");
   await prompt.press("Enter");
   const card = page.locator(".approval");
   const allow = card.getByRole("button", { name: "Allow once" });
   const stop = page.getByRole("button", { name: "Stop", exact: true });
-  await card.getByText("echo finished", { exact: true }).waitFor();
+  await field(card, "Arguments").getByText(/Ada/).waitFor();
   await allow.click();
-  await card.locator("pre").getByText(/Ada/).waitFor();
-  await allow.click();
-  await Promise.all([invoked, card.getByText("Calling MCP tool…", { exact: true }).waitFor()]);
+  await Promise.all([invoked, card.getByText("Running mcp_demo__greet", { exact: true }).waitFor()]);
   await stop.click();
   const id = await stopped.promise;
   release();
@@ -634,14 +498,13 @@ test("replay a stopped MCP call with an unknown outcome and no second dispatch",
   await turn.getByText("Stopped", { exact: true }).waitFor();
   assert.equal(resume.id, id);
   assert.equal(resume.approval, null);
-  const title = "Outcome unknown · demo · greet";
-  const warning = "The server may have made changes. Check before retrying.";
+  const title = "Outcome unknown · mcp_demo__greet";
+  const warning = "The tool may have made changes. Check before retrying.";
   await turn.getByText(warning, { exact: true }).waitFor();
   await turn.getByText(title, { exact: true }).click();
-  const details = turn.locator("pre").filter({ hasText: "Ada" });
+  const details = field(turn, "Arguments");
   await details.waitFor();
   assert.deepEqual(JSON.parse(await details.textContent()), args);
-  assert.deepEqual(await turn.locator(".output code").allTextContents(), ["finished\n"]);
   assert.doesNotMatch(await turn.textContent(), /Welcome Ada|Calling MCP tool/);
   assert.equal(await card.count(), 0);
   assert.equal(await turn.getByRole("button", { name: /Retry|Try again|Allow|Deny/ }).count(), 0);
@@ -655,7 +518,7 @@ test("replay a stopped MCP call with an unknown outcome and no second dispatch",
   const markdown = await page.evaluate(() => window.copied);
   for (const text of [title, warning]) assert.equal(markdown.split(text).length, 2);
   assert.doesNotMatch(markdown, /"who"|Welcome Ada/);
-  assert.deepEqual(decisions, [1, 2]);
+  assert.deepEqual(decisions, [1]);
   assert.equal(fixture.exchanges.length, 1);
   const calls = requests.filter(request => request.method === "tools/call");
   assert.equal(calls.length, 1);

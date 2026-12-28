@@ -170,14 +170,12 @@ export async function read(files: Picked[], batch: File[]): Promise<Selection> {
   return { kind: "ready", files: result };
 }
 
-function onRequest(name: string): HTMLElement {
+function onRequest(): HTMLElement {
   const badge = document.createElement("small");
   badge.className = "on-request";
   badge.textContent = "On request";
-  const disclosure = name === "project"
-    ? "Approving Read or Shell can share contents. Grep and SearchAttachment can search this file only outside a project chat."
-    : "Approving SearchAttachment, Read, Grep or Shell can share contents during this turn.";
-  badge.title = "Only the name, size and temporary path go to the model. " + disclosure;
+  badge.title = "Only the name, size and temporary path go to the model. "
+    + "Plugins can request permission to read or search its contents during this turn.";
   badge.setAttribute("aria-description", badge.title);
   return badge;
 }
@@ -197,7 +195,7 @@ function pasteChip(file: Exclude<Attachment, { kind: "image" }>, restore?: () =>
   const caption = document.createElement("span");
   caption.className = "paste-caption";
   caption.append(preview);
-  if (file.kind === "toolFile") caption.append(onRequest(file.name));
+  if (file.kind === "toolFile") caption.append(onRequest());
   if (restore) {
     const button = document.createElement("button");
     button.className = "restore-paste";
@@ -237,7 +235,7 @@ export function fileChip(file: Picked | string, restore?: () => void): HTMLEleme
     chip.className = "file";
     if (payload) chip.append(openFileButton(payload));
     else chip.append(label);
-    if (payload?.kind === "toolFile") chip.append(onRequest(payload.name));
+    if (payload?.kind === "toolFile") chip.append(onRequest());
   }
   return chip;
 }

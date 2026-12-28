@@ -15,12 +15,12 @@ test("a lost Allow needs a new decision and Stop ends the original turn", {
   await page.routeWebSocket("**/socket", socket => {
     const server = socket.connectToServer();
     socket.onMessage(async message => {
-      const { kind, thread, id, step, decision, recover, key } = JSON.parse(message);
+      const { kind, thread, id, step, request, decision, recover, key } = JSON.parse(message);
       if (recover) await reconnect.promise;
       if (kind === "ask") requests.push({ thread, id });
       if (kind === "stop") stops.push(key);
       if (kind === "decide") {
-        decisions.push([key, step, decision]);
+        decisions.push([key, step, request, decision]);
         if (decisions.length === 1) return Promise.all([socket.close(), server.close()]);
       }
       server.send(message);
@@ -30,7 +30,7 @@ test("a lost Allow needs a new decision and Stop ends the original turn", {
   await page.waitForFunction(() => document.getElementById("connection")?.textContent === "");
   await chooseModel(page);
   const prompt = page.getByRole("textbox", { name: "Message" });
-  fixture.requestCommands("echo private", "echo next");
+  fixture.requestCommands({ path: "/private.txt" }, { path: "/next.txt" });
   await prompt.fill("Two commands");
   await prompt.press("Enter");
   await page.getByRole("button", { name: "Allow once" }).evaluate(button => {
@@ -43,25 +43,25 @@ test("a lost Allow needs a new decision and Stop ends the original turn", {
   await page.getByRole("button", { name: "New chat", exact: true }).click();
   await prompt.fill("Another draft");
   reconnect.resolve();
-  await page.getByText("Command approval · Ctrl+Alt+A").waitFor();
+  await page.getByText("Permission requested · Read · Ctrl+Alt+A").waitFor();
   assert.equal(await prompt.inputValue(), "Another draft");
   await prompt.press("Control+Alt+a");
   await page.getByRole("button", { name: "Deny" }).waitFor();
   assert.equal(await page.locator(".approval").count(), 1);
-  assert.equal(await page.locator(".approval pre").textContent(), "echo private");
+  assert.equal(await page.locator(".approval dd").nth(1).textContent(), "/private.txt");
   assert.equal(await prompt.inputValue(), "");
   assert.equal(fixture.exchanges.length, 1);
   assert.equal(decisions.length, 1);
   await page.evaluate(() => window.staleApproval.click());
   await page.getByRole("button", { name: "Deny" }).click();
-  await page.locator(".approval").getByText("echo next", { exact: true }).waitFor();
+  await page.locator(".approval").getByText("/next.txt", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await page.getByText("Stopped", { exact: true }).waitFor();
   assert.equal(await prompt.inputValue(), "Two commands");
   assert.equal(await page.locator(".approval").count(), 0);
   assert.equal(requests.length, 1);
   assert.deepEqual(stops, requests);
-  assert.deepEqual(decisions, [[requests[0], 1, "once"], [requests[0], 1, "deny"]]);
+  assert.deepEqual(decisions, [[requests[0], 1, 1, "once"], [requests[0], 1, 1, "deny"]]);
   assert.equal(fixture.exchanges.length, 1);
   await desktop.close(true);
 });
@@ -89,7 +89,7 @@ test("rejoin an approval and a live response without replaying prompts or decisi
     drop = () => Promise.all([socket.close(), server.close()]);
     server.onMessage(message => {
       const event = JSON.parse(message);
-      if (event.kind === "review") reviews.push([event.id, event.step]);
+      if (event.kind === "permission") reviews.push([event.id, event.step]);
       if (event.kind === "ready" && event.resume) resumed.push(event.resume);
       socket.send(message);
       if (event.kind === "ready" && dropsAfterReady > 0) {
@@ -117,11 +117,11 @@ test("rejoin an approval and a live response without replaying prompts or decisi
   fixture.finish(" before disconnect");
   await reply.getByText("Hello before disconnect", { exact: true }).waitFor();
 
-  fixture.announce("Checking both commands.", "pwd", "echo next");
+  fixture.announce("Checking both commands.", { path: "/probe.txt" }, { path: "/next.txt" });
   await prompt.fill("Run both tools");
   await prompt.press("Enter");
   await page.getByRole("button", { name: "Allow once" }).click();
-  await page.locator(".approval").getByText("echo next", { exact: true }).waitFor();
+  await page.locator(".approval").getByText("/next.txt", { exact: true }).waitFor();
   failures = 1;
   await drop();
   await page.getByText("Connection lost. The request may have completed.", { exact: true }).waitFor();
@@ -134,15 +134,15 @@ test("rejoin an approval and a live response without replaying prompts or decisi
   assert.equal(await prompt.inputValue(), "Typed while reconnecting");
   assert.ok(await prompt.evaluate(node => node === document.activeElement));
   assert.equal(reviews.length, 2);
-  assert.deepEqual(resumed, [{ id: reviews[1][0], approval: 2, steering: null, through: 5 }]);
+  assert.deepEqual(resumed, [{ id: reviews[1][0], approval: { step: 2, request: 1 }, steering: null, through: 8 }]);
   assert.equal(await page.locator(".approval").count(), 1);
-  await page.locator(".approval").getByText("echo next", { exact: true }).waitFor();
+  await page.locator(".approval").getByText("/next.txt", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Allow once" }).click();
   await reply.getByText("Hello", { exact: true }).waitFor();
   const followup = JSON.stringify(fixture.exchanges.at(-1).messages);
   assert.match(followup, /Hello before disconnect/);
   assert.match(followup, /Run both tools/);
-  assert.match(followup, /echo next/);
+  assert.match(followup, /next.txt/);
   assert.equal(fixture.exchanges.length, 3);
   assert.equal(await page.getByText("Checking both commands.", { exact: true }).count(), 1);
   assert.deepEqual(sent, ["ask", "ask", "decide", "decide"]);
@@ -161,7 +161,7 @@ test("rejoin an approval and a live response without replaying prompts or decisi
   assert.equal(attempts, 7);
   await reply.getByText("Hello while offline", { exact: true }).waitFor();
   assert.deepEqual(resumed.slice(1), Array(4).fill({
-    id: reviews[1][0], approval: null, steering: null, through: 7,
+    id: reviews[1][0], approval: null, steering: null, through: 11,
   }));
   assert.deepEqual(sent, ["ask", "ask", "decide", "decide"]);
   assert.equal(await page.locator(".approval").count(), 0);

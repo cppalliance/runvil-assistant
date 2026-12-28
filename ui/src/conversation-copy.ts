@@ -55,15 +55,11 @@ export function turnSource(
       record.segments.push({ question: clean(text), updates });
     },
     progress(text) { updates.push(insideDetails(clean(text))); },
-    tool({ request, tool, target, scope }, outcome, exit) {
-      // Markdown consumes a doubled backslash outside code, making a literal
-      // escape look like the display label for a different MCP tool.
-      const name = request.kind === "mcp" ? code(tool) : tool;
-      const action = name === "Shell" ? "Ran" : name;
-      const label = outcome === "completed" ? action : (outcome === "declined" ? "Declined " : "Failed ") + name;
+    tool({ tool, permissions }, outcome, exit) {
+      const label = (outcome === "completed" ? "" : outcome === "declined" ? "Declined " : "Failed ") + code(tool);
       const status = exit !== null && exit !== 0 ? " (exit code " + exit.toString() + ")" : "";
-      const location = scope ? " in " + code(scope.path) : "";
-      updates.push("- " + label + " " + insideDetails(code(target) + location) + status);
+      const targets = permissions.map(({ request }) => code(request.target)).join(", ");
+      updates.push("- " + label + insideDetails(targets ? " " + targets : "") + status);
     },
     uncertainCall(title, warning) {
       updates.push(code(title) + ". " + warning);

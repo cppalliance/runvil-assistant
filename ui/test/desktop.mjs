@@ -96,11 +96,11 @@ async function provider(t) {
     if (commands.length) {
       const tool_calls = commands.map((command, index) => ({
         index, id: "call" + index, type: "function",
-        function: command.mcpTool
+        function: command.name
+          ? { name: command.name, arguments: JSON.stringify(command.args) }
+          : command.mcpTool
           ? { name: command.mcpTool, arguments: JSON.stringify(command.args) }
-          : typeof command === "string"
-          ? { name: "Shell", arguments: JSON.stringify({ command }) }
-          : { name: "command" in command ? "Shell" : "query" in command ? "SearchAttachment" : "pattern" in command ? "Grep" : "glob_pattern" in command ? "Glob" : "target_directory" in command ? "ListDir" : "Read",
+          : { name: "pattern" in command ? "Grep" : "glob_pattern" in command ? "Glob" : "target_directory" in command ? "ListDir" : "Read",
               arguments: JSON.stringify(command) },
       }));
       commands = [];
@@ -125,6 +125,8 @@ async function provider(t) {
     url: "http://127.0.0.1:" + port + "/v1",
     exchanges,
     listings,
+    requestTools(...tools) { commands = tools; },
+    announceTools(message, ...tools) { progress = message; commands = tools; },
     requestCommands(...scripts) { commands = scripts; },
     announce(message, ...scripts) { progress = message; commands = scripts; },
     pause() { pauseNext = true; },

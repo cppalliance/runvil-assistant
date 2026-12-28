@@ -33,12 +33,14 @@ test("large files supply only approved lines and remain on request after removin
   }
   fixture.requestCommands(
     { path: "/large.txt", offset: 2, limit: 1 },
-    { path: "/keep.txt" }, "cat /large.txt",
+    { path: "/keep.txt" }, { path: "/large.txt" },
   );
   await prompt.press("Enter");
   const approval = page.locator(".approval");
   await approval.getByText("/large.txt", { exact: true }).waitFor();
-  await approval.getByText(/Offset 2 · Limit 1.*sent to the model/).waitFor();
+  await approval.getByText("First output line", { exact: true }).waitFor();
+  assert.equal(await approval.locator("dd").nth(3).textContent(), "2");
+  assert.equal(await approval.locator("dd").last().textContent(), "1");
   assert.equal(await page.locator(".question").getByText("On request", { exact: true }).count(), 2);
   const input = JSON.stringify(fixture.exchanges[0].messages);
   assert.match(input, /Available this turn at \/large\.txt/);
@@ -48,14 +50,14 @@ test("large files supply only approved lines and remain on request after removin
   await approval.getByRole("button", { name: "Allow once" }).click();
   await approval.getByText("/keep.txt", { exact: true }).waitFor();
   await approval.getByRole("button", { name: "Deny" }).click();
-  await approval.getByText("cat /large.txt", { exact: true }).waitFor();
-  await approval.getByText(/File copy \/large\.txt.*share command output/).waitFor();
+  await approval.getByText("/large.txt", { exact: true }).waitFor();
+  await approval.getByText("All remaining", { exact: true }).waitFor();
   await approval.getByRole("button", { name: "Deny" }).click();
   await page.locator(".answer").getByText("Hello", { exact: true }).waitFor();
   const messages = fixture.exchanges[1].messages;
   assert.match(JSON.stringify(messages.at(-3)), /selected row 2/);
-  assert.match(JSON.stringify(messages.at(-2)), /declined this file read/);
-  assert.match(JSON.stringify(messages.at(-1)), /declined/);
+  assert.match(JSON.stringify(messages.at(-2)), /denied|declined/i);
+  assert.match(JSON.stringify(messages.at(-1)), /denied|declined/i);
   assert.doesNotMatch(JSON.stringify(messages), /hidden first|private data|must remain private/);
   fixture.finish(" from one line");
   await page.getByText("Hello from one line", { exact: true }).waitFor();
@@ -68,14 +70,11 @@ test("large files supply only approved lines and remain on request after removin
   );
   await prompt.fill("Find the event");
   await prompt.press("Enter");
-  await approval.getByText("event-", { exact: true }).waitFor();
-  await approval.getByText(/Grep · In-memory file only · \/report.txt.*-i=true.*head_limit=1/).waitFor();
-  await approval.getByText(/Only this temporary file.*sent to the model/).waitFor();
-  assert.doesNotMatch(await approval.textContent(), /Project|subfolders|EVENT-1049/);
+  await approval.getByText("/report.txt", { exact: true }).waitFor();
+  await approval.getByText("files.search", { exact: true }).waitFor();
+  assert.doesNotMatch(await approval.textContent(), /EVENT-1049/);
   const request = fixture.exchanges.at(-1);
-  const grep = request.tools.find(tool => tool.function.name === "Grep").function;
-  assert.ok(grep.parameters.required.includes("path"));
-  assert.match(grep.description, /exact temporary path/);
+  assert.ok(request.tools.some(tool => tool.function.name === "Grep"));
   assert.doesNotMatch(JSON.stringify(request.messages), /EVENT-1049|sensitive raw/);
   if (process.env.ASSISTANT_SCREENSHOT) {
     await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../file-search.png"), scale: "css" });
@@ -87,13 +86,13 @@ test("large files supply only approved lines and remain on request after removin
   await turn.locator(".answer").getByText("Hello", { exact: true }).waitFor();
   const searched = fixture.exchanges.at(-1).messages;
   assert.match(JSON.stringify(searched.at(-2)), /2:start EVENT-1049/);
-  assert.match(JSON.stringify(searched.at(-1)), /declined this content search/);
+  assert.match(JSON.stringify(searched.at(-1)), /denied|declined/i);
   assert.doesNotMatch(JSON.stringify(searched), /sensitive raw|trailing raw|filler/);
   fixture.finish(" from a single match.");
   await turn.getByText(/Worked for/).click();
-  await turn.getByText("Searched files", { exact: true }).click();
-  await turn.getByText("Declined · raw in /report.txt", { exact: true }).waitFor();
-  await turn.getByText("Grep · event- in /report.txt", { exact: true }).click();
-  await turn.locator(".output").getByText(/2:start EVENT-1049/).waitFor();
+  await turn.locator(".tool-group > summary").click();
+  await turn.getByText("Declined · Grep", { exact: true }).waitFor();
+  await turn.getByText("Completed · Grep", { exact: true }).click();
+  await turn.locator(".shell-result").getByText(/2:start EVENT-1049/).waitFor();
   await desktop.close(true);
 });

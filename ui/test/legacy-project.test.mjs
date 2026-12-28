@@ -4,7 +4,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
 import { session } from "./desktop.mjs";
 
-test("a legacy project keeps shared instructions and attachments until a rename restores disk tools", {
+test("a legacy project keeps shared instructions and attachments through a rename", {
   skip: process.platform !== "win32", timeout: 50000,
 }, async t => {
   const { profile, fixture, launch } = await session(t);
@@ -21,7 +21,7 @@ test("a legacy project keeps shared instructions and attachments until a rename 
   const { page } = desktop;
   await page.setViewportSize({ width: 1121, height: 758 });
   const prompt = page.locator("#prompt");
-  const approval = page.getByRole("region", { name: "File read approval" });
+  const approval = page.getByRole("region", { name: "Permission requested · Read" });
   const tools = index => fixture.exchanges[index].tools.map(tool => tool.function.name).sort();
   const messages = index => JSON.stringify(fixture.exchanges[index].messages);
   const allow = async result => {
@@ -48,8 +48,9 @@ test("a legacy project keeps shared instructions and attachments until a rename 
   fixture.requestCommands({ path: "/note.txt" });
   await prompt.press("Enter");
   await approval.waitFor();
-  assert.deepEqual(tools(0), ["Grep", "Read", "SearchAttachment", "Shell"]);
-  assert.match(messages(0), /Rename the project/);
+  assert.ok(tools(0).includes("Read"));
+  assert.ok(!tools(0).includes("Shell"));
+  assert.match(messages(0), /Project files under \/project/);
   assert.match(messages(0), /Reviewed marker/);
   assert.doesNotMatch(messages(0), /Legacy|Disk marker/);
   await allow("temporary");
@@ -64,8 +65,8 @@ test("a legacy project keeps shared instructions and attachments until a rename 
   fixture.requestCommands({ path: "/project/note.txt" });
   await prompt.fill("Read the project file");
   await prompt.press("Enter");
-  await approval.getByText(/Project Renamed · Read-only/).waitFor();
-  assert.ok(tools(2).includes("SearchProjectFile"));
+  await approval.getByText("/project/note.txt", { exact: true }).waitFor();
+  assert.ok(tools(2).includes("ListDir"));
   assert.doesNotMatch(messages(2), /Reviewed marker|Disk marker|Rename the project/);
   await allow("project");
   assert.match(fixture.exchanges[3].messages.at(-1).content, /Disk marker/);

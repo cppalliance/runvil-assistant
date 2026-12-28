@@ -261,7 +261,7 @@ async function checkScrolling(page, prompt, fixture) {
   await page.emulateMedia({ reducedMotion: null });
 }
 
-async function checkShell(page, prompt, fixture) {
+async function checkTools(page, prompt, fixture) {
   const meter = page.getByRole("img", { name: /Context usage/ });
   const effort = page.getByRole("combobox", { name: "Reasoning effort" });
   assert.equal(await meter.count(), 0);
@@ -275,12 +275,12 @@ async function checkShell(page, prompt, fixture) {
   assert.deepEqual(await effort.locator("option").allTextContents(), ["Default", "Low", "Medium", "High", "Extra high"]);
   await effort.selectOption({ label: "High" });
   assert.equal(await meter.count(), 0);
-  const question = "Calculate using a shell";
+  const question = "Read the attached report";
   const file = (name, text) => ({ name, mimeType: "text/plain", buffer: Buffer.from(text) });
   const source = page.locator("#source");
   const selected = page.locator("#selected");
   const files = [file("report.txt", "42 is from the snapshot\n"), file("tail.txt", "Another line")];
-  fixture.requestCommands("cat /report.txt /tail.txt", "printf denied");
+  fixture.requestCommands({ path: "/report.txt" }, { path: "/tail.txt" });
   await source.setInputFiles([...files, file("omit.txt", "removed text")]);
   await selected.getByText("omit.txt", { exact: true }).waitFor();
   await selected.locator(".file").filter({ hasText: "omit.txt" }).getByRole("button", { name: "Remove attachment" }).click();
@@ -295,17 +295,16 @@ async function checkShell(page, prompt, fixture) {
   await prompt.fill(question);
   await prompt.press("Enter");
   const approval = page.locator(".approval");
-  await approval.getByText("cat /report.txt /tail.txt").waitFor();
-  await approval.getByText(/File copy \/report\.txt/).waitFor();
-  await approval.getByText(/File copy \/tail\.txt/).waitFor();
+  await approval.getByText("/report.txt", { exact: true }).waitFor();
+  await approval.getByText("files.read", { exact: true }).waitFor();
   const sentFiles = JSON.stringify(fixture.exchanges.at(-1).messages.at(-1));
   assert.match(sentFiles, /Attached file: report\.txt.*Attached file: tail\.txt.*Another line/);
   assert.doesNotMatch(sentFiles, /removed text|bad batch|duplicate/);
   await page.getByRole("button", { name: "New chat" }).click();
   await prompt.fill("Keep this draft");
-  await page.getByText("Command approval · Ctrl+Alt+A").waitFor();
+  await page.getByText("Permission requested · Read · Ctrl+Alt+A").waitFor();
   await page.getByRole("button", { name: "Show sidebar" }).click();
-  const waiting = page.getByRole("button").and(page.getByTitle("Command approval (Ctrl+Alt+A)"));
+  const waiting = page.getByRole("button").and(page.getByTitle("Permission requested · Read (Ctrl+Alt+A)"));
   assert.equal(await waiting.textContent(), "Hello there");
   await page.keyboard.press("Control+Alt+a");
   await page.waitForFunction(() => document.activeElement?.classList.contains("approval"));
@@ -314,12 +313,12 @@ async function checkShell(page, prompt, fixture) {
   assert.equal(await effort.inputValue(), "high");
   assert.ok(await effort.isDisabled());
   assert.equal(fixture.exchanges.at(-1).reasoning.effort, "high");
-  assert.equal(fixture.exchanges.at(-1).tools[0].function.name, "Shell");
+  assert.ok(fixture.exchanges.at(-1).tools.some(tool => tool.function.name === "Read"));
   if (process.env.ASSISTANT_SCREENSHOT) {
     await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../approval.png"), scale: "css" });
   }
   await approval.getByRole("button", { name: "Allow once" }).click();
-  await approval.getByText("printf denied").waitFor();
+  await approval.getByText("/tail.txt", { exact: true }).waitFor();
   assert.equal(fixture.exchanges.length, first);
   await approval.getByRole("button", { name: "Deny" }).click();
   assert.equal(await waiting.count(), 0);
@@ -329,9 +328,8 @@ async function checkShell(page, prompt, fixture) {
   assert.equal(fixture.exchanges.at(-1).reasoning.effort, "high");
   const replies = fixture.exchanges.at(-1).messages.filter(m => m.role === "tool");
   assert.equal(replies.length, 2);
-  assert.match(JSON.stringify(replies[0]), /Exit code: 0/);
   assert.match(JSON.stringify(replies[0]), /42 is from the snapshot/);
-  assert.match(JSON.stringify(replies[1]), /declined/);
+  assert.match(JSON.stringify(replies[1]), /denied|declined/i);
   fixture.finish(" again", 100000);
   await page.getByRole("img", { name: "Context usage: 25%" }).waitFor();
   await meter.hover();
@@ -358,96 +356,38 @@ async function checkShell(page, prompt, fixture) {
   await meter.waitFor();
   const row = page.locator("article").last();
   await row.getByText(/Worked for/).click();
-  await row.getByText("Ran a command", { exact: true }).press("Enter");
-  await row.getByText(/^Ran cat \/report\.txt \/tail\.txt(?: in [1-9]\d*s)?$/).click();
-  await row.locator("pre").filter({ hasText: "42" }).last().waitFor();
-  assert.match(await row.locator("pre").last().textContent(), /declined/);
-  const output = row.locator("pre").nth(1);
-  assert.equal(await output.textContent(), "42 is from the snapshot\nAnother line\n");
-  await row.getByText("Exit code 0", { exact: true }).waitFor();
-  const command = row.getByRole("button", { name: "Copy command" });
-  const copy = row.getByRole("button", { name: "Copy output" });
-  await command.click();
+  await row.locator(".tool-group > summary").press("Enter");
+  await row.getByText("Completed · Read", { exact: true }).click();
+  const output = row.locator(".tool-group .shell-result code");
+  const outputText = await output.textContent();
+  assert.match(outputText, /42 is from the snapshot/);
+  const copy = row.locator(".tool-group").getByRole("button", { name: "Copy output" });
+  await copy.click();
   await row.getByText("Copy failed", { exact: true }).waitFor();
   await page.evaluate(() => {
     navigator.clipboard.writeText = async text => { window.copiedValue = text; };
   });
   await row.getByRole("button", { name: "Copy failed" }).press("Enter");
   await row.getByRole("button", { name: "Copied" }).waitFor();
-  assert.equal(await page.evaluate(() => window.copiedValue), "cat /report.txt /tail.txt");
-  await copy.click();
-  await page.waitForFunction(() => window.copiedValue === "42 is from the snapshot\nAnother line\n");
-  await page.waitForFunction(node => node.getBoundingClientRect().bottom <=
-    node.closest(".transcript").getBoundingClientRect().bottom, await output.elementHandle());
-  await page.waitForFunction(node => {
-    const arrow = document.getElementById("latest");
-    return arrow.getAttribute("aria-hidden") === "true"
-      || node.getBoundingClientRect().bottom <= arrow.getBoundingClientRect().top;
-  }, await row.locator(".shell-result").first().elementHandle());
-  if (process.env.ASSISTANT_SCREENSHOT) {
-    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../activity.png"), scale: "css" });
-  }
+  assert.equal(await page.evaluate(() => window.copiedValue), outputText);
   await row.getByText(/Worked for/).click();
-  assert.ok(await row.getByText("Ran a command", { exact: true }).isHidden());
-  fixture.requestCommands("printf pear > /note", "cat /note; cat /report.txt",
-    { path: "/note", offset: 1, limit: 1 }, { path: "/tail.txt" });
-  await prompt.fill("Use a scratch file");
-  await prompt.press("Enter");
-  await approval.getByText("printf pear > /note").waitFor();
-  await approval.getByRole("button", { name: "Allow once" }).click();
-  await approval.getByText("cat /note; cat /report.txt").waitFor();
-  assert.doesNotMatch(await approval.textContent(), /File copy/);
-  await approval.getByRole("button", { name: "Allow once" }).click();
-  await approval.getByText("Allow Runvil to read this file?").waitFor();
-  await approval.getByText("/note", { exact: true }).waitFor();
-  await approval.getByText(/Offset 1 · Limit 1/).waitFor();
-  await approval.getByRole("button", { name: "Allow once" }).click();
-  await approval.getByText("/tail.txt", { exact: true }).waitFor();
-  await approval.getByRole("button", { name: "Deny" }).click();
-  await answer.getByText("Hello", { exact: true }).waitFor();
-  const followup = fixture.exchanges.at(-1);
-  assert.deepEqual(followup.tools.map(t => t.function.name), ["Shell", "Read"]);
-  const result = followup.messages.at(-3);
-  assert.match(JSON.stringify(followup.messages.at(-2)), /pear/);
-  assert.match(JSON.stringify(followup.messages.at(-1)), /declined this file read/);
-  assert.doesNotMatch(JSON.stringify(followup.messages.at(-1)), /Another line/);
-  assert.equal(fixture.exchanges.at(-1).reasoning?.effort, undefined);
-  assert.equal(result.role, "tool");
-  assert.match(JSON.stringify(result), /pear/);
-  assert.doesNotMatch(JSON.stringify(result), /42 is from the snapshot/);
-  fixture.finish(" again", 256000);
-  await page.getByRole("img", { name: "Context usage: 64%" }).waitFor();
-  await meter.focus();
-  await tooltip.getByText("64% full").waitFor();
-  await row.getByText(/Worked for/).click();
-  await row.getByText("Ran 2 commands, read a file", { exact: true }).click();
-  assert.equal(await row.locator("details details details").count(), 3);
-  await row.getByText(/^Ran printf pear > \/note(?: in [1-9]\d*s)?$/).click();
-  await row.getByText("No output", { exact: true }).waitFor();
-  assert.equal(await row.getByRole("button", { name: "Copy output" }).count(), 0);
-  await row.getByText("Command failed (cat /note; cat /report.txt)", { exact: true }).click();
-  await row.getByText(/^Exit code [1-9]/).waitFor();
-  await row.getByText("Read · /note", { exact: true }).press("Enter");
-  await row.getByText("Offset 1 · Limit 1", { exact: true }).waitFor();
-  await row.locator(".output code").filter({ hasText: /^pear\s*$/ }).waitFor();
-  await row.getByText("Declined · /tail.txt", { exact: true }).click();
-  await row.getByText("The user declined this file read.").waitFor();
-  fixture.requestCommands("printf complete", "printf canceled");
+  assert.ok(await row.locator(".tool-group > summary").isHidden());
+
+  fixture.requestCommands({ path: "/report.txt" }, { path: "/tail.txt" });
   await source.setInputFiles(files);
   await selected.getByText("tail.txt", { exact: true }).waitFor();
-  await prompt.fill("Stop before execution");
+  await prompt.fill("Stop before the next permission");
   await prompt.press("Enter");
-  await approval.getByText("printf complete").waitFor();
+  await approval.getByText("/report.txt", { exact: true }).waitFor();
   await approval.getByRole("button", { name: "Allow once" }).click();
-  await approval.getByText("printf canceled").waitFor();
+  await approval.getByText("/tail.txt", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   const stopped = page.locator("article").last();
   await stopped.getByText("Stopped", { exact: true }).click();
-  await stopped.getByText("Ran a command", { exact: true }).press("Enter");
-  await stopped.getByText(/^Ran printf complete(?: in [1-9]\d*s)?$/).click();
-  await stopped.locator(".output").getByText("complete", { exact: true }).waitFor();
-  assert.doesNotMatch(await stopped.textContent(), /printf canceled/);
-  assert.equal(await prompt.inputValue(), "Stop before execution");
+  await stopped.locator(".tool-group > summary").press("Enter");
+  await stopped.getByText("Completed · Read", { exact: true }).click();
+  await stopped.locator(".tool-group .shell-result").getByText(/42 is from the snapshot/).waitFor();
+  assert.equal(await prompt.inputValue(), "Stop before the next permission");
   assert.equal(await selected.locator(".file").count(), 2);
   assert.equal(await approval.count(), 0);
   assert.equal(await waiting.count(), 0);
@@ -455,7 +395,7 @@ async function checkShell(page, prompt, fixture) {
   await page.getByRole("button", { name: "Keep this draft" }).click();
   assert.equal(await meter.count(), 0);
   assert.equal(await prompt.inputValue(), "Keep this draft");
-  assert.equal(fixture.exchanges.length, first + 4);
+  assert.equal(fixture.exchanges.length, first + 2);
 }
 
 async function checkTransfers(page, profile) {
@@ -867,7 +807,7 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   await prompt.press("Enter");
   await answer.getByText("Hello", { exact: true }).waitFor();
   assert.deepEqual(fixture.exchanges[2].messages.map(m => m.role), ["user", "assistant", "user"]);
-  assert.match(JSON.stringify(fixture.exchanges[2].messages[2]), /Workspace for this turn.*No project is connected.*starts empty/);
+  assert.match(JSON.stringify(fixture.exchanges[2].messages[2]), /Workspace for this turn.*No project is connected.*start empty/);
   assert.match(JSON.stringify(fixture.exchanges[2].messages), /Hello <world>/);
   assert.doesNotMatch(JSON.stringify(fixture.exchanges[2].messages), /cancel this/);
   await prompt.fill("Already writing");
@@ -909,7 +849,7 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   assert.ok(await page.locator("#selected").isHidden());
   assert.equal(await page.locator(".question .file").count(), 2);
   await checkScrolling(page, prompt, fixture);
-  await checkShell(page, prompt, fixture);
+  await checkTools(page, prompt, fixture);
   await page.getByRole("button", { name: "Show sidebar" }).click();
   await checkDelete(page, "Hello there");
   assert.equal(await prompt.inputValue(), "Keep this draft");

@@ -22,6 +22,7 @@ const workspace: Workspace = { active: undefined, project: null, chats: [], onli
 const prompt = element("prompt", HTMLTextAreaElement);
 const retry = element("retry", HTMLButtonElement);
 const status = element("connection", HTMLElement);
+const approvalMode = element("approval-mode", HTMLElement);
 let offlineLabel = "Connecting…";
 
 void titlebar(element("window-controls", HTMLElement)).catch(() => {
@@ -180,6 +181,7 @@ function select(chat?: Chat, project = chat?.project ?? null): void {
 function receive(event: Event) {
   if (event.kind === "ready") {
     workspace.online = true;
+    approvalMode.hidden = !event.approvalsDisabled;
     retry.hidden = true;
     models.configure(event);
     list.reconcile(event.projects);
@@ -188,6 +190,10 @@ function receive(event: Event) {
     list.reconnect();
     drafts.restore(event.drafts, event.unsaved, reloaded);
     refresh();
+    return;
+  }
+  if (event.kind === "approvalMode") {
+    approvalMode.hidden = !event.disabled;
     return;
   }
   if (event.kind === "mcpServers" || event.kind === "folder"

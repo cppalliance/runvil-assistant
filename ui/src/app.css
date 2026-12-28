@@ -2,7 +2,6 @@
 
 @import url("./project-tree.css");
 @import url("./mcp.css");
-@import url("./command-grant.css");
 @import url("./diff-preview.css");
 @import url("./project-instructions.css");
 
@@ -2352,4 +2351,37 @@
     padding: 26px;
     text-align: center;
   }
+}
+
+.permission-details {
+  display: grid;
+  grid-template-columns: minmax(5rem, auto) minmax(0, 1fr);
+  gap: 6px 14px;
+  margin-block: 12px;
+  font-size: 13px;
+}
+
+.permission-details dt {
+  color: var(--secondary);
+}
+
+.permission-details dd {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.approval .dialog-actions {
+  flex-wrap: wrap;
+}
+
+.approval-mode {
+  margin: 0;
+  color: var(--secondary);
+  font-size: 12px;
+}
+
+.tool-progress {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

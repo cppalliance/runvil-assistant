@@ -78,7 +78,7 @@ test("Escape stops just the active reply after other controls have dismissed", {
 
   await editor.press("Control+n");
   await chooseModel(page);
-  fixture.requestCommands("pwd");
+  fixture.requestCommands({ path: "/probe.txt" });
   await editor.fill("Check first");
   await editor.press("Enter");
   const deny = page.getByRole("button", { name: "Deny", exact: true });

@@ -48,7 +48,7 @@ for (const scenario of ["pending approval", "two lost writes", "completed reply"
       server.onMessage(frame => {
         const event = JSON.parse(frame);
         if (event.kind === "ready" && joining) resumes.push(event.resume);
-        if (event.kind === "toolStarted") started.push(event.step);
+        if (event.kind === "started") started.push(event.step);
         if (event.kind === "answer" && late && !withheld) {
           withheld = true;
           return drop();
@@ -61,14 +61,14 @@ for (const scenario of ["pending approval", "two lost writes", "completed reply"
     await chooseModel(page);
     const prompt = page.getByRole("textbox", { name: "Message" });
     const stop = page.getByRole("button", { name: "Stop", exact: true });
-    const card = page.getByRole("region", { name: "Command approval" });
+    const card = page.getByRole("region", { name: "Permission requested · Read" });
     const queue = page.getByRole("region", { name: "Queued messages" });
     const answer = page.locator(".answer").last();
-    if (!late) fixture.requestCommands("echo never-run");
+    if (!late) fixture.requestCommands({ path: "/never-run.txt" });
     await prompt.fill("Original turn");
     await prompt.press("Enter");
     if (late) await answer.getByText("Hello", { exact: true }).waitFor();
-    else await card.getByText("echo never-run", { exact: true }).waitFor();
+    else await card.getByText("/never-run.txt", { exact: true }).waitFor();
     await prompt.fill("Still queued");
     await prompt.press("Control+Enter");
     await prompt.fill("Separate draft");
@@ -82,7 +82,7 @@ for (const scenario of ["pending approval", "two lost writes", "completed reply"
 
     // A second loss must not start a reconnect loop or disable manual Stop.
     if (twice) {
-      await card.getByText("echo never-run", { exact: true }).waitFor();
+      await card.getByText("/never-run.txt", { exact: true }).waitFor();
       assert.deepEqual(stops, [asks[0], asks[0]]);
       assert.equal(resumes.length, 2);
       assert.ok(await stop.isEnabled());
@@ -98,7 +98,7 @@ for (const scenario of ["pending approval", "two lost writes", "completed reply"
       await page.getByText("Connection lost. The request may have completed.", { exact: true }).waitFor();
     } else {
       await page.getByText("Stopped", { exact: true }).waitFor();
-      assert.ok(resumes.every(resume => resume?.approval === 1));
+      assert.ok(resumes.every(resume => resume?.approval?.step === 1 && resume.approval.request === 1));
     }
     assert.equal(await card.count(), 0);
     assert.equal(await prompt.inputValue(), "Separate draft");
@@ -112,15 +112,15 @@ for (const scenario of ["pending approval", "two lost writes", "completed reply"
 
     if (!stale) {
       // A fresh approval fences all earlier writes and cannot inherit cancellation.
-      fixture.requestCommands("echo next-turn");
+      fixture.requestCommands({ path: "/next-turn.txt" });
       await prompt.press("Enter");
-      await card.getByText("echo next-turn", { exact: true }).waitFor();
+      await card.getByText("/next-turn.txt", { exact: true }).waitFor();
       assert.equal(asks.length, 2);
       assert.notEqual(asks[1].id, asks[0].id);
       assert.deepEqual(stops, expected);
       if (reloadManual) {
         await page.reload();
-        await card.getByText("echo next-turn", { exact: true }).waitFor();
+        await card.getByText("/next-turn.txt", { exact: true }).waitFor();
         await queue.getByText("Queue paused", { exact: true }).waitFor();
         assert.deepEqual(await queue.locator("li > span").allTextContents(), ["Still queued"]);
         assert.equal(await prompt.inputValue(), "");

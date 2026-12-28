@@ -25,7 +25,7 @@ test("preview the original text snapshot without sharing or changing the draft",
   const attach = () => page.locator("#source").setInputFiles(file);
   await attach();
   await open.waitFor();
-  assert.match(await composer.locator(".on-request").getAttribute("title"), /SearchAttachment/);
+  assert.match(await composer.locator(".on-request").getAttribute("title"), /Plugins can request permission/);
   await open.press("Enter");
   await panel.waitFor();
   assert.equal(await source.textContent(), text);

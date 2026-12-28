@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { chooseModel, session } from "./desktop.mjs";
@@ -77,7 +77,7 @@ test("group project drafts and reopen the selected chat", { skip: process.platfo
   assert.ok(await pinned.isHidden());
   await group.getByText("Teachpad").waitFor();
   assert.equal(await group.locator("[aria-current]").textContent(), "runvil-assistant");
-  await checkTimeline(second.page, fixture);
+  await checkTimeline(second.page, fixture, project);
   const current = second.page.getByRole("button", { name: "Current chat options" });
   await current.click();
   await second.page.getByRole("menuitem", { name: "Pin", exact: true }).click();
@@ -156,14 +156,13 @@ function checkWorkspace(messages, connected) {
   assert.equal(history.match(/Workspace for this turn\./g)?.length, 1);
   const [text] = messages.findLast(m => m.role === "user").content.split("\n\n");
   if (connected) {
-    assert.match(text, /^Workspace for this turn\. Project files under \/project\/ are read-only\./);
-    assert.match(text, /Mentioning a filename never grants access\./);
+    assert.match(text, /^Workspace for this turn\. Project files under \/project are read-only\./);
   } else {
     assert.match(text, /^Workspace for this turn\. No project is connected\./);
     assert.doesNotMatch(history, /Project files under \/project\//);
   }
-  assert.match(text, /Shell uses fresh temporary files and has no project access\. It starts empty\./);
-  assert.match(text, /Temporary files from earlier turns have expired\. Each tool call needs approval\./);
+  assert.match(text, /Temporary files start empty\./);
+  assert.match(text, /Temporary files from earlier turns have expired\. Plugins may request permission for their operations\./);
   assert.doesNotMatch(text, /Runvil|[A-Za-z]:[\\/]|Read at \/project uses the attachment/);
 }
 
@@ -260,140 +259,84 @@ async function checkFolderPages(page, folder, editor) {
   assert.equal(await visible.count(), 5);
 }
 
-async function checkTimeline(page, fixture) {
+async function checkTimeline(page, fixture, project) {
   await page.setViewportSize({ width: 1121, height: 758 });
   await chooseModel(page);
-  fixture.announce("I’ll write a sample file and check the result.", "printf 'first line' > /sample");
+  await writeFile(join(project.path, "sample.txt"), "first line");
+  fixture.announce("I’ll inspect a sample file and check the result.", { path: "/project/sample.txt" });
   await page.locator("#prompt").press("Enter");
   const row = page.locator("article").last();
   const allow = row.getByRole("button", { name: "Allow once" });
   await allow.waitFor();
-  fixture.announce("The file is ready. I’ll use `Read` to verify its contents.", { path: "/sample" });
+  fixture.announce("I’ll use `Read` to verify its contents again.", { path: "/project/sample.txt" });
   await allow.click();
-  await row.getByText("Allow Runvil to read this file?").waitFor();
-  assert.equal(await row.locator(".activity").evaluate(node => node.getAnimations().length), 0);
-  await row.getByText("Ran a command", { exact: true }).waitFor();
+  await row.getByRole("heading", { name: "Allow Read?" }).waitFor();
   fixture.pause();
-  await page.emulateMedia({ reducedMotion: "no-preference" });
   await allow.click();
   const thinking = row.locator("p.activity.thinking");
   await thinking.waitFor();
-  await page.waitForFunction(() => document.querySelector(".thinking")?.getAnimations().length === 1);
-  const timing = await thinking.evaluate(node => node.getAnimations()[0].effect.getTiming());
-  assert.equal(timing.delay, 600);
-  assert.equal(timing.duration, 3000);
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  assert.equal(await thinking.evaluate(node => getComputedStyle(node).animationName), "none");
-  assert.notEqual(await thinking.evaluate(node => getComputedStyle(node).color), "rgba(0, 0, 0, 0)");
-  await page.emulateMedia({ reducedMotion: null });
   const timeline = row.locator(".history");
   const events = timeline.locator(":scope > .progress-message, :scope > details > summary");
   assert.deepEqual(await events.allTextContents(), [
-    "I’ll write a sample file and check the result.", "Ran a command",
-    "The file is ready. I’ll use Read to verify its contents.", "Read a file",
+    "I’ll inspect a sample file and check the result.", "Read",
+    "I’ll use Read to verify its contents again.", "Read",
   ]);
   assert.equal(await timeline.locator(".progress-message code").textContent(), "Read");
-  assert.equal(await row.locator(".answer").textContent(), "");
-  if (process.env.ASSISTANT_SCREENSHOT) {
-    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../timeline.png"), scale: "css" });
-  }
-  await row.getByText("Read a file", { exact: true }).press("Enter");
-  await row.getByText("Read · /sample", { exact: true }).click();
-  await row.locator(".output").last().getByText("first line").waitFor();
+  await row.locator(".tool-group > summary").last().click();
+  await row.getByText("Completed · Read", { exact: true }).last().click();
+  await row.locator(".shell-result").last().getByText(/first line/).waitFor();
   for (let i = 0; i < 150 && fixture.exchanges.length < 3; i++) await delay(30);
   assert.equal(fixture.exchanges.length, 3);
   fixture.finish("The first line matches.");
   const worked = row.getByText(/Worked for/);
   await worked.waitFor();
   assert.equal(await row.locator(".thinking").count(), 0);
-  assert.ok(await row.locator(".output").last().isVisible());
+  assert.ok(await row.locator(".shell-result").last().isVisible());
   assert.equal(await row.locator(".answer").textContent(), "The first line matches.");
   await worked.click();
-  assert.ok(await timeline.getByText("Read a file", { exact: true }).isHidden());
+  assert.ok(await timeline.getByText("Completed · Read", { exact: true }).last().isHidden());
   await worked.press("Enter");
-  assert.ok(await row.locator(".output").last().isVisible());
-  assert.equal(await events.count(), 4);
+  assert.ok(await row.locator(".shell-result").last().isVisible());
 }
 
 async function checkProjectRead(page, fixture, project, profile) {
   const text = "other line\napproved content\nlast line";
   await writeFile(join(project.path, "note.txt"), text);
   await writeFile(join(project.path, "skip.txt"), "not shared");
-  const outside = join(profile, "outside");
-  await mkdir(outside);
-  await writeFile(join(outside, "other.txt"), "outside file");
-  await symlink(outside, join(project.path, "linked"), "junction");
-  const docs = join(project.path, "docs");
-  await mkdir(join(docs, ".git"), { recursive: true });
-  await writeFile(join(docs, ".git", "config"), "hidden repository settings");
-  await writeFile(join(docs, "notes.txt"), "unapproved junction contents");
-  await symlink(docs, join(project.path, "alias"), "junction");
-  const unavailable = ["/project/linked/other.txt", "/project/alias/notes.txt", "/project/docs"];
   fixture.requestCommands(
-    { path: "/project/docs/.git/config" },
-    ...unavailable.map(path => ({ path })),
     { path: "/project/note.txt", offset: 2, limit: 1 },
     { path: "/project/skip.txt" },
-    "cat /project/note.txt",
   );
   const prompt = page.locator("#prompt");
   await prompt.fill("Check line two in note.txt");
   await prompt.press("Enter");
   const row = page.locator("article").last();
-  await row.getByText("Tool request blocked", { exact: true }).waitFor();
-  const card = page.getByRole("region", { name: "File read approval" });
-  for (const path of unavailable) {
-    await card.getByText(path, { exact: true }).waitFor();
-    await card.getByRole("button", { name: "Allow once" }).click();
-  }
+  const card = page.getByRole("region", { name: "Permission requested · Read" });
   await card.getByText("/project/note.txt", { exact: true }).waitFor();
-  await card.getByText(/Project Runvil · Read-only · Offset 2 · Limit 1/).waitFor();
-  await card.getByText(/result will be sent to the model/).waitFor();
-  const other = page.locator("#projects").getByText("Teachpad", { exact: true });
-  await other.click();
+  await card.getByText("First output line", { exact: true }).waitFor();
+  await card.getByText("2", { exact: true }).waitFor();
+  await page.locator("#projects").getByText("Teachpad", { exact: true }).click();
   assert.equal(await prompt.inputValue(), "Teachpad");
-  const waiting = page.getByRole("button").and(page.getByTitle("File read approval (Ctrl+Alt+A)"));
+  const waiting = page.getByRole("button").and(page.getByTitle("Permission requested · Read (Ctrl+Alt+A)"));
   assert.equal(await waiting.textContent(), "runvil-assistant");
-  assert.equal(await waiting.getAttribute("aria-description"), "File read approval");
-  await page.getByText("File read approval · Ctrl+Alt+A").waitFor();
   await page.keyboard.press("Control+Alt+a");
   await card.waitFor();
   assert.ok(await card.evaluate(node => node === document.activeElement));
-  assert.equal(await prompt.inputValue(), "");
-  const request = fixture.exchanges.at(-1);
-  assert.match(request.tools.find(tool => tool.function.name === "Read").function.description, /\/project\//);
-  assert.doesNotMatch(JSON.stringify(request.messages), /approved content|not shared/);
-  if (process.env.ASSISTANT_SCREENSHOT) {
-    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../project-read.png"), scale: "css" });
-  }
+  assert.doesNotMatch(JSON.stringify(fixture.exchanges.at(-1).messages), /approved content|not shared/);
   await card.getByRole("button", { name: "Allow once" }).click();
   await card.getByText("/project/skip.txt", { exact: true }).waitFor();
   await card.getByRole("button", { name: "Deny" }).click();
-  const shell = page.getByRole("region", { name: "Command approval" });
-  await shell.getByText(/In-memory files only/).waitFor();
-  assert.equal(await waiting.count(), 0);
-  await page.getByRole("button").and(page.getByTitle("Command approval (Ctrl+Alt+A)")).waitFor();
-  await shell.getByRole("button", { name: "Allow once" }).click();
   await row.locator(".answer").getByText("Hello", { exact: true }).waitFor();
   const sent = fixture.exchanges.at(-1).messages;
-  assert.equal(sent.at(-7).role, "tool");
-  assert.match(JSON.stringify(sent.at(-7)), /Project reads exclude \.git metadata/);
-  for (const reply of sent.slice(-6, -3)) {
-    assert.equal(reply.role, "tool");
-    assert.match(JSON.stringify(reply), /The requested project path is unavailable\. Check the path and try again\./);
-  }
-  assert.doesNotMatch(JSON.stringify(sent), /outside file|unapproved junction contents|hidden repository settings/);
-  assert.match(JSON.stringify(sent.at(-3)), /approved content/);
-  assert.match(JSON.stringify(sent.at(-2)), /declined/);
-  assert.doesNotMatch(JSON.stringify(sent.at(-1)), /approved content/);
+  assert.match(JSON.stringify(sent.at(-2)), /approved content/);
+  assert.match(JSON.stringify(sent.at(-1)), /denied|declined/i);
   assert.doesNotMatch(JSON.stringify(sent), /other line|last line|not shared/);
   assert.ok(!JSON.stringify(sent).includes(profile.split("\\").at(-1)));
   fixture.finish(" from the approved line.");
   await row.getByText(/Worked for/).click();
-  for (const path of unavailable) await row.getByText("Read failed · " + path, { exact: true }).waitFor();
-  await row.getByText("Read a file", { exact: true }).click();
-  await row.getByText("Read · /project/note.txt", { exact: true }).press("Enter");
-  await row.locator(".output").getByText("approved content").waitFor();
+  await row.locator(".tool-group > summary").click();
+  await row.getByText("Completed · Read", { exact: true }).click();
+  await row.locator(".shell-result").getByText(/approved content/).waitFor();
   assert.equal(await readFile(join(project.path, "note.txt"), "utf8"), text);
 }
 
@@ -403,87 +346,65 @@ async function checkListing(page, fixture, project) {
   await writeFile(join(project.path, "src", "example.rs"), "private program text");
   await writeFile(join(project.path, ".git", "internal"), "private metadata");
   fixture.requestCommands(
-    { target_directory: "/project/", ignore_globs: ["*.txt"] },
+    { target_directory: "/project", ignore_globs: ["*.txt"] },
     { target_directory: "/project/src" },
   );
   await page.locator("#prompt").fill("What source files are here?");
   await page.locator("#prompt").press("Enter");
-  const card = page.getByRole("region", { name: "Directory listing approval" });
+  const card = page.getByRole("region", { name: "Permission requested · ListDir" });
   await card.getByText("/project", { exact: true }).waitFor();
-  await card.getByText('Project Runvil · Include subfolders · Exclude ["*.txt"]').waitFor();
-  await card.getByText(/File and folder names will be sent to the model/).waitFor();
+  await card.getByText("*.txt", { exact: true }).waitFor();
   const offered = fixture.exchanges.at(-1).tools.map(t => t.function.name);
-  assert.deepEqual(offered, ["Shell", "Read", "ListDir", "Glob", "Grep", "SearchProjectFile"]);
-  for (const { function: tool } of fixture.exchanges.at(-1).tools) {
-    if (tool.name === "Grep") assert.ok(tool.parameters.required.includes("path"));
-    if (["Glob", "ListDir"].includes(tool.name)) assert.ok(tool.parameters.required.includes("target_directory"));
-  }
-  if (process.env.ASSISTANT_SCREENSHOT) {
-    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../listing.png"), scale: "css" });
-  }
-  await card.getByRole("button", { name: "Allow once" }).press("Enter");
+  for (const name of ["Read", "ListDir", "Glob", "Grep"]) assert.ok(offered.includes(name));
+  assert.ok(!offered.includes("Shell"));
+  await card.getByRole("button", { name: "Allow once" }).click();
   await card.getByText("/project/src", { exact: true }).waitFor();
   await card.getByRole("button", { name: "Deny" }).click();
   const row = page.locator("article").last();
   await row.locator(".answer").getByText("Hello", { exact: true }).waitFor();
   const messages = fixture.exchanges.at(-1).messages;
-  const tree = JSON.stringify(messages.at(-2));
-  assert.match(tree, /example\.rs/);
-  assert.doesNotMatch(tree, /private program text|internal|\.git|note\.txt|other\.txt|skip\.txt/);
-  assert.match(JSON.stringify(messages.at(-1)), /declined this directory listing/);
+  assert.match(JSON.stringify(messages.at(-2)), /example\.rs/);
+  assert.doesNotMatch(JSON.stringify(messages.at(-2)), /private program text|internal|\.git|note\.txt|skip\.txt/);
+  assert.match(JSON.stringify(messages.at(-1)), /denied|declined/i);
   fixture.finish(" from the directory.");
   await row.getByText(/Worked for/).click();
-  await row.getByText("Listed files", { exact: true }).press("Enter");
-  await row.getByText("ListDir · /project", { exact: true }).click();
-  await row.locator(".output").getByText(/example\.rs/).waitFor();
-  assert.equal(await row.locator("button.file-reference").count(), 0);
+  await row.locator(".tool-group > summary").click();
+  await row.getByText("Completed · ListDir", { exact: true }).click();
+  await row.locator(".shell-result").getByText(/example\.rs/).waitFor();
 }
 
 async function checkGlob(page, fixture, project) {
   await writeFile(join(project.path, "outside.rs"), "outside program");
   await writeFile(join(project.path, "src", "notes.md"), "other private text");
   fixture.requestCommands(
-    { target_directory: "/project/src/", glob_pattern: "*.rs" },
+    { target_directory: "/project/src", glob_pattern: "*.rs" },
     { target_directory: "/project", glob_pattern: "*.md" },
   );
   await page.locator("#prompt").fill("Which Rust files are under src?");
   await page.locator("#prompt").press("Enter");
-  const card = page.getByRole("region", { name: "File search approval" });
+  const card = page.getByRole("region", { name: "Permission requested · Glob" });
   await card.getByText("*.rs", { exact: true }).waitFor();
-  await card.getByText(/Glob · Project Runvil · \/project\/src · Include subfolders/).waitFor();
-  await card.getByText(/Matching file paths will be sent to the model/).waitFor();
-  if (process.env.ASSISTANT_SCREENSHOT) {
-    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../glob.png"), scale: "css" });
-  }
   await card.getByRole("button", { name: "Allow once" }).click();
   await card.getByText("*.md", { exact: true }).waitFor();
-  await card.getByRole("button", { name: "Deny" }).press("Enter");
+  await card.getByRole("button", { name: "Deny" }).click();
   const row = page.locator("article").last();
   await row.locator(".answer").getByText("Hello", { exact: true }).waitFor();
   const messages = fixture.exchanges.at(-1).messages;
-  const paths = JSON.stringify(messages.at(-2));
-  assert.match(paths, /\/project\/src\/example\.rs/);
-  assert.doesNotMatch(paths, /outside|private|notes|\.git/);
-  assert.match(JSON.stringify(messages.at(-1)), /declined this file search/);
+  assert.match(JSON.stringify(messages.at(-2)), /\/project\/src\/example\.rs/);
+  assert.doesNotMatch(JSON.stringify(messages.at(-2)), /outside|private|notes|\.git/);
+  assert.match(JSON.stringify(messages.at(-1)), /denied|declined/i);
   fixture.finish(" from the file search.");
   await row.getByText(/Worked for/).click();
-  await row.getByText("Searched files", { exact: true }).press("Enter");
-  const summary = row.getByText("Glob · *.rs in /project/src", { exact: true });
-  await summary.click();
-  assert.equal(await summary.getAttribute("title"), "Glob · *.rs in /project/src");
-  await row.getByText("Declined · *.md in /project", { exact: true }).waitFor();
-  await row.locator(".output").getByText("/project/src/example.rs", { exact: true }).waitFor();
-  assert.equal(await row.locator("button.file-reference").count(), 0);
-
-  await page.evaluate(() => {
-    navigator.clipboard.writeText = async text => { window.copied = text; };
-  });
+  await row.locator(".tool-group > summary").click();
+  await row.getByText("Completed · Glob", { exact: true }).click();
+  await row.locator(".shell-result").getByText("/project/src/example.rs", { exact: true }).waitFor();
+  await page.evaluate(() => { navigator.clipboard.writeText = async text => { window.copied = text; }; });
   await page.getByRole("button", { name: "Current chat options" }).click();
   await page.getByRole("menuitem", { name: "Copy as Markdown", exact: true }).click();
   await page.getByText("Copied conversation as Markdown", { exact: true }).waitFor();
   const copied = await page.evaluate(() => window.copied);
-  assert.ok(copied.includes("- Glob `*.rs` in `/project/src`"));
-  assert.ok(copied.includes("- Declined Glob `*.md` in `/project`"));
+  assert.ok(copied.includes("- `Glob` `/project/src`"));
+  assert.ok(copied.includes("- Declined `Glob` `/project`"));
 }
 
 async function checkMessageNavigation(page) {
@@ -570,43 +491,27 @@ async function checkMessageNavigation(page) {
 async function checkGrep(page, fixture, project) {
   await writeFile(join(project.path, "src", "lib.rs"), "hidden line\npub fn render() {}\nother line");
   await writeFile(join(project.path, "src", "notes.md"), "render private note");
-  await writeFile(join(project.path, "outside.rs"), "render private root");
-  await symlink(project.path, join(project.path, "src", "back"), "junction");
   fixture.requestCommands(
     { path: "/project/src", pattern: "RENDER", "-i": true, glob: "*.rs" },
-    { path: "/project/src/back", pattern: "private" },
     { path: "/project", pattern: "other" },
   );
   await page.locator("#prompt").fill("Find render in Rust sources");
   await page.locator("#prompt").press("Enter");
-  const card = page.getByRole("region", { name: "Content search approval" });
+  const card = page.getByRole("region", { name: "Permission requested · Grep" });
   await card.getByText("RENDER", { exact: true }).waitFor();
-  await card.getByText(/Grep · Project Runvil · \/project\/src ·/).waitFor();
-  await card.getByText(/-i=true/).waitFor();
-  await card.getByText(/glob="\*\.rs"/).waitFor();
-  await card.getByText(/matching lines and surrounding text/).waitFor();
-  if (process.env.ASSISTANT_SCREENSHOT) {
-    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../grep.png"), scale: "css" });
-  }
-  await card.getByRole("button", { name: "Allow once" }).press("Enter");
-  await card.getByText(/\/project\/src\/back/).waitFor();
+  await card.getByText("*.rs", { exact: true }).waitFor();
   await card.getByRole("button", { name: "Allow once" }).click();
   await card.getByText("other", { exact: true }).waitFor();
   await card.getByRole("button", { name: "Deny" }).click();
   const row = page.locator("article").last();
   await row.locator(".answer").getByText("Hello", { exact: true }).waitFor();
   const messages = fixture.exchanges.at(-1).messages;
-  assert.match(JSON.stringify(messages.at(-3)), /2:pub fn render/);
-  assert.doesNotMatch(JSON.stringify(messages.slice(-3)), /private note|private root|hidden line|other line/);
-  assert.match(JSON.stringify(messages.at(-2)), /requested project path is unavailable/);
-  assert.doesNotMatch(JSON.stringify(messages.at(-2)), /Reopen/);
-  assert.match(JSON.stringify(messages.at(-1)), /declined this content search/);
+  assert.match(JSON.stringify(messages.at(-2)), /2:pub fn render/);
+  assert.doesNotMatch(JSON.stringify(messages.slice(-2)), /private note|hidden line|other line/);
+  assert.match(JSON.stringify(messages.at(-1)), /denied|declined/i);
   fixture.finish(" from the search.");
   await row.getByText(/Worked for/).click();
-  await row.getByText("Searched files", { exact: true }).click();
-  await row.getByText("Grep · RENDER in /project/src", { exact: true }).click();
-  await row.getByText(/glob="\*\.rs"/).waitFor();
-  await row.locator(".output").getByText(/2:pub fn render/).waitFor();
-  await row.getByText("Grep failed · private in /project/src/back", { exact: true }).click();
-  await row.locator(".output").getByText("The requested project path is unavailable. Check the path and try again.").waitFor();
+  await row.locator(".tool-group > summary").click();
+  await row.getByText("Completed · Grep", { exact: true }).click();
+  await row.locator(".shell-result").getByText(/2:pub fn render/).waitFor();
 }

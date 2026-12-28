@@ -27,15 +27,15 @@ test("a disconnected approval cannot take focus from another draft or its Files 
   await chooseModel(page);
   await page.setViewportSize({ width: 390, height: 758 });
   const prompt = page.locator("#prompt");
-  const command = page.getByRole("region", { name: "Command approval" });
-  const label = "Command approval · Ctrl+Alt+A";
+  const command = page.getByRole("region", { name: "Permission requested · Read" });
+  const label = "Permission requested · Read · Ctrl+Alt+A";
   const jump = page.getByRole("button", { name: label, exact: true });
   const preview = page.locator("#file-source");
   const focused = node => node.evaluate(el => el === document.activeElement);
-  fixture.requestCommands("printf first");
+  fixture.requestCommands({ path: "/first.txt" });
   await prompt.fill("Original request");
   await prompt.press("Enter");
-  await command.getByText("printf first", { exact: true }).waitFor();
+  await command.getByText("/first.txt", { exact: true }).waitFor();
   await page.locator("#create").click();
   await prompt.fill("Other draft");
   await page.locator("#source").setInputFiles({
@@ -64,7 +64,7 @@ test("a disconnected approval cannot take focus from another draft or its Files 
   await page.locator("#connection").getByText(label, { exact: true }).waitFor();
   assert.ok(await focused(preview));
   await preview.press("Control+Alt+a");
-  await command.getByText("printf first", { exact: true }).waitFor();
+  await command.getByText("/first.txt", { exact: true }).waitFor();
   assert.ok(await focused(command));
   assert.ok(await page.locator("#file-viewer").isHidden());
   assert.equal(await page.locator(".approval").count(), 1);

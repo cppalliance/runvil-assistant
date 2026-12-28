@@ -177,22 +177,17 @@ export function turnController(workspace: Workspace, host: Host): TurnController
       refresh();
       return;
     }
-    if (event.kind !== "preview") pending.seen++;
+    if (event.kind !== "preview" && event.kind !== "toolProgress") pending.seen++;
     if (pending.replay && pending.seen > pending.replay.through) delete pending.replay;
     const follow = pending.chat === workspace.active && host.shouldFollow();
     const { view, key } = pending;
     switch (event.kind) {
-      case "mcp":
-      case "passages":
-      case "grep":
-      case "glob":
-      case "listDir":
-      case "read":
-      case "review":
-        view.activity.review(event, ("automatic" in event && event.automatic)
-          || (pending.replay && pending.replay.approval !== event.step) ? undefined : decision => {
+      case "permission":
+        view.activity.permission(event, event.automatic
+          || (pending.replay && (pending.replay.approval?.step !== event.step
+            || pending.replay.approval.request !== event.request)) ? undefined : decision => {
           if (!pending || pending.key !== key || pending.chat !== workspace.active || pending.stopping || !workspace.online) return false;
-          const ok = transmit({ kind: "decide", key: pending.key, step: event.step, decision });
+          const ok = transmit({ kind: "decide", key: pending.key, step: event.step, request: event.request, decision });
           if (ok) {
             refresh();
             prompt.focus();
@@ -214,6 +209,19 @@ export function turnController(workspace: Workspace, host: Host): TurnController
         break;
       }
       case "toolStarted":
+        view.activity.toolStarted(event, !pending.replay || pending.seen === pending.replay.through);
+        if (pending.stopping) view.activity.stop();
+        break;
+      case "permissionResolved":
+        view.activity.permissionResolved(event, !pending.replay || pending.seen === pending.replay.through);
+        if (pending.stopping) view.activity.stop();
+        refresh();
+        break;
+      case "toolProgress":
+        view.activity.toolProgress(event, !pending.replay || pending.seen === pending.replay.through);
+        if (pending.stopping) view.activity.stop();
+        break;
+      case "started":
         view.activity.started(event.step, !pending.replay || pending.seen === pending.replay.through);
         if (pending.stopping) view.activity.stop();
         refresh();

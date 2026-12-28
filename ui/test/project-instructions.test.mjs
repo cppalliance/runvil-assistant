@@ -95,15 +95,15 @@ test("share only the reviewed root instructions for one turn in one project chat
   await chat("Review this plan").click();
   await chip.getByText("AGENTS.md").waitFor();
   assert.equal(await prompt.inputValue(), "Review this plan");
-  fixture.requestCommands("cat /AGENTS.md");
+  fixture.requestCommands({ path: "/AGENTS.md" });
   await prompt.press("Enter");
-  const shell = page.getByRole("region", { name: "Command approval" });
-  await shell.getByText("cat /AGENTS.md", { exact: true }).waitFor();
+  const shell = page.getByRole("region", { name: "Permission requested · Read" });
+  await shell.getByText("/AGENTS.md", { exact: true }).waitFor();
   assert.ok(await chip.isHidden());
   const sent = fixture.exchanges[1].messages;
   // Runvil groups consecutive user messages on this provider's wire.
   assert.deepEqual(sent.map(m => m.role), ["user"]);
-  assert.match(sent[0].content, /^Workspace for this turn.*\/project\/.*\n\nProject instructions/s);
+  assert.match(sent[0].content, /^Workspace for this turn.*\/project.*\n\nProject instructions/s);
   assert.ok(sent[0].content.endsWith(reviewed + "\n\nReview this plan"));
   const initial = JSON.stringify(sent);
   assert.ok(initial.includes(JSON.stringify(reviewed).slice(1, -1)));

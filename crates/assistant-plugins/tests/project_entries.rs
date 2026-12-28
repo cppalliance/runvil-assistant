@@ -1,6 +1,6 @@
 //! Project tools and local suggestions must agree on which children are usable.
 
-use assistant_plugins::{Operation, Project, Snapshot, ThreadPlugins, Tools};
+use assistant_plugins::{Project, Snapshot, ThreadPlugins, Tools};
 use runvil_types::ToolCall;
 use serde_json::json;
 use std::fs;
@@ -33,12 +33,27 @@ async fn tools() -> (tempfile::TempDir, Tools) {
     (dir, tools)
 }
 
+async fn run(
+    tools: &assistant_plugins::Tools,
+    call: &ToolCall,
+) -> Result<assistant_plugins::Execution, String> {
+    tools
+        .run_with(
+            call,
+            assistant_plugins::Callbacks::new(
+                |_| Box::pin(async { runvil_host::plugin::Approval::AllowOnce }),
+                |_| {},
+            ),
+        )
+        .await
+}
+
 #[tokio::test]
 async fn list_dir_keeps_valid_siblings_of_excluded_directories() {
     let (_dir, tools) = tools().await;
     let call =
         ToolCall::from_parts("list", "ListDir", json!({"target_directory":"/project"})).unwrap();
-    let output = tools.run(&call).await.unwrap().output;
+    let output = run(&tools, &call).await.unwrap().output;
     for name in [".github", "note.rs", ".gitignore", "Résumé [draft].rs"] {
         assert!(output.contains(name), "{output}");
     }
@@ -81,119 +96,15 @@ async fn blank_components_stay_hidden_even_when_requested_by_exact_path() {
         for request in [
             call("Read", json!({"path":path})),
             call("Grep", json!({"path":path,"pattern":"note"})),
-            call("SearchProjectFile", json!({"path":path,"query":"note"})),
         ] {
-            assert!(tools.review(&request).is_err());
+            let result = run(&tools, &request).await;
+            assert!(
+                !result.is_ok_and(|result| result.output == "note" || result.output == "private")
+            );
         }
     }
     let read = call("Read", json!({"path":visible,"offset":1,"limit":1}));
-    assert_eq!(tools.run(&read).await.unwrap().output, "note");
-}
-
-#[tokio::test]
-async fn listing_markers_round_trip_with_exact_review_and_scope() {
-    let (dir, project) = project();
-    for folder in ["My Folder", "My Folder Other", "My%20Folder"] {
-        fs::create_dir(dir.path().join(folder)).unwrap();
-        fs::write(dir.path().join(folder).join("note.txt"), "private").unwrap();
-    }
-    let files = Snapshot::new(vec![("project".into(), "copy".into())]).unwrap();
-    let tools = ThreadPlugins::default()
-        .turn(&files, Some(project))
-        .await
-        .unwrap();
-    let listing = |name: &str, path: &str| {
-        let mut args = json!({"target_directory":path});
-        if name == "Glob" {
-            args["glob_pattern"] = json!("*.txt");
-        }
-        ToolCall::from_parts("list", name, args).unwrap()
-    };
-    let tree = tools
-        .run(&listing("ListDir", "/project"))
-        .await
-        .unwrap()
-        .output;
-    assert!(tree.starts_with("/project/\n") && tree.contains("My Folder/"));
-    for name in ["ListDir", "Glob"] {
-        for root in ["/project", "/project/My Folder"] {
-            let marked = format!("{root}/");
-            let request = listing(name, &marked);
-            assert!(matches!(
-                tools.review(&request),
-                Ok(Operation::ListDir { path, .. } | Operation::Glob { path, .. }) if path == root
-            ));
-            let result = tools.run(&request).await.unwrap().output;
-            assert_eq!(request.arguments["target_directory"], marked);
-            assert_eq!(
-                result,
-                tools.run(&listing(name, root)).await.unwrap().output
-            );
-            assert!(!result.contains("private") && !result.contains("copy"));
-            if root != "/project" {
-                assert!(result.contains("note.txt"));
-                assert!(!result.contains("Other") && !result.contains("%20"));
-            }
-        }
-        for invalid in [
-            "/",
-            "//",
-            "/project//",
-            "/project//src/",
-            "/project/src//",
-            "/project/./",
-            "/project/src/../",
-            "/project/.GiT/",
-            "/project/\u{2003}/",
-            "/project/src /",
-            &format!("/project/{}/", "x".repeat(4087)),
-            r"C:\My Folder\",
-        ] {
-            assert!(
-                tools.review(&listing(name, invalid)).is_err(),
-                "{name} {invalid}"
-            );
-        }
-        assert!(
-            tools
-                .run(&listing(name, "/project/My Folder/note.txt/"))
-                .await
-                .is_err()
-        );
-    }
-    let copy = ToolCall::from_parts("read", "Read", json!({"path":"/project"})).unwrap();
-    assert_eq!(tools.run(&copy).await.unwrap().output, "copy");
-}
-
-#[tokio::test]
-async fn directory_markers_never_change_a_file_request_or_ambiguous_search() {
-    let (_dir, project) = project();
-    let files = Snapshot::new(vec![
-        ("project".into(), "copy".into()),
-        ("note.txt".into(), "text".into()),
-    ])
-    .unwrap();
-    let tools = ThreadPlugins::default()
-        .turn(&files, Some(project))
-        .await
-        .unwrap();
-    for (name, mut args) in [
-        ("Read", json!({})),
-        ("SearchProjectFile", json!({"query":"text"})),
-        ("SearchAttachment", json!({"query":"text"})),
-        ("Grep", json!({"pattern":"text"})),
-    ] {
-        for path in [
-            "/project/",
-            "/project/src/",
-            "/project/src/note.txt/",
-            "/note.txt/",
-        ] {
-            args["path"] = json!(path);
-            let request = ToolCall::from_parts("file", name, args.clone()).unwrap();
-            assert!(tools.review(&request).is_err(), "{name} {path}");
-        }
-    }
+    assert_eq!(run(&tools, &read).await.unwrap().output, "note");
 }
 
 #[tokio::test]
@@ -201,7 +112,7 @@ async fn glob_ignores_excluded_children_of_a_selected_subdirectory() {
     let (_dir, tools) = tools().await;
     let args = json!({"target_directory":"/project/src", "glob_pattern":"*.rs"});
     let call = ToolCall::from_parts("find", "Glob", args).unwrap();
-    let output = tools.run(&call).await.unwrap().output;
+    let output = run(&tools, &call).await.unwrap().output;
     assert_eq!(
         output,
         "/project/src/.github/note.rs\n/project/src/Résumé [draft].rs"
@@ -230,20 +141,9 @@ async fn grep_reports_only_searchable_entries() {
     let (_dir, tools) = tools().await;
     let args = json!({"path":"/project", "pattern":"sample", "output_mode":"files_with_matches"});
     let call = ToolCall::from_parts("search", "Grep", args).unwrap();
-    let text = tools.run(&call).await.unwrap().output;
+    let text = run(&tools, &call).await.unwrap().output;
     assert_eq!(
         text,
         "/project/src/.github/note.rs\n/project/src/.gitignore\n/project/src/Résumé [draft].rs"
     );
-}
-
-#[tokio::test]
-async fn shell_can_still_list_its_own_temporary_project_directory() {
-    let (_dir, tools) = tools().await;
-    let script = "mkdir /project; mkdir /project/.GiT; ls -a /project";
-    let call = ToolCall::from_parts("shell", "Shell", json!({"command":script})).unwrap();
-    let result = tools.run(&call).await.unwrap();
-    assert_eq!(result.exit_code, Some(0));
-    assert!(result.output.contains(".GiT"));
-    assert!(!result.output.contains("src"));
 }

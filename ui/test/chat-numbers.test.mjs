@@ -71,7 +71,7 @@ test("hold Alt for chat numbers and jump in visible sidebar order without losing
   await editor.click();
   await jump(7, "Topic 1");
   await chooseModel(page);
-  fixture.requestCommands("pwd");
+  fixture.requestCommands({ path: "/probe.txt" });
   await editor.press("Enter");
   const allow = page.getByRole("button", { name: "Allow once" });
   await allow.waitFor();

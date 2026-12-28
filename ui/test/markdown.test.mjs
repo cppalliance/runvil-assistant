@@ -33,15 +33,15 @@ test("copy the selected conversation with public activity and original Markdown 
     name: "report.txt", mimeType: "text/plain", buffer: Buffer.from("private file text"),
   });
   await page.locator("#selected").getByText("report.txt", { exact: true }).waitFor();
-  fixture.announce("Checking **one** file.", "cat /report.txt", "echo ignored");
+  fixture.announce("Checking **one** file.", { path: "/report.txt" }, { path: "/ignored.txt" });
   await prompt.press("Enter");
-  await page.getByText("cat /report.txt", { exact: true }).waitFor();
+  await page.getByText("/report.txt", { exact: true }).waitFor();
   await current.click();
   await page.getByRole("menuitem", { name: "Rename" }).waitFor();
   assert.ok(await menu.isHidden());
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Allow once" }).click();
-  await page.getByText("echo ignored", { exact: true }).waitFor();
+  await page.getByText("/ignored.txt", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Deny", exact: true }).click();
   const answer = page.locator(".answer").last();
   await answer.getByText("Hello", { exact: true }).waitFor();
@@ -61,8 +61,8 @@ test("copy the selected conversation with public activity and original Markdown 
   assert.ok(first.startsWith("# Check \\#1\n\nCheck #1\nLine two\n\n"));
   assert.match(first, /Attachments:\n- `report.txt`/);
   assert.match(first, /<details><summary>3 previous messages<\/summary>\n\nChecking \*\*one\*\* file\./);
-  assert.match(first, /Ran `cat \/report.txt`/);
-  assert.match(first, /Declined Shell `echo ignored`/);
+  assert.match(first, /`Read` `\/report.txt`/);
+  assert.match(first, /Declined `Read` `\/ignored.txt`/);
   assert.ok(first.endsWith("</details>\n\nHello **example**\n\n~~~rust\nlet a = 1;\n~~~\n\nNext question\n\nHello *again*\n"));
   assert.doesNotMatch(first, /Unsent text|private file text|Worked for|Copy code/);
   await page.keyboard.press("Control+n");

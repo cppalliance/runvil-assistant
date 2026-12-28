@@ -53,10 +53,10 @@ test("only allowlisted phases are emitted, and rejection clears the timer", asyn
   const events = [];
   const request = wait(t, events, 1, 340000);
   for (const [kind, step, phase] of [
-    ["read", 1, "Waiting for the decision to take effect"],
+    ["permission", 1, "Waiting for the decision to take effect"],
     ["toolStarted", 1, "Waiting for the tool result"],
     ["output", 1, "Tool result received, waiting for the model"],
-    ["mcp", 2, "Waiting for the approval card"],
+    ["permission", 2, "Waiting for the approval card"],
     ["blocked", 2, "Tool request blocked, waiting for the model"],
     ["secret-unrecognized", 2, "Waiting for the model"],
     ["failed", 2, "Waiting for the desktop to finish"],

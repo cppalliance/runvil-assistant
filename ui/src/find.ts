@@ -44,7 +44,7 @@ function matches(root: HTMLElement, pattern: RegExp): Range[] {
     const parent = text.parentElement;
     if (!parent || parent.closest("button:not(.file-reference), [hidden], [aria-hidden=true]")
       || !parent.checkVisibility()) continue;
-    const owner = parent.closest("p, pre, h2, h3, h4, h5, h6, li, td, th, summary, .answer, .progress-message, .file-preview");
+    const owner = parent.closest("p, pre, h2, h3, h4, h5, h6, li, dt, dd, td, th, summary, .answer, .progress-message, .file-preview");
     if (block !== owner) {
       scan();
       if (results.length > limit) return results;

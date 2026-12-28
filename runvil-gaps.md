@@ -6,6 +6,12 @@ Record upstream shortcomings here and continue with another unblocked feature, f
 
 These observations were carried over from todo.md. Recheck relevant evidence when revisiting a blocked feature.
 
+### Structured STD outcomes
+
+Reverified against STD `3612eaf931bcfc234a8baed87e50db4c733b8019` during the Plugin API 0.16 cleanup. A user can approve a missing or oversized file read and receive a diagnostic as successful `ToolOutput`; some invalid-regex searches behave similarly. Permission refusal is a structured error. The generic Host therefore preserves the plugin's declared outcome and literal output instead of parsing text or probing files to classify it. See the plugin's [Read implementation](../runvil-plugin-std/crates/plugin-std/src/read.rs) and [Grep implementation](../runvil-plugin-std/crates/plugin-std/src/grep.rs). Upstream needs structured failure outcomes that retain the model-facing recovery guidance, so generic callers can distinguish completion from failure without knowing the tool.
+
+### Other observations
+
 - `runvil-host` / `runvil-lua`: provide Lua-independent `UsageAnchor`, `estimate_tokens`, and `precheck` (so `runvil-lua` can be dropped), plus a public history compactor.
 - `runvil-host`: `selected_view` filters packs but still lists and reattaches all plugin handles; a failed run-begin stays cached on `PluginRun`; no per-server credential rotation on an existing `PluginSet`.
 - Cross-model replay: need a public projection retaining public tool exchanges plus provider/endpoint identity that detects a URL change behind an unchanged model ID.

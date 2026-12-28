@@ -7,7 +7,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use runvil_host::keys::{KeyStore, McpServer};
-use runvil_host::plugin::{Pack, RenderContext, ToolContext, ToolFiles};
+use runvil_host::plugin::{
+    Approval, Pack, PermissionRequest, RenderContext, ToolContext, ToolFiles,
+};
 use runvil_host::vfs::{VfsError, VfsOp, VfsOutcome};
 use runvil_host::{AttachedPlugins, HostResources, PluginRun, PluginSet};
 use runvil_types::{
@@ -105,11 +107,6 @@ pub(super) struct Run {
     resources: SecretString,
     revision: u64,
     pack: Arc<dyn Pack>,
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "keeps the PluginRun alive until its Pack drops")
-    )]
-    pub(super) handle: Arc<Mutex<PluginRun>>,
     refresh_on_select: AtomicBool,
     dispatch: Mutex<()>,
 }
@@ -189,7 +186,6 @@ impl ThreadPlugins {
                 resources: doc,
                 revision: next_rev,
                 pack,
-                handle,
                 refresh_on_select: AtomicBool::new(false),
                 dispatch: Mutex::new(()),
             });
@@ -222,39 +218,13 @@ async fn discover(
     if tools.len() > 64 {
         return Err(LARGE);
     }
-    let metadata = pack.catalog_metadata();
     let mut routes = BTreeMap::new();
     let mut offers = Vec::with_capacity(tools.len());
     for tool in tools {
-        // The pinned plugin stores [namespace, original name, destination identity].
-        // Wire aliases can be hashes. Never infer a route from their spelling or
-        // publish the destination, profiles or server instructions.
-        let row = metadata
-            .get(tool.name())
-            .and_then(Value::as_array)
-            .ok_or(CATALOG)?;
-        let [
-            Value::String(namespace),
-            Value::String(original),
-            Value::String(_),
-        ] = row.as_slice()
-        else {
-            return Err(CATALOG);
-        };
-        if namespace != server.name() || !valid_name(original) || tool.pack() != Some("mcp") {
-            return Err(CATALOG);
-        }
-        let mut offer = ToolOffer::from(&tool);
-        // The wire alias can be opaque. Use the same verified name as the
-        // approval card, unless Runvil already used it as the description.
-        if offer.description != *original {
-            let name = serde_json::to_string(original).map_err(|_| CATALOG)?;
-            offer.description = format!("MCP tool {name}. {}", offer.description);
-        }
+        let offer = ToolOffer::from(&tool);
         validate_tool_schema(&offer.name, &offer.input_schema).map_err(|_| CATALOG)?;
         let route = Route {
             id: ToolId::from_tool_info(&tool).map_err(|_| CATALOG)?,
-            tool: original.clone(),
         };
         if routes.insert(offer.name.clone(), route).is_some() {
             return Err(CATALOG);
@@ -278,6 +248,8 @@ impl Run {
         server: McpServer,
         id: &ToolId,
         arguments: Value,
+        review: &(dyn Fn(PermissionRequest) -> BoxFuture<'static, Approval> + Send + Sync),
+        output: &(dyn Fn(&str) + Send + Sync),
     ) -> Result<ToolOutput, &'static str> {
         let _permit = self
             .dispatch
@@ -294,7 +266,10 @@ impl Run {
             return Err(UNAVAILABLE);
         }
         let origin = ToolCallOrigin::new("chat", ToolCaller::Model);
+        let approve = |request| -> BoxFuture<'_, Approval> { review(request) };
         let context = ToolContext::new(id, &origin, &NoFiles)
+            .with_approval(&approve)
+            .with_output(output)
             .with_resources(current.expose_secret())
             .map_err(|_| UNAVAILABLE)?;
         match self.pack.call(context, arguments).await {

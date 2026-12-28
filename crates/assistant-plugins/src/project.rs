@@ -9,8 +9,6 @@ use tokio::sync::Semaphore;
 
 const UNAVAILABLE: &str =
     "The requested project path is unavailable. Check the path and try again.";
-const FILTERS_NEED_DIRECTORY: &str =
-    "Grep filters require a project directory. Omit glob and type to search a single file.";
 
 // A timed-out synchronous filesystem call can still be running. Keep the
 // permit on the worker until it exits, even if the UI closes the panel.
@@ -34,7 +32,6 @@ pub(super) async fn local<T: Send + 'static>(
 /// The project's user-visible label and its canonical local directory.
 /// Only the label can appear in the approval. Neither goes to the model.
 pub struct Project {
-    name: String,
     root: PathBuf,
 }
 
@@ -42,8 +39,8 @@ impl Project {
     /// Associate the registered folder with a chat. The host must supply
     /// the canonical directory returned when the user picked it.
     #[must_use]
-    pub fn new(name: String, root: PathBuf) -> Self {
-        Self { name, root }
+    pub fn new(_name: String, root: PathBuf) -> Self {
+        Self { root }
     }
 
     /// Whether a folder name can identify the project in a tool approval.
@@ -51,15 +48,7 @@ impl Project {
     /// explicit direction overrides can hide or reorder the approval.
     #[must_use]
     pub fn supports_label(name: &str) -> bool {
-        !name.trim().is_empty() && crate::operation::visible(name)
-    }
-
-    pub(super) fn can_review(&self) -> bool {
-        Self::supports_label(&self.name)
-    }
-
-    pub(super) fn review_label(&self) -> Option<String> {
-        self.can_review().then(|| self.name.clone())
+        !name.trim().is_empty() && crate::visible(name)
     }
 
     pub(super) fn grant(&self, scope: Scope) -> Grant {
@@ -79,7 +68,6 @@ pub(super) enum Scope {
     File(String),
     Listing(String),
     Search(String),
-    FilteredSearch(String),
 }
 
 pub(super) fn directory(path: &str) -> bool {
@@ -114,14 +102,18 @@ impl Grant {
     }
 
     pub(super) fn open(self) -> Result<VfsRef, &'static str> {
+        self.open_with(None)
+    }
+
+    pub(super) fn with_temporary(self, temporary: VfsRef) -> Result<VfsRef, &'static str> {
+        self.open_with(Some(temporary))
+    }
+
+    fn open_with(self, temporary: Option<VfsRef>) -> Result<VfsRef, &'static str> {
         let missing = "The project folder is unavailable. Reopen it and try again.";
         let path = match &self.scope {
             Scope::File(path) if document(path) => path,
-            Scope::Listing(path) | Scope::Search(path) | Scope::FilteredSearch(path)
-                if directory(path) =>
-            {
-                path
-            }
+            Scope::Listing(path) | Scope::Search(path) if directory(path) => path,
             _ => return Err(UNAVAILABLE),
         };
         if !self.root.is_dir() || !self.root.canonicalize().is_ok_and(|path| path == self.root) {
@@ -136,16 +128,9 @@ impl Grant {
                 .map_err(|_| UNAVAILABLE)?
                 .file_type();
             match &self.scope {
-                // Runvil applies glob and type only when walking a directory.
-                // Refuse a named file before granting access to its contents.
-                Scope::FilteredSearch(_) if kind.is_file() => return Err(FILTERS_NEED_DIRECTORY),
                 Scope::File(_) | Scope::Search(_) if kind.is_file() => ("/project", self.root),
                 // Confine directory searches to their approved physical root.
-                Scope::Listing(_) | Scope::Search(_) | Scope::FilteredSearch(_)
-                    if kind.is_dir() =>
-                {
-                    (path.as_str(), target)
-                }
+                Scope::Listing(_) | Scope::Search(_) if kind.is_dir() => (path.as_str(), target),
                 _ => return Err(UNAVAILABLE),
             }
         };
@@ -158,10 +143,34 @@ impl Grant {
                 }
             })?
             .with_writability(Writability::ReadOnly);
-        Ok(VfsRef::builder()
-            .mount(mount, backend)
-            .policy(self.scope)
+        let has_temporary = temporary.is_some();
+        let mut builder = VfsRef::builder();
+        if let Some(temporary) = temporary {
+            builder = builder.mount("/", temporary);
+        }
+        let builder = builder.mount(mount, backend);
+        Ok(builder
+            .policy(ResourceScope {
+                project: self.scope,
+                temporary: has_temporary,
+            })
             .build())
+    }
+}
+
+// Project access and temporary files are host resources, independent of tools.
+struct ResourceScope {
+    project: Scope,
+    temporary: bool,
+}
+impl Policy for ResourceScope {
+    fn check(&self, op: Op, path: &VfsPath) -> Verdict {
+        if self.temporary && path.as_str() != "/project" && !path.as_str().starts_with("/project/")
+        {
+            Verdict::Allow
+        } else {
+            self.project.check(op, path)
+        }
     }
 }
 
@@ -170,9 +179,8 @@ impl Policy for Scope {
         let path = path.as_str();
         let allowed = match self {
             Self::File(file) => matches!(op, Op::Stat | Op::Read) && path == file,
-            Self::Listing(root) | Self::Search(root) | Self::FilteredSearch(root) => {
-                let read = matches!(self, Self::Search(_))
-                    || (matches!(self, Self::FilteredSearch(_)) && path != root);
+            Self::Listing(root) | Self::Search(root) => {
+                let read = matches!(self, Self::Search(_));
                 (matches!(op, Op::Stat | Op::List) || (read && matches!(op, Op::Read)))
                     && directory(path)
                     && (path == root
@@ -211,29 +219,6 @@ mod tests {
         for path in ["/project", "/project/src-other", "/project/src/.git"] {
             assert!(access.list(path).is_err());
         }
-    }
-
-    #[test]
-    fn filtered_search_can_read_descendants_but_never_a_named_file() {
-        let dir = tempfile::tempdir().unwrap();
-        let root = dir.path().canonicalize().unwrap();
-        std::fs::create_dir(root.join("src")).unwrap();
-        std::fs::write(root.join("src/note.txt"), b"inside").unwrap();
-        std::fs::write(root.join("other.txt"), b"outside").unwrap();
-        let project = Project::new("Sample".into(), root);
-        let file = "/project/src/note.txt";
-        let filtered = |path: &str| project.grant(Scope::FilteredSearch(path.into())).open();
-        assert_eq!(filtered(file).err(), Some(FILTERS_NEED_DIRECTORY));
-        assert_eq!(filtered("/project/missing").err(), Some(UNAVAILABLE));
-        let direct = project.grant(Scope::Search(file.into())).open().unwrap();
-        let access = direct.acquire(Origin::new("Grep")).unwrap();
-        assert_eq!(access.read(file).unwrap(), b"inside");
-        let files = filtered("/project/src").unwrap();
-        let access = files.acquire(Origin::new("Grep")).unwrap();
-        assert_eq!(access.list("/project/src").unwrap().len(), 1);
-        assert_eq!(access.read(file).unwrap(), b"inside");
-        assert!(access.read("/project/other.txt").is_err());
-        assert!(access.write(file, b"changed").is_err());
     }
 
     #[test]

@@ -95,10 +95,10 @@ test("the first Send and a stale draft restore as one chat", desktopTest, async 
   });
   await page.reload();
   await online(page);
-  fixture.requestCommands("pwd");
+  fixture.requestCommands({ path: "/probe.txt" });
   const prompt = page.locator("#prompt");
   await prompt.press("Enter");
-  const approval = page.getByRole("region", { name: "Command approval" });
+  const approval = page.getByRole("region", { name: "Permission requested · Read" });
   await approval.waitFor();
   await page.reload();
   await approval.waitFor();

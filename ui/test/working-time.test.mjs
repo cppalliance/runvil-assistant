@@ -52,10 +52,10 @@ test("a silent turn shows elapsed time, catches up on reload and freezes at comp
   const final = await worked.textContent();
   assert.ok(await clock.isHidden());
 
-  fixture.requestCommands("echo next");
+  fixture.requestCommands({ path: "/next.txt" });
   await prompt.fill("Another turn");
   await prompt.press("Enter");
-  const approval = page.getByRole("region", { name: "Command approval" });
+  const approval = page.getByRole("region", { name: "Permission requested · Read" });
   await approval.waitFor();
   await page.getByText("Waiting for approval", { exact: true }).waitFor();
   assert.equal(await page.getByRole("timer").count(), 0);

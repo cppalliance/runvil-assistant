@@ -73,8 +73,8 @@ for (const [scenario, steer, lost, readOnly] of [
     const remove = queue.getByRole("button", { name: "Delete queued message 2" });
     const resume = queue.getByRole("button", { name: "Resume" });
     const stop = page.getByRole("button", { name: "Stop", exact: true });
-    const card = page.getByRole("region", { name: "Command approval" });
-    const command = "printf queue-probe";
+    const card = page.getByRole("region", { name: "Permission requested · Read" });
+    const command = "/queue-probe.txt";
     const review = card.getByText(command, { exact: true });
     const checkDraft = async () => {
       assert.equal(await prompt.inputValue(), draft);
@@ -86,7 +86,7 @@ for (const [scenario, steer, lost, readOnly] of [
       await prompt.press("Enter");
       assert.equal(asks.length, 0);
     }
-    fixture.requestCommands(command);
+    fixture.requestCommands({ path: command });
     await prompt.fill(original);
     await prompt.press("Enter");
     await review.waitFor();

@@ -61,7 +61,7 @@ mod tests {
         let calls = (0..count)
             .map(|i| ToolCall {
                 id: format!("call-{i}"),
-                name: "Shell".into(),
+                name: "FixtureTool".into(),
                 arguments: [("command".to_owned(), "pwd".into())].into_iter().collect(),
                 executor: ToolExecutor::Client,
             })

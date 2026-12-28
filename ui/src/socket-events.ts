@@ -13,11 +13,12 @@ const schema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("ready"),
     resume: z.object({
-      id: z.string(), approval: z.uint32().positive().nullable(), steering: z.string().nullable(), through: z.uint32(),
+      id: z.string(), approval: z.object({ step: z.uint32().positive(), request: z.uint32().positive() }).nullable(), steering: z.string().nullable(), through: z.uint32(),
     }).nullable(),
     restore: restoredTurn.nullable(),
     projects: z.array(project),
     unsaved: z.boolean(),
+    approvalsDisabled: z.boolean(),
     providers: z.array(z.string()),
     models: z.record(z.string(), z.string()),
     drafts: z.object({
@@ -45,47 +46,29 @@ const schema = z.discriminatedUnion("kind", [
     kind: z.literal("mcpServers"), id: z.string(),
     servers: z.array(z.object({ name: z.string(), configurationError: z.boolean() })).nullable(),
   }),
-  z.object({
-    kind: z.literal("mcp"), id: z.string(), step: z.int().positive(),
-    server: z.string(), tool: z.string(), arguments: z.string(),
-  }),
   z.object({ kind: z.literal("levels"), model: z.string(), levels: z.array(z.string()) }),
   z.object({
     kind: z.literal("catalog"), id: z.string(),
     models: z.record(z.string(), z.uint32().positive().nullable()).nullable(),
   }),
   z.object({ kind: z.literal("deletion"), thread: z.string(), removed: z.boolean() }),
+  z.object({ kind: z.literal("approvalMode"), disabled: z.boolean() }),
   z.object({
-    kind: z.literal("review"), id: z.string(), step: z.int().positive(),
-    automatic: z.boolean(), command: z.string(), directory: z.string(), timeoutMs: z.uint32().positive(),
+    kind: z.literal("permission"), id: z.string(), step: z.uint32().positive(), request: z.uint32().positive(),
+    action: z.string(), target: z.string(), details: z.array(z.tuple([z.string(), z.string()])), automatic: z.boolean(),
   }),
   z.object({
-    kind: z.literal("passages"), id: z.string(), step: z.int().positive(),
-    project: z.string().nullable(), path: z.string(), query: z.string(),
+    kind: z.literal("permissionResolved"), id: z.string(), step: z.uint32().positive(),
+    request: z.uint32().positive(), approved: z.boolean(),
   }),
-  z.object({
-    kind: z.literal("grep"), id: z.string(), step: z.int().positive(),
-    project: z.string().nullable(), path: z.string(), pattern: z.string(), options: z.array(z.string()),
-  }),
-  z.object({
-    kind: z.literal("glob"), id: z.string(), step: z.int().positive(),
-    project: z.string(), path: z.string(), pattern: z.string(),
-  }),
-  z.object({
-    kind: z.literal("listDir"), id: z.string(), step: z.int().positive(),
-    project: z.string(), path: z.string(), ignore: z.array(z.string()),
-  }),
-  z.object({
-    kind: z.literal("read"), id: z.string(), step: z.int().positive(),
-    automatic: z.boolean(), project: z.string().nullable(),
-    path: z.string(), offset: z.int32().nullable(), limit: z.uint32().nullable(),
-  }),
+  z.object({ kind: z.literal("toolProgress"), id: z.string(), step: z.uint32().positive(), text: z.string() }),
+  z.object({ kind: z.literal("started"), id: z.string(), step: z.uint32().positive() }),
   z.object({
     kind: z.literal("output"), id: z.string(), step: z.int().positive(),
     durationMs: z.uint32().nullable(),
     outcome: z.enum(["completed", "failed", "declined"]), exit: z.int32().nullable(), text: z.string(),
   }),
-  z.object({ kind: z.literal("toolStarted"), id: z.string(), step: z.int().positive() }),
+  z.object({ kind: z.literal("toolStarted"), id: z.string(), step: z.uint32().positive(), name: z.string() }),
   z.object({ kind: z.literal("blocked"), id: z.string(), step: z.int().positive(), reason: z.string() }),
   z.object({ kind: z.literal("steerRejected"), id: z.string(), request: z.string(), message: z.string() }),
   z.object({ kind: z.literal("steered"), id: z.string(), request: z.string(), text: z.string() }),

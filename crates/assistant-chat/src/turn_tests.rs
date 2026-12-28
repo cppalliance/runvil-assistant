@@ -27,17 +27,17 @@ impl Inference for Script {
     }
 }
 
-fn shell(step: u32, command: &str) -> ToolCall {
+fn read(step: u32, path: &str) -> ToolCall {
     ToolCall {
         id: step.to_string(),
-        name: "Shell".into(),
-        arguments: [("command".into(), command.into())].into_iter().collect(),
+        name: "Read".into(),
+        arguments: [("path".into(), path.into())].into_iter().collect(),
         executor: ToolExecutor::Client,
     }
 }
 
 fn batch(steps: impl Iterator<Item = u32>) -> InferenceResponse {
-    let calls = steps.map(|step| shell(step, "printf saved > /note && cat /note"));
+    let calls = steps.map(|step| read(step, "/note"));
     InferenceResponse::tool_calls("test", calls.collect()).unwrap()
 }
 
@@ -53,7 +53,14 @@ async fn at_limit(
     let model = Script(rounds.into_iter());
     let mut messages = vec![Message::user("Save a note")];
     let tools = ThreadPlugins::default()
-        .turn(&Snapshot::default(), None)
+        .turn(
+            &Snapshot::new(vec![
+                ("note".into(), "saved".into()),
+                ("large".into(), "x".repeat(14_000)),
+            ])
+            .unwrap(),
+            None,
+        )
         .await
         .unwrap();
     let (tx, mut rx) = mpsc::channel(1);
@@ -107,19 +114,21 @@ async fn healthy_turns_continue_after_thirteen_and_pair_every_call_beyond_sixty_
 
 #[tokio::test]
 async fn denied_blocked_and_failed_calls_accumulate_across_rounds_and_successes() {
-    let mut first: Vec<_> = (1..=10).map(|step| shell(step, "pwd")).collect();
-    first.push(shell(11, " "));
+    let mut first: Vec<_> = (1..=10).map(|step| read(step, "/note")).collect();
+    let mut unavailable = read(11, "/note");
+    unavailable.name = "Unavailable".into();
+    first.push(unavailable);
     let missing = ToolCall {
         id: "13".into(),
-        name: "Read".into(),
+        name: "Unavailable".into(),
         arguments: [("path".into(), "/missing".into())].into_iter().collect(),
         executor: ToolExecutor::Client,
     };
     let second = vec![
-        shell(12, "false"),
+        read(12, "/note"),
         missing,
-        shell(14, "pwd"),
-        shell(15, "pwd"),
+        read(14, "/note"),
+        read(15, "/note"),
     ];
     let rounds = vec![
         InferenceResponse::tool_calls("test", first).unwrap(),
@@ -132,20 +141,20 @@ async fn denied_blocked_and_failed_calls_accumulate_across_rounds_and_successes(
         .iter()
         .filter(|m| m.role() == MessageRole::Tool)
         .collect();
-    assert!(results[11].content().starts_with("Exit code: 1"));
-    assert!(results[12].content().contains("Could not read"));
+    assert!(results[11].content().contains("saved"));
+    assert!(results[12].content().contains("unavailable"));
     assert_eq!(results[13].content(), SKIPPED);
     assert_eq!(results[14].content(), SKIPPED);
 }
 
 #[tokio::test]
 async fn intermediate_text_and_full_output_count_even_when_the_model_sees_an_excerpt() {
-    // Leave 12,000 bytes. The command prints 13,893 bytes, but the model
+    // Leave 12,000 bytes. The file contains 14,000 bytes, but the model
     // receives at most 10,000 because this deployment has no known limit.
     let blocks = vec![
         MessageBlock::text("é".repeat((OUTPUT_LIMIT - 12_000) / 2)),
-        MessageBlock::tool_call(shell(1, "seq 1 3000")),
-        MessageBlock::tool_call(shell(2, "pwd")),
+        MessageBlock::tool_call(read(1, "/large")),
+        MessageBlock::tool_call(read(2, "/note")),
     ];
     let response = InferenceResponse::new(
         "test",

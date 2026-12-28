@@ -9,8 +9,7 @@ publish = false
 [dependencies]
 assistant-mcp.workspace = true
 runvil-host.workspace = true
-plugin-bashkit.workspace = true
-plugin-rag.workspace = true
+plugin-web.workspace = true
 plugin-std.workspace = true
 runvil-plugin-sdk.workspace = true
 runvil-types.workspace = true
@@ -18,6 +17,7 @@ serde_json.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
 tempfile.workspace = true
 
 [lints]

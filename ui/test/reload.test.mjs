@@ -44,7 +44,7 @@ test("reload keeps the pending decision and its unsent follow-up without sending
     await prompt.fill(text);
     await prompt.press("Enter");
   };
-  const card = page.getByRole("region", { name: "Command approval" });
+  const card = page.getByRole("region", { name: "Permission requested · Read" });
   const allow = card.getByRole("button", { name: "Allow once" });
   const stop = page.getByRole("button", { name: "Stop", exact: true });
   const queue = page.getByRole("region", { name: "Queued messages" });
@@ -52,14 +52,14 @@ test("reload keeps the pending decision and its unsent follow-up without sending
     assert.doesNotMatch(await page.evaluate(() => JSON.stringify([sessionStorage, localStorage])), /private-follow-up/);
   };
 
-  // Each execution leaves a marker in this turn's private file copy.
-  await page.locator("#source").setInputFiles({
-    name: "calls.txt", mimeType: "text/plain", buffer: Buffer.from("seed\n"),
-  });
-  await page.locator("#selected").getByText("calls.txt").waitFor();
-  const first = "echo first >> /calls.txt && cat /calls.txt";
-  const second = "echo second >> /calls.txt && cat /calls.txt";
-  fixture.requestCommands(first, second);
+  await page.locator("#source").setInputFiles([
+    { name: "first.txt", mimeType: "text/plain", buffer: Buffer.from("seed first\n") },
+    { name: "second.txt", mimeType: "text/plain", buffer: Buffer.from("seed second\n") },
+  ]);
+  await page.locator("#selected").getByText("second.txt").waitFor();
+  const first = "/first.txt";
+  const second = "/second.txt";
+  fixture.requestCommands({ path: first }, { path: second });
   await ask("Run both checks");
   await card.getByText(first, { exact: true }).waitFor();
   await allow.click();
@@ -75,14 +75,13 @@ test("reload keeps the pending decision and its unsent follow-up without sending
     new MutationObserver(() => {
       for (const card of document.querySelectorAll(".approval")) {
         if (card.querySelector("button:enabled")?.checkVisibility()) {
-          window.offeredCommands.add(card.querySelector("pre").textContent);
+          window.offeredCommands.add(card.querySelectorAll("dd")[1].textContent);
         }
       }
     }).observe(document, { subtree: true, childList: true, attributeFilter: ["disabled", "hidden"] });
   });
   await page.reload();
   await card.getByText(second, { exact: true }).waitFor();
-  await card.getByText(/File copy \/calls\.txt/).waitFor();
   assert.deepEqual(await page.evaluate(() => [...window.offeredCommands]), [second]);
   assert.deepEqual(await page.locator(".question .prompt-text").allTextContents(), ["Run both checks"]);
   assert.equal(await prompt.inputValue(), draft);
@@ -90,24 +89,26 @@ test("reload keeps the pending decision and its unsent follow-up without sending
   assert.deepEqual(followUps, [[asks[0], draft]]);
   assert.equal(await card.count(), 1);
   assert.equal(fixture.exchanges.length, 1);
-  await page.getByText("Ran a command", { exact: true }).click();
+  await page.locator(".tool-group > summary").click();
   await page.locator(".tool-group details > summary").click();
-  assert.equal(await page.locator(".script pre").textContent(), first);
-  await page.locator(".output").getByText("seed first", { exact: true }).waitFor();
+  await page.locator(".tool-group").getByText(first, { exact: true }).waitFor();
+  await page.locator(".shell-result code").filter({ hasText: "seed first" }).waitFor();
   await allow.click();
   const answer = page.locator(".answer").last();
   await answer.getByText("Hello", { exact: true }).waitFor();
-  const outputs = await page.locator(".tool-group .output code").allTextContents();
-  assert.deepEqual(outputs.map(text => text.trim().split(/\s+/)), [["seed", "first"], ["seed", "first", "second"]]);
+  const outputs = await page.locator(".tool-group .shell-result code").allTextContents();
+  assert.equal(outputs.length, 2);
+  assert.match(outputs[0], /seed first/);
+  assert.match(outputs[1], /seed second/);
   assert.equal(fixture.exchanges[1].messages.filter(message => message.role === "tool").length, 2);
   fixture.finish(" finished both");
   await answer.getByText("Hello finished both", { exact: true }).waitFor();
   await stop.waitFor({ state: "hidden" });
   assert.equal(await prompt.inputValue(), draft);
 
-  fixture.requestCommands("echo canceled");
+  fixture.requestCommands({ path: "/canceled.txt" });
   await ask("Check once more");
-  await card.getByText("echo canceled", { exact: true }).waitFor();
+  await card.getByText("/canceled.txt", { exact: true }).waitFor();
   assert.match(JSON.stringify(fixture.exchanges[2].messages), /Run both checks.*Hello finished both.*Check once more/);
   // Clearing or queuing leaves an empty composer. Only queuing keeps the text.
   for (const action of ["clear", "queue"]) {
@@ -119,7 +120,7 @@ test("reload keeps the pending decision and its unsent follow-up without sending
       loseClear = true;
       await prompt.fill("");
       await page.getByText("Connection lost. The request may have completed.").waitFor();
-      await card.getByText("echo canceled", { exact: true }).waitFor();
+      await card.getByText("/canceled.txt", { exact: true }).waitFor();
       assert.equal(await prompt.inputValue(), "");
     } else {
       await prompt.press("Control+Enter");
@@ -127,7 +128,7 @@ test("reload keeps the pending decision and its unsent follow-up without sending
     }
     await checkStorage();
     await page.reload();
-    await card.getByText("echo canceled", { exact: true }).waitFor();
+    await card.getByText("/canceled.txt", { exact: true }).waitFor();
     assert.equal(await prompt.inputValue(), "");
     assert.deepEqual(followUps.slice(-2), [[asks[1], text], [asks[1], ""]]);
     if (action === "queue") {
@@ -143,13 +144,13 @@ test("reload keeps the pending decision and its unsent follow-up without sending
   assert.equal(await card.count(), 0);
 
   // Stop must keep a restored follow-up ahead of the original retry text.
-  fixture.requestCommands("echo interrupted");
+  fixture.requestCommands({ path: "/interrupted.txt" });
   await ask("One last check");
-  await card.getByText("echo interrupted", { exact: true }).waitFor();
+  await card.getByText("/interrupted.txt", { exact: true }).waitFor();
   await prompt.fill(draft);
   await checkStorage();
   await page.reload();
-  await card.getByText("echo interrupted", { exact: true }).waitFor();
+  await card.getByText("/interrupted.txt", { exact: true }).waitFor();
   assert.equal(await prompt.inputValue(), draft);
   assert.deepEqual(followUps.at(-1), [asks[2], draft]);
   await stop.click();

@@ -1,8 +1,11 @@
 //! A turn's outward events. Previews can lag. Decisions and results cannot.
 
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use assistant_plugins::{Operation, Tools};
+use assistant_plugins::{Callbacks, Tools};
+use runvil_host::plugin::{Approval, PermissionRequest};
 use runvil_types::{ToolCall, ToolExecutor, ToolReply};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time;
@@ -32,10 +35,26 @@ pub enum Activity {
     Review {
         /// One-based tool call index in this turn.
         step: u32,
-        /// Exact operation awaiting approval.
-        operation: Operation,
+        /// Question identity within this invocation.
+        request: u32,
+        /// Plugin-supplied description; the host does not interpret its policy.
+        permission: PermissionRequest,
         /// Dropping this handle never authorizes execution.
         decision: oneshot::Sender<bool>,
+    },
+    /// An offered tool is beginning its invocation.
+    ToolStarted {
+        /// One-based invocation index.
+        step: u32,
+        /// Rendered tool name.
+        name: String,
+    },
+    /// Public text reported by the plugin.
+    ToolProgress {
+        /// Invocation reporting progress.
+        step: u32,
+        /// Plugin-supplied public status.
+        text: String,
     },
     /// Approval was received and the tool is about to be dispatched.
     Started {
@@ -53,7 +72,8 @@ pub enum Activity {
     Output {
         /// The index assigned in the review.
         step: u32,
-        /// Whether permission was granted.
+        /// Whether the invocation was authorized or the plugin completed a
+        /// narrower operation after an optional permission was denied.
         approved: bool,
         /// Elapsed dispatch time in milliseconds, including failed calls.
         /// A submillisecond call reports zero. Denied calls have no duration.
@@ -62,7 +82,7 @@ pub enum Activity {
         /// covers denial, nonzero exits and errors reported only in plugin
         /// text. Check `approved` and `exit` separately.
         failed: bool,
-        /// Shell status when the plugin supplied one.
+        /// Structured status when available; never inferred from plugin text.
         exit: Option<i32>,
         /// The plugin output or a safe description of the failure.
         text: String,
@@ -70,7 +90,6 @@ pub enum Activity {
 }
 
 const APPROVAL_TIMEOUT: &str = "Tool approval timed out.";
-
 async fn await_approval(
     progress: &mpsc::Sender<Activity>,
     step: u32,
@@ -81,8 +100,6 @@ async fn await_approval(
         .await
         .map_err(|_| APPROVAL_TIMEOUT)?
         .map_err(|_| "Approval canceled.")?;
-    // Tokio polls the receiver first when the decision and timer are both
-    // ready. Require a live review before announcing or starting any tool.
     if time::Instant::now() >= deadline {
         return Err(APPROVAL_TIMEOUT);
     }
@@ -94,9 +111,6 @@ async fn await_approval(
     }
     Ok(approved)
 }
-
-// Report the size of the full Output retained for replay, even when the
-// model sees only an excerpt. A blocked call produces no Output.
 pub(super) async fn review(
     progress: &mpsc::Sender<Activity>,
     tools: &Tools,
@@ -107,52 +121,121 @@ pub(super) async fn review(
     if call.executor != ToolExecutor::Client {
         return Err("The model requested an unavailable tool.");
     }
-    let operation = match tools.review(call) {
-        Ok(operation) => operation,
-        Err(reason) => {
-            progress
-                .send(Activity::Blocked { step, reason })
-                .await
-                .map_err(|_| "Tool result could not be displayed.")?;
-            return Ok((ToolReply::error(call, reason), 0));
-        }
-    };
-    let declined = match operation {
-        Operation::Mcp { .. } => "The user declined this MCP tool call.",
-        Operation::Shell { .. } => "The user declined this command.",
-        Operation::ListDir { .. } => "The user declined this directory listing.",
-        Operation::Glob { .. } => "The user declined this file search.",
-        Operation::Grep { .. } => "The user declined this content search.",
-        Operation::SearchAttachment { .. } | Operation::SearchProjectFile { .. } => {
-            "The user declined this passage search."
-        }
-        Operation::Read { .. } => "The user declined this file read.",
-    };
-    let (decision, wait) = oneshot::channel();
+    if !tools.offers().iter().any(|offer| offer.name == call.name) {
+        let reason = "This tool is unavailable. Use a tool offered for this turn.";
+        progress
+            .send(Activity::Blocked { step, reason })
+            .await
+            .map_err(|_| "Tool result could not be displayed.")?;
+        return Ok((ToolReply::error(call, reason), 0));
+    }
     progress
-        .send(Activity::Review {
+        .send(Activity::ToolStarted {
             step,
-            operation,
-            decision,
+            name: call.name.clone(),
         })
         .await
-        .map_err(|_| "Approval unavailable.")?;
-    let deadline = time::Instant::now() + Duration::from_secs(300);
-    let approved = await_approval(progress, step, wait, deadline).await?;
-    let (result, duration_ms) = if approved {
-        let start = Instant::now();
-        let result = tools.run(call).await;
-        let elapsed = u32::try_from(start.elapsed().as_millis()).unwrap_or(u32::MAX);
-        (result, Some(elapsed))
-    } else {
-        (Err(declined), None)
-    };
+        .map_err(|_| "Tool start could not be displayed.")?;
+    let denied = Arc::new(AtomicBool::new(false));
+    let failure = Arc::new(Mutex::new(None));
+    let waiting = Arc::new(Mutex::new(Duration::ZERO));
+    let sequence = AtomicU32::new(0);
+    let events = progress.clone();
+    let sink = progress.clone();
+    let declined = Arc::clone(&denied);
+    let lost = Arc::clone(&failure);
+    let wait_time = Arc::clone(&waiting);
+    let callbacks = Callbacks::new(
+        move |permission| {
+            let request = sequence.fetch_add(1, Ordering::Relaxed) + 1;
+            let events = events.clone();
+            let declined = Arc::clone(&declined);
+            let lost = Arc::clone(&lost);
+            let wait_time = Arc::clone(&wait_time);
+            Box::pin(async move {
+                let start = Instant::now();
+                let (decision, receive) = oneshot::channel();
+                let result = async {
+                    events
+                        .send(Activity::Review {
+                            step,
+                            request,
+                            permission,
+                            decision,
+                        })
+                        .await
+                        .map_err(|_| "Approval unavailable.")?;
+                    await_approval(
+                        &events,
+                        step,
+                        receive,
+                        time::Instant::now() + Duration::from_secs(300),
+                    )
+                    .await
+                }
+                .await;
+                *wait_time.lock().expect("review duration") += start.elapsed();
+                if result == Ok(true) {
+                    Approval::AllowOnce
+                } else {
+                    declined.store(true, Ordering::Relaxed);
+                    if let Err(reason) = result {
+                        *lost.lock().expect("review failure") = Some(reason);
+                    }
+                    Approval::Deny
+                }
+            })
+        },
+        move |text| {
+            let _ = sink.try_send(Activity::ToolProgress {
+                step,
+                text: text.to_owned(),
+            });
+        },
+    );
+    let start = Instant::now();
+    let result = tools.run_with(call, callbacks).await;
+    if let Some(reason) = *failure.lock().expect("review failure") {
+        return Err(reason);
+    }
+    let elapsed = start
+        .elapsed()
+        .saturating_sub(*waiting.lock().expect("review duration"));
+    let duration_ms = u32::try_from(elapsed.as_millis()).unwrap_or(u32::MAX);
+    emit_result(
+        progress,
+        call,
+        step,
+        max_bytes,
+        result,
+        denied.load(Ordering::Relaxed),
+        duration_ms,
+    )
+    .await
+}
+
+async fn emit_result(
+    progress: &mpsc::Sender<Activity>,
+    call: &ToolCall,
+    step: u32,
+    max_bytes: usize,
+    result: Result<assistant_plugins::Execution, String>,
+    denied: bool,
+    elapsed_ms: u32,
+) -> Result<(ToolReply, usize), &'static str> {
+    // A plugin can honor a denied optional capability and finish a narrower
+    // operation successfully. Its result owns the invocation's outcome.
+    let approved = result.is_ok() || !denied;
+    let duration_ms = approved.then_some(elapsed_ms);
     let (text, exit, reply) = match result {
         Ok(result) => {
             let reply = result.reply(max_bytes);
             (result.output, result.exit_code, reply)
         }
-        Err(message) => (message.to_owned(), None, ToolReply::error(call, message)),
+        Err(message) => {
+            let reply = ToolReply::error(call, &message);
+            (message, None, reply)
+        }
     };
     let bytes = text.len();
     progress
@@ -168,13 +251,9 @@ pub(super) async fn review(
         .map_err(|_| "Tool result could not be displayed.")?;
     Ok((reply, bytes))
 }
-
 #[cfg(test)]
 mod tests {
-    use assistant_plugins::{Snapshot, ThreadPlugins};
-
     use super::*;
-
     #[tokio::test]
     async fn a_ready_but_expired_approval_cannot_start_a_tool() {
         let (tx, mut rx) = mpsc::channel(1);
@@ -187,163 +266,50 @@ mod tests {
         );
         assert!(rx.try_recv().is_err());
     }
-
     #[tokio::test]
-    async fn invalid_calls_report_one_failure_without_an_approval() {
+    async fn denied_optional_permission_does_not_discard_successful_plugin_output() {
+        use assistant_plugins::{Snapshot, ThreadPlugins};
         let tools = ThreadPlugins::default()
-            .turn(&Snapshot::default(), None)
+            .turn(
+                &Snapshot::new(vec![("note".into(), "private result".into())]).unwrap(),
+                None,
+            )
             .await
             .unwrap();
+        let call = ToolCall::from_parts("id", "Read", serde_json::json!({"path":"/note"})).unwrap();
+        let result = tools
+            .run_with(
+                &call,
+                Callbacks::new(|_| Box::pin(async { Approval::AllowOnce }), |_| {}),
+            )
+            .await;
         let (tx, mut rx) = mpsc::channel(1);
-        let call = ToolCall {
-            id: "bad".into(),
-            name: "Read".into(),
-            arguments: [("path".to_owned(), "private".into())]
-                .into_iter()
-                .collect(),
-            executor: ToolExecutor::Client,
-        };
-        let (reply, bytes) = review(&tx, &tools, &call, 3, 256).await.unwrap();
-        assert!(reply.is_error);
-        assert_eq!(bytes, 0);
-        let Some(Activity::Blocked { step: 3, reason }) = rx.recv().await else {
-            panic!("expected a validation failure");
-        };
-        assert!(reason.contains("absolute file path") && !reason.contains("private"));
-        assert!(rx.try_recv().is_err());
-    }
-
-    #[tokio::test]
-    async fn failed_dispatch_reports_duration_only_to_the_caller() {
-        let tools = ThreadPlugins::default()
-            .turn(&Snapshot::default(), None)
+        let (reply, _) = emit_result(&tx, &call, 1, 1024, result, true, 12)
             .await
             .unwrap();
-        let call = ToolCall {
-            id: "missing".into(),
-            name: "Read".into(),
-            arguments: [("path".to_owned(), "/missing".into())]
-                .into_iter()
-                .collect(),
-            executor: ToolExecutor::Client,
-        };
-        let (tx, mut rx) = mpsc::channel(1);
-        let approve = async {
-            let Some(Activity::Review { decision, .. }) = rx.recv().await else {
-                panic!("expected review");
-            };
-            decision.send(true).unwrap();
-            assert!(matches!(
-                rx.recv().await,
-                Some(Activity::Started { step: 1 })
-            ));
-            let Some(Activity::Output {
-                step: 1,
-                approved: true,
-                failed: true,
-                duration_ms: Some(_),
-                text,
-                ..
-            }) = rx.recv().await
-            else {
-                panic!("expected a timed failure");
-            };
-            text
-        };
-        let (reply, text) = tokio::join!(review(&tx, &tools, &call, 1, 256), approve);
-        let (reply, bytes) = reply.unwrap();
-        assert_eq!(bytes, text.len());
-        assert_eq!(reply, ToolReply::error(&call, text));
-    }
-
-    #[tokio::test]
-    async fn losing_the_decision_or_progress_channel_prevents_dispatch() {
-        let snapshot = Snapshot::new(vec![("note".into(), "original".into())]).unwrap();
-        let tools = ThreadPlugins::default()
-            .turn(&snapshot, None)
-            .await
-            .unwrap();
-        let shell = |command: &str| ToolCall {
-            id: "step".into(),
-            name: "Shell".into(),
-            arguments: [("command".to_owned(), command.into())]
-                .into_iter()
-                .collect(),
-            executor: ToolExecutor::Client,
-        };
-        let write = shell("printf changed > /note");
-        for approve in [false, true] {
-            let (tx, mut rx) = mpsc::channel(1);
-            let disconnect = async {
-                let Some(Activity::Review { decision, .. }) = rx.recv().await else {
-                    panic!("expected review");
-                };
-                if approve {
-                    rx.close();
-                    decision.send(true).unwrap();
-                } else {
-                    drop(decision);
-                }
-            };
-            let (result, ()) = tokio::join!(review(&tx, &tools, &write, 1, 256), disconnect);
-            assert!(result.is_err());
-            assert!(rx.try_recv().is_err());
-        }
-        let read = tools.run(&shell("cat /note")).await.unwrap();
-        assert_eq!(read.output, "original\n");
-    }
-
-    #[tokio::test]
-    async fn a_single_slot_consumer_can_decline_and_continue() {
-        let tools = ThreadPlugins::default()
-            .turn(&Snapshot::default(), None)
-            .await
-            .unwrap();
-        let call = ToolCall {
-            id: "step".into(),
-            name: "Shell".into(),
-            arguments: [("command".to_owned(), "pwd".into())].into_iter().collect(),
-            executor: runvil_types::ToolExecutor::Client,
-        };
-        let (tx, mut rx) = mpsc::channel(1);
-        tx.try_send(Activity::Preview("Checking".into())).unwrap();
-        let producer = async {
-            tx.send(Activity::Update {
-                text: "Checking the directory.".into(),
-                tokens: None,
-                window: None,
-            })
-            .await
-            .unwrap();
-            review(&tx, &tools, &call, 1, 256).await.unwrap()
-        };
-        let consumer = async {
-            assert!(matches!(rx.recv().await, Some(Activity::Preview(_))));
-            assert!(matches!(rx.recv().await, Some(Activity::Update { .. })));
-            let Some(Activity::Review {
-                decision, step: 1, ..
-            }) = rx.recv().await
-            else {
-                panic!("expected the first review");
-            };
-            decision.send(false).unwrap();
-            assert!(matches!(
-                rx.recv().await,
-                Some(Activity::Output {
-                    approved: false,
-                    duration_ms: None,
-                    step: 1,
-                    ..
-                })
-            ));
-        };
-        let ((reply, bytes), ()) = tokio::time::timeout(Duration::from_secs(2), async {
-            tokio::join!(producer, consumer)
-        })
+        assert!(!reply.is_error);
+        assert!(
+            matches!(rx.recv().await, Some(Activity::Output {approved:true, failed:false, duration_ms:Some(12), text, ..}) if text.contains("private result"))
+        );
+        let (reply, _) = emit_result(
+            &tx,
+            &call,
+            2,
+            1024,
+            Err("permission denied".into()),
+            true,
+            12,
+        )
         .await
         .unwrap();
         assert!(reply.is_error);
-        assert_eq!(bytes, "The user declined this command.".len());
-        assert!(rx.try_recv().is_err());
+        assert!(matches!(
+            rx.recv().await,
+            Some(Activity::Output {
+                approved: false,
+                duration_ms: None,
+                ..
+            })
+        ));
     }
 }

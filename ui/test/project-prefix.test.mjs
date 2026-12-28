@@ -94,7 +94,7 @@ test("find a known project path beyond the first twelve matches without sharing 
 
   fixture.requestCommands({ path });
   await prompt.press("Enter");
-  const card = page.getByRole("region", { name: "File read approval" });
+  const card = page.getByRole("region", { name: "Permission requested · Read" });
   await card.getByText(path, { exact: true }).waitFor();
   assert.equal(await page.locator(".user-message").getByTitle(path).textContent(), file);
   assert.equal(fixture.exchanges.length, 1);

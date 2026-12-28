@@ -5,7 +5,7 @@ export const duration = String;
 export function turn() {
   return {
     answer: { append: noop, replaceChildren: noop },
-    activity: { blocked: noop, end: noop, resume: noop, stop: noop, suspend: noop },
+    activity: { toolStarted: noop, toolProgress: noop, permissionResolved: noop, started: noop, output: noop, permission(event, decide) { this.question = { event, decide }; }, blocked: noop, end: noop, resume: noop, stop: noop, suspend: noop },
     finish: noop,
   };
 }

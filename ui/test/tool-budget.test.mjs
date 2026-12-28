@@ -22,31 +22,34 @@ test("keep successful calls, stop after twelve tool errors and restore tools nex
   await chooseModel(page);
   const prompt = page.getByRole("textbox", { name: "Message" });
   const answer = page.locator(".answer").last();
-  const card = page.getByRole("region", { name: "Command approval" });
+  const card = page.getByRole("region", { name: "Permission requested · ListDir" });
   const allow = card.getByRole("button", { name: "Allow once" });
 
-  fixture.requestCommands(
-    ...Array.from({ length: 11 }, () => ({ path: "relative" })),
-    "printf twelfth", "printf thirteenth", { path: "relative" },
-    "echo skipped-command", { path: "/skipped-file" },
+  fixture.requestTools(
+    ...Array.from({ length: 11 }, () => ({ name: "Unavailable", args: {} })),
+    { name: "ListDir", args: { target_directory: "/" } },
+    { name: "ListDir", args: { target_directory: "/" } },
+    { name: "Unavailable", args: {} },
+    { name: "Read", args: { path: "/skipped-file" } },
+    { name: "ListDir", args: { target_directory: "/skipped-folder" } },
   );
   await prompt.fill("Summarize the checks");
   await prompt.press("Enter");
-  await card.getByText("printf twelfth", { exact: true }).waitFor();
+  await card.getByText("/", { exact: true }).waitFor();
   assert.equal(await page.getByText("Tool request blocked", { exact: true }).count(), 11);
   await allow.click();
-  await card.getByText("printf thirteenth", { exact: true }).waitFor();
+  await card.getByRole("button", { name: "Allow once" }).waitFor();
   await allow.click();
   await answer.getByText("Hello", { exact: true }).waitFor();
 
-  assert.deepEqual(steps, [
-    ["review", 12], ["toolStarted", 12], ["output", 12],
-    ["review", 13], ["toolStarted", 13], ["output", 13],
+  assert.deepEqual(steps.filter(([kind]) => kind !== "toolProgress"), [
+    ...["toolStarted", "permission", "permissionResolved", "started", "output"].map(kind => [kind, 12]),
+    ...["toolStarted", "permission", "permissionResolved", "started", "output"].map(kind => [kind, 13]),
     ["blocked", 14], ["blocked", 15],
   ]);
   assert.equal(await page.locator(".approval").count(), 0);
   const log = page.getByRole("log");
-  assert.doesNotMatch(await log.textContent(), /skipped-command|skipped-file/);
+  assert.doesNotMatch(await log.textContent(), /skipped-file|skipped-folder/);
   const notices = log.getByText("Tool request blocked", { exact: true });
   assert.equal(await notices.count(), 13);
   await notices.last().click();
@@ -57,10 +60,10 @@ test("keep successful calls, stop after twelve tool errors and restore tools nex
   const replies = summary.messages.filter(message => message.role === "tool");
   assert.deepEqual(replies.map(reply => reply.tool_call_id), Array.from({ length: 16 }, (_, i) => "call" + i));
   for (const reply of [...replies.slice(0, 11), replies[13]]) {
-    assert.match(JSON.parse(reply.content).error, /absolute file path/);
+    assert.match(JSON.parse(reply.content).error, /unavailable/);
   }
-  assert.match(replies[11].content, /Exit code: 0.*twelfth/s);
-  assert.match(replies[12].content, /Exit code: 0.*thirteenth/s);
+  assert.ok(replies[11].content.length > 0);
+  assert.equal(replies[12].content, replies[11].content);
   for (const reply of replies.slice(14)) assert.equal(JSON.parse(reply.content).error, skipped);
   fixture.finish(" summary");
   await answer.getByText("Hello summary", { exact: true }).waitFor();
@@ -73,7 +76,7 @@ test("keep successful calls, stop after twelve tool errors and restore tools nex
   assert.deepEqual(next.messages.filter(message => message.role === "tool"), replies);
   assert.match(JSON.stringify(next.messages), /Hello summary.*Check again/);
   const offers = next.tools.map(tool => tool.function.name);
-  assert.ok(offers.includes("Read") && offers.includes("Shell"));
+  assert.ok(offers.includes("Read") && offers.includes("ListDir"));
   fixture.finish(" again");
   await answer.getByText("Hello again", { exact: true }).waitFor();
   await desktop.close(true);

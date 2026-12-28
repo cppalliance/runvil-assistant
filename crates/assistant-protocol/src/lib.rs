@@ -12,7 +12,7 @@ pub struct Hello {
     /// Previously active turn, if the window lost its connection.
     pub recover: Option<TurnKey>,
     #[serde(default)]
-    /// Number of non-preview turn events already applied by this window.
+    /// Number of recorded turn events applied, excluding `Preview` and `ToolProgress`.
     pub seen: u32,
     /// Request the submitted input when rejoining from an empty transcript.
     #[serde(default)]
@@ -343,6 +343,8 @@ pub enum Command {
         key: TurnKey,
         /// One-based tool step within this turn.
         step: u32,
+        /// Permission question within this invocation.
+        request: u32,
         /// User choice for this operation.
         decision: Decision,
     },
@@ -371,10 +373,8 @@ pub enum Decision {
     Deny,
     /// Approve just this reviewed operation.
     Once,
-    /// Approve this Shell operation and later Shell commands in this turn's private files.
-    CommandsThisTurn,
-    /// Allow Read on any range or the whole reviewed project file for this turn.
-    ReadFileThisTurn,
+    /// Approve this and all subsequent requests until the application restarts.
+    DisableApprovals,
 }
 
 /// Reported tool result after approval or denial.
@@ -456,6 +456,9 @@ pub enum ServerEvent {
     },
     /// Authentication succeeded. Missed activity follows this frame.
     Ready {
+        /// Whether interactive approval is disabled until process restart.
+        #[serde(rename = "approvalsDisabled")]
+        approvals_disabled: bool,
         /// Matching turn available for continued delivery.
         resume: Option<Resume>,
         /// Original input only for an explicit reload of the matching turn.
@@ -470,6 +473,11 @@ pub enum ServerEvent {
         providers: Vec<String>,
         /// Model settings reported for this request.
         models: std::collections::BTreeMap<String, String>,
+    },
+    /// Process-local interactive approval mode changed.
+    ApprovalMode {
+        /// All pending and future requests are automatically approved.
+        disabled: bool,
     },
     /// Provider model list or a failed lookup.
     Catalog {
@@ -501,6 +509,17 @@ pub enum ServerEvent {
     },
 }
 
+/// A single permission question within a tool invocation.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub struct ApprovalKey {
+    /// One-based tool invocation within the turn.
+    pub step: u32,
+    /// One-based permission question within the invocation.
+    pub request: u32,
+}
+
 /// A matching turn can continue delivering events on the new connection.
 #[derive(Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -508,118 +527,64 @@ pub struct Resume {
     /// The matching turn id.
     pub id: String,
     /// An unanswered tool request. A decision never needs to be resent.
-    pub approval: Option<u32>,
+    pub approval: Option<ApprovalKey>,
     /// Last admitted steering request at this snapshot. A late admission
     /// may still follow. Never resend on reconnect. Only Steered confirms use.
     pub steering: Option<String>,
-    /// Number of non-preview events already recorded at this approval snapshot.
+    /// Number of recorded events, excluding `Preview` and `ToolProgress`.
     pub through: u32,
 }
 
-/// Ordered public events for one turn. Preview text is provisional.
+/// Public events for one turn. `Preview` and `ToolProgress` text are provisional.
 #[derive(Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum TurnEvent {
-    /// Request one tool call on the selected MCP server.
-    Mcp {
-        /// Identifier of the active turn.
+    /// A generic invocation has begun and may request consent before effects.
+    ToolStarted {
+        /// Originating turn.
         id: String,
-        /// One-based tool step within this turn.
+        /// One-based tool invocation.
         step: u32,
-        /// Local name of the chosen server.
-        server: String,
-        /// Original tool name as seen by that server.
-        tool: String,
-        /// Exact JSON arguments for approval.
-        arguments: String,
+        /// Tool name from the offered catalog.
+        name: String,
     },
-    /// Request shell execution in the private workspace.
-    Review {
-        /// Identifier of the corresponding request or resource.
+    /// A plugin-described request for consent.
+    Permission {
+        /// Originating turn.
         id: String,
-        /// One-based tool step within this turn.
+        /// One-based tool invocation.
         step: u32,
-        /// Whether an earlier explicit command grant covers this step.
+        /// One-based question within the invocation.
+        request: u32,
+        /// Plugin-defined action identifier.
+        action: String,
+        /// Plugin-defined effective target.
+        target: String,
+        /// Ordered display labels and values supplied by the plugin.
+        details: Vec<(String, String)>,
+        /// Whether interactive approval was deliberately disabled.
         automatic: bool,
-        /// Entire script submitted by the model.
-        command: String,
-        /// Requested working directory.
-        directory: String,
-        #[serde(rename = "timeoutMs")]
-        /// Execution time limit in milliseconds.
-        timeout_ms: u32,
     },
-    /// Request passage retrieval from one attachment or project file.
-    Passages {
-        /// Identifier of the corresponding request or resource.
+    /// A permission question was consumed exactly once.
+    PermissionResolved {
+        /// Originating turn.
         id: String,
-        /// One-based tool step within this turn.
+        /// One-based tool invocation.
         step: u32,
-        /// Local project label. Absent for a temporary attachment.
-        project: Option<String>,
-        /// Exact virtual file path.
-        path: String,
-        /// Search string.
-        query: String,
+        /// Matching permission question.
+        request: u32,
+        /// The decision delivered to the plugin.
+        approved: bool,
     },
-    /// Request content search in the specified scope.
-    Grep {
-        /// Identifier of the corresponding request or resource.
+    /// Provisional public text emitted by the plugin, separate from its result.
+    ToolProgress {
+        /// Originating turn.
         id: String,
-        /// One-based tool step within this turn.
+        /// One-based tool invocation.
         step: u32,
-        /// Project scope for this operation.
-        project: Option<String>,
-        /// Selected path.
-        path: String,
-        /// Search pattern.
-        pattern: String,
-        /// Search flags presented for approval.
-        options: Vec<String>,
-    },
-    /// Request a file name search.
-    Glob {
-        /// Identifier of the corresponding request or resource.
-        id: String,
-        /// One-based tool step within this turn.
-        step: u32,
-        /// Project scope for this operation.
-        project: String,
-        /// Selected path.
-        path: String,
-        /// Search pattern.
-        pattern: String,
-    },
-    /// Request a directory listing.
-    ListDir {
-        /// Identifier of the corresponding request or resource.
-        id: String,
-        /// One-based tool step within this turn.
-        step: u32,
-        /// Project scope for this operation.
-        project: String,
-        /// Selected path.
-        path: String,
-        /// Excluded entries.
-        ignore: Vec<String>,
-    },
-    /// Request the specified file and range.
-    Read {
-        /// Identifier of the corresponding request or resource.
-        id: String,
-        /// One-based tool step within this turn.
-        step: u32,
-        /// Already approved for this exact project file in the current turn.
-        automatic: bool,
-        /// Project scope for this operation.
-        project: Option<String>,
-        /// Selected path.
-        path: String,
-        /// Requested starting line.
-        offset: Option<i32>,
-        /// Requested line count.
-        limit: Option<u32>,
+        /// Latest bounded progress update.
+        text: String,
     },
     /// A rejected tool call that never reached approval.
     Blocked {
@@ -632,7 +597,7 @@ pub enum TurnEvent {
     },
     /// The harness accepted the approval and is dispatching this call.
     /// The operation may still fail, and stopping may leave external effects.
-    ToolStarted {
+    Started {
         /// Originating turn.
         id: String,
         /// One-based tool step of the accepted review.
@@ -722,6 +687,7 @@ mod tests {
             Hello::decl(),
             Reply::decl(),
             Decision::decl(),
+            ApprovalKey::decl(),
             Outcome::decl(),
             Project::decl(),
             ProjectEntry::decl(),

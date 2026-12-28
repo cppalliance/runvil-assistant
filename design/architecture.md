@@ -2,7 +2,7 @@
 
 Open a project, attach a screenshot and ask Assistant to fix a layout bug. While the first chat waits for permission to edit, ask a second chat to check the library documentation. Reload the window. The first chat should still show the original question. The second should show its sources. Approve once, inspect the changed page and ask for a follow-up. If the model disconnects after the edit, the user should still be able to find out which file changed.
 
-This is the integration test for the architecture. It requires independent conversations, reliable evidence of effects and a UI that can reconstruct work without starting it again.
+This is a later integration target. The current delivery order is bounded generic plugin integration, two visible Files/preview outcomes, then independent conversations. Use Codex as a guide and adapt the smallest useful solution to Assistant and the available Runvil services.
 
 ## What to trust
 
@@ -18,7 +18,7 @@ Runvil Assistant owns its Rust harness. Runvil supplies the services that harnes
 2. **Views:** [TypeScript connection owner](../ui/src/connection.ts) authenticates, reconnects and routes events. Views own focus, selection, provisional text, unsent drafts and disclosure. A view sends intent. Rust reports what happened. Closing a view detaches a subscriber.
 3. **Boundary:** [assistant-protocol](../crates/assistant-protocol/src/lib.rs) defines the wire types. Generate TypeScript from Rust and validate incoming values at runtime. [assistant-server](../crates/assistant-server/src/session.rs) authenticates, resolves the requested project and routes commands. Keep model calls, plugin execution and retry policy out of Axum handlers.
 4. **Work:** [assistant-threads](../crates/assistant-threads/src/lib.rs) owns admission, active tasks, control channels, subscriptions and outcomes. [assistant-chat](../crates/assistant-chat/src/conversation.rs) owns the conversation, context selection and repeated inference inside a turn. Goals request work through the same admission path as the composer.
-5. **Tools:** [assistant-plugins](../crates/assistant-plugins/src/lib.rs) binds offers to operations, grants and Runvil packs. [assistant-mcp](../crates/assistant-mcp/src/plugin.rs) isolates selected server configuration and transport state. Keep the authority to dispatch in Rust, including for tools invoked from a menu or an automatic continuation.
+5. **Tools:** [assistant-plugins](../crates/assistant-plugins/src/lib.rs) binds offered identities to Runvil packs and invokes them through generic consent/progress callbacks. Plugins own behavior, permission policy, enforcement, and their resources. Assistant selects enabled integrations and supplies generic resources. [assistant-mcp](../crates/assistant-mcp/src/plugin.rs) bridges the selected server through Runvil's public resource APIs.
 
 Keep this dependency direction when adding a feature. A file renderer consumes an authorized artifact revision. It should not reach back through the socket handler to ask the model for the path. The turn loop should run in a test without Axum, Tauri or a browser.
 
@@ -36,18 +36,20 @@ Use the public services in [Runvil core](https://github.com/cppalliance/runvil-c
 
 Link these plugins directly into the Assistant executable as Rust libraries. Register their SDK entries at startup. A linked tool becomes available to a turn only when its resources, model capabilities and permissions allow it.
 
-- **STD** (`plugin-std`, `runvil/std`) supplies local file operations. Use Glob and Grep for discovery and Read for approved content. Keep [project access](../crates/assistant-plugins/src/project.rs) scoped to the actual operation. A grant for one file in one turn cannot authorize the next file or turn.
+- **STD** (`plugin-std`, `runvil/std`) supplies file operations and owns their permission policy. Supply the selected workspace through generic Runvil resources. Local file browsing and preview are application interactions independent of model calls.
 - **MCP** (`plugin-mcp-client`, `runvil/mcp`) connects to the server selected for the turn. Keep its installation and credentials isolated from the local plugins.
 - **Web** (`plugin-web`, `runvil/web`) supplies `web_search`, `web_fetch` and `web_download`. Link with `default-features = false` to disable the DLL entry point and register `entry::<plugin_web::Web>`. Fetching a page by URL uses Web directly.
 
-Migration from [current registration](../crates/assistant-plugins/src/plugins.rs): replace the Bashkit and RAG entries with Web, retain STD and the separate MCP installation, and update the dependent offers and tests together. RAG and URLs serve Runvil prompt workflows. Assistant's own loop uses STD for local discovery and Web for online content. Treat shell execution as a separate capability decision.
+The [current registration](../crates/assistant-plugins/src/plugins.rs) uses STD and Web, with a separate MCP installation. Assistant’s loop uses STD for local discovery and Web for online content. Shell execution is a separate future capability decision.
 
 ### Plugin lifetimes
 
 - **Process:** register linked entries with `PluginSet::builder().with_plugin(entry::<T>).build()` and attach the set. Keep the MCP installation separate from local plugins. A process-wide installation does not imply process-wide authority.
 - **Conversation:** create a `PluginRun` with `begin_run(HostResources::new())` on the attached installation. Await `run.pack(name)` readiness and retain the ready packs with the conversation across turns, Stop and reconnect. Keep composer Glob separate from model execution. Release packs and runs when the conversation closes for good.
-- **Turn:** select the offered tools, MCP server, VFS resources and grants afresh. The current [MCP adapter](../crates/assistant-mcp/src/plugin.rs) resolves the selected server, provides `runvil/mcp` through `HostResources::provide` and prepares it with `pack_with`. Supply resources again to the render and call contexts. Recheck the saved server and revision after approval. A changed endpoint invalidates the old selection. Keep credentials out of local packs and public events.
-- **Operation:** validate the offered identity and arguments, resolve affected resources, check policy, request any decision, then revalidate before calling the plugin. Scope the dispatch lock to the resources it protects, including lazy initialization and cleanup. Never hold the registry lock while waiting for a person. Rediscovering tools after transport failure is distinct from retrying an operation that may have completed.
+- **Turn:** select the offered tools, MCP server, VFS resources and grants afresh. The current [MCP adapter](../crates/assistant-mcp/src/plugin.rs) resolves the selected server, provides `runvil/mcp` through `HostResources::provide` and prepares it with `pack_with`. Supply resources again to the render and call contexts. Recheck the saved server and revision before invoking the plugin. A changed endpoint invalidates the old selection. Keep credentials out of local packs and public events.
+- **Operation:** resolve the offered identity to its Pack, supply the call resources and generic consent/progress callbacks, and invoke the plugin. The plugin interprets arguments, decides which actions need permission, describes those actions, and enforces the response. The Host renders the supplied action, target, and details without deriving authority from display text. Scope dispatch synchronization to its actual resource lifetime and keep registry locks out of consent waits.
+
+The temporary generic consent choices are Allow once, Deny, and Disable approvals until restart. Disabling review resolves pending and subsequent requests as approved across the process and displays that mode in the window. Store only an in-memory setting. A fresh process requires review again. There is no permission-persistence scaffolding. Cancellation or loss of an enabled reviewer denies its question. Each question has its own identity, progress remains separate from the final result, and approval waiting must not consume an execution deadline.
 
 Check the registered plugin identities in an integration test. With MCP disconnected and search credentials unavailable, verify that STD can still read an approved file and Web can still fetch a permitted public page. Check that only Web receives its search credentials.
 

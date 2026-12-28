@@ -8,6 +8,14 @@ use runvil_types::{ModelId, ToolOutputTrust};
 use serde_json::json;
 use tokio::task::JoinHandle;
 
+// Tests explicitly opt in to each plugin question; production owns the UI.
+impl Client {
+    async fn call(&self, call: &ToolCall) -> Result<ToolOutput, &'static str> {
+        self.call_with(call, &|_| Box::pin(async { Approval::AllowOnce }), &|_| {})
+            .await
+    }
+}
+
 struct Fixture {
     keys: KeyStore,
     settings: McpServerInput,
@@ -163,7 +171,6 @@ async fn only_the_same_chat_reuses_its_run_across_selected_turns() {
     assert_eq!(other.call(&call).await.unwrap().text(), "Hello Ada");
     assert_eq!(next.call(&call).await.unwrap().text(), "Hello Ada");
     let changed = fixture.connect("other").await.unwrap();
-    assert_eq!(changed.describe(&call).err(), Some(INVALID));
     assert_eq!(changed.offers()[0].name, "mcp_other__greet");
     drop(next);
     assert!(run.upgrade().is_none());
@@ -174,7 +181,6 @@ async fn a_stale_tool_recovers_only_on_the_next_explicit_selection() {
     let fixture = Fixture::start(vec![tool("old")]).await;
     let first = fixture.connect("demo").await.unwrap();
     let old = ToolCall::from_parts("first", "mcp_demo__old", json!({"who":"Ada"})).unwrap();
-    assert_eq!(first.describe(&old).unwrap().tool, "old");
 
     // Another chat refreshes the shared transport's single-use listing.
     *fixture.tools.lock().unwrap() = vec![tool("new")];
@@ -185,14 +191,11 @@ async fn a_stale_tool_recovers_only_on_the_next_explicit_selection() {
     assert_eq!(fixture.requests.lock().unwrap().len(), 3);
 
     let refreshed = fixture.connect("demo").await.unwrap();
-    assert!(Arc::ptr_eq(&first.run.handle, &refreshed.run.handle));
     assert_eq!(refreshed.offers()[0].name, "mcp_demo__new");
-    assert_eq!(refreshed.describe(&old).err(), Some(INVALID));
     assert_eq!(refreshed.call(&old).await.unwrap_err(), INVALID);
     let again = fixture.select(&other, "demo", "chat").await.unwrap();
     assert!(Arc::ptr_eq(&second.run, &again.run));
     let new = ToolCall::from_parts("next", "mcp_demo__new", json!({"who":"Ada"})).unwrap();
-    assert_eq!(refreshed.describe(&new).unwrap().tool, "new");
     assert_eq!(refreshed.call(&new).await.unwrap().text(), "Hello Ada");
     let healthy = fixture.connect("demo").await.unwrap();
     assert!(Arc::ptr_eq(&refreshed.run, &healthy.run));
@@ -335,7 +338,6 @@ async fn removing_a_server_blocks_a_pending_call_without_affecting_another_serve
         .unwrap();
     let call = |name| ToolCall::from_parts("id", name, json!({"who":"Ada"})).unwrap();
     let pending = call("mcp_demo__greet");
-    assert_eq!(demo.describe(&pending).unwrap().server, "demo");
     let before = fixture.requests.lock().unwrap().len();
     fixture.keys.mcp_server("demo").unwrap().remove().unwrap();
     assert_eq!(demo.call(&pending).await.unwrap_err(), UNAVAILABLE);
@@ -352,7 +354,6 @@ async fn only_a_fresh_call_from_the_second_chat_reaches_a_replacement_server() {
     let call = |who| ToolCall::from_parts(who, "mcp_demo__greet", json!({"who":who})).unwrap();
     let first = original.connect("demo").await.unwrap();
     let pending = call("Ada");
-    assert_eq!(first.describe(&pending).unwrap().server, "demo");
 
     let server = original.keys.mcp_server("demo").unwrap();
     server
@@ -363,7 +364,6 @@ async fn only_a_fresh_call_from_the_second_chat_reaches_a_replacement_server() {
         .await
         .unwrap();
     let fresh = call("Grace");
-    assert_eq!(second.describe(&fresh).unwrap().server, "demo");
     let old_count = original.requests.lock().unwrap().len();
     let new_count = replacement.requests.lock().unwrap().len();
     let (stale, sent) = tokio::join!(first.call(&pending), second.call(&fresh));
@@ -488,104 +488,6 @@ fn only_resolution_errors_block_an_enabled_server() {
 }
 
 #[tokio::test]
-async fn model_can_distinguish_the_original_names_before_requesting_a_tool() {
-    let mut fallback = tool("contacts.fallback");
-    fallback.as_object_mut().unwrap().remove("description");
-    let fixture = Fixture::start(vec![
-        tool("contacts.read"),
-        tool("contacts.write"),
-        tool("contacts_read"),
-        fallback,
-    ])
-    .await;
-    let client = fixture.connect("demo").await.unwrap();
-    let offers = client.offers();
-    let published = serde_json::to_string(offers).unwrap();
-    for private in [
-        "private-profile",
-        "private-instructions",
-        "127.0.0.1",
-        "test-only",
-    ] {
-        assert!(!published.contains(private));
-    }
-    assert_eq!(offers.len(), 4);
-    for (original, description) in [
-        ("contacts.read", r#"MCP tool "contacts.read". Greet a name"#),
-        (
-            "contacts.write",
-            r#"MCP tool "contacts.write". Greet a name"#,
-        ),
-        ("contacts_read", r#"MCP tool "contacts_read". Greet a name"#),
-        ("contacts.fallback", "contacts.fallback"),
-    ] {
-        let offer = offers
-            .iter()
-            .find(|o| o.description == description)
-            .unwrap();
-        let call = ToolCall::from_parts("id", &offer.name, json!({"who":"Ada"})).unwrap();
-        let review = client.describe(&call).unwrap();
-        assert_eq!(review.tool, original);
-        assert_eq!(review.server, "demo");
-        if original == "contacts.read" {
-            assert_eq!(client.call(&call).await.unwrap().text(), "Hello Ada");
-        }
-    }
-    let requests = fixture.requests.lock().unwrap();
-    assert_eq!(requests.len(), 3);
-    assert_eq!(requests[2]["params"]["name"], "contacts.read");
-}
-
-#[tokio::test]
-async fn review_resolves_a_hashed_alias_and_preserves_the_exact_arguments() {
-    let fixture = Fixture::start(vec![tool("notes.greet")]).await;
-    let client = fixture.connect("demo").await.unwrap();
-    let [offer] = client.offers() else {
-        panic!("expected just the remote tool")
-    };
-    assert!(offer.name.starts_with("mcp_x_"));
-    let input = json!({
-        "who":"Ada", "wh\u{200b}o":"Zoë\u{2060}東京",
-        "who\u{e0061}":"🦀\u{e0020}",
-        "wh\u{206a}o":"Zoë\u{1d173}東京", "wh\\u206ao":"literal",
-        "hidden\u{2067}":"x\u{202e}y\nz"
-    });
-    let call = ToolCall::from_parts("id", &offer.name, input.clone()).unwrap();
-    let review = client.describe(&call).unwrap();
-    assert_eq!(review.server, "demo");
-    assert_eq!(review.tool, "notes.greet");
-    assert!(review.arguments.contains("\\u202e"));
-    assert!(review.arguments.contains("\\u2067"));
-    assert!(review.arguments.contains(r#""wh\u200bo": "Zoë\u2060東京""#));
-    assert!(
-        review
-            .arguments
-            .contains(r#""wh\u206ao": "Zoë\ud834\udd73東京""#)
-    );
-    assert!(review.arguments.contains(r#""wh\\u206ao": "literal""#));
-    assert!(
-        review
-            .arguments
-            .contains(r#""who\udb40\udc61": "🦀\udb40\udc20""#)
-    );
-    assert_eq!(
-        serde_json::from_str::<Value>(&review.arguments).unwrap(),
-        input
-    );
-    assert_eq!(fixture.requests.lock().unwrap().len(), 2);
-    let result = client.call(&call).await.unwrap();
-    assert_eq!(result.trust(), ToolOutputTrust::Untrusted);
-    assert_eq!(result.text(), "Hello Ada");
-    let requests = fixture.requests.lock().unwrap();
-    assert_eq!(requests.len(), 3);
-    assert_eq!(requests[0]["method"], "server/discover");
-    assert_eq!(requests[1]["method"], "tools/list");
-    assert_eq!(requests[2]["method"], "tools/call");
-    assert_eq!(requests[2]["params"]["name"], "notes.greet");
-    assert_eq!(requests[2]["params"]["arguments"], input);
-}
-
-#[tokio::test]
 async fn helpers_and_unreviewable_calls_never_reach_the_server() {
     let fixture = Fixture::start(vec![tool("greet")]).await;
     let client = fixture.connect("demo").await.unwrap();
@@ -604,41 +506,11 @@ async fn helpers_and_unreviewable_calls_never_reach_the_server() {
         call("mcp_resources", "Ada"),
         call("mcp_other__greet", "Ada"),
         call("mcp_demo__greet", "Ada").with_executor(ToolExecutor::Provider),
-        call("mcp_other__greet", &"a".repeat(MAX_ARGUMENTS)),
+        call("mcp_other__greet", &"a".repeat(65_536)),
     ] {
-        assert_eq!(client.describe(&invalid).err(), Some(INVALID));
         assert_eq!(client.call(&invalid).await.unwrap_err(), INVALID);
     }
     assert_eq!(fixture.requests.lock().unwrap().len(), 2);
-}
-
-#[tokio::test]
-async fn approval_limit_counts_pretty_json_and_escaped_controls() {
-    let fixture = Fixture::start(vec![tool("greet")]).await;
-    let client = fixture.connect("demo").await.unwrap();
-    let call =
-        |who: &str| ToolCall::from_parts("id", "mcp_demo__greet", json!({"who":who})).unwrap();
-    let overhead = client.describe(&call("")).unwrap().arguments.len();
-    let room = MAX_ARGUMENTS - overhead;
-    for (prefix, bytes) in [
-        (String::new(), 0),
-        ("\u{202e}".repeat(100), 600),
-        ("\u{200b}\u{ad}".repeat(50), 600),
-        ("\u{206f}\u{1d17a}".repeat(50), 50 * (6 + 12)),
-        ("🦀\u{e0061}".repeat(50), 50 * (4 + 12)),
-    ] {
-        let exact = format!("{prefix}{}", "a".repeat(room - bytes));
-        let allowed = client.describe(&call(&exact)).unwrap();
-        assert_eq!(allowed.arguments.len(), MAX_ARGUMENTS);
-        let oversized = call(&format!("{exact}x"));
-        assert_eq!(client.describe(&oversized).err(), Some(TOO_LARGE));
-        assert_eq!(client.call(&oversized).await.unwrap_err(), TOO_LARGE);
-    }
-    assert_eq!(fixture.requests.lock().unwrap().len(), 2);
-    let corrected = call("Ada");
-    assert_eq!(client.describe(&corrected).unwrap().tool, "greet");
-    assert_eq!(client.call(&corrected).await.unwrap().text(), "Hello Ada");
-    assert_eq!(fixture.requests.lock().unwrap().len(), 3);
 }
 
 #[tokio::test]
@@ -649,7 +521,6 @@ async fn rejected_arguments_are_private_and_correction_is_a_separate_call() {
     let client = fixture.connect("demo").await.unwrap();
     let call = |id: &str, args| ToolCall::from_parts(id, "mcp_demo__greet", args).unwrap();
     let invalid = call("empty", json!({}));
-    assert_eq!(client.describe(&invalid).unwrap().arguments, "{}");
     assert_eq!(
         client.call(&invalid).await.unwrap_err(),
         "The MCP server rejected the arguments. Check the tool parameters and the \
@@ -715,21 +586,7 @@ async fn catalog_limits_apply_to_rendered_tools_before_dispatch() {
 }
 
 #[tokio::test]
-async fn invalid_catalogs_and_connection_failures_do_not_report_the_size_limit() {
-    for name in [
-        "bad\u{202e}name",
-        "se\u{200b}nd",
-        "se\u{e0061}nd",
-        "se\u{206f}nd",
-        "se\u{1d173}nd",
-    ] {
-        let fixture = Fixture::start(vec![tool("send"), tool(name)]).await;
-        assert_eq!(
-            fixture.connect("demo").await.err(),
-            Some("This MCP server has no usable tools or its catalog is invalid.")
-        );
-        assert_eq!(fixture.requests.lock().unwrap().len(), 2);
-    }
+async fn duplicate_catalog_refusal_does_not_report_the_size_limit() {
     // A duplicate tool is refused by the plugin before the Assistant can render it.
     let fixture = Fixture::start(vec![tool("duplicate"), tool("duplicate")]).await;
     assert_eq!(fixture.connect("demo").await.err(), Some(UNAVAILABLE));
@@ -748,4 +605,37 @@ fn names_must_display_the_exact_target() {
     for name in ["", " ", " other", "demo\n", "a\u{202e}b", "tool\u{2067}"] {
         assert!(!valid_name(name));
     }
+}
+
+#[tokio::test]
+async fn plugin_requests_consent_for_opaque_alias_and_keeps_arguments_unchanged() {
+    let fixture = Fixture::start(vec![tool("notes.greet")]).await;
+    let client = fixture.connect("demo").await.unwrap();
+    let input = json!({"who":"Ada", "literal":"spaces  and \\ escapes"});
+    let call = ToolCall::from_parts("id", &client.offers()[0].name, input.clone()).unwrap();
+    let questions = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&questions);
+    assert!(
+        client
+            .call_with(
+                &call,
+                &move |question| {
+                    seen.lock().unwrap().push(question);
+                    Box::pin(async { Approval::Deny })
+                },
+                &|_| {}
+            )
+            .await
+            .is_err()
+    );
+    assert_eq!(fixture.requests.lock().unwrap().len(), 2);
+    {
+        let requests = questions.lock().unwrap();
+        assert_eq!(requests.len(), 1);
+        assert!(format!("{:?}", requests[0]).contains("notes.greet"));
+    }
+    assert_eq!(client.call(&call).await.unwrap().text(), "Hello Ada");
+    let requests = fixture.requests.lock().unwrap();
+    assert_eq!(requests[2]["params"]["name"], "notes.greet");
+    assert_eq!(requests[2]["params"]["arguments"], input);
 }

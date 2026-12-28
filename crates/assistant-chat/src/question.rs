@@ -105,7 +105,7 @@ impl Question {
 
     /// Provide a private copy for approved tools. Initially the model
     /// receives only its name, virtual path and size. Approving a read,
-    /// search or Shell request can send parts of this file to the model.
+    /// search request can send parts of this file to the model.
     #[must_use]
     pub fn with_tool_file(mut self, name: String, contents: String) -> Self {
         self.on_request.insert(name.clone());
@@ -172,7 +172,7 @@ impl Question {
         for (name, contents) in snapshot.files() {
             if self.on_request.contains(name) {
                 blocks.push(MessageBlock::text(format!(
-                    "\n\nAttached file: {name} ({} bytes)\nAvailable this turn at /{name}. Tools require approval.",
+                    "\n\nAttached file: {name} ({} bytes)\nAvailable this turn at /{name}. Plugins may request permission.",
                     contents.len()
                 )));
                 continue;
@@ -181,7 +181,7 @@ impl Question {
                 .checked_sub(contents.len())
                 .ok_or("Choose files totaling 64 KB or less for direct sharing.")?;
             blocks.push(MessageBlock::text(format!(
-                "\n\nAttached file: {name}\nShell path for this turn: /{name}\n{contents}"
+                "\n\nAttached file: {name}\nTemporary path for this turn: /{name}\n{contents}"
             )));
         }
         let mut remaining = IMAGE_LIMIT;
@@ -268,7 +268,7 @@ mod tests {
     }
 
     #[test]
-    fn quote_only_the_selected_lines_without_creating_shell_files() {
+    fn quote_only_the_selected_lines_without_creating_tool_files() {
         let question = || Question::new("Explain this".into());
         let input = question().with_quote("one\ntwo".into()).prepare().unwrap();
         assert_eq!(
@@ -284,7 +284,7 @@ mod tests {
     }
 
     #[test]
-    fn only_inline_images_reach_the_model_and_never_the_shell() {
+    fn only_inline_images_reach_the_model_and_never_the_tool_workspace() {
         let jpeg = "data:image/jpeg;base64,/9j/4A==";
         let png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
         let input = Question::new("Explain".into())
@@ -326,20 +326,20 @@ mod tests {
         assert_eq!(input.message.role(), MessageRole::User);
         assert_eq!(
             input.message.visible_text(),
-            "Read this\n\nAttached file: hello.rs\nShell path for this turn: /hello.rs\nfn main() {}"
+            "Read this\n\nAttached file: hello.rs\nTemporary path for this turn: /hello.rs\nfn main() {}"
         );
     }
 
     #[test]
     fn on_request_metadata_leaves_the_tool_choice_to_the_prompt() {
-        let input = Question::new("Use Shell to print the first line.".into())
+        let input = Question::new("Use Read to show the first line.".into())
             .with_tool_file("sample.txt".into(), "private\n".into())
             .prepare()
             .unwrap();
         assert_eq!(
             input.message.visible_text(),
-            "Use Shell to print the first line.\n\nAttached file: sample.txt (8 bytes)\n\
-             Available this turn at /sample.txt. Tools require approval."
+            "Use Read to show the first line.\n\nAttached file: sample.txt (8 bytes)\n\
+             Available this turn at /sample.txt. Plugins may request permission."
         );
     }
 

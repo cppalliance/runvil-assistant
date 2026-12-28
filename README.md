@@ -25,7 +25,7 @@ Select part of a rendered reply and choose **Add to chat** or press
 **Ctrl+1** with the selection toolbar visible. Click the
 selection count to review the passages or **×** to remove the group.
 You can attach up to eight passages totaling 64 KB. They go to the model
-as quoted text when you send a follow-up. Shell cannot access them as
+as quoted text when you send a follow-up. These quoted passages are not exposed as
 files. You can still inspect the selections on a sent message.
 Open **•••** on a chat and choose **Rename**, or use **Ctrl+Alt+R** on
 the current chat. Press Enter to save or Escape to cancel. A custom title
@@ -79,20 +79,16 @@ changes the local label. The folder and its files stay where they are.
 
 **New chat** starts outside the project. The app keeps folder paths in
 its local draft file. Adding a project sends nothing to a provider.
-Choose a folder with a name that can appear in tool approvals. Names
-in right-to-left languages work. The app rejects new names containing
-control characters or explicit text direction marks. If a previously saved label cannot appear
-in an approval, you can still chat, use attachments and share a reviewed
-instruction file. Rename the project to restore project file tools on
-the next turn. You can also remove the project.
+Choose a folder with a readable name. Names in right-to-left languages work.
+The app rejects new names containing control characters or explicit text direction marks.
 
 When you send a message, the model gets a brief description of its
 workspace for that turn. It knows whether a read-only project is available
-under `/project/`, whether Shell starts with temporary text files and
-that each tool call requires approval. This description omits the local
+under `/project/`, which temporary text copies are available and
+that plugins may request permission. This description omits the local
 path, project name and file list. Removing the project updates the next
 request. Previous messages and approved tool results remain in the chat.
-An approved **Read**, **Grep** or **SearchProjectFile** can share text
+An approved **Read** or **Grep** can share text
 from project files with the model.
 
 Open a project chat and press **Ctrl+Alt+B** or click **Toggle side panel**
@@ -190,7 +186,7 @@ the next disk write can still leave a draft on disk.
 Reloading the window keeps the selected project even before you type a
 first message. The window remembers only its project ID. A restored turn
 or selected draft takes priority. **New chat** outside a project clears
-the selection. Tool access still requires approval.
+the selection. Plugins still apply their own permission policy.
 
 Unsent new chats reopen with the app. The local draft file holds the text,
 model names, a stable ID for each draft and which draft was selected.
@@ -276,25 +272,16 @@ select the server again to refresh its tools in this chat. Check what
 happened before repeating a call. A refresh never repeats it for you.
 For a fresh catalog without a failure, start a new chat.
 
-Completed MCP calls appear under **Used … integration** with the server
-name you selected, alongside counts of completed local actions. Expand
-the row to see calls in order. Failed and declined calls stay separate.
+Completed MCP calls appear in the same generic activity history as local tools.
+Expand a call to inspect its plugin-supplied permission details and output.
+Failed and declined calls remain visible with their reported outcomes.
 
-The model receives the original tool name with its description, even
-when the provider requires an alias. You can request a specific tool by
-name and check that same name before you approve it. Repeated spaces in
-a server or tool name appear as `\u0020` for each space. Literal backslashes
-are escaped too, so you can tell the names apart in the picker, approval,
-activity history and copied Markdown. The server receives the original name.
-
-Each proposed call shows the server, original tool name and JSON arguments.
-Invisible formatting controls such as zero-width spaces appear as JSON
-escapes in keys and values. Names containing these controls are rejected.
-If the formatted arguments exceed 64 KiB, the call is blocked before
-approval. Runvil tells you and the model to use smaller arguments.
-A revised call still needs approval.
-Choose **Deny** to skip it or **Allow once** to send those arguments and
-return the result to the model. Runvil Assistant grants the server no
+The MCP plugin supplies its rendered tool descriptions and wire aliases. Its
+permission request identifies the selected server and original tool and includes
+the proposed JSON arguments. Assistant displays those supplied fields literally.
+Choose **Deny** to refuse the request or **Allow once** to authorize it. The
+process-wide **Disable approvals until restart** choice also applies to MCP.
+Runvil Assistant grants the server no
 access to the chat's virtual files. A local server still runs with its own
 permissions. Stop and timeouts cannot undo external actions. Check what
 happened before trying again. The current client accepts up to 64 tools
@@ -445,7 +432,7 @@ chat area. Choose **Close tab**, or press **Ctrl+W** or **Ctrl+F4** while
 the file has focus. These shortcuts work with Find open and return you to
 the attachment. **Escape** closes Find first, then the preview.
 The viewer uses the local copy. It never reads the file again or sends
-its contents to a provider. Changes made later by Shell affect only the
+its contents to a provider. Changes made later by tools affect only the
 temporary workspace for that turn.
 
 With a file open, choose **Toggle side panel** in the conversation header
@@ -524,13 +511,10 @@ line 2 of `/large.txt` with **Read**. Review the path and range before
 approving. To locate a section, the model can also request **Grep**
 on one named text attachment. Review the temporary path, search pattern
 and context options. Matching lines and surrounding text can be shared.
-The search sees the current copy, including edits made by approved shell
-commands. A project folder and an attachment named `project` share
-`/project`, so Assistant refuses a content search at that ambiguous path.
-Use **Read** at `/project` for the attachment or search a narrower project
-path such as `/project/src`. Other attachments remain searchable. Outside
-a project chat the name `project` works like any other file name.
-**Shell** can read all copies, and its output goes to the model. Removing another file leaves the **On request** label in place.
+A project reserves `/project` for its read-only files. Rename an attachment
+named `project` before sending it in a project chat. Outside a project chat,
+that attachment name works like any other file name.
+Plugins can use the supplied copies according to their own permission policy, and returned tool output goes to the model. Removing another file leaves the **On request** label in place.
 Files without this label send their full text with your prompt.
 
 For screenshots choose a vision model. Sending includes selected images as
@@ -645,260 +629,51 @@ have run. Unsent steering stays in the paused queue.
 
 ## Inspect a tool call
 
-After the first second, **Working for …** shows the time since you sent
-the message. The clock includes approval waits and time in other chats.
-While a tool needs a decision or is running, its status takes priority.
-Returning to the chat or reloading the turn brings the clock up to date.
+Plugins provide their own tool descriptions and permission requests. When a
+plugin asks for consent, Assistant displays its action, target, and ordered
+details in a common approval card. Review the supplied information and choose:
 
-While a turn is running, each public update appears above the tools it
-introduced. Select a dimmed count to inspect its calls in order. A mixed
-group might say **Ran 2 commands, read a file**. An open result stays open
-when the answer arrives. Reopen the timeline with **Worked for …**.
-The duration includes time spent waiting for approvals. It stops when
-the reply finishes, even if you reconnect or reload much later.
-Only public model text and actual tool activity appear here.
+- **Allow once** to approve this permission request.
+- **Deny** to reject it and let the plugin report the outcome.
+- **Disable approvals until restart** to approve this and other pending requests
+  and automatically approve subsequent requests in every chat for this process.
 
-Select **Ran 2 commands** to see individual commands. A successful command
-that ran for at least one second shows elapsed time in whole seconds,
-excluding the approval wait. Expand a command to see **Shell**, its
-working directory and time limit, the end of its output and the exit code.
-In history, commands that take more than two lines fold to a preview.
-Click the preview or focus it and press Enter or Space to reveal all
-lines. **Copy command** always takes the full command. The approval
-card shows the complete command before you decide.
-Scroll up inside the output to see earlier lines. **Copy output** takes the
-entire result shown by Assistant, in its original order. Results from
-**Read** and searches open at the beginning.
+The window indicates when approvals are disabled. This setting lives only in
+memory. Restarting Assistant enables interactive review again. Plugins retain
+responsibility for their behavior, restrictions, and enforcement in either mode.
+A plugin determines whether an operation needs a permission request.
 
-For large results, Assistant sends the beginning and end to the model,
-with the number of omitted bytes between them. You can still inspect and
-copy everything the plugin returned. If you need something in the middle,
-ask for a narrower line range or a search. The shorter version stays in
-the model's history. Its size depends on the model's input allowance,
-recent usage and how many tools it requested at once. When the allowance
-is unknown, Assistant limits each result to 10,000 bytes.
+Permission questions and tool progress belong to the running turn. Reloading
+reconstructs retained activity and the original pending question. A single tool
+may ask successive questions, each with its own identity. Stop cancels pending
+work. Losing a required reviewer denies its unanswered question.
 
-After approval, local tools have 30 seconds to get a result. That includes
-waiting for an earlier tool in the same chat to release its files. If you
-see **Tool timed out before it could start**, the request won't run later.
-An earlier file operation may still be finishing after **Stop**.
+Tool progress is shown separately from the final result. Expand the activity to
+inspect returned output. A stopped or failed operation may already have affected
+its destination; check the reported outcome before requesting another attempt.
+Reconnecting restores retained activity without repeating the tool call.
 
-When a model requests **Shell**, review the command, its working directory
-and the time limit. Runvil Bashkit allows up to 30 seconds. A model can
-request less using a positive whole number of milliseconds. A zero or
-invalid limit blocks the request before approval. Expand the command
-in history to check the same limit. **Command failed** includes timeouts
-and syntax errors. A rejected script gets a correction so the model can
-try a new command. Text printed by a command cannot trigger that error.
-A command may already have changed temporary files before the timeout.
-Inspect those files before retrying. A command that finished with a
-nonzero exit code still counts as a command that ran. Its nested summary
-shows **Command failed**. Expand it to see the output and exit code.
-If Bashkit drops part of an output stream, its warning appears after the
-remaining text. Assistant preserves the warning and exit code even in a
-shorter excerpt sent back to the model.
-If you're in another chat, the composer and sidebar tooltip identify
-the pending request, such as **File read approval** or **Command approval**.
-Click the approval notice or press **Ctrl+Alt+A** to focus the review.
-Your draft stays in its chat and the request still needs your decision.
-In a narrow window this hides the Files overlay. **Ctrl+Alt+B** brings
-back the same preview. Side-by-side previews can stay open.
-An unanswered review expires after five minutes. A decision processed
-after that deadline cannot start the tool.
-Check earlier results before asking again.
-**Allow once** applies to that request. **Deny** returns the refusal to the
-model. On a Shell request, open **Approval options** next to **Allow once**
-and choose **Allow commands for this turn** to approve this and subsequent
-Shell commands, including different commands. They can read and modify all
-temporary text copies and send results to the model. They cannot access
-host folders. Each command still goes through validation and appears in
-activity. Read, search and MCP calls still ask separately.
+For large results, Assistant bounds the excerpt sent to the model and retains
+the full returned output for inspection. The turn also has bounded tool-call,
+error, and output budgets. A new turn starts with a fresh budget.
 
-For a project **Read**, open **Approval options** and choose **Allow
-reads of this file for this turn**. Later Reads can send any range or
-the whole file at that exact path without asking again. The file may
-have changed since your first approval. Other paths, attachments,
-searches and commands get no permission from this choice.
-Expand a later Read to see **Allowed for this turn**.
-
-In activity, click a successful project **Read** path to open the current
-file in Files. This preview stays local. Expand the Read row separately
-to see the original result, even if the file has changed or disappeared.
-
-The permission survives a reconnect or window reload. **Stop** ends the
-turn, including the grant and any outstanding approval. The next message
-starts with no grant, even when queued or sent in the same chat.
-Expand **Stopped** to see completed results and public updates. If a tool
-was still running, a missing result leaves its outcome uncertain.
-For a dispatched MCP call without a result, **Outcome unknown** stays
-visible after Stop and reload. Expand it to inspect the reviewed arguments.
-Check the server before retrying. Reconnecting never repeats the action.
-
-Expand **Tool request blocked** to see why a request failed validation.
-It didn't run. The model can correct it within the same turn.
-
-The assistant asks the model to finish without more tools after 64 attempts,
-12 tool errors or 4 MiB of tool output and intermediate public text, whichever
-comes first. Blocked requests, denials and failed dispatches count as errors.
-A completed command with a nonzero exit code still returns a normal result.
-The full output counts even when only an excerpt enters the model's history.
-The result that crossed the threshold is kept. If more calls remain in that
-batch, one notice identifies the skipped work and the model receives a
-separate error for each skipped call. Steering preserves these limits.
-A new turn gets a fresh budget.
-
-**ListDir**, **Glob** and **Grep** require an explicit search location.
-Assistant blocks unsupported arguments and wrong option types before
-asking you to review the search. Runvil checks patterns and file types
-when the approved search runs.
-
-Assistant blocks commands and paths with explicit text direction controls
-before displaying an approval. A script can use ordinary multilingual text,
-tabs and line breaks. Other control characters, such as a lone carriage
-return, block the command. If a text attachment has these controls in its
-name, rename it and attach it again.
-
-Ask “What files are in this project?” to let the model request **ListDir**.
-Its approval shows the directory, whether subfolders are included and
-any exclusion patterns. Each quoted entry is one pattern. For example,
-`["*.csv","*.txt"]` excludes both kinds of files, while `["*.csv, *.txt"]`
-uses a single pattern containing a comma. Empty patterns are blocked before
-approval. Allowing a listing shares names with the model.
-The Files panel, **@** picker and project tools skip `.git` in any
-letter case, links and names that cannot be displayed safely. Files
-such as `.gitignore` and folders such as `.github` are still available.
-Expand **Listed files** to inspect the result. A listing gives no
-permission to read the files.
-
-Approval cards and activity show repeated spaces and invisible formatting
-characters in paths as JSON escapes. Opening a completed Read still uses
-its original path. Copied Markdown includes the scope of each search.
-
-**ListDir** and **Glob** accept the trailing slash shown in directory
-listings. For example, `/project/My Folder/` and `/project/My Folder`
-both ask you to approve the same folder. File reads still need a file path.
-
-To narrow the results, ask “Which Rust files are under src?” A **Glob**
-approval shows a pattern such as `*.rs` and a directory such as
-`/project/src`. The plugin searches names in that directory and below it.
-Only matching paths go back to the model. Expand **Searched files** to see them.
-
-In a project chat, mention a long document with **@** and ask for passages
-about a topic. If the model requests **SearchProjectFile**, review the
-project, file path and search terms. **Allow once** lets Runvil read that
-one UTF-8 file (up to 1 MiB) and rank its passages locally. The search
-uses the file on disk at the time of approval. Up to three passages of
-900 characters each can go to the model, including surrounding text.
-This can include the entire text of a short file. Expand **Searched files**
-to check the returned passages and character positions. **Deny** sends
-no passages.
-
-For a large attachment, try “Find the passages about migration in notes.txt”.
-The model can request **SearchAttachment**. Check the file and search
-terms before choosing **Allow once**. Runvil’s RAG plugin ranks passages
-by keyword (BM25) in a chat-local index containing only that copy. It needs no
-embedding model or remote search service. Up to three passages of 900
-characters each, including nearby text, can go to the model. A short file
-may fit in a single passage. **Deny** shares no passages. Under
-**Searched files**, expand **SearchAttachment** to inspect what was sent
-with its character positions. Each search uses the current temporary copy,
-including any earlier approved Shell edits. For exact matches use **Grep**.
-If the temporary copy is missing, check whether a command moved it.
-Passage search needs UTF-8 text without NUL bytes. For text over 1 MiB,
-try **Grep** or ask for **Read** with a line range instead.
-
-To find a definition, ask “Find render in the Rust files under src”.
-Each **Grep** entry in activity and **Copy as Markdown** shows the
-query and its virtual path so you can distinguish searches across files.
-**Grep** searches contents and needs its own approval. Check the project,
-path, search pattern and options. A directory search includes subfolders
-and files ignored by Git. Results can include file names, matching lines,
-and context lines. Approving this search gives Shell no project access.
-Use `glob` and `type` filters on a project folder. Files must match
-every supplied filter. For a single file or an attachment, omit both
-filters. A filtered request for a named file cannot read its contents.
-If Grep reports that it did not search any files, check the pattern and
-filters. To find plain text such as `[WARN`, use `literal=true`. You can
-review the corrected request before any file contents are searched.
-For a pattern spanning lines, use `multiline=true`. Approval, history and
-Markdown copies show the pattern as a quoted JSON string so you can tell
-a line break (`\n` or `\r\n`) from a literal backslash followed by n (`\\n`).
-The search receives the original pattern. Counts refer to lines touched.
-Files over 16 MiB are skipped. Expand **Searched files** to check the
-file count and size notice. A file skipped for size may still contain
-a match. Ask for a smaller file or a specific range with **Read**.
-If the requested path is unavailable, check the subfolder or ask for
-a listing of its parent. Reopen the project only if the project folder
-itself is unavailable.
-
-In a project chat, try “Read line two of note.txt”. For a request such as
-`/project/note.txt`, check the project name, virtual path and line range.
-**Allow once** lets Runvil's standard **Read** plugin read that file and send
-the result to the model. A line limit must be a positive integer. An offset
-of 0 starts at the first line, and a negative offset counts from the end.
-Unknown Read arguments, invalid ranges and project paths containing a
-`.git` component are blocked before approval. After approval the app checks
-that the named path resolves to that regular file. If the path goes through
-a link to another location, ask for the file by its own project path.
-The app uses a read-only Runvil filesystem scoped to this call and file.
-
-A whole-file read over 16 MiB fails without sending file contents to the
-model. For a large text file, retry with a specific offset and line limit.
-That range needs its own approval unless you already allowed reads of
-this file for this turn. Runvil may scan the entire file locally
-to find the lines. PDFs have to fit in full before conversion, even for
-a line range. Use a smaller PDF or a text excerpt.
-
-**Deny** returns a refusal. Blocked filesystem reads
-stay separate from completed reads. A plugin message after a successful
-disk read can still describe a problem such as an out-of-range offset.
-
-For temporary files, the linked Runvil Bashkit and standard plugins share an
-in-memory filesystem for that turn. The **Read** approval
-shows the path plus any requested line offset and limit. Read can open
-only the exact file shown. A path such as `/notes/../other.txt` is
-blocked before review. A new request can use the direct path
-`/other.txt` and ask for its own approval. Under **Worked
-for …**, open **Read a file** to inspect the call and its output. Declined
-reads return a refusal to the model.
-Files can pass between commands in one turn. They disappear at the end.
-Shell has no project mount or network access. Each attached text file
-gets its own copy at `/filename`. The approval card shows all virtual paths.
-Images are outside the shell filesystem.
-Commands can edit the copies. The originals stay untouched.
-
-Open **Worked for …**, then **Ran a command** and the **Shell** row to see
-the script, result and exit code. Hover over a line or use Tab to reach
-**Copy command** and **Copy output**. The plugin combines standard output
-and error, adding a final newline when needed. Denials appear separately.
-Closing a disclosure doesn't change anything that ran. A timed-out
-command may have changed the turn's private files. Check them before
-repeating a command in the same turn.
+The linked plugins are STD for file operations, Web for online operations, and
+MCP for the selected server. Available tools come from each plugin's rendered
+catalog. Ask for the file or web operation you need, then review any permission
+request the plugin supplies. File browsing and previews in the Files panel are
+local application interactions independent of a model tool call.
 
 ## Plugin lifetime
 
-Runvil Host installs the local file, shell and passage plugins in one
-process-wide `PluginSet` on first use. Each live chat owns a `PluginRun`
-and keeps its open Packs across turns, reconnects and Stop. The passage
-Pack opens on the first approved search. Deleting the chat or shutting
-down releases its run once pending work finishes.
+Runvil Host owns plugin installations and attachments. Each conversation keeps
+its reusable packs across turns, Stop, and reconnect. Runvil retains each pack’s underlying execution scope. Each turn
+supplies its selected workspace resources and tool offers. Individual calls
+borrow their resources and generic consent/progress callbacks. Dropping the
+last live reference releases the underlying plugin resources.
 
-Every turn gets fresh temporary files, project permissions, tool offers
-and approval decisions. The local **@** picker shares a separate listing
-handler and gets a new folder grant for each lookup. Passage searches
-clear the chat's index after use and before reuse after cancellation.
-Runvil's cumulative index limits apply across searches in the chat.
-
-MCP loads only configurations explicitly selected by the user. Chats
-using the same settings may share a transport. Each chat keeps its own
-run for the last selected server. Selecting a different server replaces
-it. A connection can stay open between turns, even when the model has
-no MCP tools. The last live reference releases the transport.
-
-If you press **Stop** while Runvil checks a server's settings, the next
-selection waits for that local check to finish. Its result cannot replace
-an active connection after cancellation. Other connected servers can
-still handle calls.
+The selected project is exposed through the turn's workspace configuration.
+Text attachments use fresh copies for each turn. The composer and Files panel
+perform local lookups independently of model invocation.
 
 ## Build on Windows
 
@@ -955,12 +730,11 @@ checks long clipboard text, `files` checks on-request sharing,
 `reload` covers webview recovery between two tool reviews and during completion,
 `live-context` checks the context ring through approvals, reconnect and Stop,
 `input-limit` retries an oversized message and its file on a larger model,
-`large-output` compares a complete Shell log with the excerpt in model history,
+`large-output` compares complete tool output with the excerpt in model history,
 `tool-budget` checks the last tool result and the next turn,
 `steer` checks in-turn instructions, approval order, Stop and replay,
 `mcp` checks server selection, catalog reuse across Stop and fresh approvals,
 `project-instructions` checks the reviewed copy, tool isolation and follow-ups,
-`project-passages` checks approved retrieval from one file and denial on another,
 `go-to-line` checks source navigation, cancellation and narrow windows,
 `diff-preview` checks numbered changes, literal fallback, Find and source copy,
 `model-tools` checks compatible defaults during a tool call and its follow-up,
@@ -1048,7 +822,7 @@ The checks use disposable project folders, attachment copies and window
 profiles. They inspect the requested operation before clicking Allow once
 or Deny, trace execution and results on the socket, and open tool history.
 They cover a reloaded project, a directory lookup followed by a read,
-recovery from a missing file, Shell, Grep and a declined read. An unexpected
+recovery from a missing file, Grep and a declined read. An unexpected
 request stops that scenario before approval. A different model response
 alone does not establish a bug. Reproduce the event sequence with a
 fixture before changing the harness.

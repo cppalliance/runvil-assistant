@@ -73,12 +73,13 @@ test("reveal only the open project file from a mention, filtered result or appro
   await prompt.press("Enter");
   fixture.requestCommands({ path: guide });
   await prompt.press("Enter");
-  await page.getByRole("region", { name: "File read approval" }).getByRole("button", { name: "Allow once" }).click();
+  await page.getByRole("region", { name: "Permission requested · Read" }).getByRole("button", { name: "Allow once" }).click();
   await page.locator(".answer").getByText("Hello", { exact: true }).waitFor();
   fixture.finish(" done");
   await page.getByText(/^Worked for /).click();
-  await page.getByText("Read a file", { exact: true }).click();
-  const read = page.getByRole("link", { name: guide, exact: true });
+  await page.locator(".tool-group > summary").click();
+  await page.getByText("Completed · Read", { exact: true }).click();
+  const read = page.getByRole("button", { name: guide, exact: true });
   const mention = page.locator(".question .file-reference").filter({ hasText: "notes.txt" });
   await prompt.fill("Keep this draft");
   await mention.click();

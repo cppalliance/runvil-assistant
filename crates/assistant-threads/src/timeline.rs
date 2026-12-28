@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use assistant_protocol::{QueuedText, Resume, TurnEvent};
+use assistant_protocol::{ApprovalKey, QueuedText, Resume, TurnEvent};
 use tokio::sync::watch;
 
 const PREVIEW_LIMIT: usize = 1024 * 1024;
@@ -14,13 +14,24 @@ pub(super) struct Timeline {
     items: Vec<Arc<TurnEvent>>,
     preview: String,
     clipped: bool,
-    pub(super) approval: Option<u32>,
+    tool_progress: Option<Arc<TurnEvent>>,
+    progress_revision: u64,
+    pub(super) approval: Option<ApprovalKey>,
     pub(super) steering: Option<QueuedText>,
     pub(super) finished_ms: Option<u32>,
 }
 
 impl Timeline {
     pub(super) fn push(&mut self, event: TurnEvent) {
+        if let TurnEvent::ToolProgress { id, step, mut text } = event {
+            text.truncate(text.floor_char_boundary(16 * 1024));
+            self.tool_progress = Some(Arc::new(TurnEvent::ToolProgress { id, step, text }));
+            self.progress_revision += 1;
+            return;
+        }
+        if event.is_terminal() || matches!(event, TurnEvent::Output { .. }) {
+            self.tool_progress = None;
+        }
         if let TurnEvent::Preview { text, .. } = event {
             // Keep a valid prefix even when a single delta crosses the cap.
             if !self.clipped {
@@ -66,6 +77,7 @@ pub(super) struct Cursor {
     feed: watch::Receiver<Timeline>,
     seen: usize,
     bytes: usize,
+    progress_revision: u64,
 }
 
 impl Cursor {
@@ -82,6 +94,7 @@ impl Cursor {
             feed: feed.clone(),
             seen,
             bytes: 0,
+            progress_revision: 0,
         })
     }
 
@@ -89,11 +102,11 @@ impl Cursor {
         self.snapshot().status(id)
     }
 
-    pub(super) fn can_decide(&self, step: u32) -> bool {
+    pub(super) fn can_decide(&self, key: ApprovalKey) -> bool {
         // A pending review is the last item until it is answered. A reader
         // still catching up must see the operation before answering it.
         let snapshot = self.feed.borrow();
-        self.seen == snapshot.items.len() && snapshot.approval == Some(step)
+        self.seen == snapshot.items.len() && snapshot.approval == Some(key)
     }
 
     // Reading the snapshot and marking it seen is atomic with respect to
@@ -111,6 +124,12 @@ impl Cursor {
                 }
                 if snapshot.finished() {
                     return None;
+                }
+                if self.progress_revision != snapshot.progress_revision {
+                    self.progress_revision = snapshot.progress_revision;
+                    if let Some(progress) = &snapshot.tool_progress {
+                        return Some(Arc::clone(progress));
+                    }
                 }
                 if self.bytes < snapshot.preview.len() {
                     let text = snapshot.preview[self.bytes..].to_owned();
@@ -138,6 +157,46 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn tool_progress_is_bounded_provisional_and_does_not_move_the_replay_cursor() {
+        let (tx, feed) = watch::channel(Timeline::default());
+        let mut live = Cursor::open(&feed, 0).unwrap();
+        tx.send_modify(|state| {
+            state.push(TurnEvent::ToolStarted {
+                id: "t".into(),
+                step: 1,
+                name: "Fixture".into(),
+            });
+            for text in ["old".into(), "β".repeat(10_000)] {
+                state.push(TurnEvent::ToolProgress {
+                    id: "t".into(),
+                    step: 1,
+                    text,
+                });
+            }
+        });
+        assert!(matches!(
+            &*live.next("t").await.unwrap(),
+            TurnEvent::ToolStarted { .. }
+        ));
+        assert_eq!(live.status("t").through, 1);
+        let mut resumed = Cursor::open(&feed, 1).unwrap();
+        for reader in [&mut live, &mut resumed] {
+            assert!(
+                matches!(&*reader.next("t").await.unwrap(), TurnEvent::ToolProgress { text, .. }
+                if text.len() == 16 * 1024 && text.chars().all(|ch| ch == 'β'))
+            );
+        }
+        tx.send_modify(|state| state.push(TurnEvent::Stopped { id: "t".into() }));
+        let mut reloaded = Cursor::open(&feed, 1).unwrap();
+        assert!(matches!(
+            &*reloaded.next("t").await.unwrap(),
+            TurnEvent::Stopped { .. }
+        ));
+        assert!(reloaded.next("t").await.is_none());
+        assert!(feed.borrow().tool_progress.is_none());
+    }
+
+    #[tokio::test]
     async fn replay_keeps_usage_on_the_update_before_a_pending_review() {
         let (tx, feed) = watch::channel(Timeline::default());
         tx.send_modify(|state| {
@@ -147,15 +206,19 @@ mod tests {
                 tokens: Some(10_000),
                 window: Some(32_000),
             });
-            state.push(TurnEvent::Review {
+            state.push(TurnEvent::Permission {
                 id: "t".into(),
                 step: 1,
                 automatic: false,
-                command: "pwd".into(),
-                directory: "/".into(),
-                timeout_ms: 30_000,
+                request: 1,
+                action: "fixture.inspect".into(),
+                target: "sample".into(),
+                details: vec![],
             });
-            state.approval = Some(1);
+            state.approval = Some(ApprovalKey {
+                step: 1,
+                request: 1,
+            });
         });
         let mut replay = Cursor::open(&feed, 0).unwrap();
         assert!(matches!(
@@ -165,12 +228,18 @@ mod tests {
         ));
         let mut resumed = Cursor::open(&feed, 1).unwrap();
         for reader in [&mut replay, &mut resumed] {
-            assert!(!reader.can_decide(1));
+            assert!(!reader.can_decide(ApprovalKey {
+                step: 1,
+                request: 1
+            }));
             assert!(matches!(
                 &*reader.next("t").await.unwrap(),
-                TurnEvent::Review { step: 1, .. }
+                TurnEvent::Permission { step: 1, .. }
             ));
-            assert!(reader.can_decide(1));
+            assert!(reader.can_decide(ApprovalKey {
+                step: 1,
+                request: 1
+            }));
         }
         tx.send_modify(|state| state.push(TurnEvent::Stopped { id: "t".into() }));
         assert_eq!(resumed.status("t").approval, None);

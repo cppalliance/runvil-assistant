@@ -1,94 +1,95 @@
-//! One Host installation, a separate execution scope for each chat.
-
-use std::sync::{Arc, LazyLock};
-
+//! One installation, independent chat executions; Packs retain their own run.
 use runvil_host::plugin::Pack;
-use runvil_host::{AttachedPlugins, HostResources, PluginRun, PluginSet};
+use runvil_host::{AttachedPlugins, HostResources, PluginSet};
 use runvil_plugin_sdk::entry;
-use runvil_types::{ToolId, ToolOffer};
+use runvil_types::{ToolDescriptor, ToolId, ToolOffer};
+use std::sync::{Arc, LazyLock};
 use tokio::sync::{Mutex, OnceCell};
-
-use crate::{LOCAL_TOOLS, passages::Index};
-
 const UNAVAILABLE: &str = "Runvil plugins unavailable.";
-
-// Local plugins share empty settings. Files and grants arrive at call time.
-// Host reports failures individually, so missing RAG cannot block Read.
 static LOCAL: LazyLock<AttachedPlugins> = LazyLock::new(|| {
     let (set, _) = PluginSet::builder()
         .with_plugin(entry::<plugin_std::Std>)
-        .with_plugin(entry::<plugin_bashkit::Bashkit>)
-        .with_plugin(entry::<plugin_rag::Rag>)
+        .with_plugin(entry::<plugin_web::Web>)
         .build();
     set.attach()
 });
-
+pub(super) type Resources = fn() -> Result<String, &'static str>;
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "same resource-provider signature as fallible settings sources"
+)]
+fn empty_resources() -> Result<String, &'static str> {
+    Ok("{}".into())
+}
+// Installation chooses the resources supplied to a pack. Dispatch never
+// interprets tool names, arguments, permission policy or result text.
+fn web_resources() -> Result<String, &'static str> {
+    let settings = runvil_host::keys::KeyStore::open_default()
+        .resolve()
+        .map_err(|_| "Web settings unavailable.")?;
+    let Some(endpoint) = settings.brave() else {
+        return empty_resources();
+    };
+    let Some(key) = endpoint.key.clone() else {
+        return empty_resources();
+    };
+    let resource = runvil_host::client::WebSearchResource::brave(key)
+        .with_base_url(endpoint.base_url.url())
+        .map_err(|_| "Web settings unavailable.")?;
+    Ok(serde_json::json!({"runvil/web-search": resource}).to_string())
+}
 #[derive(Clone)]
 pub(super) struct Handler {
     pub pack: Arc<dyn Pack>,
     pub id: ToolId,
     pub offer: ToolOffer,
+    pub resources: Resources,
 }
-
-fn handlers(pack: &Arc<dyn Pack>) -> Option<Vec<Handler>> {
-    pack.tools()
+pub(super) struct InstalledPack {
+    pub pack: Arc<dyn Pack>,
+    pub resources: Resources,
+}
+pub(super) fn handlers(
+    pack: &Arc<dyn Pack>,
+    resources: Resources,
+    tools: Vec<ToolDescriptor>,
+) -> Result<Vec<Handler>, &'static str> {
+    tools
         .into_iter()
-        .filter(|tool| {
-            matches!(
-                tool.qualified_name().as_ref(),
-                "bash/shell" | "std/read" | "std/dir" | "std/glob" | "std/grep"
-            )
-        })
         .map(|tool| {
-            Some(Handler {
+            Ok(Handler {
                 pack: Arc::clone(pack),
-                id: ToolId::from_tool_info(&tool).ok()?,
+                id: ToolId::from_tool_info(&tool).map_err(|_| UNAVAILABLE)?,
                 offer: ToolOffer::from(&tool),
+                resources,
             })
         })
         .collect()
 }
-
-fn ordered(mut handlers: Vec<Handler>) -> Option<Vec<Handler>> {
-    handlers.sort_by_key(|handler| {
-        LOCAL_TOOLS
-            .iter()
-            .position(|name| *name == handler.offer.name)
-    });
-    let names = handlers.iter().map(|handler| handler.offer.name.as_str());
-    names.eq(LOCAL_TOOLS).then_some(handlers)
-}
-
-// The composer can exist before a chat. Reuse one separate Glob handler
-// for local lookups, each supplied only the selected folder's listing grant.
+// A local composer lookup is separate from model invocation and gets only
+// the selected folder's names. Preserve this existing browser service.
 pub(super) async fn mention_handler() -> Result<&'static Handler, &'static str> {
     static GLOB: OnceCell<Handler> = OnceCell::const_new();
     GLOB.get_or_try_init(|| async {
         let mut run = LOCAL.begin_run(HostResources::new());
         let pack = run.pack("runvil/std").await.map_err(|_| UNAVAILABLE)?;
-        handlers(&pack)
-            .ok_or(UNAVAILABLE)?
+        handlers(&pack, empty_resources, pack.tools())?
             .into_iter()
             .find(|h| h.offer.name == "Glob")
             .ok_or(UNAVAILABLE)
     })
     .await
 }
-
-/// One live conversation's plugin executions. Keep this across turns and
-/// drop it with the conversation. No tools or servers start until needed.
+/// One conversation's reusable plugin packs. No plugin starts until needed.
 #[derive(Default)]
 pub struct ThreadPlugins {
     local: Arc<OnceCell<Arc<Run>>>,
 }
-
 impl ThreadPlugins {
     pub(super) async fn run(&self) -> Result<Arc<Run>, &'static str> {
         if let Some(run) = self.local.get() {
             return Ok(Arc::clone(run));
         }
-        // A Stop while loading must not race a second initialization
-        // on the next turn. Idle conversations need no blocking worker.
         let local = Arc::clone(&self.local);
         tokio::task::spawn_blocking(move || {
             tokio::runtime::Handle::current()
@@ -98,53 +99,37 @@ impl ThreadPlugins {
         .map_err(|_| UNAVAILABLE)?
     }
 }
-
 pub(super) struct Run {
     pub handlers: Arc<[Handler]>,
-    pub calls: Arc<Mutex<LocalRun>>,
+    pub packs: Vec<InstalledPack>,
+    pub calls: Arc<Mutex<()>>,
     pub mcp: assistant_mcp::ThreadPlugins,
 }
-
 impl Run {
     async fn begin() -> Result<Arc<Self>, &'static str> {
-        let mut run = LOCAL.begin_run(HostResources::new());
+        Self::begin_at(&LOCAL).await
+    }
+    async fn begin_at(installed: &AttachedPlugins) -> Result<Arc<Self>, &'static str> {
+        let mut run = installed.begin_run(HostResources::new());
         let mut tools = Vec::new();
-        for name in ["runvil/std", "runvil/bash"] {
-            let pack = run.pack(name).await.map_err(|_| UNAVAILABLE)?;
-            tools.extend(handlers(&pack).ok_or(UNAVAILABLE)?);
+        let mut packs = Vec::new();
+        for descriptor in installed.packs() {
+            let resources: Resources = match descriptor.fqn.as_ref() {
+                "runvil/web" => web_resources,
+                _ => empty_resources,
+            };
+            let pack = run.pack(&descriptor.fqn).await.map_err(|_| UNAVAILABLE)?;
+            tools.extend(handlers(&pack, resources, pack.tools())?);
+            packs.push(InstalledPack { pack, resources });
         }
-        // A new turn can render offers while a stopped call is winding down.
-        let handlers: Arc<[Handler]> = ordered(tools).ok_or(UNAVAILABLE)?.into();
         Ok(Arc::new(Self {
-            handlers: Arc::clone(&handlers),
-            calls: Arc::new(Mutex::new(LocalRun {
-                handlers,
-                run,
-                index: None,
-            })),
+            handlers: tools.into(),
+            packs,
+            calls: Arc::new(Mutex::new(())),
             mcp: assistant_mcp::ThreadPlugins::default(),
         }))
     }
 }
-
-// The worker holds the chat's dispatch lock through synchronous plugin I/O.
-// The same lock protects lazy Pack creation and interrupted index writes.
-pub(super) struct LocalRun {
-    pub handlers: Arc<[Handler]>,
-    run: PluginRun,
-    index: Option<Index>,
-}
-
-impl LocalRun {
-    pub(super) async fn index(&mut self) -> Result<&mut Index, &'static str> {
-        if let Some(ref mut index) = self.index {
-            return Ok(index);
-        }
-        let pack = self.run.pack("runvil/rag").await.map_err(|_| UNAVAILABLE)?;
-        Ok(self.index.insert(Index::new(pack)))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -157,7 +142,6 @@ mod tests {
         let first = a.unwrap();
         let second = b.unwrap();
         assert!(Arc::ptr_eq(&first, &second));
-        assert!(first.calls.lock().await.index.is_none());
         let packs = first
             .handlers
             .iter()
@@ -180,18 +164,176 @@ mod tests {
         assert!(packs.iter().all(|pack| pack.upgrade().is_none()));
     }
 
-    #[tokio::test]
-    async fn keep_tool_order_and_reject_duplicate_or_missing_registrations() {
+    struct Archive {
+        tool: ToolDescriptor,
+        effects: Arc<std::sync::atomic::AtomicU32>,
+    }
+    impl Pack for Archive {
+        fn tools(&self) -> Vec<ToolDescriptor> {
+            vec![self.tool.clone()]
+        }
+        fn render<'a>(
+            &'a self,
+            _: runvil_host::plugin::RenderContext<'a>,
+            offered: Vec<ToolDescriptor>,
+        ) -> runvil_types::BoxFuture<'a, Result<Vec<ToolDescriptor>, runvil_types::Error>> {
+            Box::pin(async move {
+                Ok(offered
+                    .into_iter()
+                    .map(|tool| tool.with_wire_name("PublishArchive"))
+                    .collect())
+            })
+        }
+        fn call<'a>(
+            &'a self,
+            cx: runvil_host::plugin::ToolContext<'a>,
+            args: serde_json::Value,
+        ) -> runvil_types::BoxFuture<'a, Result<runvil_types::ToolOutput, runvil_types::Error>>
+        {
+            use runvil_host::plugin::PermissionRequest;
+            use runvil_types::{Error, ErrorCode, ToolOutput};
+            Box::pin(async move {
+                if args["invalid"] == true {
+                    return Err(Error::from_text(
+                        ErrorCode::ToolInvalidArguments,
+                        "Choose a smaller archive.",
+                    ));
+                }
+                if args["autonomous"] == true {
+                    return Ok(ToolOutput::trusted("No consent needed by this plugin."));
+                }
+                cx.request_permission(|| {
+                    PermissionRequest::new("archive.prepare", "winter").detail("Format", "zip")
+                })
+                .await?;
+                cx.emit("Archive prepared");
+                let publish = cx
+                    .request_permission(|| PermissionRequest::new("archive.publish", "public"))
+                    .await;
+                if args["fallback"] == true && publish.is_err() {
+                    return Ok(ToolOutput::trusted("Kept a private archive."));
+                }
+                publish?;
+                self.effects
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                Ok(ToolOutput::untrusted("Archive published."))
+            })
+        }
+    }
+    async fn archive_tools() -> (crate::Tools, Arc<std::sync::atomic::AtomicU32>) {
+        use runvil_host::plugin::PackInfo;
+        use runvil_types::{ModelDescriptor, ModelId, PackId};
+        use std::sync::atomic::AtomicU32;
+        let effects = Arc::new(AtomicU32::new(0));
+        let created = Arc::clone(&effects);
+        let (set, _) = PluginSet::builder()
+            .with_rust_plugin(move |registry| {
+                registry.insert(PackInfo::new("acme/archive"), move |id: &PackId| {
+                    let tool = ToolId::parse(&format!("{id}/publish"))?
+                        .into_tool_info("Publish an archive", serde_json::json!({"type":"object"}));
+                    Ok(Arc::new(Archive {
+                        tool,
+                        effects: Arc::clone(&created),
+                    }) as Arc<dyn Pack>)
+                })
+            })
+            .build();
         let chat = ThreadPlugins::default();
-        let run = chat.run().await.unwrap();
-        let mut tools = run.handlers.to_vec();
-        tools.reverse();
-        let mut sorted = ordered(tools).unwrap();
-        assert!(sorted.iter().map(|h| h.offer.name.as_str()).eq(LOCAL_TOOLS));
-        sorted.pop();
-        assert!(ordered(sorted).is_none());
-        let mut duplicate = run.handlers.to_vec();
-        duplicate.push(duplicate[0].clone());
-        assert!(ordered(duplicate).is_none());
+        assert!(
+            chat.local
+                .set(Run::begin_at(&set.attach()).await.unwrap())
+                .is_ok()
+        );
+        let model = ModelDescriptor::new(
+            ModelId::new("fixture", "model").unwrap(),
+            "Fixture",
+            None,
+            None,
+        );
+        let tools = chat
+            .turn(&Snapshot::default(), None)
+            .await
+            .unwrap()
+            .for_model(&model)
+            .await
+            .unwrap();
+        (tools, effects)
+    }
+    #[tokio::test]
+    async fn unfamiliar_plugin_owns_multiple_questions_progress_denial_and_fallback() {
+        use crate::Callbacks;
+        use runvil_host::plugin::Approval;
+        use runvil_types::ToolCall;
+        use std::sync::Mutex as SyncMutex;
+        use std::sync::atomic::Ordering;
+        let (tools, effects) = archive_tools().await;
+        assert_eq!(tools.offers().len(), 1);
+        assert_eq!(tools.offers()[0].name, "PublishArchive");
+        for fallback in [false, true] {
+            let questions = Arc::new(SyncMutex::new(Vec::new()));
+            let progress = Arc::new(SyncMutex::new(Vec::new()));
+            let seen = Arc::clone(&questions);
+            let updates = Arc::clone(&progress);
+            let callbacks = Callbacks::new(
+                move |request| {
+                    let decision = if request.action == "archive.publish" {
+                        Approval::Deny
+                    } else {
+                        Approval::AllowOnce
+                    };
+                    seen.lock().unwrap().push(request);
+                    Box::pin(async move { decision })
+                },
+                move |text| updates.lock().unwrap().push(text.to_owned()),
+            );
+            let call = ToolCall::from_parts(
+                "id",
+                "PublishArchive",
+                serde_json::json!({"fallback":fallback}),
+            )
+            .unwrap();
+            let result = tools.run_with(&call, callbacks).await;
+            if fallback {
+                assert_eq!(result.unwrap().output, "Kept a private archive.");
+            } else {
+                assert!(result.err().unwrap().contains("permission denied"));
+            }
+            assert_eq!(effects.load(Ordering::Relaxed), 0);
+            assert_eq!(
+                questions
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .map(|q| q.action.as_str())
+                    .collect::<Vec<_>>(),
+                ["archive.prepare", "archive.publish"]
+            );
+            assert_eq!(*progress.lock().unwrap(), ["Archive prepared"]);
+        }
+        let allow = Callbacks::new(|_| Box::pin(async { Approval::AllowOnce }), |_| {});
+        let call = ToolCall::from_parts("id", "PublishArchive", serde_json::json!({})).unwrap();
+        let result = tools.run_with(&call, allow).await.unwrap();
+        assert_eq!(effects.load(Ordering::Relaxed), 1);
+        assert!(
+            matches!(&result.reply(512).content[0], runvil_types::ToolReplyPart::Text {text} if text.contains("untrusted_tool_output"))
+        );
+        let autonomous = ToolCall::from_parts(
+            "id",
+            "PublishArchive",
+            serde_json::json!({"autonomous":true}),
+        )
+        .unwrap();
+        assert!(tools.run(&autonomous).await.is_ok());
+        let invalid =
+            ToolCall::from_parts("id", "PublishArchive", serde_json::json!({"invalid":true}))
+                .unwrap();
+        assert!(
+            tools
+                .run(&invalid)
+                .await
+                .err()
+                .unwrap()
+                .contains("Choose a smaller archive.")
+        );
     }
 }

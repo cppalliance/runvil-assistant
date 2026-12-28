@@ -67,7 +67,7 @@ test("pin folders separately from their chats, follow hidden work and restore th
   await view.locator("#pinned-projects [aria-current]").filter({ hasText: "Working draft" }).waitFor();
   assert.deepEqual(await names(view.locator("#pinned-projects")), ["Teachpad", "Runvil"]);
   await chooseModel(view);
-  fixture.requestCommands("pwd");
+  fixture.requestCommands({ target_directory: "/project" });
   await prompt.press("Enter");
   await view.getByRole("button", { name: "Allow once" }).waitFor();
   await fold.click();

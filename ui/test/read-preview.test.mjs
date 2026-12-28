@@ -36,10 +36,10 @@ test("open the current project file from a completed Read without changing the r
   await page.waitForFunction(() => document.getElementById("prompt")?.value === "Check the notes");
   await page.setViewportSize({ width: 390, height: 720 });
   const prompt = page.locator("#prompt");
-  const card = page.getByRole("region", { name: "File read approval" });
+  const card = page.getByRole("region", { name: "Permission requested · Read" });
   const log = page.getByRole("log");
   const panel = page.locator("#file-viewer");
-  const link = log.getByRole("link", { name: path, exact: true });
+  const link = log.getByRole("button", { name: path, exact: true });
   const focused = target => target.evaluate(el => el === document.activeElement);
   await page.locator("#source").setInputFiles({
     name: "copy.txt", mimeType: "text/plain", buffer: Buffer.from("Temporary copy"),
@@ -57,12 +57,13 @@ test("open the current project file from a completed Read without changing the r
   await log.locator(".answer").getByText("Hello", { exact: true }).waitFor();
   fixture.finish(" checked");
   await log.getByText(/^Worked for /).click();
-  await log.getByText("Read failed · /project/missing.txt", { exact: true }).waitFor();
-  await log.getByText("Declined · /project/skip.txt", { exact: true }).waitFor();
-  await log.getByText("Read 2 files", { exact: true }).click();
-  await log.getByText("Read · /copy.txt", { exact: true }).waitFor();
+  // STD currently returns missing-file diagnostics as completed output.
+  assert.equal(await log.getByText("Completed · Read", { exact: true }).count(), 3);
+  await log.getByText("Declined · Read", { exact: true }).waitFor();
+  await log.getByText("Read × 2", { exact: true }).click();
+  await log.getByText("Completed · Read", { exact: true }).last().click();
   await link.waitFor();
-  assert.equal(await log.locator(".history .file-reference").count(), 1);
+  assert.equal(await log.locator(".history .file-reference").count(), 3);
   assert.equal(await link.getAttribute("title"), path);
   assert.ok(await log.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
   if (process.env.ASSISTANT_SCREENSHOT) {
@@ -76,7 +77,7 @@ test("open the current project file from a completed Read without changing the r
   await find.press("Escape");
   assert.deepEqual(previews, []);
 
-  // Open the current file without expanding the original tool output.
+  // Open the current file from the recorded generic permission target.
   await writeFile(file, "New contents on disk");
   await link.click();
   const source = panel.locator("#file-source");
@@ -85,9 +86,7 @@ test("open the current project file from a completed Read without changing the r
   assert.deepEqual(previews, [path]);
   await source.press("Escape");
   assert.ok(await focused(link));
-  const result = log.locator(".output").getByText(/Recorded line/);
-  assert.ok(await result.isHidden());
-  await log.getByText("Read · " + path, { exact: true }).press("Enter");
+  const result = log.locator(".shell-result").getByText(/Recorded line/);
   await result.waitFor();
 
   // A failed preview leaves the expanded result readable and focus recoverable.

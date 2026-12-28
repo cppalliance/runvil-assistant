@@ -63,7 +63,7 @@ test("preview every chat in a folder and follow its activity without opening it"
   await closed();
   await folder.getByRole("button", { name: "Start new chat in Runvil" }).click();
   await chooseModel(page);
-  fixture.requestCommands("pwd");
+  fixture.requestCommands({ target_directory: "/project" });
   await editor.fill("Check this");
   await editor.press("Enter");
   await page.getByRole("button", { name: "Allow once" }).waitFor();

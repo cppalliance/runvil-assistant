@@ -14,7 +14,8 @@ use std::sync::Arc;
 
 use assistant_chat::{Activity, Answer, Conversation, ModelSettings, Question, Steering};
 use assistant_protocol::{
-    Decision, PendingMessages, QueuedText, RestoredTurn, Resume, TurnEvent, TurnInput, TurnKey,
+    ApprovalKey, Decision, PendingMessages, QueuedText, RestoredTurn, Resume, TurnEvent, TurnInput,
+    TurnKey,
 };
 use tokio::sync::{Mutex, mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
@@ -30,10 +31,25 @@ const TEXT_LIMIT: usize = 64 * 1024;
 /// Each live thread owns a conversation and its plugin runs. The window
 /// tracks the latest turn separately so a reconnect can replay its events.
 /// A completed turn stays available until deletion or the next request.
-#[derive(Default)]
 pub struct Threads {
     entries: HashMap<String, Thread>,
     latest: Option<Turn>,
+    approval_mode: watch::Sender<bool>,
+}
+
+impl Default for Threads {
+    fn default() -> Self {
+        Self {
+            entries: HashMap::new(),
+            latest: None,
+            approval_mode: watch::Sender::new(false),
+        }
+    }
+}
+
+struct TurnState {
+    publish: watch::Sender<Timeline>,
+    approval_mode: watch::Sender<bool>,
 }
 
 #[derive(Default)]
@@ -54,7 +70,7 @@ struct Turn {
 enum Control {
     Stop,
     Decide {
-        step: u32,
+        key: ApprovalKey,
         decision: Decision,
     },
     Steer {
@@ -77,6 +93,12 @@ fn matches_turn(input: &TurnInput, key: &TurnKey) -> bool {
 }
 
 impl Threads {
+    /// Observe the process-local approval mode. Every new application starts enabled.
+    #[must_use]
+    pub fn approval_mode(&self) -> watch::Receiver<bool> {
+        self.approval_mode.subscribe()
+    }
+
     /// A project cannot be renamed or detached during a review or execution.
     #[must_use]
     pub fn busy(&self) -> bool {
@@ -112,12 +134,16 @@ impl Threads {
         let (publish, feed) = watch::channel(Timeline::default());
         let id = input.id.clone();
         let started = Instant::now();
+        let state = TurnState {
+            publish,
+            approval_mode: self.approval_mode.clone(),
+        };
         let task = tokio::spawn(async move {
             let mut chat = conversation.lock().await;
             let (tx, rx) = mpsc::channel(128);
             let (steering, input) = mpsc::channel(Steering::LIMIT);
             let answer = chat.ask_with_steering(settings, question, tx, input);
-            run_turn(id, started, answer, rx, commands, steering, publish).await;
+            run_turn(id, started, answer, rx, commands, steering, state).await;
         });
         let turn = Turn {
             input: Arc::new(input),
@@ -242,9 +268,15 @@ impl Subscription {
 
     /// Answer a review this subscription has seen on the exact turn.
     /// Duplicate and stale decisions are ignored.
-    pub async fn decide(&self, key: &TurnKey, step: u32, decision: Decision) {
-        if matches_turn(&self.input, key) && self.cursor.can_decide(step) {
-            let _ = self.control.send(Control::Decide { step, decision }).await;
+    pub async fn decide(&self, key: &TurnKey, approval: ApprovalKey, decision: Decision) {
+        if matches_turn(&self.input, key) && self.cursor.can_decide(approval) {
+            let _ = self
+                .control
+                .send(Control::Decide {
+                    key: approval,
+                    decision,
+                })
+                .await;
         }
     }
 
@@ -328,8 +360,13 @@ async fn run_turn(
     mut rx: mpsc::Receiver<Activity>,
     mut commands: mpsc::Receiver<Control>,
     steering: mpsc::Sender<Steering>,
-    publish: watch::Sender<Timeline>,
+    state: TurnState,
 ) {
+    let TurnState {
+        publish,
+        approval_mode,
+    } = state;
+    let mut mode = approval_mode.subscribe();
     let mut reviews = approvals::Reviews::default();
     let mut submitted = HashSet::new();
     let result = {
@@ -343,14 +380,20 @@ async fn run_turn(
                     Some(Control::Steer { input, admitted }) => {
                         let _ = admitted.send(enqueue(&steering, &mut submitted, input, &publish));
                     }
-                    Some(Control::Decide { step, decision }) => {
-                        reviews.decide(step, decision, &publish);
+                    Some(Control::Decide { key, decision }) => {
+                        reviews.decide(&id, key, decision, &publish, &approval_mode);
+                    }
+                },
+                () = reviews.closed() => { reviews.resolve(&id, false, &publish); },
+                changed = mode.changed() => {
+                    if changed.is_ok() && *mode.borrow_and_update() {
+                        reviews.resolve(&id, true, &publish);
                     }
                 },
                 result = &mut answer => break Some(result),
                 Some(update) = rx.recv() => {
-                    if let Activity::Review { step, operation, decision } = update {
-                        reviews.request(&id, step, operation, decision, &publish);
+                    if let Activity::Review { step, request, permission, decision } = update {
+                        reviews.request(&id, ApprovalKey { step, request }, permission, decision, &publish, *approval_mode.borrow());
                     } else if let Some(event) = events::progress(&id, update) {
                         publish.send_modify(|state| state.push(event));
                     }
@@ -358,6 +401,7 @@ async fn run_turn(
             }
         }
     };
+    reviews.resolve(&id, false, &publish);
     let elapsed_ms = elapsed_ms(started);
     let closing = events::finish(id, result, rx, elapsed_ms);
     publish.send_modify(|state| {

@@ -116,7 +116,7 @@ test("mention and preview project files locally, cancel old matches and approve 
   assert.equal(await prompt.inputValue(), draft);
   fixture.requestCommands({ path: "/project/src/main.rs" });
   await prompt.press("Enter");
-  const approval = page.getByRole("region", { name: "File read approval" });
+  const approval = page.getByRole("region", { name: "Permission requested · Read" });
   await approval.getByText("/project/src/main.rs", { exact: true }).waitFor();
   const initial = JSON.stringify(fixture.exchanges[0].messages);
   assert.ok(initial.includes(draft));

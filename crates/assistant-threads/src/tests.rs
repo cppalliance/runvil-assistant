@@ -1,7 +1,7 @@
 use std::future::pending;
 use std::time::Duration;
 
-use assistant_chat::{Catalog, Operation};
+use assistant_chat::{Catalog, PermissionRequest};
 use assistant_protocol::Attachment;
 use tokio::sync::oneshot;
 use tokio::time::timeout;
@@ -183,7 +183,10 @@ where
         rx,
         commands,
         steering,
-        publish,
+        TurnState {
+            publish,
+            approval_mode: threads.approval_mode.clone(),
+        },
     ));
     threads.latest = Some(Turn {
         input: Arc::new(request),
@@ -196,31 +199,36 @@ where
     (tx, input)
 }
 
-fn review(tx: &mpsc::Sender<Activity>, step: u32) -> oneshot::Receiver<bool> {
-    request(
-        tx,
-        step,
-        Operation::Shell {
-            command: "pwd".into(),
-            directory: "/".into(),
-            timeout_ms: 30_000,
-        },
-    )
+fn approval(step: u32) -> ApprovalKey {
+    ApprovalKey { step, request: 1 }
 }
 
-fn request(
-    tx: &mpsc::Sender<Activity>,
-    step: u32,
-    operation: Operation,
-) -> oneshot::Receiver<bool> {
+fn review(tx: &mpsc::Sender<Activity>, step: u32) -> oneshot::Receiver<bool> {
+    request(tx, approval(step))
+}
+
+fn request(tx: &mpsc::Sender<Activity>, key: ApprovalKey) -> oneshot::Receiver<bool> {
     let (decision, wait) = oneshot::channel();
     tx.try_send(Activity::Review {
-        step,
-        operation,
+        step: key.step,
+        request: key.request,
+        permission: PermissionRequest {
+            action: "fixture.publish".into(),
+            target: "example:destination".into(),
+            details: vec![("Description".into(), "Plugin supplied details".into())],
+        },
         decision,
     })
     .unwrap();
     wait
+}
+
+async fn resolved(window: &mut Subscription, key: ApprovalKey, approved: bool) {
+    assert!(
+        matches!(&*window.next().await.unwrap(), TurnEvent::PermissionResolved {
+        step, request, approved: actual, ..
+    } if *step == key.step && *request == key.request && *actual == approved)
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -275,546 +283,223 @@ async fn a_missed_terminal_excludes_time_spent_waiting_for_delivery() {
 }
 
 #[tokio::test]
-async fn reconnect_only_answers_the_review_this_subscription_has_seen() {
+async fn reconnect_only_answers_the_question_this_subscription_has_seen() {
     timeout(Duration::from_secs(2), async {
         let (mut threads, tx, _) = running();
         let turn = key("chat", "turn");
-        assert!(threads.busy());
-        assert!(!threads.forget("chat"));
-        assert!(start(&mut threads, key("chat", "next")).is_err());
-        assert!(threads.resume(&key("other", "turn"), 0).is_none());
-        assert!(threads.resume(&key("chat", "old"), 0).is_none());
         let mut original = threads.resume(&turn, 0).unwrap();
-        original.decide(&turn, 1, Decision::CommandsThisTurn).await;
-        let decision = review(&tx, 1);
-        assert!(matches!(
-            &*original.next().await.unwrap(),
-            TurnEvent::Review { step: 1, .. }
-        ));
+        original
+            .decide(&turn, approval(1), Decision::DisableApprovals)
+            .await;
+        let first = review(&tx, 1);
+        assert!(
+            matches!(&*original.next().await.unwrap(), TurnEvent::Permission {
+            step: 1, request: 1, action, target, details, automatic: false, ..
+        } if action == "fixture.publish" && target == "example:destination" && details.len() == 1)
+        );
         drop(original);
-
         let mut resumed = threads.resume(&turn, 1).unwrap();
-        assert_eq!(resumed.status().approval, Some(1));
-        assert!(threads.resume(&turn, 2).is_none());
+        assert_eq!(resumed.status().approval, Some(approval(1)));
         threads
             .resume(&turn, 0)
             .unwrap()
-            .decide(&turn, 1, Decision::CommandsThisTurn)
+            .decide(&turn, approval(1), Decision::DisableApprovals)
             .await;
-        for stale in [key("chat", "old"), key("other", "turn")] {
-            resumed.stop(&stale).await;
-            resumed.decide(&stale, 1, Decision::CommandsThisTurn).await;
-        }
-        resumed.decide(&turn, 2, Decision::CommandsThisTurn).await;
-        resumed.decide(&turn, 1, Decision::Deny).await;
-        resumed.decide(&turn, 1, Decision::CommandsThisTurn).await;
-        assert!(!decision.await.unwrap());
-        assert_eq!(resumed.status().approval, None);
-
-        let next = review(&tx, 2);
-        assert!(matches!(
-            &*resumed.next().await.unwrap(),
-            TurnEvent::Review {
-                step: 2,
-                automatic: false,
-                ..
-            }
-        ));
-        resumed.decide(&turn, 1, Decision::CommandsThisTurn).await;
-        resumed.stop(&turn).await;
-        assert!(next.await.is_err());
-        assert!(matches!(
-            &*resumed.next().await.unwrap(),
-            TurnEvent::Stopped { .. }
-        ));
-        assert!(resumed.next().await.is_none());
-        assert!(!threads.busy());
-        assert!(threads.forget("chat"));
-        assert!(threads.resume(&turn, 0).is_none());
-    })
-    .await
-    .unwrap();
-}
-
-#[tokio::test(flavor = "current_thread")]
-async fn queued_stop_prevents_dispatch_in_either_order_with_a_command_grant() {
-    timeout(Duration::from_secs(2), async {
-        for grant_first in [false, true] {
-            let (threads, _, _) = running_with(|tx| async move {
-                if review(&tx, 1).await.unwrap() {
-                    tx.try_send(Activity::Started { step: 1 }).unwrap();
-                }
-                pending().await
-            });
-            let turn = key("chat", "turn");
-            let mut window = threads.resume(&turn, 0).unwrap();
-            assert!(matches!(
-                &*window.next().await.unwrap(),
-                TurnEvent::Review { step: 1, .. }
-            ));
-            assert!(window.cursor.can_decide(1));
-
-            // Queue both controls without yielding the single runtime thread.
-            let grant = Control::Decide {
-                step: 1,
-                decision: Decision::CommandsThisTurn,
-            };
-            let controls = if grant_first {
-                [grant, Control::Stop]
-            } else {
-                [Control::Stop, grant]
-            };
-            for control in controls {
-                window.control.try_send(control).unwrap();
-            }
-
-            assert!(matches!(
-                &*window.next().await.unwrap(),
-                TurnEvent::Stopped { .. }
-            ));
-            assert!(window.next().await.is_none());
-            let mut replay = threads.resume(&turn, 0).unwrap();
-            let status = replay.status();
-            assert_eq!((status.through, status.approval), (2, None));
-            assert!(matches!(
-                &*replay.next().await.unwrap(),
-                TurnEvent::Review { step: 1, automatic: false, command, .. } if command == "pwd"
-            ));
-            assert!(!replay.cursor.can_decide(1));
-            assert!(matches!(
-                &*replay.next().await.unwrap(),
-                TurnEvent::Stopped { .. }
-            ));
-            assert!(replay.next().await.is_none());
-        }
-    })
-    .await
-    .unwrap();
-}
-
-#[tokio::test]
-async fn command_grant_survives_reconnect_but_never_authorizes_a_file_read() {
-    timeout(Duration::from_secs(2), async {
-        let (threads, tx, _) = running();
-        let turn = key("chat", "turn");
-        let mut window = threads.resume(&turn, 0).unwrap();
-        let first = review(&tx, 1);
-        assert!(matches!(
-            &*window.next().await.unwrap(),
-            TurnEvent::Review {
-                step: 1,
-                automatic: false,
-                ..
-            }
-        ));
-        window.decide(&turn, 1, Decision::CommandsThisTurn).await;
-        assert!(first.await.unwrap());
-        drop(window);
-
-        let read = request(
-            &tx,
-            2,
-            Operation::Read {
-                project: Some("Runvil".into()),
-                path: "/project/private.txt".into(),
-                offset: None,
-                limit: None,
-            },
-        );
-        let mut window = threads.resume(&turn, 1).unwrap();
-        assert!(matches!(
-            &*window.next().await.unwrap(),
-            TurnEvent::Read { step: 2, .. }
-        ));
-        assert_eq!(window.status().approval, Some(2));
-        window.decide(&turn, 2, Decision::CommandsThisTurn).await;
-        window.decide(&turn, 2, Decision::Deny).await;
-        assert!(!read.await.unwrap());
-        drop(window);
-
-        // There is no window to accept this command. Its metadata must
-        // already be available when execution is released.
-        let next = request(
-            &tx,
-            3,
-            Operation::Shell {
-                command: "cat /notes.txt".into(),
-                directory: "/".into(),
-                timeout_ms: 30_000,
-            },
-        );
-        assert!(next.await.unwrap());
-        let mut replay = threads.resume(&turn, 2).unwrap();
-        let status = replay.status();
-        assert_eq!((status.through, status.approval), (3, None));
-        tx.try_send(Activity::Started { step: 3 }).unwrap();
-        assert!(matches!(
-            &*replay.next().await.unwrap(),
-            TurnEvent::Review { step: 3, automatic: true, command, .. }
-                if command == "cat /notes.txt"
-        ));
-        assert!(!replay.cursor.can_decide(3));
-        assert!(matches!(
-            &*replay.next().await.unwrap(),
-            TurnEvent::ToolStarted { step: 3, .. }
-        ));
-
-        replay.stop(&turn).await;
-        let canceled = review(&tx, 4);
-        assert!(canceled.await.is_err());
-        assert!(matches!(
-            &*replay.next().await.unwrap(),
-            TurnEvent::Stopped { .. }
-        ));
-    })
-    .await
-    .unwrap();
-}
-
-#[tokio::test]
-async fn read_grant_covers_only_the_reviewed_project_file_for_one_turn() {
-    const FILE: &str = "/project/note.txt";
-    let read = |project: Option<&str>, path: &str, offset: Option<i32>| Operation::Read {
-        project: project.map(str::to_owned),
-        path: path.into(),
-        offset,
-        limit: offset.map(|_| 1),
-    };
-    timeout(Duration::from_secs(2), async {
-        let (threads, tx, _) = running();
-        let turn = key("chat", "turn");
-        let mut window = threads.resume(&turn, 0).unwrap();
-        let project = Some("Runvil");
-        for (step, decision) in [(1, Decision::Once), (2, Decision::ReadFileThisTurn)] {
-            let wait = request(&tx, step, read(project, FILE, Some(1)));
-            assert!(matches!(
-                &*window.next().await.unwrap(),
-                TurnEvent::Read {
-                    automatic: false,
-                    ..
-                }
-            ));
-            assert_eq!(window.status().approval, Some(step));
-            // A late grant from another chat can share this turn ID and step.
-            let stale = key("other", &turn.id);
-            window
-                .decide(&stale, step, Decision::ReadFileThisTurn)
-                .await;
-            window.decide(&turn, step, decision).await;
-            assert!(wait.await.unwrap());
-        }
-        drop(window);
-
-        for (step, offset) in [(3, Some(2)), (4, None)] {
-            assert!(
-                request(&tx, step, read(project, FILE, offset))
-                    .await
-                    .unwrap()
-            );
-        }
-        let mut window = threads.resume(&turn, 2).unwrap();
-        assert_eq!(window.status().approval, None);
-        for expected in [Some(2), None] {
-            assert!(matches!(
-                &*window.next().await.unwrap(),
-                TurnEvent::Read { automatic: true, offset, .. } if *offset == expected
-            ));
-        }
-
-        for (step, operation) in (5..).zip([
-            read(project, "/project/note.txt.bak", None),
-            read(project, "/project/NOTE.txt", None),
-            read(Some("Other"), FILE, None),
-            read(None, FILE, None),
-            Operation::SearchProjectFile {
-                project: "Runvil".into(),
-                path: FILE.into(),
-                query: "notes".into(),
-            },
-        ]) {
-            let project_file = matches!(
-                operation,
-                Operation::Read {
-                    project: Some(_),
-                    ..
-                }
-            );
-            let wait = request(&tx, step, operation);
-            window.next().await.unwrap();
-            assert_eq!(window.status().approval, Some(step));
-            let wrong_step_or_tool = if project_file { 2 } else { step };
-            window
-                .decide(&turn, wrong_step_or_tool, Decision::ReadFileThisTurn)
-                .await;
-            window.decide(&turn, step, Decision::Deny).await;
-            assert!(!wait.await.unwrap());
-        }
-        window.stop(&turn).await;
-        assert!(matches!(
-            &*window.next().await.unwrap(),
-            TurnEvent::Stopped { .. }
-        ));
-
-        let (fresh, tx, _) = running();
-        let mut window = fresh.resume(&turn, 0).unwrap();
-        let wait = request(&tx, 1, read(project, FILE, None));
-        window.next().await.unwrap();
-        assert_eq!(window.status().approval, Some(1));
-        window.decide(&turn, 1, Decision::Deny).await;
-        assert!(!wait.await.unwrap());
-    })
-    .await
-    .unwrap();
-}
-
-#[tokio::test(flavor = "current_thread")]
-async fn expired_read_grant_and_replay_cannot_authorize_another_project() {
-    // Turn IDs are unique within a chat. Even the visible project labels
-    // and paths can be identical while the selected project IDs differ.
-    let input = |thread: &str, project: &str| TurnInput {
-        thread: thread.into(),
-        project: Some(project.into()),
-        id: "same".into(),
-        ..TurnInput::default()
-    };
-    let read = |tx: &mpsc::Sender<Activity>, step| {
-        request(
-            tx,
-            step,
-            Operation::Read {
-                project: Some("Runvil".into()),
-                path: "/project/note.txt".into(),
-                offset: None,
-                limit: None,
-            },
-        )
-    };
-    timeout(Duration::from_secs(2), async {
-        let mut threads = Threads::default();
-        let (expire, expired) = oneshot::channel();
-        let (tx, _) = scripted_turn(&mut threads, input("a", "first"), |_| async move {
-            expired.await.unwrap();
-            Err("Tool approval timed out.")
-        });
-        let a = key("a", "same");
-        let b = key("b", "same");
-        let mut old = threads.resume(&a, 0).unwrap();
-        let first = read(&tx, 1);
-        old.next().await.unwrap();
-        old.decide(&a, 1, Decision::ReadFileThisTurn).await;
-        assert!(first.await.unwrap());
-        assert!(read(&tx, 2).await.unwrap());
-        let waiting = review(&tx, 3);
-        let mut replay = threads.resume(&a, 1).unwrap();
-        assert!(matches!(
-            &*replay.next().await.unwrap(),
-            TurnEvent::Read {
-                automatic: true,
-                ..
-            }
-        ));
-        replay.next().await.unwrap();
-        assert_eq!(replay.status().approval, Some(3));
-        expire.send(()).unwrap();
-        assert!(waiting.await.is_err());
-        assert!(matches!(
-            &*replay.next().await.unwrap(),
-            TurnEvent::Failed { .. }
-        ));
-        assert_eq!(replay.status().approval, None);
-
-        let (tx, _) = scripted_turn(&mut threads, input("b", "second"), |_| pending());
-        assert!(threads.resume(&a, 0).is_none());
-        let mut current = threads.resume(&b, 0).unwrap();
-        let second = read(&tx, 1);
-        assert!(matches!(
-            &*current.next().await.unwrap(),
-            TurnEvent::Read {
-                automatic: false,
-                ..
-            }
-        ));
-        old.decide(&a, 1, Decision::ReadFileThisTurn).await;
-        replay.stop(&a).await;
-        current.decide(&a, 1, Decision::ReadFileThisTurn).await;
-        current.stop(&a).await;
-        current.decide(&b, 1, Decision::Deny).await;
-        assert!(!second.await.unwrap());
-
-        let canceled = read(&tx, 2);
-        current.next().await.unwrap();
-        assert_eq!(current.status().approval, Some(2));
-        current.stop(&b).await;
-        assert!(canceled.await.is_err());
-        let mut replay = threads.resume(&b, 1).unwrap();
-        assert_eq!(replay.status().approval, None);
-        assert!(matches!(
-            &*replay.next().await.unwrap(),
-            TurnEvent::Read {
-                automatic: false,
-                ..
-            }
-        ));
-        assert!(matches!(
-            &*replay.next().await.unwrap(),
-            TurnEvent::Stopped { .. }
-        ));
-        assert!(replay.next().await.is_none());
-    })
-    .await
-    .unwrap();
-}
-
-#[tokio::test(flavor = "current_thread")]
-async fn abandoned_read_cannot_grant_access_and_stop_beats_a_queued_automatic_read() {
-    timeout(Duration::from_secs(2), async {
-        let (threads, tx, _) = running();
-        let turn = key("chat", "turn");
-        let read = |step| {
-            request(
-                &tx,
-                step,
-                Operation::Read {
-                    project: Some("Runvil".into()),
-                    path: "/project/note.txt".into(),
-                    offset: None,
-                    limit: Some(1),
-                },
+        resumed
+            .decide(
+                &key("other", "turn"),
+                approval(1),
+                Decision::DisableApprovals,
             )
+            .await;
+        resumed
+            .decide(&turn, approval(2), Decision::DisableApprovals)
+            .await;
+        resumed.decide(&turn, approval(1), Decision::Once).await;
+        assert!(first.await.unwrap());
+        resolved(&mut resumed, approval(1), true).await;
+        assert!(!*threads.approval_mode.borrow());
+        // A second question in the same invocation has an independent identity.
+        let second_key = ApprovalKey {
+            step: 1,
+            request: 2,
         };
-
-        let mut window = threads.resume(&turn, 0).unwrap();
-        let abandoned = read(1);
-        window.next().await.unwrap();
-        // The tool waiter has canceled. Sending a decision to the actor
-        // is not enough to authorize later reads when delivery fails.
-        drop(abandoned);
-        window.decide(&turn, 1, Decision::ReadFileThisTurn).await;
-        drop(window);
-
-        let mut resumed = threads.resume(&turn, 1).unwrap();
-        let second = read(2);
+        let mut second = request(&tx, second_key);
         assert!(matches!(
             &*resumed.next().await.unwrap(),
-            TurnEvent::Read {
-                step: 2,
+            TurnEvent::Permission {
+                request: 2,
                 automatic: false,
                 ..
             }
         ));
-        assert_eq!(resumed.status().approval, Some(2));
-        resumed.decide(&turn, 2, Decision::ReadFileThisTurn).await;
-        assert!(second.await.unwrap());
-
-        // Both messages reach the actor before this runtime thread yields.
-        // The prior grant must not allow step 3 to outrun Stop.
-        let queued = read(3);
-        resumed.control.try_send(Control::Stop).unwrap();
-        assert!(queued.await.is_err());
-        assert!(matches!(
-            &*resumed.next().await.unwrap(),
-            TurnEvent::Stopped { .. }
-        ));
-        assert_eq!(resumed.status().through, 3);
-        assert_eq!(resumed.status().approval, None);
-        assert!(resumed.next().await.is_none());
-    })
-    .await
-    .unwrap();
-}
-
-#[tokio::test]
-async fn reconnect_replays_a_running_tool_without_reopening_its_review() {
-    timeout(Duration::from_secs(2), async {
-        let (threads, tx, _) = running();
-        let turn = key("chat", "turn");
-        let mut window = threads.resume(&turn, 0).unwrap();
-        let decision = review(&tx, 1);
-        assert!(matches!(
-            &*window.next().await.unwrap(),
-            TurnEvent::Review { step: 1, .. }
-        ));
-        window.decide(&turn, 1, Decision::Once).await;
-        assert!(decision.await.unwrap());
-        tx.try_send(Activity::Started { step: 1 }).unwrap();
-
-        // The server read the start, but the socket closed before delivery.
-        window.next().await.unwrap();
-        drop(window);
-        let mut resumed = threads.resume(&turn, 1).unwrap();
-        assert_eq!(resumed.status().approval, None);
-        assert_eq!(resumed.status().through, 2);
-        assert!(matches!(
-            &*resumed.next().await.unwrap(),
-            TurnEvent::ToolStarted { id, step: 1 } if id == "turn"
-        ));
-        assert!(!resumed.cursor.can_decide(1));
-        resumed.decide(&turn, 1, Decision::Once).await;
-        resumed.stop(&turn).await;
-        assert!(matches!(
-            &*resumed.next().await.unwrap(),
-            TurnEvent::Stopped { .. }
-        ));
-        assert!(resumed.next().await.is_none());
-    })
-    .await
-    .unwrap();
-}
-
-#[tokio::test]
-async fn reload_rebuilds_the_original_input_and_only_the_second_review_is_live() {
-    timeout(Duration::from_secs(2), async {
-        let (mut threads, tx, mut steering) = running();
-        let turn = key("chat", "turn");
-        let mut window = threads.resume(&turn, 0).unwrap();
-        let first = review(&tx, 1);
-        window.next().await.unwrap();
-        window.decide(&turn, 1, Decision::Once).await;
-        assert!(first.await.unwrap());
-        tx.try_send(Activity::Started { step: 1 }).unwrap();
-        tx.try_send(Activity::Output {
-            step: 1,
-            approved: true,
-            failed: false,
-            exit: Some(0),
-            duration_ms: Some(12),
-            text: "/".into(),
-        })
-        .unwrap();
-        window.next().await.unwrap();
-        window.next().await.unwrap();
-        let second = review(&tx, 2);
-        window.next().await.unwrap();
-        let draft = "  Unsent follow-up\nnext line  ";
-        let window_writer = window.follow_up_writer();
-        window_writer.remember(&turn, draft.into(), None);
-        drop(window);
-
-        let mut restored = threads.resume(&turn, 0).unwrap();
-        let status = restored.status();
-        assert_eq!((status.through, status.approval), (4, Some(2)));
-        let snapshot = restored.restore();
-        assert_eq!(snapshot.input.prompt, "Inspect my copy");
-        assert_eq!(snapshot.follow_up, draft);
-        assert!(matches!(snapshot.input.files.as_slice(), [
-            Attachment::ToolFile { name, text }
-        ] if name == "notes.txt" && text == "original copy"));
-
-        for _ in 0..status.through {
-            assert!(!restored.cursor.can_decide(1));
-            assert!(!restored.cursor.can_decide(2));
-            restored.next().await.unwrap();
-        }
-        restored.decide(&turn, 1, Decision::Once).await;
-        restored.decide(&turn, 2, Decision::Deny).await;
+        resumed
+            .decide(&turn, approval(1), Decision::DisableApprovals)
+            .await;
+        assert!(second.try_recv().is_err());
+        resumed.decide(&turn, second_key, Decision::Deny).await;
         assert!(!second.await.unwrap());
-        assert!(steering.try_recv().is_err());
-        let status = restored.status();
-        assert_eq!((status.through, status.approval), (4, None));
+        resolved(&mut resumed, second_key, false).await;
+        assert!(!*threads.approval_mode.borrow());
         threads.shutdown().await;
     })
     .await
     .unwrap();
+}
+
+#[tokio::test]
+async fn disabling_review_resolves_pending_and_future_questions_until_restart() {
+    timeout(Duration::from_secs(2), async {
+        let (mut first, tx, _) = running();
+        let (mut second, _, _) = running();
+        second.shutdown().await;
+        second.approval_mode = first.approval_mode.clone();
+        let (other_tx, _) = scripted_turn(
+            &mut second,
+            TurnInput {
+                thread: "other".into(),
+                id: "turn".into(),
+                ..TurnInput::default()
+            },
+            |_| pending(),
+        );
+        let turn = key("chat", "turn");
+        let other = key("other", "turn");
+        let mut window = first.resume(&turn, 0).unwrap();
+        let mut observer = first.approval_mode();
+        let mut other_window = second.resume(&other, 0).unwrap();
+        let decision = review(&tx, 1);
+        let other_decision = review(&other_tx, 1);
+        window.next().await.unwrap();
+        other_window.next().await.unwrap();
+        window
+            .decide(&turn, approval(1), Decision::DisableApprovals)
+            .await;
+        assert!(decision.await.unwrap());
+        assert!(other_decision.await.unwrap());
+        observer.changed().await.unwrap();
+        assert!(*observer.borrow_and_update());
+        resolved(&mut window, approval(1), true).await;
+        resolved(&mut other_window, approval(1), true).await;
+        let next = review(&other_tx, 2);
+        assert!(next.await.unwrap());
+        assert!(matches!(
+            &*other_window.next().await.unwrap(),
+            TurnEvent::Permission {
+                automatic: true,
+                ..
+            }
+        ));
+        resolved(&mut other_window, approval(2), true).await;
+        assert_eq!(other_window.status().approval, None);
+        // Mode belongs to the application registry, not a turn or socket.
+        first.shutdown().await;
+        second.shutdown().await;
+        assert!(*first.approval_mode().borrow());
+        assert!(!*Threads::default().approval_mode().borrow());
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn abandoned_question_cannot_disable_review_and_stop_denies_pending() {
+    timeout(Duration::from_secs(2), async {
+        let (mut threads, tx, _) = running();
+        let turn = key("chat", "turn");
+        let mut window = threads.resume(&turn, 0).unwrap();
+        let abandoned = review(&tx, 1);
+        window.next().await.unwrap();
+        drop(abandoned);
+        window
+            .decide(&turn, approval(1), Decision::DisableApprovals)
+            .await;
+        resolved(&mut window, approval(1), false).await;
+        assert!(!*threads.approval_mode().borrow());
+        let pending = review(&tx, 2);
+        window.next().await.unwrap();
+        window.stop(&turn).await;
+        assert!(!pending.await.unwrap());
+        resolved(&mut window, approval(2), false).await;
+        assert!(matches!(
+            &*window.next().await.unwrap(),
+            TurnEvent::Stopped { .. }
+        ));
+        assert_eq!(window.status().approval, None);
+        threads.shutdown().await;
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn queued_stop_prevents_effects_even_when_approval_is_queued_first() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    for stop_first in [true, false] {
+        let effects = Arc::new(AtomicUsize::new(0));
+        let observed = Arc::clone(&effects);
+        let (mut threads, _, _) = running_with(move |tx| async move {
+            if review(&tx, 1).await.unwrap_or(false) {
+                observed.fetch_add(1, Ordering::SeqCst);
+            }
+            pending().await
+        });
+        let turn = key("chat", "turn");
+        let mut window = threads.resume(&turn, 0).unwrap();
+        window.next().await.unwrap();
+        let decision = Control::Decide {
+            key: approval(1),
+            decision: Decision::Once,
+        };
+        let commands = if stop_first {
+            [Control::Stop, decision]
+        } else {
+            [decision, Control::Stop]
+        };
+        for command in commands {
+            window.control.try_send(command).unwrap();
+        }
+        while window.next().await.is_some() {}
+        assert_eq!(effects.load(Ordering::SeqCst), 0);
+        assert_eq!(window.status().approval, None);
+        threads.shutdown().await;
+    }
+}
+
+#[tokio::test]
+async fn replay_retains_results_without_reopening_resolved_questions() {
+    timeout(Duration::from_secs(2), async {
+        let (mut threads, tx, _) = running();
+        let turn = key("chat", "turn");
+        let mut window = threads.resume(&turn, 0).unwrap();
+        tx.send(Activity::ToolStarted { step: 1, name: "Unfamiliar".into() }).await.unwrap();
+        assert!(matches!(&*window.next().await.unwrap(), TurnEvent::ToolStarted { name, .. } if name == "Unfamiliar"));
+        let first = review(&tx, 1);
+        window.next().await.unwrap();
+        window.decide(&turn, approval(1), Decision::Once).await;
+        assert!(first.await.unwrap());
+        resolved(&mut window, approval(1), true).await;
+        tx.send(Activity::Started { step: 1 }).await.unwrap();
+        window.next().await.unwrap();
+        let second = review(&tx, 2);
+        window.next().await.unwrap();
+        drop(window);
+        let mut replay = threads.resume(&turn, 0).unwrap();
+        assert_eq!((replay.status().through, replay.status().approval), (5, Some(approval(2))));
+        assert_eq!(replay.restore().input.prompt, "Inspect my copy");
+        for _ in 0..5 {
+            assert!(!replay.cursor.can_decide(approval(1)));
+            assert!(!replay.cursor.can_decide(approval(2)));
+            replay.next().await.unwrap();
+        }
+        replay.decide(&turn, approval(1), Decision::DisableApprovals).await;
+        replay.decide(&turn, approval(2), Decision::Deny).await;
+        assert!(!second.await.unwrap());
+        resolved(&mut replay, approval(2), false).await;
+        assert!(!*threads.approval_mode.borrow());
+        threads.shutdown().await;
+    }).await.unwrap();
 }
 
 #[tokio::test]
@@ -828,10 +513,8 @@ async fn shutdown_releases_the_pending_review_and_waits_for_task_cleanup() {
         .await
         .unwrap();
     assert!(tx.is_closed());
-    assert_eq!(
-        decision.try_recv(),
-        Err(oneshot::error::TryRecvError::Closed)
-    );
+    assert_eq!(decision.try_recv(), Ok(false));
+    resolved(&mut window, approval(1), false).await;
     assert!(threads.resume(&turn, 0).is_none());
     assert_eq!(window.status().approval, None);
     assert!(matches!(
@@ -882,7 +565,7 @@ async fn steering_preserves_the_review_and_only_consumed_input_replays() {
     drop(original);
 
     let resumed = threads.resume(&turn, 1).unwrap();
-    assert_eq!(resumed.status().approval, Some(1));
+    assert_eq!(resumed.status().approval, Some(approval(1)));
     assert_eq!(resumed.status().steering.as_deref(), Some("msg"));
     assert_eq!(resumed.restore().steering.as_deref(), Some("msg"));
     queue.reverse();
@@ -894,14 +577,14 @@ async fn steering_preserves_the_review_and_only_consumed_input_replays() {
             .await
             .is_err()
     );
-    resumed.decide(&turn, 1, Decision::Deny).await;
+    resumed.decide(&turn, approval(1), Decision::Deny).await;
     assert!(!decision.await.unwrap());
     drop(resumed);
 
     let Steering { request, text } = input.try_recv().unwrap();
     assert!(input.try_recv().is_err());
     tx.try_send(Activity::Steered { request, text }).unwrap();
-    let mut replay = threads.resume(&turn, 1).unwrap();
+    let mut replay = threads.resume(&turn, 2).unwrap();
     assert!(matches!(
         &*replay.next().await.unwrap(),
         TurnEvent::Steered { id, request, text }
@@ -916,7 +599,7 @@ async fn steering_preserves_the_review_and_only_consumed_input_replays() {
     let replay_writer = replay.follow_up_writer();
     replay_writer.remember(&turn, restored.follow_up, Some(queue));
     assert_eq!(replay.restore().steering, None);
-    let mut caught_up = threads.resume(&turn, 2).unwrap();
+    let mut caught_up = threads.resume(&turn, 3).unwrap();
     threads.shutdown().await;
     assert!(matches!(
         &*caught_up.next().await.unwrap(),
@@ -952,7 +635,7 @@ async fn late_steering_admission_survives_a_lost_queue_snapshot() {
     drop(original);
     let resumed = threads.resume(&turn, 1).unwrap();
     let (status, saved) = resumed.restore_with_status();
-    assert_eq!((status.through, status.approval), (1, Some(1)));
+    assert_eq!((status.through, status.approval), (1, Some(approval(1))));
     assert_eq!((status.steering, saved.steering), (None, None));
     let accepted = timeout(Duration::from_secs(2), input.recv())
         .await
@@ -961,20 +644,21 @@ async fn late_steering_admission_survives_a_lost_queue_snapshot() {
     assert_eq!(accepted.request, "b");
     let (status, saved) = resumed.restore_with_status();
     assert_eq!(status.steering.as_deref(), Some("b"));
-    assert_eq!((status.through, status.approval), (1, Some(1)));
+    assert_eq!((status.through, status.approval), (1, Some(approval(1))));
     assert_eq!(saved.steering, None);
 
     let resumed_writer = resumed.follow_up_writer();
     resumed_writer.remember(&turn, "draft".into(), Some(vec![first, second]));
     let mut reload = threads.resume(&turn, 0).unwrap();
     let (status, saved) = reload.restore_with_status();
-    assert_eq!((status.through, status.approval), (1, Some(1)));
+    assert_eq!((status.through, status.approval), (1, Some(approval(1))));
     assert_eq!(status.steering.as_deref(), Some("b"));
     assert_eq!(saved.steering, status.steering);
     assert!(input.try_recv().is_err());
     reload.next().await.unwrap();
-    reload.decide(&turn, 1, Decision::Deny).await;
+    reload.decide(&turn, approval(1), Decision::Deny).await;
     assert!(!decision.await.unwrap());
+    resolved(&mut reload, approval(1), false).await;
     tx.try_send(Activity::Steered {
         request: accepted.request,
         text: accepted.text,
@@ -1121,7 +805,7 @@ async fn late_follow_up_cannot_overwrite_a_newer_socket_edit() {
 
     let second_reload = threads.resume(&turn, 0).unwrap();
     let state = second_reload.restore();
-    assert_eq!(second_reload.status().approval, Some(1));
+    assert_eq!(second_reload.status().approval, Some(approval(1)));
     assert!(decision.try_recv().is_err());
     assert!(input.try_recv().is_err());
     assert_eq!(

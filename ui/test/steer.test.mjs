@@ -40,7 +40,7 @@ test("steer a running turn, deny a tool separately and replay the instruction af
   const steer = queue.getByRole("button", { name: "Steer", exact: true });
   const deny = page.getByRole("button", { name: "Deny" });
   const answer = page.locator(".answer");
-  fixture.announce("I can check.", "echo private");
+  fixture.announce("I can check.", { path: "/private.txt" });
   await prompt.fill("Describe the project");
   await prompt.press("Enter");
   await deny.waitFor();
@@ -77,7 +77,7 @@ test("steer a running turn, deny a tool separately and replay the instruction af
   await page.getByRole("menuitem", { name: "Copy as Markdown", exact: true }).click();
   await page.getByText("Copied conversation as Markdown", { exact: true }).waitFor();
   const markdown = await page.evaluate(() => window.copied);
-  assert.match(markdown, /Describe the project.*Declined Shell.*Keep it short.*Hello concise/s);
+  assert.match(markdown, /Describe the project.*Declined `Read`.*Keep it short.*Hello concise/s);
   assert.equal(markdown.match(/Keep it short/g).length, 1);
   assert.equal(fixture.exchanges.length, 2);
   await desktop.close(true);

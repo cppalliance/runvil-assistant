@@ -6,7 +6,7 @@ const { connect } = await loadSource("connection.ts");
 const key = { thread: "chat", id: "turn" };
 const resume = { id: key.id, through: 1, approval: null, steering: null };
 const ready = {
-  kind: "ready", resume: null, restore: null, projects: [], unsaved: false,
+  kind: "ready", approvalsDisabled: false, resume: null, restore: null, projects: [], unsaved: false,
   providers: [], models: {}, drafts: null,
 };
 
@@ -63,7 +63,7 @@ test("Ready, settings refreshes and replayed text cannot keep reconnecting", t =
   c.resumeTurn();
   const preview = { kind: "preview", id: key.id, text: "Partial" };
   c.receive(preview);
-  const decision = { kind: "decide", key, step: 1, decision: "once" };
+  const decision = { kind: "decide", key, step: 1, request: 1, decision: "once" };
   assert.ok(c.transmit(decision));
   c.close();
   for (const delay of [480, 1200, 2640]) {

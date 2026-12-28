@@ -5,7 +5,8 @@ use std::time::Duration;
 
 use assistant_chat::{Catalog, Question};
 use assistant_protocol::{
-    Attachment, Command, Hello, PendingMessages, ServerEvent as Event, TurnEvent, TurnInput,
+    ApprovalKey, Attachment, Command, Hello, PendingMessages, ServerEvent as Event, TurnEvent,
+    TurnInput,
 };
 use assistant_threads::{FollowUpWriter, Subscription, Threads};
 use axum::extract::ws::{Message, WebSocket};
@@ -66,6 +67,7 @@ async fn ready(
     updates: &mut Updates,
     active: Option<&Subscription>,
     restore: bool,
+    approval_mode: &mut watch::Receiver<bool>,
 ) -> Option<()> {
     let (models, providers) = time::timeout(Duration::from_secs(3), async {
         tokio::join!(assistant_chat::saved_models(), assistant_chat::providers())
@@ -78,9 +80,11 @@ async fn ready(
         .filter(|_| restore)
         .map(Subscription::restore_with_status)
         .unzip();
+    let approvals_disabled = *approval_mode.borrow_and_update();
     send(
         socket,
         &Event::Ready {
+            approvals_disabled,
             resume: resume.or_else(|| active.map(Subscription::status)),
             restore,
             models,
@@ -166,16 +170,18 @@ async fn session(
     } else {
         (None, None)
     };
+    let mut approval_mode = chats.lock().await.approval_mode();
     ready(
         socket,
         &mut updates,
         active.as_ref(),
         hello.restore && hello.seen == 0,
+        &mut approval_mode,
     )
     .await?;
     let mut inbox = Inbox::new(updates, catalog);
     loop {
-        let next = next_command(socket, &mut inbox, &mut active).await?;
+        let next = next_command(socket, &mut inbox, &mut active, &mut approval_mode).await?;
         if let Command::RememberFollowUp { key, text, queue } = next {
             if let Some(writer) = &writer {
                 writer.remember(&key, text, queue);
@@ -244,10 +250,17 @@ async fn next_command(
     socket: &mut WebSocket,
     inbox: &mut Inbox,
     active: &mut Option<Subscription>,
+    approval_mode: &mut watch::Receiver<bool>,
 ) -> Option<Command> {
     loop {
         let incoming = if let Some(turn) = active.as_mut() {
             tokio::select! {
+                changed = approval_mode.changed() => {
+                    changed.ok()?;
+                    let disabled = *approval_mode.borrow_and_update();
+                    send(socket, &Event::ApprovalMode { disabled }).await?;
+                    continue;
+                }
                 event = turn.next() => {
                     let event = event?;
                     send(socket, event.as_ref()).await?;
@@ -259,7 +272,15 @@ async fn next_command(
                 incoming = inbox.next(socket) => incoming?,
             }
         } else {
-            inbox.next(socket).await?
+            tokio::select! {
+                changed = approval_mode.changed() => {
+                    changed.ok()?;
+                    let disabled = *approval_mode.borrow_and_update();
+                    send(socket, &Event::ApprovalMode { disabled }).await?;
+                    continue;
+                }
+                incoming = inbox.next(socket) => incoming?,
+            }
         };
         let next = match incoming {
             Incoming::Notify(event) => {
@@ -298,11 +319,13 @@ async fn next_command(
         if let Command::Decide {
             key,
             step,
+            request,
             decision,
         } = next
         {
             if let Some(turn) = active.as_ref() {
-                turn.decide(&key, step, decision).await;
+                turn.decide(&key, ApprovalKey { step, request }, decision)
+                    .await;
             }
             continue;
         }
@@ -337,7 +360,7 @@ mod tests {
     fn turn_controls_require_one_unambiguous_key() {
         for fields in [
             r#""kind":"stop""#,
-            r#""kind":"decide","step":1,"decision":"once""#,
+            r#""kind":"decide","step":1,"request":1,"decision":"once""#,
             r#""kind":"steer","request":"r","text":"Wait""#,
             r#""kind":"rememberFollowUp","text":"Later""#,
         ] {

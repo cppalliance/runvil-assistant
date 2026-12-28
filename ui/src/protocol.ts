@@ -18,7 +18,7 @@ token: string,
  */
 recover: TurnKey | null,
 /**
- * Number of non-preview turn events already applied by this window.
+ * Number of recorded turn events applied, excluding `Preview` and `ToolProgress`.
  */
 seen: number,
 /**
@@ -50,7 +50,16 @@ tokens: number | null,
  * Effective context capacity for this deployment.
  */
 window: number | null, };
-export type Decision = "deny" | "once" | "commandsThisTurn" | "readFileThisTurn";
+export type Decision = "deny" | "once" | "disableApprovals";
+export type ApprovalKey = {
+/**
+ * One-based tool invocation within the turn.
+ */
+step: number,
+/**
+ * One-based permission question within the invocation.
+ */
+request: number, };
 export type Outcome = "completed" | "failed" | "declined";
 export type Project = {
 /**
@@ -350,6 +359,10 @@ key: TurnKey,
  */
 step: number,
 /**
+ * Permission question within this invocation.
+ */
+request: number,
+/**
  * User choice for this operation.
  */
 decision: Decision, } | { "kind": "steer",
@@ -377,14 +390,14 @@ id: string,
 /**
  * An unanswered tool request. A decision never needs to be resent.
  */
-approval: number | null,
+approval: ApprovalKey | null,
 /**
  * Last admitted steering request at this snapshot. A late admission
  * may still follow. Never resend on reconnect. Only Steered confirms use.
  */
 steering: string | null,
 /**
- * Number of non-preview events already recorded at this approval snapshot.
+ * Number of recorded events, excluding `Preview` and `ToolProgress`.
  */
 through: number, };
 export type ServerEvent = { "kind": "folder",
@@ -458,6 +471,10 @@ id: string,
  */
 removed: boolean, } | { "kind": "ready",
 /**
+ * Whether interactive approval is disabled until process restart.
+ */
+approvalsDisabled: boolean,
+/**
  * Matching turn available for continued delivery.
  */
 resume: Resume | null,
@@ -484,7 +501,11 @@ providers: Array<string>,
 /**
  * Model settings reported for this request.
  */
-models: { [key in string]?: string }, } | { "kind": "catalog",
+models: { [key in string]?: string }, } | { "kind": "approvalMode",
+/**
+ * All pending and future requests are automatically approved.
+ */
+disabled: boolean, } | { "kind": "catalog",
 /**
  * Identifier of the corresponding request or resource.
  */
@@ -517,163 +538,75 @@ thread: string,
  * Whether the resource is now absent.
  */
 removed: boolean, };
-export type TurnEvent = { "kind": "mcp",
+export type TurnEvent = { "kind": "toolStarted",
 /**
- * Identifier of the active turn.
+ * Originating turn.
  */
 id: string,
 /**
- * One-based tool step within this turn.
+ * One-based tool invocation.
  */
 step: number,
 /**
- * Local name of the chosen server.
+ * Tool name from the offered catalog.
  */
-server: string,
+name: string, } | { "kind": "permission",
 /**
- * Original tool name as seen by that server.
- */
-tool: string,
-/**
- * Exact JSON arguments for approval.
- */
-arguments: string, } | { "kind": "review",
-/**
- * Identifier of the corresponding request or resource.
+ * Originating turn.
  */
 id: string,
 /**
- * One-based tool step within this turn.
+ * One-based tool invocation.
  */
 step: number,
 /**
- * Whether an earlier explicit command grant covers this step.
+ * One-based question within the invocation.
  */
-automatic: boolean,
+request: number,
 /**
- * Entire script submitted by the model.
+ * Plugin-defined action identifier.
  */
-command: string,
+action: string,
 /**
- * Requested working directory.
+ * Plugin-defined effective target.
  */
-directory: string,
+target: string,
 /**
- * Execution time limit in milliseconds.
+ * Ordered display labels and values supplied by the plugin.
  */
-timeoutMs: number, } | { "kind": "passages",
+details: Array<[string, string]>,
 /**
- * Identifier of the corresponding request or resource.
+ * Whether interactive approval was deliberately disabled.
+ */
+automatic: boolean, } | { "kind": "permissionResolved",
+/**
+ * Originating turn.
  */
 id: string,
 /**
- * One-based tool step within this turn.
+ * One-based tool invocation.
  */
 step: number,
 /**
- * Local project label. Absent for a temporary attachment.
+ * Matching permission question.
  */
-project: string | null,
+request: number,
 /**
- * Exact virtual file path.
+ * The decision delivered to the plugin.
  */
-path: string,
+approved: boolean, } | { "kind": "toolProgress",
 /**
- * Search string.
- */
-query: string, } | { "kind": "grep",
-/**
- * Identifier of the corresponding request or resource.
+ * Originating turn.
  */
 id: string,
 /**
- * One-based tool step within this turn.
+ * One-based tool invocation.
  */
 step: number,
 /**
- * Project scope for this operation.
+ * Latest bounded progress update.
  */
-project: string | null,
-/**
- * Selected path.
- */
-path: string,
-/**
- * Search pattern.
- */
-pattern: string,
-/**
- * Search flags presented for approval.
- */
-options: Array<string>, } | { "kind": "glob",
-/**
- * Identifier of the corresponding request or resource.
- */
-id: string,
-/**
- * One-based tool step within this turn.
- */
-step: number,
-/**
- * Project scope for this operation.
- */
-project: string,
-/**
- * Selected path.
- */
-path: string,
-/**
- * Search pattern.
- */
-pattern: string, } | { "kind": "listDir",
-/**
- * Identifier of the corresponding request or resource.
- */
-id: string,
-/**
- * One-based tool step within this turn.
- */
-step: number,
-/**
- * Project scope for this operation.
- */
-project: string,
-/**
- * Selected path.
- */
-path: string,
-/**
- * Excluded entries.
- */
-ignore: Array<string>, } | { "kind": "read",
-/**
- * Identifier of the corresponding request or resource.
- */
-id: string,
-/**
- * One-based tool step within this turn.
- */
-step: number,
-/**
- * Already approved for this exact project file in the current turn.
- */
-automatic: boolean,
-/**
- * Project scope for this operation.
- */
-project: string | null,
-/**
- * Selected path.
- */
-path: string,
-/**
- * Requested starting line.
- */
-offset: number | null,
-/**
- * Requested line count.
- */
-limit: number | null, } | { "kind": "blocked",
+text: string, } | { "kind": "blocked",
 /**
  * Identifier of the corresponding request or resource.
  */
@@ -685,7 +618,7 @@ step: number,
 /**
  * Safe explanation for the user.
  */
-reason: string, } | { "kind": "toolStarted",
+reason: string, } | { "kind": "started",
 /**
  * Originating turn.
  */

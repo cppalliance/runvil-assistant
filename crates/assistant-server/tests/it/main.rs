@@ -100,7 +100,7 @@ async fn exercise_session() {
 
     for command in [
         r#"{"kind":"stop","key":{"thread":"thread","id":"late"}}"#,
-        r#"{"kind":"decide","key":{"thread":"other","id":"late"},"step":1,"decision":"once"}"#,
+        r#"{"kind":"decide","key":{"thread":"other","id":"late"},"step":1,"request":1,"decision":"once"}"#,
         r#"{"kind":"ask","thread":"thread","id":"test","prompt":"hello","model":" "}"#,
     ] {
         socket.send(Message::text(command)).await.unwrap();
@@ -504,6 +504,7 @@ async fn authenticated_window(address: &str, origin: &str, token: &str) -> Socke
     let ready = socket.next().await.unwrap().unwrap().into_text().unwrap();
     let event: serde_json::Value = serde_json::from_str(&ready).unwrap();
     assert_eq!(event["kind"], "ready");
+    assert_eq!(event["approvalsDisabled"], false);
     assert_eq!(event.get("resume"), Some(&serde_json::Value::Null));
     assert_eq!(event["projects"], serde_json::json!([]));
     socket

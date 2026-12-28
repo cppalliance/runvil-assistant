@@ -98,8 +98,8 @@ test("rename a local project while keeping the same folder, chats and approvals"
   await prompt.fill("Read the note");
   fixture.requestCommands({ path: "/project/note.txt" });
   await prompt.press("Enter");
-  const approval = next.getByRole("region", { name: "File read approval" });
-  await approval.getByText(/Project Design · Read-only/).waitFor();
+  const approval = next.getByRole("region", { name: "Permission requested · Read" });
+  await approval.getByText("/project/note.txt", { exact: true }).waitFor();
   await next.getByRole("button", { name: "Collapse folder Design" }).hover();
   const preview = next.getByRole("dialog", { name: "Project preview" });
   await preview.getByRole("button", { name: "Design" }).click();

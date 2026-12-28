@@ -28,7 +28,7 @@ test("context follows each inference across approval and reconnect, then rolls b
 
   const prompt = page.getByRole("textbox", { name: "Message" });
   const answer = page.locator(".answer").last();
-  const card = page.getByRole("region", { name: "Command approval" });
+  const card = page.getByRole("region", { name: "Permission requested · Read" });
   const deny = card.getByRole("button", { name: "Deny" });
   const stop = page.getByRole("button", { name: "Stop", exact: true });
   const usage = async (percent, tokens) => {
@@ -48,13 +48,13 @@ test("context follows each inference across approval and reconnect, then rolls b
   await stop.waitFor({ state: "hidden" });
   await usage(25, 100);
 
-  fixture.requestCommands("echo first");
+  fixture.requestCommands({ path: "/first.txt" });
   await prompt.fill("Review two commands");
   await prompt.press("Enter");
-  await review("echo first");
+  await review("/first.txt");
   await drop();
-  assert.equal((await resumed.promise).approval, 1);
-  await review("echo first");
+  assert.deepEqual((await resumed.promise).approval, { step: 1, request: 1 });
+  await review("/first.txt");
   assert.equal(fixture.exchanges.length, 2);
   await stop.click();
   await page.getByText("Stopped", { exact: true }).waitFor();
@@ -62,12 +62,12 @@ test("context follows each inference across approval and reconnect, then rolls b
 
   // Each model round reports the same 10k context, including the shared prompt.
   assert.equal(await prompt.inputValue(), "Review two commands");
-  fixture.requestCommands("echo first");
+  fixture.requestCommands({ path: "/first.txt" });
   await prompt.press("Enter");
-  await review("echo first");
-  fixture.requestCommands("echo second");
+  await review("/first.txt");
+  fixture.requestCommands({ path: "/second.txt" });
   await deny.click();
-  await review("echo second");
+  await review("/second.txt");
   await deny.click();
   await answer.getByText("Hello", { exact: true }).waitFor();
   await usage(3, 10);

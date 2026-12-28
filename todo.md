@@ -4,38 +4,37 @@ Read [api-design-rulebook.md](../tools-public/rulebooks/api-design-rulebook.md),
 
 ## Active story
 
-Adopt the matched Plugin API 0.16 dependencies and simplify Assistant's integration around generic invocation, consent, and progress. Plugins own behavior, permission policy, and enforcement. Assistant owns generic integration, the consent interaction, and conversation state.
+Make Files immediately discoverable in the window. A user can open the right-side panel from the header, choose a project from a useful empty state, and browse or preview files without losing the draft. Reuse the existing tree, filter, refresh, reveal, keyboard, and narrow-window behavior.
 
-The initial pending documentation checkpoint is committed. Execution is authorized. The working instructions now prioritize bounded cleanup followed by visible features.
+The generic Plugin API 0.16 cleanup is complete. Plugins own behavior, permission policy, and enforcement; Assistant provides generic invocation, consent, progress, and conversation state. Stop architectural expansion and deliver the two agreed UI outcomes next.
 
 ### Acceptance criteria
 
-- An unfamiliar plugin exposes and executes tools, requests permission, reports progress, and returns its result without a plugin-specific Host dispatch or approval branch.
-- Generic cards render the supplied action, target, and details. Allow once and Deny work. Each permission question has its own identity within the invocation, including successive questions.
-- Disable approvals until restart approves current/pending and subsequent requests across every chat in the process. The window shows the mode. The setting exists only in memory and resets at launch; no permission-persistence scaffolding.
-- Stop, cancellation, and loss of an enabled reviewer deny pending requests. Reconnecting to live turn state preserves the original request. Progress remains distinct from final results.
-- Application installations, conversation runs/packs, turn resources, and call callbacks have clear owners. Use Host ownership guarantees and remove redundant retention.
-- Core/API/linked plugins are pinned together. The resolved graph excludes `runvil-engine` and `runvil-harness`.
+- The header has an always-visible, labeled Files control with the existing keyboard shortcut.
+- Without a project, opening Files shows a useful empty state and Open project action using the existing folder picker.
+- Canceling or failing to open a project preserves the panel and draft; successful selection opens the existing file tree.
+- Tree, filter, refresh, reveal, attachment previews, close/reopen, and narrow-window focus remain usable.
+- Follow with PNG/JPEG project previews in the same panel, preserving Back, Reveal, draft contents, and local-only browsing.
 
 ### Team and next action
 
-- Main owns orchestration, review, shared tracking, integration, combined verification, commits, pushes, and CI triage. Implementation and test authoring belong to workers; unfinished main-context edits have been transferred to their worktrees.
-- Worker 1 owns plugin adapters, chat activity, dependency pins, architecture/README alignment, and the MCP desktop suite.
-- Worker 2 owns consent protocol, thread state, server propagation, associated Rust tests, and the assigned project desktop suites.
-- Worker 3 owns generic consent UI, unit tests, desktop/live-test migration outside the other workers' assigned suites, and subsequent Files UI work. Its source/unit changes are ready for integration; desktop migration continues.
-- Work in the three detached worker checkouts on non-overlapping paths. Agree callback and wire shapes before implementation. Integrate and check the completed outcome, then stop cleanup.
+- Main owns orchestration, review, shared tracking, integration, combined verification, commits, pushes, and CI triage. Workers own implementation and test authoring in detached worktrees. Keep the main checkout clean until a tested handoff is ready to land.
+- Synchronize the completed cleanup to all three workers before assigning the next exclusive paths.
+- Worker 3's Files control/empty-state proposal is ready. Worker 2's bounded project-image preview API proposal is ready. Split concrete implementation and verification between the three workers without overlapping files.
+- Main runs combined/native checks in the designated verification worktree before landing. Serialize native desktop runs so tests do not compete for focus.
 
 ### Evidence and verification
 
-- Assistant has application plugin installations and conversation runs already. Current approval parsing and UI events are tool-specific and need replacement.
-- Core/API 0.16 commits are retrievable upstream. Verify all selected pins together during dependency resolution.
-- The previous baseline passed formatting, UI checks/unit tests, and chat/thread tests. Those results describe the baseline, not this implementation.
-- Use the configured local model `unsloth/unsloth/gemma-4-26B-A4B-it-GGUF` and hidden desktop mode for the two integration turns. Verify availability when running the gate.
+- Generic consent supports Allow once, Deny, and a visible process-only Disable approvals until restart. Unfamiliar-plugin tests cover multiple requests, progress, and permitted fallback after denial. No permission persistence was added.
+- Matched Core/API/plugins resolve without `runvil-engine` or `runvil-harness`. Bashkit/RAG and per-tool Host policy branches were removed; local file navigation remains.
+- Cleanup passed workspace formatting, Clippy, Rust tests, generated-type drift checks, UI checks/unit tests, and relevant hidden desktop consent, lifecycle, project, navigation, output, and MCP tests.
+- Two real desktop turns passed with `unsloth/unsloth/gemma-4-26B-A4B-it-GGUF`: an approved read returned the requested line, and a denied read withheld it. Use `ASSISTANT_TEST_HIDDEN=1` for native checks.
+- CI standard-user smoke is blocked by WebView2 starting in Windows Session 0 without an interactive desktop. Local hidden checks pass. The runner needs a signed-in user session; do not add browser/bootstrap workarounds to Assistant.
 - The installed Codex bundle and local source are available as references. Live automation of Codex was blocked by the desktop tool. Distinguish bundle/source evidence from observed UI behavior.
 
 ## Delivery sequence
 
-1. Finish the generic plugin/consent cleanup and its focused and integrated checks.
+1. Completed prerequisite: generic plugin invocation, consent, progress, and lifetime cleanup.
 2. UI outcome — discoverable Files button and dependable right-side project browser. Existing tree, filter, and keyboard behavior are implemented; finish the normal window interaction and useful unavailable/loading/error states.
 3. UI outcome — complete file previews alongside chat, retaining source/Markdown/diff viewers and adding project images. Verify return to tree, switching files/chats, and draft preservation.
 4. Harness outcome — independent active turn and replay per chat, replacing the registry-wide latest slot and global admission guard.

@@ -93,10 +93,10 @@ for (const scenario of [
     const rows = () => queue.locator("li > span").allTextContents();
     const busy = queue.locator('li[aria-busy="true"]');
     const removeSecond = queue.getByRole("button", { name: "Delete queued message 2" });
-    const card = page.getByRole("region", { name: "Command approval" });
+    const card = page.getByRole("region", { name: "Permission requested · Read" });
     const deny = card.getByRole("button", { name: "Deny" });
     const stop = page.getByRole("button", { name: "Stop", exact: true });
-    fixture.requestCommands("printf blocked");
+    fixture.requestCommands({ path: "/blocked.txt" });
     await prompt.fill("Wait for my review");
     await prompt.press("Enter");
     await deny.waitFor();

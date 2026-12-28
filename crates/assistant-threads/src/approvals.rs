@@ -1,28 +1,18 @@
-//! Permission belongs to the running turn, independent of its subscribers.
+//! Generic consent belongs to a turn, independently of its subscribers.
 
-use std::collections::HashSet;
-
-use assistant_chat::Operation;
-use assistant_protocol::Decision;
+use assistant_chat::PermissionRequest;
+use assistant_protocol::{ApprovalKey, Decision, TurnEvent};
 use tokio::sync::{oneshot, watch};
 
-use super::{Timeline, events};
+use super::Timeline;
 
 #[derive(Default)]
 pub(super) struct Reviews {
     pending: Option<Pending>,
-    grants: HashSet<Grant>,
-}
-
-#[derive(Hash, PartialEq, Eq)]
-enum Grant {
-    Commands,
-    Read { project: String, path: String },
 }
 
 struct Pending {
-    step: u32,
-    grant: Option<Grant>,
+    key: ApprovalKey,
     respond: oneshot::Sender<bool>,
 }
 
@@ -30,68 +20,83 @@ impl Reviews {
     pub(super) fn request(
         &mut self,
         id: &str,
-        step: u32,
-        operation: Operation,
+        key: ApprovalKey,
+        permission: PermissionRequest,
         respond: oneshot::Sender<bool>,
         publish: &watch::Sender<Timeline>,
+        disabled: bool,
     ) {
-        // The turn has one fixed project. Every dispatch still opens a fresh
-        // read-only VFS grant for this exact path, regardless of line range.
-        let grant = match &operation {
-            Operation::Shell { .. } => Some(Grant::Commands),
-            Operation::Read {
-                project: Some(project),
-                path,
-                ..
-            } => Some(Grant::Read {
-                project: project.clone(),
-                path: path.clone(),
-            }),
-            _ => None,
-        };
-        let automatic = grant.as_ref().is_some_and(|g| self.grants.contains(g));
-        let event = events::approval_event(id.to_owned(), step, operation, automatic);
-        // Make the operation replayable before releasing it to the plugin.
+        self.resolve(id, false, publish);
         publish.send_modify(|state| {
-            state.approval = (!automatic).then_some(step);
-            state.push(event);
-        });
-        if automatic {
-            let _ = respond.send(true);
-        } else {
-            self.pending = Some(Pending {
-                step,
-                grant,
-                respond,
+            state.approval = (!disabled).then_some(key);
+            state.push(TurnEvent::Permission {
+                id: id.to_owned(),
+                step: key.step,
+                request: key.request,
+                action: permission.action,
+                target: permission.target,
+                details: permission.details,
+                automatic: disabled,
             });
+        });
+        self.pending = Some(Pending { key, respond });
+        if disabled {
+            self.resolve(id, true, publish);
         }
     }
 
     pub(super) fn decide(
         &mut self,
-        step: u32,
+        id: &str,
+        key: ApprovalKey,
         decision: Decision,
         publish: &watch::Sender<Timeline>,
+        mode: &watch::Sender<bool>,
     ) {
-        let Some(pending) = self.pending.take_if(|p| {
-            p.step == step
-                && match decision {
-                    Decision::Deny | Decision::Once => true,
-                    Decision::CommandsThisTurn => matches!(p.grant, Some(Grant::Commands)),
-                    Decision::ReadFileThisTurn => matches!(p.grant, Some(Grant::Read { .. })),
-                }
-        }) else {
-            return;
-        };
-        publish.send_modify(|state| state.approval = None);
-        if pending.respond.send(decision != Decision::Deny).is_ok()
-            && matches!(
-                decision,
-                Decision::CommandsThisTurn | Decision::ReadFileThisTurn
-            )
-            && let Some(grant) = pending.grant
+        if !self
+            .pending
+            .as_ref()
+            .is_some_and(|pending| pending.key == key)
         {
-            self.grants.insert(grant);
+            return;
         }
+        let delivered = self.resolve(id, decision != Decision::Deny, publish);
+        if delivered && decision == Decision::DisableApprovals {
+            // Temporary process-local policy. Never serialize permission choices.
+            mode.send_if_modified(|disabled| {
+                let changed = !*disabled;
+                *disabled = true;
+                changed
+            });
+        }
+    }
+
+    pub(super) async fn closed(&mut self) {
+        match self.pending.as_mut() {
+            Some(pending) => pending.respond.closed().await,
+            None => std::future::pending().await,
+        }
+    }
+
+    pub(super) fn resolve(
+        &mut self,
+        id: &str,
+        approved: bool,
+        publish: &watch::Sender<Timeline>,
+    ) -> bool {
+        let Some(pending) = self.pending.take() else {
+            return false;
+        };
+        let delivered = pending.respond.send(approved).is_ok();
+        publish.send_modify(|state| {
+            state.approval = None;
+            state.push(TurnEvent::PermissionResolved {
+                id: id.to_owned(),
+                step: pending.key.step,
+                request: pending.key.request,
+                approved: approved && delivered,
+            });
+        });
+        delivered
     }
 }

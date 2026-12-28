@@ -5,22 +5,22 @@ mod plugin;
 mod tests;
 
 use std::collections::BTreeMap;
-use std::fmt::Write as _;
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use plugin::Installation;
 pub use plugin::ThreadPlugins;
 use runvil_host::keys::{KeyStore, McpServer, McpServerStatus};
-use runvil_types::{ModelDescriptor, ToolCall, ToolExecutor, ToolId, ToolOffer, ToolOutput};
+use runvil_host::plugin::{Approval, PermissionRequest};
+use runvil_types::{
+    BoxFuture, ModelDescriptor, ToolCall, ToolExecutor, ToolId, ToolOffer, ToolOutput,
+};
 use serde_json::Value;
 
 const SETTINGS: &str = "Unable to read the MCP servers in Runvil.";
 const UNAVAILABLE: &str = "Unable to connect to this MCP server. Check its settings in Runvil.";
 const INVALID: &str = "This MCP tool request cannot be reviewed.";
-const TOO_LARGE: &str = "MCP arguments exceed the 64 KiB approval limit after JSON formatting. This call was not sent. Use smaller arguments.";
 const FAILED: &str = "The MCP call failed. Check the server before repeating the operation.";
-const MAX_ARGUMENTS: usize = 64 * 1024;
 
 fn hidden(c: char) -> bool {
     // These formatting controls can make distinct labels or JSON keys look
@@ -76,18 +76,7 @@ pub async fn servers() -> Result<Vec<Server>, &'static str> {
         .map_err(|_| SETTINGS)?
 }
 
-/// The selected server and the exact remote action requiring approval.
-pub struct Review {
-    /// Configured server name, independent of its reported display label.
-    pub server: String,
-    /// Remote tool name, independent of the model's wire alias.
-    pub tool: String,
-    /// Complete, formatted JSON with invisible and directional controls escaped.
-    pub arguments: String,
-}
-
 struct Route {
-    tool: String,
     id: ToolId,
 }
 
@@ -127,75 +116,28 @@ impl Client {
         &self.offers
     }
 
-    /// Prepare the exact approval card or a safe correction for the model.
-    ///
+    /// Dispatch with a separate generic decision for each plugin question.
+    /// Cancellation cannot undo a remote effect.
     /// # Errors
-    /// Rejects unavailable routes, provider-executed calls and arguments
-    /// too large to display in full.
-    pub fn describe(&self, call: &ToolCall) -> Result<Review, &'static str> {
-        let (route, arguments) = self.checked_arguments(call)?;
-        Ok(Review {
-            server: self.server.name().to_owned(),
-            tool: route.tool.clone(),
-            arguments,
-        })
-    }
-
-    fn checked_arguments(&self, call: &ToolCall) -> Result<(&Route, String), &'static str> {
+    /// Refuses unavailable routes, changed settings and plugin failures.
+    pub async fn call_with(
+        &self,
+        call: &ToolCall,
+        review: &(dyn Fn(PermissionRequest) -> BoxFuture<'static, Approval> + Send + Sync),
+        output: &(dyn Fn(&str) + Send + Sync),
+    ) -> Result<ToolOutput, &'static str> {
         if call.executor != ToolExecutor::Client {
             return Err(INVALID);
         }
         let route = self.routes.get(&call.name).ok_or(INVALID)?;
-        // Serialize into a bounded buffer. Escape hidden controls inside
-        // keys as well as values without changing the JSON the user approves.
-        let mut buffer = vec![0; MAX_ARGUMENTS];
-        let mut remaining = buffer.as_mut_slice();
-        serde_json::to_writer_pretty(&mut remaining, &call.arguments).map_err(|error| {
-            // This writer is a fixed slice. WriteZero means it ran out of space.
-            if error.io_error_kind() == Some(std::io::ErrorKind::WriteZero) {
-                TOO_LARGE
-            } else {
-                INVALID
-            }
-        })?;
-        let mut spare = remaining.len();
-        let json = std::str::from_utf8(&buffer[..MAX_ARGUMENTS - spare]).map_err(|_| INVALID)?;
-        let mut text = String::with_capacity(json.len());
-        for c in json.chars() {
-            if c != '\n' && hidden(c) {
-                // Supplementary characters need one JSON escape per UTF-16 unit.
-                let mut buf = [0; 2];
-                let units = c.encode_utf16(&mut buf);
-                spare = spare
-                    .checked_sub(6 * units.len() - c.len_utf8())
-                    .ok_or(TOO_LARGE)?;
-                for unit in units {
-                    write!(text, "\\u{unit:04x}").map_err(|_| INVALID)?;
-                }
-            } else {
-                text.push(c);
-            }
-        }
-        Ok((route, text))
-    }
-
-    /// Dispatch the unchanged call once after explicit approval of [`Self::describe`].
-    /// Its output is untrusted. Dropping this future cancels local waiting
-    /// but cannot undo work at the server.
-    ///
-    /// # Errors
-    /// Refuses unreviewable calls and calls whose resolved settings have
-    /// changed since discovery. A timeout, failure or oversized result can
-    /// follow an external effect. Check the outcome before attempting it again.
-    pub async fn call(&self, call: &ToolCall) -> Result<ToolOutput, &'static str> {
-        let (route, _) = self.checked_arguments(call)?;
-        let dispatch = self.run.call(
-            self.server.clone(),
-            &route.id,
-            Value::Object(call.arguments.clone()),
-        );
-        tokio::time::timeout(Duration::from_secs(30), dispatch)
+        self.run
+            .call(
+                self.server.clone(),
+                &route.id,
+                Value::Object(call.arguments.clone()),
+                review,
+                output,
+            )
             .await
-            .map_err(|_| "MCP call timed out. The server may have completed it.")?
     }
 }

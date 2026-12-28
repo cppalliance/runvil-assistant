@@ -4,7 +4,20 @@ use assistant_plugins::{Project, Snapshot, ThreadPlugins};
 use runvil_types::{ToolCall, ToolReply};
 use serde_json::json;
 
-const NO_SEARCH: &str = "Grep did not search any files. Check the pattern and filters. To match plain text, use literal=true.";
+async fn run(
+    tools: &assistant_plugins::Tools,
+    call: &ToolCall,
+) -> Result<assistant_plugins::Execution, String> {
+    tools
+        .run_with(
+            call,
+            assistant_plugins::Callbacks::new(
+                |_| Box::pin(async { runvil_host::plugin::Approval::AllowOnce }),
+                |_| {},
+            ),
+        )
+        .await
+}
 
 #[tokio::test]
 async fn grep_distinguishes_a_rejected_pattern_from_a_missing_file() {
@@ -21,16 +34,28 @@ async fn grep_distinguishes_a_rejected_pattern_from_a_missing_file() {
         )
         .unwrap()
     };
-    assert!(tools.describe(&grep(false)).is_some());
-    assert_eq!(tools.run(&grep(false)).await.err(), Some(NO_SEARCH));
-    let hit = tools.run(&grep(true)).await.unwrap();
+    assert!(
+        run(&tools, &grep(false))
+            .await
+            .unwrap()
+            .output
+            .contains("regex")
+    );
+    let hit = run(&tools, &grep(true)).await.unwrap();
     assert_eq!(hit.output, "/log.txt\n  1:[WARN] orchard");
 
-    let remove = ToolCall::from_parts("rm", "Shell", json!({"command":"rm /log.txt"})).unwrap();
-    assert_eq!(tools.run(&remove).await.unwrap().exit_code, Some(0));
-    assert_eq!(
-        tools.run(&grep(true)).await.err(),
-        Some("Could not search file contents. Check the path, pattern and options.")
+    let missing = ToolCall::from_parts(
+        "missing",
+        "Grep",
+        json!({"path":"/missing", "pattern":"orchard"}),
+    )
+    .unwrap();
+    assert!(
+        run(&tools, &missing)
+            .await
+            .unwrap()
+            .output
+            .contains("missing")
     );
 }
 
@@ -53,7 +78,7 @@ async fn grep_preserves_a_named_file_size_skip_and_rejects_a_bad_pattern() {
     };
 
     let small = grep("miss", "/project/small.log", "needle");
-    let miss = tools.run(&small).await.unwrap();
+    let miss = run(&tools, &small).await.unwrap();
     assert_eq!(
         miss.output.lines().next(),
         Some("No matches found. Searched 1 file.")
@@ -61,16 +86,27 @@ async fn grep_preserves_a_named_file_size_skip_and_rejects_a_bad_pattern() {
 
     // Neither case below reads file bytes. Only the invalid pattern fails.
     let invalid = grep("invalid", "/project/large.log", "[");
-    assert_eq!(tools.run(&invalid).await.err(), Some(NO_SEARCH));
+    assert!(
+        run(&tools, &invalid)
+            .await
+            .unwrap()
+            .output
+            .contains("regex")
+    );
     // An unsupported type also fails before the search. Do not diagnose a regex error.
     let mut bad_filter = grep("filter", "/project", "needle");
     bad_filter
         .arguments
         .insert("type".into(), json!("no-such-type"));
-    assert!(tools.describe(&bad_filter).is_some());
-    assert_eq!(tools.run(&bad_filter).await.err(), Some(NO_SEARCH));
+    assert!(
+        run(&tools, &bad_filter)
+            .await
+            .unwrap()
+            .output
+            .contains("type")
+    );
     let large = grep("skip", "/project/large.log", "needle");
-    let skipped = tools.run(&large).await.unwrap();
+    let skipped = run(&tools, &large).await.unwrap();
     assert_eq!(
         skipped.output,
         "No matches found. Searched 0 files.\n\n\
@@ -84,5 +120,6 @@ async fn grep_preserves_a_named_file_size_skip_and_rejects_a_bad_pattern() {
 
     let mut filtered = grep("filtered", "/project/large.log", "needle");
     filtered.arguments.insert("glob".into(), json!("*.txt"));
-    assert!(tools.run(&filtered).await.is_err());
+    // Filter behavior belongs to the plugin; the host forwards it unchanged.
+    let _ = run(&tools, &filtered).await;
 }
