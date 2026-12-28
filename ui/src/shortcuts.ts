@@ -5,6 +5,7 @@ import type { fileViewer } from "./file-viewer";
 import type { findInView } from "./find";
 import { desktopMenus } from "./menus";
 import { chatSearch } from "./search";
+import { commandPalette } from "./command-palette";
 
 type Actions = {
   select: (chat?: Chat) => void;
@@ -44,6 +45,18 @@ export function desktopShortcuts(
     sidebar.dismissSidebar();
     find.open(viewer.searchTarget());
   }
+  const chooseModel = element("choose", HTMLButtonElement);
+  const openProject = element("add-project", HTMLButtonElement);
+  const commands = commandPalette(element("command-palette", HTMLDialogElement), () => [
+    { id: "new", title: "New chat", keys: "Ctrl+N", run: create },
+    { id: "search", title: "Search chats", keys: "Ctrl+K", run: search },
+    { id: "find", title: "Find in current view", keys: "Ctrl+F", run: openFind },
+    { id: "files", title: "Toggle Files", keys: "Ctrl+Alt+B", run: () => { viewer.toggle(); } },
+    { id: "activity", title: "Activity", keys: "Ctrl+Alt+U", run: actions.activity.toggle },
+    { id: "settings", title: "Settings", keys: "Ctrl+,", run: actions.settings },
+    { id: "model", title: "Choose model", keys: "Ctrl+Shift+M", run: chooseModel.disabled ? undefined : actions.models.choose },
+    { id: "project", title: "Open project", keys: "Ctrl+O", run: openProject.disabled ? undefined : sidebar.openFolder },
+  ], prompt);
   element("create", HTMLButtonElement).onclick = create;
   element("search", HTMLButtonElement).onclick = search;
   element("close-search", HTMLButtonElement).onclick = () => { switcher.close(); };
@@ -58,6 +71,7 @@ export function desktopShortcuts(
       sidebar: sidebar.toggleSidebar,
       toggleTheme: sidebar.toggleTheme,
       settings: actions.settings,
+      commands,
     },
   );
 
@@ -140,6 +154,9 @@ export function desktopShortcuts(
     if (!primary) return;
     if (event.shiftKey) {
       switch (event.code) {
+        case "KeyP":
+          once(commands);
+          break;
         case "KeyM":
           if (event.ctrlKey && !event.metaKey) once(actions.models.choose);
           break;

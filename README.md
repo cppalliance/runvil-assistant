@@ -16,6 +16,12 @@ order. Collapsed groups and chats hidden by **Show more** are skipped.
 Click **Search** or press **Ctrl+K** to find a title or draft in this window.
 Use the arrow keys and Enter to switch, or Escape to return to the editor.
 
+Open **View → Command palette…** or press **Ctrl+Shift+P** to find existing
+actions such as Files, Activity, Settings, model selection and opening a
+project. Type to filter, use the arrow keys and Enter to choose, or Escape
+to return to your draft. Unavailable actions are omitted. **Ctrl+K** keeps
+opening Search chats.
+
 Open **File → Settings…** or press **Ctrl+,** while composing. Choose
 **Enter** or **Ctrl+Enter** to send; **Shift+Enter** inserts a line break.
 Choose **Light**, **Dark** or **System** appearance. System follows Windows.

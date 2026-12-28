@@ -136,6 +136,13 @@ Record the effective mode, query, outcome and validated source links against the
 
 ### Commands, slash actions and preferences
 
+The implemented command palette is a small picker over existing action callbacks,
+opened through View or Ctrl+Shift+P. It reuses search filtering and keyboard
+navigation, rechecks availability at dispatch, and closes before handing focus
+to another dialog. Ctrl+K remains chat search. The installed bundle's existing
+action dispatch and the commands reference guide this interaction; no additional
+command service or execution route is introduced.
+
 Implemented Settings exposes send-key and Light/Dark/System choices through the existing appearance and atomic draft-storage owners. Menu and shortcut open the same dialog while the composer remains mounted. Failed persistence leaves choices applied in this window and offers an explicit retry. The installed Codex bundle confirms the Settings command and shortcut; it is interaction guidance, not a dependency. The broader registry and configuration ideas below are future reference, not prerequisites for these controls.
 
 Use [commands](sources/commands.md), [slash commands](sources/slash-commands.md) and [settings](sources/settings.md) as inventories for one action registry. A definition supplies a stable action ID, contexts, labels, bindings, argument shape, availability and effect. Distinguish opening a picker, editing a draft, changing a preference, steering and submitting. Resolve keyboard, menu and slash actions through the same handler. Rust revalidates consequential actions. A deep link can prepare an editable draft or select an authorized resource; it cannot grant access or send the draft.

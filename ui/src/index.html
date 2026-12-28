@@ -440,6 +440,7 @@
           <dt>Files</dt><dd><kbd>Ctrl+Alt+B</kbd></dd>
           <dt>Activity</dt><dd><kbd>Ctrl+Alt+U</kbd></dd>
           <dt>Settings</dt><dd><kbd>Ctrl+,</kbd></dd>
+          <dt>Command palette</dt><dd><kbd>Ctrl+Shift+P</kbd></dd>
           <dt>Close tab</dt><dd><kbd>Ctrl+W</kbd> / <kbd>Ctrl+F4</kbd></dd>
           <dt>Reopen closed panel tab</dt><dd><kbd>Ctrl+Shift+T</kbd></dd>
           <dt>Previous chat</dt><dd><kbd>Ctrl+Alt+←</kbd></dd>
@@ -516,6 +517,18 @@
           <button type="submit">Save</button>
         </div>
       </form>
+    </dialog>
+    <dialog id="command-palette" class="switcher" aria-label="Command palette">
+      <div class="search-field">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 5 5-5 5m6 0h5"/></svg>
+        <label class="sr-only" for="command-query">Search commands</label>
+        <input id="command-query" placeholder="Search commands" role="combobox" aria-expanded="true" aria-controls="command-results" aria-autocomplete="list" autocomplete="off" autofocus>
+        <button type="button" class="icon" aria-label="Close command palette">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M5 15 15 5"/></svg>
+        </button>
+      </div>
+      <div id="command-results" role="listbox" aria-label="Commands"></div>
+      <p id="command-empty" role="status" hidden>No matching commands</p>
     </dialog>
     <dialog id="switcher" class="switcher" aria-label="Command menu">
       <div class="search-field">

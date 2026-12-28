@@ -89,6 +89,7 @@ export function desktopMenus(
     sidebar: () => void;
     toggleTheme: () => void;
     settings: () => void;
+    commands: () => void;
   },
 ): void {
   const root = document.documentElement;
@@ -105,6 +106,7 @@ export function desktopMenus(
       { label: "Find", keys: "Ctrl+F", run: actions.find },
     ] },
     { label: "View", items: () => [
+      { label: "Command palette…", keys: "Ctrl+Shift+P", run: actions.commands },
       { label: "Toggle sidebar", keys: "Ctrl+B", run: actions.sidebar },
       { label: "Search chats", keys: "Ctrl+K", run: actions.search },
       {

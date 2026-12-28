@@ -1,0 +1,19 @@
+@layer shell {
+  [id="command-results"] [role="option"] {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    justify-content: space-between;
+  }
+
+  [id="command-results"] small {
+    flex: none;
+    color: var(--secondary);
+    font-size: 12px;
+  }
+
+  [id="command-empty"] {
+    padding: 26px;
+    text-align: center;
+  }
+}
