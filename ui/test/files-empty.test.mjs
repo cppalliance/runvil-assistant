@@ -82,7 +82,7 @@ test("Files opens without a project and the picker preserves drafts through canc
   assert.ok(await open.isHidden());
   await note.click();
   await panel.locator("#file-source").getByText("Local preview contents", { exact: true }).waitFor();
-  await panel.getByRole("button", { name: "Back to Files", exact: true }).click();
+  await panel.getByRole("textbox", { name: "Filter files" }).focus();
   await note.waitFor();
   await note.press("Escape");
   await panel.waitFor({ state: "hidden" });

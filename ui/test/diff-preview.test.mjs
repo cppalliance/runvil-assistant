@@ -211,9 +211,9 @@ test("fold a project diff by keyboard and reopen the changed patch from Files", 
   assert.deepEqual(await visible(), []);
   assert.deepEqual(reads, ["/project/review.diff"]);
 
-  // Back and an explicit second open read the new snapshot, even for a reused header.
+  // An explicit second tree selection reads the new snapshot, even for a reused header.
   await writeFile(file, change("one.txt", "revised"));
-  await panel.getByRole("button", { name: "Back to Files" }).press("Enter");
+  await row.focus();
   assert.ok(await focused(row));
   await page.keyboard.press("Enter");
   await first.waitFor();

@@ -120,7 +120,9 @@ test("Go to line previews the open source, restores on Escape and never reads a 
   assert.ok(await focused(source));
   assert.deepEqual(await mark(), []);
   await source.press("Escape");
-  assert.deepEqual(requests, [["listFolder", "/project"], ["previewFile", "/project/rows.txt"]]);
+  assert.deepEqual(requests, [
+    ["listFolder", "/project"], ["previewFile", "/project/rows.txt"], ["listFolder", "/project"],
+  ]);
   assert.equal(fixture.exchanges.length, 0);
   await desktop.close(true);
 });

@@ -1,6 +1,7 @@
 @layer reset, theme, shell, chat;
 
 @import url("./project-tree.css");
+@import url("./file-pane-resize.css");
 @import url("./mcp.css");
 @import url("./diff-preview.css");
 @import url("./project-instructions.css");
@@ -67,7 +68,7 @@
     --sidebar: 250px;
     --titlebar: 34px;
     --thread: 708px;
-    --viewer-width: clamp(330px, 39vw, 780px);
+    --viewer-width: 600px;
   }
 
   :root[data-theme="light"] { color-scheme: light; }
@@ -1020,11 +1021,22 @@
 
   #file-viewer:not([hidden]) {
     display: grid;
+    grid-template-columns: minmax(0, 1fr) 6px var(--files-tree-width, 250px);
+  }
+
+  #file-viewer:has(#project-files[hidden]) { grid-template-columns: minmax(0, 1fr); }
+  #file-viewer:has(#project-files[hidden]) #files-tree-resize { display: none; }
+
+  #file-preview-pane {
+    position: relative;
+    display: grid;
+    min-width: 0;
+    min-height: 0;
     grid-template-rows: 44px minmax(0, 1fr);
     grid-template-columns: minmax(0, 1fr);
   }
 
-  #file-viewer:has(#find:not([hidden])) {
+  #file-preview-pane:has(#find:not([hidden])) {
     grid-template-rows: 44px auto minmax(0, 1fr);
   }
 
@@ -1068,7 +1080,7 @@
 
   #project-files { min-height: 0; }
 
-  #file-loading {
+  #file-loading, #file-placeholder {
     padding: 16px;
     color: var(--secondary);
     font-size: 13px;

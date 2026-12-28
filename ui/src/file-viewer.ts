@@ -4,6 +4,7 @@ import type { findInView } from "./find";
 import { goToLine } from "./go-to-line";
 import { projectBrowser, type ProjectWorkspace } from "./project-browser";
 import { referencePath } from "./project-reference";
+import { filePaneResize } from "./file-pane-resize";
 
 // A text attachment always opens the exact snapshot shown on its chip.
 // Never resolve the provider-facing path against the local machine.
@@ -43,12 +44,16 @@ export function fileViewer(
   const imagePanel = panel.querySelector<HTMLElement>("#project-image");
   const empty = panel.querySelector<HTMLElement>("#files-empty");
   const openProject = panel.querySelector<HTMLButtonElement>("#files-open-project");
+  const placeholder = panel.querySelector<HTMLElement>("#file-placeholder");
+  const previewPane = panel.querySelector<HTMLElement>("#file-preview-pane");
+  const tree = panel.querySelector<HTMLElement>("#project-files");
   const main = document.querySelector("main");
   const sidebar = document.getElementById("sidebar");
   const trigger = document.getElementById("toggle-panel");
   const prompt = document.querySelector<HTMLTextAreaElement>("#prompt");
   const mentions = prompt && draftMentions(prompt);
-  if (!title || !close || !source || !preview || !imagePanel || !empty || !openProject || !main || !sidebar || !trigger) throw new Error("Missing file viewer");
+  if (!title || !close || !source || !preview || !imagePanel || !empty || !openProject || !placeholder || !previewPane || !tree || !main || !sidebar || !trigger) throw new Error("Missing file viewer");
+  const resize = filePaneResize(panel);
   const clearLine = goToLine(panel, source, find);
   const clearView = () => {
     panel.querySelector<HTMLElement>("#project-files :popover-open")?.hidePopover();
@@ -59,7 +64,7 @@ export function fileViewer(
   const { project } = workspace;
   const renderFile = fileOptions(panel, source, preview, chat, clearView, workspace);
   const showFile = (file?: Snapshot, path?: string) => {
-    empty.hidden = imagePanel.hidden = true;
+    empty.hidden = imagePanel.hidden = placeholder.hidden = true;
     imagePanel.replaceChildren();
     renderFile(file, path);
   };
@@ -74,7 +79,7 @@ export function fileViewer(
     unlink();
     owner = returnTo = button;
   }
-  // Back and Reveal transfer ownership to Files. Keep the original link
+  // Tree selection and Reveal transfer ownership to Files. Keep the original link
   // only for Escape, so editing the draft cannot dismiss a different file.
   const browser = projectBrowser(panel, title, workspace, {
     showFile, content, onBrowse: unlink,
@@ -85,12 +90,20 @@ export function fileViewer(
     },
   });
   const focusFile = () => {
-    const target = !empty.hidden ? (openProject.disabled ? empty : openProject) : browser.control() ?? content();
+    const target = !empty.hidden ? (openProject.disabled ? empty : openProject)
+      : owner && snapshots.has(owner) ? content() : browser.control() ?? content();
     target.focus({ preventScroll: true });
   };
   // Opening the Edit menu temporarily moves focus out of either pane.
   let focused = false;
-  panel.addEventListener("focusin", () => { focused = true; });
+  let previewFocused = true;
+  panel.addEventListener("focusin", event => {
+    focused = true;
+    if (event.target instanceof Node) {
+      if (tree.contains(event.target)) previewFocused = false;
+      else if (previewPane.contains(event.target)) previewFocused = true;
+    }
+  });
   main.addEventListener("focusin", () => { focused = false; });
   sidebar.addEventListener("focusin", () => { focused = false; });
   const overlay = matchMedia("(width < 940px)");
@@ -99,6 +112,7 @@ export function fileViewer(
   const closed = new WeakMap<ViewerChat, WeakRef<Snapshot>[]>();
 
   const layout = () => {
+    resize.sync();
     main.inert = sidebar.inert = overlay.matches && !panel.hidden;
     if (main.inert && !panel.contains(document.activeElement)) focusFile();
   };
@@ -165,7 +179,9 @@ export function fileViewer(
     const file = snapshots.get(button);
     if (!file) return;
     if (owner !== button) {
-      browser.release();
+      const id = project();
+      if (id) browser.start(id);
+      else browser.release();
       link(button);
       title.textContent = file.name;
       display(true);
@@ -225,6 +241,7 @@ export function fileViewer(
     },
     leaveProject() { if (browser.active()) closeTab(false); },
     revealChat() { if (main.inert) collapse(); },
-    searchTarget: () => !panel.hidden && empty.hidden && imagePanel.hidden && !browser.control() && (focused || main.inert) ? content() : undefined,
+    searchTarget: () => !panel.hidden && empty.hidden && imagePanel.hidden && content().checkVisibility()
+      && previewFocused && (focused || main.inert) ? content() : undefined,
   };
 }

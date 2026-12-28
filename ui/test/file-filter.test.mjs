@@ -84,8 +84,9 @@ test("filter unopened project folders, preview a result and return to the expand
   await filter.click();
   await filter.press("Enter");
   await panel.getByRole("heading", { name: "Changes" }).waitFor();
-  await panel.getByRole("button", { name: "Back to Files" }).click();
-  assert.ok(await focused(notes));
+  assert.ok(await notes.isVisible());
+  assert.equal(await filter.inputValue(), "release notes");
+  await notes.focus();
   await notes.press("Escape");
   assert.equal(await filter.inputValue(), "");
   assert.ok(await focused(filter));

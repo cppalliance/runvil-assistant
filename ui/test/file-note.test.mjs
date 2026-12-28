@@ -105,7 +105,12 @@ test("add just a file passage with an optional note, preserving attachment appro
   });
   assert.equal(await input.inputValue(), "Explain this\nbriefly");
   await page.setViewportSize({ width: 1121, height: 758 });
-  await page.waitForFunction(() => document.querySelector("#file-note").getBoundingClientRect().x > 600);
+  await page.waitForFunction(() => {
+    const box = document.querySelector("#file-note").getBoundingClientRect();
+    const preview = document.querySelector("#file-preview-pane").getBoundingClientRect();
+    return box.width > 0 && preview.left > 0 && box.left >= preview.left
+      && box.right <= preview.right && box.right <= innerWidth;
+  });
   if (process.env.ASSISTANT_SCREENSHOT) {
     await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../file-note.png"), scale: "css" });
   }

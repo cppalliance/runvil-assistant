@@ -46,7 +46,6 @@ test("browse project folders and preview only the selected file without sending 
   const panel = page.locator("#file-viewer");
   const toggle = page.locator("#toggle-panel");
   const item = name => panel.getByRole("treeitem", { name, exact: true });
-  const back = panel.getByRole("button", { name: "Back to Files" });
   const guide = item("Guide.md");
   const docs = item("docs");
   const rich = panel.locator("#file-preview");
@@ -75,8 +74,8 @@ test("browse project folders and preview only the selected file without sending 
   await toggle.click();
   await toggle.click();
   assert.ok(await rich.isVisible());
-  await back.click();
-  assert.equal(await source.textContent(), "");
+  await panel.getByRole("button", { name: "Reveal open file in tree" }).click();
+  assert.equal(await source.textContent(), markdown);
   assert.ok(await guide.evaluate(node => node === document.activeElement));
   assert.equal(await docs.getAttribute("aria-expanded"), "true");
   assert.equal(requests.length, 3);
@@ -85,7 +84,7 @@ test("browse project folders and preview only the selected file without sending 
   await item("data.bin").click();
   await panel.getByText("Only UTF-8 text, PNG, and JPEG files can be previewed.").waitFor();
   assert.ok(await panel.locator("#file-options").isHidden());
-  await back.click();
+  assert.ok(await panel.locator("#project-files").isVisible());
   await page.setViewportSize({ width: 390, height: 758 });
   await page.waitForFunction(() => document.querySelector("main").inert);
   await guide.click();

@@ -268,7 +268,7 @@ test("mention and preview project files locally, cancel old matches and approve 
   await mention.click();
   await panel.getByText("Only UTF-8 text, PNG, and JPEG files can be previewed.").waitFor();
   assert.equal(await source.textContent(), "");
-  await panel.getByRole("button", { name: "Back to Files" }).click();
+  await panel.getByRole("textbox", { name: "Filter files" }).focus();
   await panel.getByRole("treeitem", { name: "src", exact: true }).waitFor();
   await page.keyboard.press("Escape");
   await panel.waitFor({ state: "hidden" });

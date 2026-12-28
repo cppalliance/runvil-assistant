@@ -109,9 +109,14 @@ Click the panel icon in the header, whose tooltip is **Files (Ctrl+Alt+B)**,
 or press **Ctrl+Alt+B** to open the right-side panel. Without a project,
 choose **Open project** to browse a folder. Canceling or failing to open the folder keeps the panel and your draft. Selecting a
 project opens its file tree; an existing draft stays available in Recents.
-Expand a folder with **Right** or click it. Open a
-file with **Enter** or a click. **Back to Files** restores the expanded
-folders. **Escape** closes the tab. Close and reopen Files to refresh.
+The preview is on the left and the file tree is on the right. Drag the
+panel's left edge to resize it, or the divider beside the tree to change
+the tree width. Focus a divider and use **Left/Right**, or **Home/End**,
+to resize from the keyboard. Sizes stay with this window when Files is hidden.
+In a narrow window, Files fills the window while both panes remain available.
+Expand a folder with **Right** or click it. Open a file with **Enter** or
+a click; the tree, expanded folders and filter remain available beside it.
+**Escape** closes the tab. Close the tab and reopen Files to refresh.
 Browsing stays local. It adds nothing to the prompt and grants no model
 access. The tree can show folders with up to 1,000 entries. Names made
 entirely of whitespace are unavailable in Files and to project tools.
@@ -119,7 +124,8 @@ Spaces inside a name are preserved exactly. The viewer accepts
 UTF-8 text up to 1 MiB and formats Markdown up to 64 KiB. PNG and JPEG
 images up to 4 MiB fit inside the same panel. Their format comes from the
 file contents, so a misleading extension does not change the preview.
-**Back to Files** and **Reveal open file in tree** work for images too.
+The tree remains available beside images, and **Reveal open file in tree**
+works for them too.
 Unsupported, oversized, missing, or damaged files show an error without
 changing the draft. Browsing an image never attaches it or sends it to a model.
 
@@ -130,13 +136,13 @@ case-sensitive matches. Press **Enter** to preview the first result or
 to the expanded folders. Starting an **@** search cancels a pending filter.
 
 While previewing a draft mention, deleting the link closes its preview.
-After returning to Files, you can edit that link without closing another
-file. Escape returns to the original link if it still exists.
+After choosing another file from the tree, you can edit that link without
+closing the new preview. Escape returns to the original link if it still exists.
 
 In a project file preview, select **Reveal open file in tree** to clear
-the filter, expand the folders leading to the file and focus it. Use
-**Back to Files** to keep the filter and return to the results. Neither
-action shares the file with the model.
+the filter, expand the folders leading to the file and focus it while
+keeping the preview open. You can also use the visible tree or filter
+directly. These actions do not share file contents with the model.
 
 Right-click a file in the tree or focus it and press **Shift+F10**.
 **Add to chat** inserts the same link as an **@** mention at the cursor.

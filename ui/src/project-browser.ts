@@ -24,58 +24,48 @@ export function projectBrowser(panel: HTMLElement, title: HTMLElement, workspace
 } {
   const { content, showFile } = view;
   const { files } = workspace;
-  const back = panel.querySelector<HTMLButtonElement>("#back-to-files");
   const reveal = panel.querySelector<HTMLButtonElement>("#reveal-in-tree");
   const tree = panel.querySelector<HTMLElement>("#project-files");
   const status = panel.querySelector<HTMLElement>("#file-loading");
-  if (!back || !reveal || !tree || !status) throw new Error("Missing Files panel");
+  const placeholder = panel.querySelector<HTMLElement>("#file-placeholder");
+  if (!reveal || !tree || !status || !placeholder) throw new Error("Missing Files panel");
   let project: string | undefined;
   let browser: ReturnType<typeof projectTree> | undefined;
   let request: object | undefined;
 
   const control = () => {
-    if (!tree.hidden) return tree.querySelector<HTMLElement>('[tabindex="0"]:not([hidden] *)') ?? tree.querySelector("input") ?? undefined;
-    if (!status.hidden) return back;
+    if (!status.hidden) return status;
+    if (!request && !tree.hidden) return tree.querySelector<HTMLElement>('[tabindex="0"]:not([hidden] *)') ?? tree.querySelector("input") ?? undefined;
     return undefined;
   };
   const reset = () => {
     request = undefined;
-    status.hidden = back.hidden = reveal.hidden = true;
+    status.hidden = reveal.hidden = placeholder.hidden = true;
     reveal.onclick = null;
     status.textContent = "";
     title.removeAttribute("title");
     showFile();
   };
   const browse = (id: string) => {
-    view.onBrowse();
-    reset();
-    title.textContent = "Files";
     tree.hidden = false;
-    // Opening a sent reference needs only the chosen file. List the root
-    // when the user asks to browse, retaining any expanded folders.
+    // The same tree, expanded folders, filter and scroll survive every preview.
     return browser ??= projectTree(
-      tree, path => files.list(id, path), workspace.search(id), path => { void open(id, path); },
+      tree, path => files.list(id, path), workspace.search(id), path => { view.onBrowse(); void open(id, path); },
       path => {
         if (!panel.hidden && !tree.hidden && id === workspace.project()) workspace.addToChat(path);
       },
     );
   };
-  back.onclick = () => {
-    if (!project) return;
-    browse(project);
-    control()?.focus({ preventScroll: true });
-  };
   const open = async (id: string, path: string) => {
     reset();
     const current = {};
     request = current;
-    tree.hidden = true;
-    back.hidden = status.hidden = false;
+    status.hidden = false;
     const name = path.slice(path.lastIndexOf("/") + 1);
     title.textContent = name;
     title.title = path;
     status.textContent = "Loading…";
-    back.focus();
+    status.focus();
     try {
       const file = await files.preview(id, path);
       if (request !== current) return;
@@ -85,37 +75,46 @@ export function projectBrowser(panel: HTMLElement, title: HTMLElement, workspace
         image.src = file.data;
         try { await image.decode(); }
         catch { throw new Error("This image could not be decoded. Try another PNG or JPEG file."); }
-        // Navigation can change while the browser decodes a valid response.
         if (request !== current) return;
         view.showImage(image);
       } else showFile({ name, text: file.text }, path);
+      const focus = document.activeElement === status;
       status.textContent = "";
       status.hidden = true;
       reveal.hidden = false;
       reveal.onclick = () => {
-        if (request === current && !panel.hidden && workspace.project() === id) void browse(id).reveal(path);
+        if (request === current && !panel.hidden && workspace.project() === id) {
+          view.onBrowse();
+          void browse(id).reveal(path);
+        }
       };
-      if (!panel.hidden && document.activeElement === back) content().focus({ preventScroll: true });
+      if (!panel.hidden && focus) content().focus({ preventScroll: true });
     } catch (error) {
       if (request === current) status.textContent = error instanceof Error ? error.message : "Unable to preview this file.";
     }
+  };
+  const release = () => {
+    if (!project) return;
+    project = undefined;
+    browser?.dispose();
+    browser = undefined;
+    tree.hidden = true;
+    reset();
+    files.cancel();
   };
   return {
     active: () => project,
     control,
     start(id: string, path?: string) {
+      if (project !== id) release();
       project = id;
-      if (path === undefined) browse(id);
-      else void open(id, path);
+      browse(id);
+      if (path === undefined) {
+        reset();
+        title.textContent = "Files";
+        placeholder.hidden = false;
+      } else void open(id, path);
     },
-    release() {
-      if (!project) return;
-      project = undefined;
-      browser?.dispose();
-      browser = undefined;
-      tree.hidden = true;
-      reset();
-      files.cancel();
-    },
+    release,
   };
 }

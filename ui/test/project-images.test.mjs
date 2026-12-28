@@ -66,7 +66,6 @@ test("project PNG and JPEG previews fit locally and recover without changing dra
   const prompt = page.locator("#prompt");
   const panel = page.locator("#file-viewer");
   const files = page.getByRole("button", { name: "Files", exact: true });
-  const back = panel.getByRole("button", { name: "Back to Files", exact: true });
   const item = name => panel.getByRole("treeitem", { name, exact: true });
   const image = panel.locator("#project-image img");
   const fitted = async (width, height) => {
@@ -102,11 +101,11 @@ test("project PNG and JPEG previews fit locally and recover without changing dra
   await files.click();
   await item("disguised.txt").click();
   await fitted(1600, 1000);
-  await back.click();
+  assert.ok(await panel.locator("#project-files").isVisible());
   await item("source.png").click();
   await panel.locator("#file-source").getByText("This is text despite its extension.", { exact: true }).waitFor();
   assert.ok(await panel.locator("#project-image").isHidden());
-  await back.click();
+  assert.ok(await panel.locator("#project-files").isVisible());
   await unlink(join(root, "removed.png"));
   for (const [name, error] of [
     ["broken.png", "This image could not be decoded. Try another PNG or JPEG file."],
@@ -117,7 +116,7 @@ test("project PNG and JPEG previews fit locally and recover without changing dra
     await panel.getByText(error, { exact: true }).waitFor();
     assert.ok(await panel.locator("#project-image").isHidden());
     assert.equal(await image.count(), 0);
-    await back.click();
+    assert.ok(await panel.locator("#project-files").isVisible());
   }
   assert.equal(await prompt.inputValue(), draft);
 

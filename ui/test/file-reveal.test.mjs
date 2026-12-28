@@ -84,26 +84,27 @@ test("reveal only the open project file from a mention, filtered result or appro
   await prompt.fill("Keep this draft");
   await mention.click();
   await panel.getByText("Local preview", { exact: true }).waitFor();
-  assert.deepEqual(lists, []);
+  assert.deepEqual(lists, ["/project", "/project"]);
   await reveal.press("Enter");
   await treeFile(notes).waitFor();
   assert.ok(await focused(treeFile(notes)));
-  assert.deepEqual(lists, ["/project", "/project/src", "/project/src/lib"]);
+  assert.deepEqual(lists, ["/project", "/project", "/project/src", "/project/src/lib"]);
   assert.deepEqual(previews, [notes]);
 
-  // Back preserves a filtered result. Reveal instead shows it in the full tree.
+  // Opening a preview preserves the filtered tree. Reveal locates it in the full tree.
   await filter.fill("src/lib/notes");
   const match = panel.getByRole("treeitem", { name: "src/lib/notes.txt" });
   await match.click();
   await reveal.waitFor();
-  await panel.getByRole("button", { name: "Back to Files" }).click();
+  assert.ok(await match.isVisible());
   assert.equal(await filter.inputValue(), "src/lib/notes");
-  assert.ok(await focused(match));
+  assert.ok(await panel.getByText("Local preview", { exact: true }).isVisible());
+  await match.focus();
   await match.press("Enter");
   await reveal.click();
   assert.ok(await focused(treeFile(notes)));
   assert.equal(await filter.inputValue(), "");
-  assert.equal(lists.length, 3);
+  assert.equal(lists.length, 4);
 
   // A later user action wins while the first ancestor listing is in flight.
   await read.click();
@@ -130,7 +131,7 @@ test("reveal only the open project file from a mention, filtered result or appro
   assert.equal(await filter.inputValue(), "");
   assert.equal(await panel.getByRole("treeitem", { selected: true }).count(), 1);
   assert.equal(await panel.getByRole("treeitem", { name: "src" }).getAttribute("aria-expanded"), "true");
-  assert.deepEqual(lists, ["/project", "/project/src", "/project/src/lib", "/project/docs", "/project/docs/pages"]);
+  assert.deepEqual(lists, ["/project", "/project", "/project/src", "/project/src/lib", "/project/docs", "/project/docs/pages"]);
   assert.deepEqual(previews, [notes, notes, notes, guide, guide]);
 
   // Remove a different notes.txt after preview, before its directory is listed.

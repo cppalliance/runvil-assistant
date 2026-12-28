@@ -72,7 +72,7 @@ test("share only the reviewed root instructions for one turn in one project chat
   await options.click();
   assert.ok(await use.isHidden());
   await page.keyboard.press("Escape");
-  await panel.getByRole("button", { name: "Back to Files" }).click();
+  await panel.getByRole("textbox", { name: "Filter files" }).focus();
   await item("AGENTS.md").and(panel.getByTitle("/project/AGENTS.md")).click();
   await source.waitFor();
   assert.equal(await source.textContent(), reviewed);

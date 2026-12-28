@@ -107,14 +107,14 @@ test("open a draft mention inline without sharing the file or replacing the edit
   await prompt.fill("[other.txt](" + path + ") [x](/project/../x)");
   assert.ok(await panel.isHidden());
   assert.equal(await page.locator(".composer").getByRole("link").count(), 0);
-  assert.deepEqual(effects, [["previewFile", path], ["previewFile", path]]);
+  assert.deepEqual(effects, [["listFolder", "/project"], ["previewFile", path], ["listFolder", "/project"], ["previewFile", path]]);
 
-  // After Back, the draft link no longer owns the file opened from the tree.
+  // Selecting another file in the tree releases the draft link's ownership.
   effects.length = 0;
   await prompt.fill(draft);
   await link.press("Enter");
   await panel.getByText("Local preview only", { exact: true }).waitFor();
-  await panel.getByRole("button", { name: "Back to Files" }).click();
+  await panel.getByRole("textbox", { name: "Filter files" }).focus();
   await panel.getByRole("treeitem", { name: "other.txt", exact: true }).click();
   const other = panel.getByText("Opened from Files", { exact: true });
   await other.waitFor();
@@ -129,7 +129,7 @@ test("open a draft mention inline without sharing the file or replacing the edit
   await prompt.press("Control+n");
   await prompt.fill(draft);
   assert.equal(await link.count(), 0);
-  assert.deepEqual(effects, [["previewFile", path], ["listFolder", "/project"], ["previewFile", "/project/other.txt"]]);
+  assert.deepEqual(effects, [["listFolder", "/project"], ["previewFile", path], ["previewFile", "/project/other.txt"]]);
   assert.equal(fixture.exchanges.length, 0);
   await desktop.close(true);
 });

@@ -83,7 +83,7 @@ test("open the current project file from a completed Read without changing the r
   const source = panel.locator("#file-source");
   await source.waitFor();
   assert.equal(await source.textContent(), "New contents on disk");
-  assert.deepEqual(previews, [path]);
+  assert.deepEqual(previews, ["/project", path]);
   await source.press("Escape");
   assert.ok(await focused(link));
   const result = log.locator(".shell-result").getByText(/Recorded line/);
@@ -106,7 +106,7 @@ test("open the current project file from a completed Read without changing the r
   assert.ok(await link.isDisabled());
   assert.ok(await result.isVisible());
   assert.equal(await prompt.inputValue(), "Keep this draft");
-  assert.deepEqual(previews, [path, path]);
+  assert.deepEqual(previews, ["/project", path, "/project", path]);
   assert.deepEqual(decisions, [1, 2, 3, 4]);
   assert.equal(fixture.exchanges.length, 2);
   await desktop.close(true);
