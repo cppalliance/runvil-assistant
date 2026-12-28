@@ -13,7 +13,7 @@ Read `AGENTS.md`, `design/architecture.md`, and `design/references.md` first (ig
 
 The upstream **Plugin API 0.16** rollout adds streaming tool progress output (`emit` / `with_output`) and optional plugin-described interactive permission requests (`request_permission` / `with_approval`).
 
-- **Upstream status:** caller audit, ABI/SDK surface, and Core wiring are complete; Plugin updates (action descriptions and progress emission) are in progress; Agent/Workshop updates and the full rollout remain pending.
+- **Upstream status:** clean local commits implement ABI/SDK, Core wiring, plugin action descriptions/progress, and Agent/Workshop progress integration on 0.16. Remote heads checked during review still precede the Core/plugin rollout commits. Full rollout, packaging, and installer verification remain unconfirmed; implementation commits alone do not establish rollout completion.
 - **Runvil Assistant policy:** keep Assistant as a **separate follow-up** after the upstream rollout lands. Leave Assistant dependencies and plugin binaries matched at their current ABI until then.
 - **When adopting 0.16 in Assistant:** update pins for Core, Plugin API, and linked plugins together; adopt plugin-described permission requests and streaming progress while preserving every rule (skipping review differs from losing a reviewer, approve the exact action shown, keep access checks in force, match each reply to its question, and keep progress separate from final tool results).
 
@@ -23,7 +23,7 @@ The upstream **Plugin API 0.16** rollout adds streaming tool progress output (`e
 
 - **Acceptance criteria:** a pending approval in one chat never blocks starting or finishing another chat; `TurnKey` resolves start, resume, Stop, steering, and decisions against the owning thread; global `busy()` callers (`forget`, project mutation, shutdown) check only affected threads or resources; explicit approval resolution records cover allow, deny, and cancellation; reconnect restores the same pending request with its original identity and emits lightweight status updates for inactive chats without replaying alerts.
 - **Last verified state:** `assistant-mcp` already uses one process-wide `PluginSet`, one `PluginRun` per conversation, and per-turn `HostResources` selection. Hidden desktop tests pass with the local Gemma BF16 model.
-- **Next action:** sync the three detached worker worktrees to `master`, then split per-thread admission across non-overlapping paths (thread registry, protocol/status updates, and integration/desktop tests).
+- **Next action:** all three detached worker worktrees match `master`; split per-thread admission across non-overlapping paths (thread registry, protocol/status updates, and integration/desktop tests), including the UI's global pending-turn guard.
 
 **Ranked follow-up outcomes:**
 
@@ -40,6 +40,7 @@ The upstream **Plugin API 0.16** rollout adds streaming tool progress output (`e
 - **RAG / Bashkit scratch work:** confirm whether pending passage-search approval scoping and Bashkit error work should be dropped in favor of the STD, MCP, and Web plugin migration before spending more time on them. Older scratch patches remain under worker `target/` directories if needed for reference.
 - **No active local-model blocker:** `unsloth/unsloth/gemma-4-26B-A4B-it-GGUF` (BF16) is available locally for the required live turns.
 - **Unverified packaging:** full native-window and extracted ZIP runs have not been rerun in the latest pass.
+- **Review verification:** formatting, UI checks, chat/thread tests, UI unit tests, and the resolved all-features dependency boundary check pass. UI unit tests required execution outside the filesystem sandbox for esbuild ancestor-directory access. Full workspace lint/tests and live desktop checks were not rerun. Local commits are ahead of the remote; the latest remote CI rerun was cancelled, and the preceding run failed at formatting.
 
 ## Team and worktrees
 
@@ -56,12 +57,4 @@ The upstream **Plugin API 0.16** rollout adds streaming tool progress output (`e
 
 ## Runvil gaps for the owner
 
-- `runvil-host` / `runvil-lua`: provide Lua-independent `UsageAnchor`, `estimate_tokens`, and `precheck` (so `runvil-lua` can be dropped), plus a public history compactor.
-- `runvil-host`: `selected_view` filters packs but still lists and reattaches all plugin handles; a failed run-begin stays cached on `PluginRun`; no per-server credential rotation on an existing `PluginSet`.
-- Cross-model replay: need a public projection retaining public tool exchanges plus provider/endpoint identity that detects a URL change behind an unchanged model ID.
-- `plugin-std`: `Read` reports an extra unshown line on a trailing LF; `Glob` and `ListDir` return formatted text instead of typed matches for links; `Read` loses structured failures (out-of-range offset, binary, PDF) on model calls so callers must never classify by output text; `Glob` is literal, case-sensitive, and byte-capped rather than cancellable fuzzy search.
-- Progressive tool discovery: discovery, invocation, and argument validation over rendered tools are private outside Host, and large tool catalogs can block inference; need standalone public APIs with no silent truncation.
-- `runvil-vfs` and `plugin-mcp-client`: need bounded directory enumeration, atomic no-follow file reads, and a public typed lookup for original MCP namespace and tool names.
-- `runvil-journal`: recheck independence from `runvil-engine` and `runvil-harness` before adopting it for durable recording.
-- `plugin-web`: confirm whether domain filtering constrains outbound requests or only returned results before promising a domain policy.
-- `plugin-rag` / `plugin-bashkit` (only if retained anywhere): `rag/clear` retains cumulative byte and mutation limits, and Bashkit model calls need typed failure envelopes.
+Upstream shortcomings are tracked in [runvil-gaps.md](runvil-gaps.md). Record the gap there and move to another unblocked, user-visible feature.

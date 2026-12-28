@@ -51,7 +51,7 @@ Migration from [current registration](../crates/assistant-plugins/src/plugins.rs
 
 Check the registered plugin identities in an integration test. With MCP disconnected and search credentials unavailable, verify that STD can still read an approved file and Web can still fetch a permitted public page. Check that only Web receives its search credentials.
 
-When a public service is missing, record the blocked user action and exact upstream gap in [the project handoff](../todo.md). Examples include typed search matches, reliable error classification, progressive tool resolution and history compaction. Do not copy private Runvil internals or classify an error by searching arbitrary file content for the word “Error”.
+When a public service is missing, record the blocked user action and exact upstream gap in [runvil-gaps.md](../runvil-gaps.md), leave the upstream fix to the owner, and move to another unblocked feature. Follow the Runvil shortcomings rule in [AGENTS.md](../AGENTS.md). Do not copy private Runvil internals or classify an error by searching arbitrary file content for the word “Error”.
 
 ## Make each thread independently recoverable
 

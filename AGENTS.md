@@ -46,9 +46,21 @@ This is the permanent design document. **Never edit it during project work.** Ke
 **Codex is the architectural, behavioral, and visual specification. Runvil provides the underlying services.** Check new or changed boundaries against `design/architecture.md` and Codex before building on them.
 
 - **Independent implementation:** reproduce Codex's responsibilities, state transitions, and observable behavior independently in Rust. Never depend on Codex crates, vendor Codex code, or require a Codex checkout to build, test, or run. Explain necessary differences with a concrete user or Runvil constraint and a test for the outcome.
-- **Runvil dependencies:** use Runvil crates for inference, plugin loading and execution, and supporting services. **Never use `runvil-engine` or `runvil-harness`**, including transitively (`runvil-engine-types` is a separate package). Inspect the resolved dependency graph. All other repositories are read-only. If Runvil lacks a required capability, record the blocked user action, crate, and gap in `todo.md` instead of forking, patching, or duplicating it here.
+- **Runvil dependencies:** use Runvil crates for inference, plugin loading and execution, and supporting services. **Never use `runvil-engine` or `runvil-harness`**, including transitively (`runvil-engine-types` is a separate package). Inspect the resolved dependency graph. All other repositories are read-only. Record upstream shortcomings in [runvil-gaps.md](runvil-gaps.md) under the rule below.
 - **Provider agnostic:** derive available behavior from the selected provider's capabilities via Runvil's abstractions. Keep provider-specific auth, wire formats, and model assumptions out of the shared harness and UI.
 - **Out of scope:** Dots (including ChatGPT Dots), ChatGPT Spaces, Pets, Codex Micro, Codex Skydive, and Sites. Skip them even when they appear in a reference.
+
+### Plugin ownership
+
+**Plugins are decentralized and self-contained. Each Plugin owns its behavior, permission policy, and enforcement. The Host provides generic mechanisms for integration and consent, independent of any Plugin's specifics.**
+
+If you find yourself writing code specific to a particular plugin, stop and re-evaluate. Apply this rule to Assistant's Host integration. Record missing upstream capabilities in [runvil-gaps.md](runvil-gaps.md) and move to another unblocked feature.
+
+### Runvil shortcomings and feature priority
+
+**Never build scaffolding, fallback mechanisms, duplicate services, or substantial architecture in Assistant to compensate for a shortcoming in Runvil Core, Host, or a plugin.** When implementation friction would require such a workaround beyond the Codex design specification, stop that feature's blocked portion. Record the user-visible action, affected crate or API, concrete evidence, and capability needed in [runvil-gaps.md](runvil-gaps.md). Leave the upstream fix to the owner and move directly to another unblocked feature. Do not wait for the gap to be fixed or expand Assistant's responsibilities to work around it.
+
+**Implement broadly. Prioritize major user-visible features and controls in the window.** Architectural cleanup should simplify delivery of those features. Minor details and speculative infrastructure must not displace broad feature coverage. Keep `todo.md` focused on the active story and next unblocked work, with links to relevant sidecar entries.
 
 ### Conversation lifecycle
 
