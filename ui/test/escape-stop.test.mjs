@@ -74,7 +74,8 @@ test("Escape stops just the active reply after other controls have dismissed", {
   await queue.getByText("Queue paused because you interrupted").waitFor();
   assert.equal(await editor.inputValue(), "Keep my draft");
   assert.equal(fixture.exchanges.length, 1);
-  assert.equal(await page.locator("#send").getAttribute("aria-keyshortcuts"), null);
+  assert.equal(await page.locator("#send").getAttribute("aria-keyshortcuts"), "Enter");
+  assert.equal(await page.locator("#send").getAttribute("aria-label"), "Send");
 
   await editor.press("Control+n");
   await chooseModel(page);

@@ -1,0 +1,169 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { build } from "esbuild";
+import { fileURLToPath } from "node:url";
+
+const fixtures = {
+  "./element": "export const element = id => globalThis.shortcutFixture.element(id);",
+  "./menus": "export const desktopMenus = (...args) => { globalThis.shortcutFixture.menu = args[4]; };",
+  "./chat-search": "export const chatSearch = () => () => globalThis.shortcutFixture.calls.push('search');",
+  "./command-palette": "export const commandPalette = () => () => globalThis.shortcutFixture.calls.push('commands');",
+};
+const { outputFiles } = await build({
+  entryPoints: [fileURLToPath(new URL("../src/shortcuts.ts", import.meta.url))],
+  bundle: true, platform: "node", format: "esm", write: false,
+  plugins: [{ name: "shortcut-boundaries", setup(builder) {
+    builder.onResolve({ filter: /^\.\// }, ({ path }) => fixtures[path] ? { path, namespace: "fixture" } : undefined);
+    builder.onLoad({ filter: /.*/, namespace: "fixture" }, ({ path }) => ({ contents: fixtures[path] }));
+  } }],
+});
+const { desktopShortcuts } = await import("data:text/javascript;base64," + Buffer.from(outputFiles[0].contents).toString("base64"));
+
+function fixture(t) {
+  const calls = [], elements = new Map(), listeners = [], captures = [];
+  class Element { disabled = false; focus() { calls.push("focus"); } closest() { return null; } }
+  class Select extends Element {}
+  const state = {
+    calls, modal: false, popover: false, activity: false, find: false, overlay: false,
+    element(id) { if (!elements.has(id)) elements.set(id, new Element()); return elements.get(id); },
+  };
+  const popup = { hidePopover() { state.popover = false; calls.push("hide-menu"); } };
+  globalThis.shortcutFixture = state;
+  for (const name of ["Element", "HTMLElement", "HTMLTextAreaElement", "HTMLDialogElement", "HTMLButtonElement", "HTMLInputElement"]) globalThis[name] = Element;
+  globalThis.HTMLSelectElement = Select;
+  globalThis.document = {
+    addEventListener(_name, listener) { listeners.push(listener); },
+    querySelector(selector) {
+      if (selector === ".app-menu:popover-open") return state.popover ? popup : null;
+      return state.modal || state.popover ? {} : null;
+    },
+    hasFocus: () => true,
+  };
+  globalThis.window = { addEventListener(_name, listener) { captures.push(listener); } };
+  t.after(() => {
+    for (const name of ["shortcutFixture", "document", "window", "Element", "HTMLElement", "HTMLTextAreaElement", "HTMLDialogElement", "HTMLButtonElement", "HTMLInputElement", "HTMLSelectElement"]) delete globalThis[name];
+  });
+  const record = name => () => { calls.push(name); };
+  const sidebar = {
+    dismissSidebar: record("dismiss-sidebar"), overlayOpen: () => state.overlay,
+    toggleSidebar: record("sidebar"), openFolder: record("folder"), toggleTheme: record("theme"),
+    moveInSidebar(previous) { calls.push(previous ? "previous" : "next"); },
+    currentActions: {
+      togglePin: record("pin"), rename: record("rename"), unread: () => false,
+      toggleUnread: record("unread"), remove: record("delete"),
+    },
+  };
+  desktopShortcuts({ active: {}, chats: [] }, sidebar, {
+    select: record("select"), settings: record("settings"),
+    turn: () => ({ stop: record("stop"), approval: {} }),
+    find: { open: record("find"), close: record("close-find"), isOpen: () => state.find },
+    viewer: {
+      searchTarget: () => ({}), search: record("files-search"), fullView: record("files-full"),
+      reopen: record("files-reopen"), toggle() { calls.push("files"); return true; },
+    },
+    moveMessage(next) { calls.push(next ? "next-message" : "previous-message"); return true; },
+    copyLastCode: async () => { calls.push("copy-code"); },
+    models: { recent: record("recent-models"), choose: record("model") },
+    editor: { attachPaste: () => false, undoQueuedEdit: () => false },
+    activity: { toggle: record("activity"), isOpen: () => state.activity },
+    zoom: { handleKey(event) {
+      if (!event.ctrlKey || event.altKey || event.metaKey || event.key !== "=") return false;
+      event.preventDefault(); calls.push("zoom"); return true;
+    } },
+  });
+  let now = 1000;
+  function key(code, overrides = {}) {
+    const event = {
+      key: code.startsWith("Key") ? code.slice(3).toLowerCase() : code, code,
+      ctrlKey: true, metaKey: false, altKey: false, shiftKey: false,
+      repeat: false, isComposing: false, defaultPrevented: false, target: null,
+      timeStamp: now += 1000, getModifierState: () => false,
+      preventDefault() { this.defaultPrevented = true; }, ...overrides,
+    };
+    for (const listener of [...captures, ...listeners]) listener(event);
+    return event;
+  }
+  return { state, calls, key };
+}
+
+test("advertised desktop gestures reach existing actions and discrete commands ignore repeats", t => {
+  const { calls, key } = fixture(t);
+  const gestures = [
+    ["KeyN", {}, ["select"]], ["KeyF", {}, ["dismiss-sidebar", "find"]],
+    ["KeyK", {}, ["search"]], ["KeyP", {}, ["files-search"]], ["KeyO", {}, ["folder"]],
+    ["KeyB", {}, ["sidebar"]], ["Comma", {}, ["settings"]],
+    ["KeyS", { shiftKey: true }, ["sidebar"]], ["KeyP", { shiftKey: true }, ["commands"]],
+    ["KeyF", { shiftKey: true }, ["files-full"]], ["KeyT", { shiftKey: true }, ["files-reopen"]],
+    ["KeyM", { shiftKey: true }, ["model"]], ["Semicolon", { shiftKey: true }, ["copy-code"]],
+    ["KeyU", { shiftKey: true }, ["unread"]], ["Delete", { shiftKey: true }, ["delete"]],
+    ["KeyR", { altKey: true }, ["rename"]], ["KeyP", { altKey: true }, ["pin"]],
+    ["KeyA", { altKey: true }, ["select"]],
+    ["KeyU", { altKey: true }, ["activity"]], ["KeyB", { altKey: true }, ["files"]],
+    ["KeyM", { ctrlKey: false, altKey: true }, ["recent-models"]],
+  ];
+  for (const [code, modifiers, expected] of gestures) {
+    calls.length = 0; key(code, modifiers);
+    assert.deepEqual(calls, expected, code + JSON.stringify(modifiers));
+    calls.length = 0; key(code, { ...modifiers, repeat: true });
+    assert.deepEqual(calls, [], "held " + code);
+  }
+  key("ArrowLeft", { altKey: true, repeat: true });
+  key("ArrowRight", { altKey: true, repeat: true });
+  assert.deepEqual(calls, ["previous", "next"]);
+});
+
+test("nested handling, composition, AltGraph and mixed primary modifiers own their events", t => {
+  const { calls, key } = fixture(t);
+  for (const modifiers of [{ defaultPrevented: true }, { isComposing: true }, { getModifierState: () => true }, { metaKey: true }]) {
+    for (const code of ["KeyN", "KeyP", "KeyR", "KeyU", "Equal"]) {
+      key(code, { ...modifiers, altKey: code === "KeyR" || code === "KeyU", key: code === "Equal" ? "=" : code });
+    }
+  }
+  assert.deepEqual(calls, []);
+});
+
+test("dialogs keep app commands local while zoom and Activity retain their explicit scope", t => {
+  const { state, calls, key } = fixture(t);
+  state.modal = true;
+  key("KeyN"); key("KeyF"); key("KeyU", { altKey: true });
+  assert.deepEqual(calls, []);
+  key("Equal", { key: "=" });
+  assert.deepEqual(calls, ["zoom"]);
+  calls.length = 0;
+  key("Equal", { key: "=", defaultPrevented: true });
+  assert.deepEqual(calls, []);
+  state.activity = true;
+  key("KeyU", { altKey: true });
+  assert.deepEqual(calls, ["activity"]);
+  state.modal = false; state.popover = true; calls.length = 0;
+  key("KeyN"); key("Equal", { key: "=" });
+  assert.deepEqual(calls, ["zoom", "hide-menu"]);
+});
+
+test("modified Escape leaves find/sidebar/turn intact and plain Escape chooses the current surface", t => {
+  const { state, calls, key } = fixture(t);
+  for (const field of ["find", "overlay"]) {
+    state[field] = true;
+    for (const modifier of ["ctrlKey", "altKey", "shiftKey", "metaKey"]) key("Escape", { ctrlKey: false, [modifier]: true });
+    assert.deepEqual(calls, []);
+    key("Escape", { ctrlKey: false });
+    assert.deepEqual(calls, field === "find" ? ["close-find"] : ["dismiss-sidebar", "focus"]);
+    calls.length = 0; state[field] = false;
+  }
+  key("Escape", { ctrlKey: false });
+  assert.deepEqual(calls, ["stop"]);
+});
+
+test("disabled controls and menu entries share action availability", t => {
+  const { state, calls, key } = fixture(t);
+  state.element("choose").disabled = true;
+  state.element("add-project").disabled = true;
+  assert.equal(key("KeyO").defaultPrevented, true);
+  assert.equal(key("KeyM", { shiftKey: true }).defaultPrevented, true);
+  assert.deepEqual(calls, []);
+  assert.equal(state.menu.canOpenFolder(), false);
+  state.element("add-project").disabled = false;
+  assert.equal(state.menu.canOpenFolder(), true);
+  state.menu.files(); state.menu.fullView(); state.menu.activity();
+  assert.deepEqual(calls, ["files", "files-full", "activity"]);
+});

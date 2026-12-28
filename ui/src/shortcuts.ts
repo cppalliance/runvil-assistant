@@ -76,6 +76,10 @@ export function desktopShortcuts(
       chatId: () => workspace.active?.id,
       create, search, find: openFind, searchFiles: viewer.search,
       openFolder: sidebar.openFolder,
+      canOpenFolder: () => !openProject.disabled,
+      files: () => { viewer.toggle(); },
+      fullView: viewer.fullView,
+      activity: actions.activity.toggle,
       sidebar: sidebar.toggleSidebar,
       toggleTheme: sidebar.toggleTheme,
       settings: actions.settings,
@@ -97,26 +101,29 @@ export function desktopShortcuts(
   }, true);
 
   document.addEventListener("keydown", event => {
+    if (event.defaultPrevented || event.isComposing || event.getModifierState("AltGraph")
+      || (event.ctrlKey && event.metaKey)) return;
     if (actions.zoom.handleKey(event)) {
       document.querySelector<HTMLElement>(".app-menu:popover-open")?.hidePopover();
       return;
     }
-    if (!event.isComposing && (event.ctrlKey || event.metaKey) && event.altKey && !event.shiftKey
-      && event.code === "KeyU" && !event.getModifierState("AltGraph")
+    if ((event.ctrlKey || event.metaKey) && event.altKey && !event.shiftKey
+      && event.code === "KeyU"
       && (!document.querySelector("dialog[open], :popover-open") || actions.activity.isOpen())) {
       event.preventDefault();
       if (!event.repeat) actions.activity.toggle();
       return;
     }
-    if (document.querySelector("dialog[open], :popover-open") || event.isComposing) return;
+    if (document.querySelector("dialog[open], :popover-open")) return;
     const primary = event.ctrlKey || event.metaKey;
+    const plainEscape = event.key === "Escape" && !primary && !event.shiftKey && !event.altKey;
     const { active } = workspace;
     function once(run: () => void) {
       event.preventDefault();
       if (!event.repeat) run();
     }
 
-    if (event.key === "Escape" && find.isOpen()) {
+    if (plainEscape && find.isOpen()) {
       event.preventDefault();
       find.close();
       return;
@@ -124,9 +131,9 @@ export function desktopShortcuts(
     if (primary && event.altKey && !event.shiftKey) {
       const previous = event.code === "BracketLeft" || event.code === "ArrowLeft";
       const next = event.code === "BracketRight" || event.code === "ArrowRight";
-      if (event.code === "KeyB" && !event.getModifierState("AltGraph")) {
+      if (event.code === "KeyB") {
         if (!event.repeat && viewer.toggle()) event.preventDefault();
-      } else if (event.code === "KeyP" && active && !event.getModifierState("AltGraph")) {
+      } else if (event.code === "KeyP" && active) {
         once(currentActions.togglePin);
       } else if (event.code === "KeyR" && active) {
         once(currentActions.rename);
@@ -135,19 +142,15 @@ export function desktopShortcuts(
         sidebar.moveInSidebar(previous);
       } else if (event.code === "KeyA") {
         const chat = actions.turn()?.approval;
-        if (chat) {
-          event.preventDefault();
-          select(chat);
-        }
+        if (chat) once(() => { select(chat); });
       }
       return;
     }
-    if (event.key === "Escape") {
+    if (plainEscape) {
       if (sidebar.overlayOpen()) {
         sidebar.dismissSidebar();
         prompt.focus();
-      } else if (!primary && !event.shiftKey && !event.altKey && !event.defaultPrevented
-        && event.timeStamp >= ignoreStopUntil && document.hasFocus()) {
+      } else if (event.timeStamp >= ignoreStopUntil && document.hasFocus()) {
         const stop = actions.turn()?.stop;
         if (stop) {
           event.preventDefault();
@@ -159,7 +162,7 @@ export function desktopShortcuts(
     if (event.altKey) {
       if (primary || event.shiftKey) return;
       if (event.code === "KeyM") once(actions.models.recent);
-      else if (!event.defaultPrevented && (event.key === "ArrowUp" || event.key === "ArrowDown")
+      else if ((event.key === "ArrowUp" || event.key === "ArrowDown")
         && !(event.target instanceof HTMLSelectElement) && !find.isOpen()
         && actions.moveMessage(event.key === "ArrowDown")) event.preventDefault();
       return;
@@ -174,7 +177,7 @@ export function desktopShortcuts(
           once(commands);
           break;
         case "KeyM":
-          if (event.ctrlKey && !event.metaKey) once(actions.models.choose);
+          if (event.ctrlKey) once(() => { if (!chooseModel.disabled) actions.models.choose(); });
           break;
         case "Semicolon":
           once(() => { void actions.copyLastCode(); });
@@ -195,18 +198,11 @@ export function desktopShortcuts(
       return;
     }
     if (event.code === "Comma") once(actions.settings);
-    else if (event.code === "KeyF") {
-      event.preventDefault();
-      openFind();
-    } else if (event.code === "KeyP") once(viewer.search);
-    else if (event.code === "KeyO") once(sidebar.openFolder);
-    else if (event.code === "KeyK") {
-      event.preventDefault();
-      search();
-    } else if (event.code === "KeyB") once(sidebar.toggleSidebar);
-    else if (event.key.toLowerCase() === "n") {
-      event.preventDefault();
-      create();
-    }
+    else if (event.code === "KeyF") once(openFind);
+    else if (event.code === "KeyP") once(viewer.search);
+    else if (event.code === "KeyO") once(() => { if (!openProject.disabled) sidebar.openFolder(); });
+    else if (event.code === "KeyK") once(search);
+    else if (event.code === "KeyB") once(sidebar.toggleSidebar);
+    else if (event.code === "KeyN") once(create);
   });
 }

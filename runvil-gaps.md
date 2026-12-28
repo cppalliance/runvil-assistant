@@ -39,6 +39,18 @@ User action: grant a writable project while using a portable Assistant installat
 
 Needed upstream: plugin-owned validation or enforcement protecting the helper and required trusted launch files from writes through the granted workspace, with a clear failure before launch. Assistant can package the upstream helper; it must not recreate terminal-specific sandbox checks.
 
+## Project changes review
+
+User action: open Review, see the selected project's changed files, and select a diff without asking the model. The [Git plugin repository](../runvil-plugin-git/README.md) is reserved and unimplemented. Current Host public services expose plugin execution, VFS and model/configuration services, but no repository status or diff operation. Assistant's project listing and preview can render a supplied `.diff` or `.patch`; that is not repository review.
+
+Needed upstream: a bounded read-only repository service with typed changed-file identities and selected diffs, explicit staged/unstaged/baseline semantics, cancellation, and unsupported/binary/error outcomes. Do not create Assistant Git CLI wrappers to replace it.
+
+## Local Skills discovery
+
+User action: open Skills, browse available local skills, and select one for a draft. Current Core `PluginSet` exposes installed plugins, packs and tool catalogs, not local skill roots, metadata or a skill-loading operation. MCP server prompts are a separate capability and do not discover local skills. Assistant has no existing local skill service.
+
+Needed upstream: generic discovery/read operations that own skill roots, identity, metadata, load errors and referenced-resource access. Assistant can then present and select those results. Do not invent skill execution machinery or scan another product's private stores. An installed-plugin browser can use current plugin catalogs independently.
+
 ## Resolved observations
 
 - Journal independence is available at Core `01cd9576851a4ae872fa84803e52543df872b197`, already pinned by Assistant. `runvil-journal` depends on `journal-storage` and storage/runtime libraries, without `runvil-harness` or `runvil-engine`. The separate `runvil-harness-journal` retains the harness dependency and prompt replay format; it is not the Assistant dependency. Confirmed with the resolved normal dependency tree and both manifests.

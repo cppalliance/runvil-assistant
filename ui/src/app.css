@@ -495,6 +495,9 @@
   #sections-menu [aria-checked="true"]::after { content: "✓"; }
 
   .app-menu {
+    max-block-size: calc(100dvh - var(--menu-top, 40px) - 8px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
     width: min(256px, 90vw);
     color: var(--ink);
   }

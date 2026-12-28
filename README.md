@@ -32,14 +32,14 @@ Settings use the existing local draft file and survive restart. If saving
 fails, your choices stay applied in this window; use **Retry saving** after
 restoring storage before closing. Opening Settings preserves your draft.
 
-Use **View → Zoom in / Zoom out**, or **Ctrl++ / Ctrl+-**, to scale the
-whole window from 50% to 200%. **Ctrl+=** and the numeric keypad work too.
+Use **View → Zoom in / Zoom out**, or **Ctrl+= / Ctrl+-**, to scale the
+whole window from 50% to 200%. **Ctrl++** and the numeric keypad work too.
 **Reset zoom** or **Ctrl+0** returns to 100%. The View menu shows the last
 successfully applied scale. A failed change offers **Retry** and **Reset**.
 Zoom resets when the window reloads or the app restarts. Inside the image
 dialog, these shortcuts keep controlling the image instead.
 
-Use **Edit → Find** or **Ctrl+F** to search visible text in this chat.
+Use **Edit → Find** or **Ctrl+F** to search text in the current chat or file preview.
 Expand a command first to include its output. Use Enter or Shift+Enter
 to cycle through matches, including matches in code blocks. Escape returns
 to your draft. Find highlights up to 1,000 matches.
@@ -289,6 +289,9 @@ Choose **View** to switch between the dark and light themes. The local
 profile keeps your theme and sidebar section choices even if you have
 no drafts. **Help → Keyboard Shortcuts** or **Ctrl+/** lists common actions.
 Press Alt with F, E, V or H to open a menu and use the arrows to navigate.
+Home and End select the first and last available commands; Escape returns
+focus without stopping a reply. View also provides Files, Files full view
+and Activity, using the same actions as their keyboard shortcuts.
 On Windows the top bar also moves, minimizes, maximizes and closes the
 window. These controls remain available while the chat reconnects.
 
