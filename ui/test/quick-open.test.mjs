@@ -69,6 +69,9 @@ test("quick open reuses the filename filter without disturbing preview or draft 
   await page.keyboard.press("Control+p");
   await filter.press("Escape");
   await filter.press("Escape");
+  await panel.getByRole("heading", { name: "First preview" }).waitFor();
+  assert.equal(await panel.getByRole("tab", { name: "first.md", exact: true }).getAttribute("aria-selected"), "true");
+  await panel.getByRole("button", { name: "Close tab", exact: true }).click();
   await panel.waitFor({ state: "hidden" });
   assert.equal(await prompt.inputValue(), "Keep my draft");
   assert.equal(fixture.exchanges.length, 0);

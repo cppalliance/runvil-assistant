@@ -4,6 +4,7 @@ import type { findInView } from "./find";
 import { goToLine } from "./go-to-line";
 import { projectBrowser, type ProjectWorkspace } from "./project-browser";
 import { referencePath } from "./project-reference";
+import { fileTabs } from "./file-tabs";
 import { filePaneResize } from "./file-pane-resize";
 
 // A text attachment always opens the exact snapshot shown on its chip.
@@ -11,6 +12,7 @@ import { filePaneResize } from "./file-pane-resize";
 type ProjectPanel = ProjectWorkspace & FileSharing;
 type ViewerChat = { richPreview?: boolean; project: string | null; body: HTMLElement };
 type CurrentChat = () => ViewerChat | undefined;
+type ClosedTab = { kind: "snapshot"; file: WeakRef<Snapshot> } | { kind: "project"; project: string; path: string };
 const snapshots = new WeakMap<HTMLButtonElement, Snapshot>();
 
 export function openFileButton(file: Snapshot): HTMLButtonElement {
@@ -39,6 +41,7 @@ export function fileViewer(
   fullView: () => void;
   search: () => void;
 } {
+  const strip = panel.querySelector<HTMLElement>("#file-tabs");
   const full = panel.querySelector<HTMLButtonElement>("#files-full-view");
   const title = panel.querySelector("h2");
   const close = panel.querySelector<HTMLButtonElement>(".close");
@@ -55,7 +58,7 @@ export function fileViewer(
   const trigger = document.getElementById("toggle-panel");
   const prompt = document.querySelector<HTMLTextAreaElement>("#prompt");
   const mentions = prompt && draftMentions(prompt);
-  if (!full || !title || !close || !source || !preview || !imagePanel || !empty || !openProject || !placeholder || !previewPane || !tree || !main || !sidebar || !trigger) throw new Error("Missing file viewer");
+  if (!strip || !full || !title || !close || !source || !preview || !imagePanel || !empty || !openProject || !placeholder || !previewPane || !tree || !main || !sidebar || !trigger) throw new Error("Missing file viewer");
   const resize = filePaneResize(panel);
   const clearLine = goToLine(panel, source, find);
   const clearView = () => {
@@ -81,11 +84,11 @@ export function fileViewer(
   function link(button: HTMLButtonElement) {
     unlink();
     owner = returnTo = button;
+    button.setAttribute("aria-expanded", String(!panel.hidden));
   }
-  // Tree selection and Reveal transfer ownership to Files. Keep the original link
-  // only for Escape, so editing the draft cannot dismiss a different file.
   const browser = projectBrowser(panel, title, workspace, {
     showFile, content, onBrowse: unlink,
+    open: (project, path) => { tabs.open({ kind: "project", project, path }); },
     showImage(image) {
       showFile();
       imagePanel.append(image);
@@ -112,7 +115,7 @@ export function fileViewer(
   const overlay = matchMedia("(width < 940px)");
   // Selection changes rebuild all draft chips. Match the original snapshot,
   // never a filename or path. History must not keep removed files alive.
-  const closed = new WeakMap<ViewerChat, WeakRef<Snapshot>[]>();
+  const closed = new WeakMap<ViewerChat, ClosedTab[]>();
 
   const layout = () => {
     resize.sync();
@@ -134,23 +137,37 @@ export function fileViewer(
     full.ariaLabel = full.title = enabled ? "Exit full view" : "Enter full view";
     full.ariaPressed = String(enabled);
   };
-  const closeTab = (restore: boolean) => {
+  const closeView = (restore: boolean) => {
+    tabs.clear();
     setFull(false);
     browser.release();
     showFile();
     title.textContent = "";
-    const current = chat();
-    const file = owner && snapshots.get(owner);
-    if (restore && current && file) {
-      const history = closed.get(current) ?? [];
-      history.push(new WeakRef(file));
-      closed.set(current, history.slice(-25));
-    }
     unlink();
     display(false);
     if (restore) returnTo.focus({ preventScroll: true });
     returnTo = trigger;
   };
+  const tabs = fileTabs(strip, {
+    activate(tab) {
+      unlink();
+      if (tab.kind === "project") browser.start(tab.project, tab.path);
+      else {
+        const id = project();
+        if (id) browser.start(id); else browser.release();
+        link(tab.owner); title.textContent = tab.file.name; showFile(tab.file);
+      }
+      display(true); focusFile();
+    },
+    closed(tab) {
+      const current = chat();
+      if (!current) return;
+      const history = closed.get(current) ?? [];
+      history.push(tab.kind === "snapshot" ? { kind: "snapshot", file: new WeakRef(tab.file) } : tab);
+      closed.set(current, history.slice(-25));
+    },
+    empty: () => { closeView(true); },
+  });
   // Temporarily hiding a tab keeps its DOM, including the scroll offsets.
   const collapse = () => {
     const restore = panel.contains(document.activeElement);
@@ -183,7 +200,7 @@ export function fileViewer(
   };
   full.onclick = fullView;
   trigger.onclick = toggle;
-  close.onclick = () => { closeTab(true); };
+  close.onclick = () => { tabs.close(); };
   panel.onkeydown = event => {
     if (event.isComposing || event.defaultPrevented || panel.querySelector(":popover-open")) return;
     const shortcut = event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey
@@ -191,21 +208,12 @@ export function fileViewer(
     if (!shortcut && (event.key !== "Escape" || find.inFile())) return;
     event.preventDefault();
     event.stopPropagation();
-    if (!event.repeat) closeTab(true);
+    if (!event.repeat) tabs.close();
   };
   const openTab = (button: HTMLButtonElement) => {
     const file = snapshots.get(button);
     if (!file) return;
-    if (owner !== button) {
-      const id = project();
-      if (id) browser.start(id);
-      else browser.release();
-      link(button);
-      title.textContent = file.name;
-      display(true);
-      showFile(file);
-    } else if (panel.hidden) display(true);
-    focusFile();
+    tabs.open({ kind: "snapshot", file, owner: button });
   };
   document.addEventListener("click", event => {
     if (!(event.target instanceof Element)) return;
@@ -220,15 +228,10 @@ export function fileViewer(
     const id = project();
     const current = chat();
     if (!id || current?.project !== id || (!current.body.contains(button) && !mentions?.owns(button))) return;
-    if (browser.active() !== id) browser.release();
-    link(button);
-    browser.start(id, path);
-    display(true);
-    focusFile();
+    returnTo = button;
+    tabs.open({ kind: "project", project: id, path });
   });
 
-  // Dropping a file, sending a draft and changing chats all detach the
-  // original control. Release the viewer's copy at the same time.
   return {
     toggle, fullView,
     search() {
@@ -245,7 +248,12 @@ export function fileViewer(
       if (!history?.length) return;
       const buttons = Array.from(main.querySelectorAll<HTMLButtonElement>(".open-file"));
       while (history.length) {
-        const file = history.pop()?.deref();
+        const previous = history.pop();
+        if (previous?.kind === "project") {
+          if (previous.project !== project()) continue;
+          tabs.open(previous); break;
+        }
+        const file = previous?.file.deref();
         if (!file || (owner && snapshots.get(owner) === file && !panel.hidden)) continue;
         const button = buttons.find(item => snapshots.get(item) === file);
         if (button) {
@@ -258,14 +266,23 @@ export function fileViewer(
       const current = chat();
       mentions?.sync(current?.project ? current : undefined);
       if (!returnTo.isConnected) returnTo = trigger;
-      if ((owner && !owner.isConnected) || (browser.active() && browser.active() !== project())) closeTab(false);
+      if (browser.active() && browser.active() !== project()) closeView(false);
+      const buttons = Array.from(main.querySelectorAll<HTMLButtonElement>(".open-file"));
+      tabs.retain(tab => {
+        if (tab.kind === "project") return tab.project === project();
+        const button = buttons.find(item => snapshots.get(item) === tab.file);
+        if (!button) return false;
+        tab.owner = button;
+        if (tabs.current() === tab && owner !== button) link(button);
+        return true;
+      });
       const id = project();
       if (!empty.hidden && id) {
         browser.start(id);
         if (!panel.hidden) { layout(); focusFile(); }
       }
     },
-    leaveProject() { if (browser.active()) closeTab(false); },
+    leaveProject() { if (browser.active() || tabs.current()) closeView(false); },
     revealChat() { if (main.inert) collapse(); },
     searchTarget: () => !panel.hidden && empty.hidden && imagePanel.hidden && content().checkVisibility()
       && previewFocused && (focused || main.inert) ? content() : undefined,

@@ -3,6 +3,8 @@
 @import url("./project-tree.css");
 @import url("./file-pane-resize.css");
 @import url("./files-full-view.css");
+@import url("./files-tabs.css");
+@import url("./window-zoom.css");
 @import url("./mcp.css");
 @import url("./plugin-picker.css");
 @import url("./copy-turn.css");
@@ -1038,12 +1040,12 @@
     display: grid;
     min-width: 0;
     min-height: 0;
-    grid-template-rows: 44px minmax(0, 1fr);
+    grid-template-rows: var(--files-header-rows, 44px) minmax(0, 1fr);
     grid-template-columns: minmax(0, 1fr);
   }
 
   #file-preview-pane:has(#find:not([hidden])) {
-    grid-template-rows: 44px auto minmax(0, 1fr);
+    grid-template-rows: var(--files-header-rows, 44px) auto minmax(0, 1fr);
   }
 
   #file-viewer #find:not([hidden]) {

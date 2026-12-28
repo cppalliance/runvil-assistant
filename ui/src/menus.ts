@@ -1,4 +1,6 @@
-type Item = { label: string; keys?: string; run: () => void };
+import type { WindowZoom } from "./window-zoom";
+
+type Item = { label: string; keys?: string; run?: () => void };
 
 type Section = { label: string; items: () => Item[] };
 
@@ -91,6 +93,7 @@ export function desktopMenus(
     toggleTheme: () => void;
     settings: () => void;
     commands: () => void;
+    zoom: WindowZoom;
   },
 ): void {
   const root = document.documentElement;
@@ -111,6 +114,10 @@ export function desktopMenus(
       { label: "Command palette…", keys: "Ctrl+Shift+P", run: actions.commands },
       { label: "Toggle sidebar", keys: "Ctrl+B", run: actions.sidebar },
       { label: "Search chats", keys: "Ctrl+K", run: actions.search },
+      { label: "Window zoom: " + (actions.zoom.percent === null ? "unavailable" : String(actions.zoom.percent) + "%") },
+      { label: "Zoom in", keys: "Ctrl++", run: actions.zoom.canIncrease ? () => { actions.zoom.step(1); } : undefined },
+      { label: "Zoom out", keys: "Ctrl+-", run: actions.zoom.canDecrease ? () => { actions.zoom.step(-1); } : undefined },
+      { label: "Reset zoom", keys: "Ctrl+0", run: actions.zoom.reset },
       {
         label: root.dataset.theme === "light" ? "Dark theme" : "Light theme",
         run: actions.toggleTheme,
@@ -149,6 +156,21 @@ export function desktopMenus(
     return button;
   });
   host.after(popup);
+  actions.zoom.onChange(() => {
+    if (sections[current]?.label !== "View" || !popup.matches(":popover-open")) return;
+    const items = popup.querySelectorAll<HTMLButtonElement>("button");
+    sections[current]?.items().forEach((action, index) => {
+      const item = items[index];
+      if (!item) return;
+      item.disabled = !action.run;
+      item.setAttribute("aria-label", action.label);
+      if (!action.keys) item.textContent = action.label;
+      item.onclick = () => {
+        popup.hidePopover();
+        action.run?.();
+      };
+    });
+  });
   function open(index: number) {
     const section = sections[index];
     const trigger = triggers[index];
@@ -162,6 +184,7 @@ export function desktopMenus(
       item.setAttribute("role", "menuitem");
       item.setAttribute("aria-label", action.label);
       item.textContent = action.label;
+      item.disabled = !action.run;
       if (action.keys) {
         const hint = document.createElement("kbd");
         hint.textContent = action.keys;
@@ -169,7 +192,7 @@ export function desktopMenus(
       }
       item.onclick = () => {
         popup.hidePopover();
-        action.run();
+        action.run?.();
       };
       return item;
     }));
@@ -185,7 +208,7 @@ export function desktopMenus(
     current = -1;
   };
   popup.onkeydown = event => {
-    const items = Array.from(popup.querySelectorAll("button"));
+    const items = Array.from(popup.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));
     const index = items.findIndex(item => item === document.activeElement);
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();

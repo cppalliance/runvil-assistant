@@ -39,6 +39,11 @@
         </button>
       </div>
     </header>
+    <div id="window-zoom-notice" hidden>
+      <span role="status">Couldn’t change zoom. Try again.</span>
+      <button type="button" data-zoom-retry aria-label="Retry zoom">Retry</button>
+      <button type="button" data-zoom-reset aria-label="Reset window zoom">Reset</button>
+    </div>
     <nav id="sidebar" aria-label="Chats">
       <div id="brand">
         <strong>Runvil</strong>
@@ -306,6 +311,7 @@
     <aside id="file-viewer" aria-labelledby="file-title" hidden>
       <div id="files-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="file-viewer" aria-label="Resize Files panel"></div>
       <section id="file-preview-pane" aria-labelledby="file-title">
+        <div id="file-tabs" role="tablist" aria-label="Open files" hidden></div>
         <div class="file-bar">
           <h2 id="file-title"></h2>
           <span role="status"></span>
@@ -448,6 +454,8 @@
           <dt>Add selection to chat</dt><dd><kbd>Ctrl+1</kbd></dd>
           <dt>Copy last code block</dt><dd><kbd>Ctrl+Shift+;</kbd></dd>
           <dt>Toggle sidebar</dt><dd><kbd>Ctrl+B</kbd></dd>
+          <dt>Window zoom in / out</dt><dd><kbd>Ctrl++</kbd> / <kbd>Ctrl+-</kbd></dd>
+          <dt>Reset window zoom</dt><dd><kbd>Ctrl+0</kbd></dd>
           <dt>Files (show/hide, keeps view)</dt><dd><kbd>Ctrl+Alt+B</kbd></dd>
           <dt>Files full view</dt><dd><kbd>Ctrl+Shift+F</kbd></dd>
           <dt>Search project files</dt><dd><kbd>Ctrl+P</kbd></dd>

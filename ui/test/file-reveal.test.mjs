@@ -146,6 +146,12 @@ test("reveal only the open project file from a mention, filtered result or appro
   assert.equal(await panel.getByRole("treeitem", { selected: true }).count(), 0);
   assert.deepEqual(previews, [notes, notes, notes, guide, guide, "/project/moved/notes.txt"]);
   await page.keyboard.press("Escape");
+  await panel.getByRole("heading", { name: "Guide", exact: true }).waitFor();
+  assert.equal(await panel.getByRole("tab", { name: "guide.md", exact: true }).getAttribute("aria-selected"), "true");
+  await panel.getByRole("button", { name: "Close tab", exact: true }).click();
+  await panel.getByText("Local preview", { exact: true }).waitFor();
+  await panel.getByRole("button", { name: "Close tab", exact: true }).click();
+  await panel.waitFor({ state: "hidden" });
   assert.ok(await focused(read));
   assert.equal(await prompt.inputValue(), "Keep this draft");
   assert.equal(fixture.exchanges.length, 2);

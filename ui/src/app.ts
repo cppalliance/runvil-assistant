@@ -19,6 +19,7 @@ import { referenceMenu } from "./reference-menu";
 import { desktopShortcuts } from "./shortcuts";
 import { markUnread } from "./sidebar";
 import { titlebar } from "./titlebar";
+import { windowZoom } from "./window-zoom";
 import { turnController } from "./turn-controller";
 import { rememberChat, rememberProject } from "./turn-recovery";
 
@@ -27,6 +28,7 @@ const prompt = element("prompt", HTMLTextAreaElement);
 const retry = element("retry", HTMLButtonElement);
 const status = element("connection", HTMLElement);
 const approvalMode = element("approval-mode", HTMLElement);
+const zoom = windowZoom(element("window-zoom-notice", HTMLElement));
 let offlineLabel = "Connecting…";
 
 void titlebar(element("window-controls", HTMLElement)).catch(() => {
@@ -273,7 +275,7 @@ retry.onclick = () => {
 
 desktopShortcuts(workspace, list.shortcuts, {
   select, find, viewer: files.viewer,
-  activity, settings: preferences.open,
+  activity, settings: preferences.open, zoom,
   moveMessage: messages.move,
   copyLastCode: clipboard.lastCode,
   models: { recent: models.openRecent, choose: models.open },

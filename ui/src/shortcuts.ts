@@ -6,6 +6,7 @@ import type { findInView } from "./find";
 import { desktopMenus } from "./menus";
 import { chatSearch } from "./chat-search";
 import { commandPalette } from "./command-palette";
+import type { WindowZoom } from "./window-zoom";
 
 type Actions = {
   select: (chat?: Chat) => void;
@@ -18,6 +19,7 @@ type Actions = {
   editor: { attachPaste: (text: string) => boolean; undoQueuedEdit: () => boolean };
   activity: { toggle: () => void; isOpen: () => boolean };
   settings: () => void;
+  zoom: WindowZoom;
 };
 
 export function desktopShortcuts(
@@ -78,6 +80,7 @@ export function desktopShortcuts(
       toggleTheme: sidebar.toggleTheme,
       settings: actions.settings,
       commands,
+      zoom: actions.zoom,
     },
   );
 
@@ -94,6 +97,10 @@ export function desktopShortcuts(
   }, true);
 
   document.addEventListener("keydown", event => {
+    if (actions.zoom.handleKey(event)) {
+      document.querySelector<HTMLElement>(".app-menu:popover-open")?.hidePopover();
+      return;
+    }
     if (!event.isComposing && (event.ctrlKey || event.metaKey) && event.altKey && !event.shiftKey
       && event.code === "KeyU" && !event.getModifierState("AltGraph")
       && (!document.querySelector("dialog[open], :popover-open") || actions.activity.isOpen())) {

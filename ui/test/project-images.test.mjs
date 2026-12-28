@@ -95,6 +95,9 @@ test("project PNG and JPEG previews fit locally and recover without changing dra
   await page.setViewportSize({ width: 390, height: 758 });
   await fitted(600, 1200);
   await panel.locator("#project-image").press("Escape");
+  await fitted(1600, 1000);
+  assert.equal(await image.getAttribute("alt"), "overview.png");
+  await panel.locator("#project-image").press("Escape");
   await panel.waitFor({ state: "hidden" });
   assert.ok(await files.evaluate(node => node === document.activeElement));
   await page.setViewportSize({ width: 1121, height: 758 });

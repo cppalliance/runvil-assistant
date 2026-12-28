@@ -128,6 +128,16 @@ palette and shortcuts invoke these same owners; no second picker, search
 index, file cache or persisted layout is introduced. The commands reference
 and installed bundle's full-view controls guide these interactions.
 
+File tabs own source identity, ordering and active selection while keeping
+one preview renderer. Project identity is project plus path; attachment
+identity is the supplied snapshot. Project activation rereads through the
+existing browser, whose request generation rejects obsolete results. Tabs
+retain no extra project bytes. Removed attachment owners release their tabs.
+The existing bounded per-chat close history retains project paths and weak
+snapshot references; reopening checks the current project or live snapshot.
+Codex's active-tab and close-last-tab bundle behavior informs this independent
+implementation, without its preview-tab promotion or persisted tab machinery.
+
 The installed Codex webview bundle provides the interaction reference: `417083.3999cadad0.js` composes preview then tree in a flex row; `262604.8fe60725b1.js` places the tree's resize handle on its left edge; `509236.1786ba97b3.js` separates closing a tab from collapsing the panel. Assistant retains its single-tab close behavior and window-local widths. It adapts reference starting widths (600 for the outer panel, 250 for the tree) to available chat/preview space. This is bundle evidence, not a claim of live interaction parity or a requirement to reproduce Codex's tab/state machinery.
 
 [Projects](sources/projects.md) determine where work runs. Codex `app-server-protocol/src/protocol/v2/thread.rs:98` accepts runtime roots and `core/src/session/turn_context.rs:338` materializes permissions against them. Assistant's [project storage](../crates/assistant-server/src/drafts.rs) currently registers one folder per project. Migrate each existing folder to the first primary root while retaining the project ID. Save membership, primary choice and revision together. Keep the thread's starting directory and checkout separate from the project's default. A primary change affects new chats. A removed root revokes future access even for older chats.
@@ -157,6 +167,15 @@ Check whether filtering constrains the outbound request or only returned results
 Record the effective mode, query, outcome and validated source links against the turn and call. Attach citations to the claims they support. Distinguish zero matches from failure and publication date from retrieval time. Require an explicit choice to change freshness guarantees. Restore citations from recorded evidence, never by repeating a search. Compare `app-server/tests/suite/v2/web_search.rs:176`.
 
 ### Commands, slash actions and preferences
+
+Window zoom uses the installed Tauri WebView API through one UI owner and
+the existing exact-origin Windows capability. Menus and shortcuts share
+confirmed scale, bounds, serialized latest-target changes and retry feedback.
+Image-dialog shortcuts keep their own precedence. Page load explicitly resets
+native scale, so UI state cannot silently disagree with a retained WebView
+zoom factor. This window-local control adds no saved preference or Runvil
+service. The commands reference guides its interaction; installed bundle
+inspection did not establish exact whole-app Codex zoom parity.
 
 Search chats reads submitted prompts and completed replies from the existing
 public transcript records, including records rebuilt by cold history. It adds

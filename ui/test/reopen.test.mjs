@@ -45,7 +45,11 @@ test("reopen closed files in reverse order without crossing chats or guessing fr
   assert.equal(await chip("second.txt").getAttribute("aria-expanded"), "false");
   await reopen();
   assert.equal(await text.textContent(), "one");
+  await panel.getByRole("button", { name: "Close second.txt", exact: true }).click();
+  assert.equal(await text.textContent(), "one");
+  assert.equal(await panel.getByRole("tab", { name: "first.txt", exact: true }).getAttribute("aria-selected"), "true");
   await close.click();
+  assert.ok(await panel.isHidden());
   assert.deepEqual(await editor.evaluate(node => [node.value, node.selectionStart, node.selectionEnd]),
     ["Review these notes", 1, 5]);
   await page.setViewportSize({ width: 390, height: 758 });

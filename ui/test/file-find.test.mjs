@@ -91,6 +91,9 @@ test("find in the visible file without changing the chat query or draft", {
   assert.deepEqual(await hit(), ["**this**"]);
   await panel.getByRole("button", { name: "Close tab" }).click();
   assert.deepEqual(await hit(), []);
+  assert.equal(await source.textContent(), text);
+  assert.equal(await panel.getByRole("tab", { name: "report.txt", exact: true }).getAttribute("aria-selected"), "true");
+  await panel.getByRole("button", { name: "Close tab" }).click();
   assert.ok(await panel.isHidden());
   await editor.press("Control+f");
   assert.equal(await chat.inputValue(), "session query");

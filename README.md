@@ -32,6 +32,13 @@ Settings use the existing local draft file and survive restart. If saving
 fails, your choices stay applied in this window; use **Retry saving** after
 restoring storage before closing. Opening Settings preserves your draft.
 
+Use **View → Zoom in / Zoom out**, or **Ctrl++ / Ctrl+-**, to scale the
+whole window from 50% to 200%. **Ctrl+=** and the numeric keypad work too.
+**Reset zoom** or **Ctrl+0** returns to 100%. The View menu shows the last
+successfully applied scale. A failed change offers **Retry** and **Reset**.
+Zoom resets when the window reloads or the app restarts. Inside the image
+dialog, these shortcuts keep controlling the image instead.
+
 Use **Edit → Find** or **Ctrl+F** to search visible text in this chat.
 Expand a command first to include its output. Use Enter or Shift+Enter
 to cycle through matches, including matches in code blocks. Escape returns
@@ -126,7 +133,7 @@ In a narrow window, Files fills the window while both panes remain available.
 Choose **Enter full view** in the preview header, or press **Ctrl+Shift+F**,
 to expand Files beside the sidebar. **Exit full view** restores the split
 width. The tree divider still works in full view. Hiding Files preserves
-the view; closing its tab resets it. Selecting a chat brings that chat back
+the view; closing its last tab resets it. Selecting a chat brings that chat back
 into view without answering or cancelling a pending approval.
 
 Press **Ctrl+P**, or choose **Search project files** from File or the command
@@ -138,7 +145,13 @@ first, then press **Ctrl+P** to search it.
 
 Expand a folder with **Right** or click it. Open a file with **Enter** or
 a click; the tree, expanded folders and filter remain available beside it.
-**Escape** closes the tab. Close the tab and reopen Files to refresh.
+Each opened file has a tab above the preview. Select a project tab to reread
+its current contents, including selecting it again after a read error.
+Opening the same project path selects its existing tab. Attachment tabs
+keep the original supplied snapshot, even when a project file has the same name.
+Close a tab with its **×**, **Ctrl+W**, or **Escape**. Closing the active tab
+selects its right neighbor, otherwise its left; closing the last hides Files.
+Hiding Files preserves the tabs. Changing chats or projects clears them.
 Browsing stays local. It adds nothing to the prompt and grants no model
 access. The tree can show folders with up to 1,000 entries. Names made
 entirely of whitespace are unavailable in Files and to project tools.
@@ -496,8 +509,9 @@ including Fit. **Ctrl+0** returns to Fit from any level.
 Click an attached text file in the composer or a sent message to open
 its original text on the right. In a narrow window the preview fills the
 chat area. Choose **Close tab**, or press **Ctrl+W** or **Ctrl+F4** while
-the file has focus. These shortcuts work with Find open and return you to
-the attachment. **Escape** closes Find first, then the preview.
+the file has focus. These shortcuts work with Find open. Another open tab
+becomes selected; closing the last returns you to the attachment.
+**Escape** closes Find first, then the active tab.
 The viewer uses the local copy. It never reads the file again or sends
 its contents to a provider. Changes made later by tools affect only the
 temporary workspace for that turn.
@@ -505,11 +519,12 @@ temporary workspace for that turn.
 With a file open, click the same panel icon in the conversation header
 or press **Ctrl+Alt+B** to hide it and return at the same reading position.
 On narrow screens, use the shortcut to get back to the chat. Closing the
-tab or removing the attachment clears the preview.
+tab or removing the attachment releases that tab and selects another if available.
 
 Use **Ctrl+Shift+T** to reopen the most recently closed file in this chat.
 Repeat to move back through up to 25 closures. A removed attachment is
 skipped even if you add a different file with the same name.
+Reopened project tabs reread the current file and require the same project.
 
 In **File viewer options**, choose **Word wrap** to fit long lines in
 the panel. Choose **Copy file contents** to copy the original text,

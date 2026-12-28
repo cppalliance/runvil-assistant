@@ -14,6 +14,7 @@ type View = {
   showImage: (image: HTMLImageElement) => void;
   content: () => HTMLElement;
   onBrowse: () => void;
+  open: (project: string, path: string) => void;
 };
 
 export function projectBrowser(panel: HTMLElement, title: HTMLElement, workspace: ProjectWorkspace, view: View): {
@@ -51,7 +52,7 @@ export function projectBrowser(panel: HTMLElement, title: HTMLElement, workspace
     tree.hidden = false;
     // The same tree, expanded folders, filter and scroll survive every preview.
     return browser ??= projectTree(
-      tree, path => files.list(id, path), workspace.search(id), path => { view.onBrowse(); void open(id, path); },
+      tree, path => files.list(id, path), workspace.search(id), path => { view.open(id, path); },
       path => {
         if (!panel.hidden && !tree.hidden && id === workspace.project()) workspace.addToChat(path);
       },

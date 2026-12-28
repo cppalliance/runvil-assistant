@@ -1,0 +1,23 @@
+@layer shell {
+  [id="window-zoom-notice"] {
+    position: fixed;
+    z-index: 20;
+    inset-inline: 12px;
+    inset-block-end: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    inline-size: fit-content;
+    max-inline-size: calc(100% - 24px);
+    margin-inline: auto;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--panel);
+    box-shadow: 0 4px 18px #0003;
+  }
+
+  [id="window-zoom-notice"][hidden] { display: none; }
+  [id="window-zoom-notice"] button { border: 1px solid var(--line); }
+}
