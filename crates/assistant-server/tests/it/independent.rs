@@ -88,9 +88,14 @@ async fn same_turn_id_in_two_chats_replays_and_edits_independently() {
                 assert_eq!(event["restore"]["followUp"], format!("edited {thread}"));
             }
         }
-        for thread in ["b", "a"] {
-            assert_eq!(frame(&mut current).await, originals[thread]);
+        // Journal reads complete independently; only each chat's event order is fixed.
+        let mut replays = originals.clone();
+        for _ in 0..2 {
+            let event = frame(&mut current).await;
+            let thread = event["key"]["thread"].as_str().unwrap();
+            assert_eq!(replays.remove(thread).as_ref(), Some(&event));
         }
+        assert!(replays.is_empty());
         // Terminal delivery retains each independent writer; old window leases
         // cannot overwrite either one, and deleting A does not drop B's writer.
         remember(&mut current, &b, "new b").await;

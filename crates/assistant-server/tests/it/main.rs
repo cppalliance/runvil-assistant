@@ -3,6 +3,7 @@
 mod images;
 mod independent;
 mod persistence;
+mod plugin_details;
 mod plugins;
 
 use std::time::Duration;

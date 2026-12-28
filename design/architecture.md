@@ -44,6 +44,15 @@ The [current registration](../crates/assistant-plugins/src/plugins.rs) uses STD 
 
 ### Plugin lifetimes
 
+The Installed plugins browser reads static pack catalogs from those same
+installations through `PluginSet::pack_catalog`. It adds no attachment or run
+and does not discover remote tools. The browser and composer share one selection
+callback; inspecting a catalog never creates a chat or changes that selection.
+Inspection replies carry a fresh request ID and exact plugin identity. Closing
+or changing the view abandons its reply; synchronous catalog work keeps its
+existing worker permit until it finishes. Reject oversized complete details
+instead of presenting a truncated catalog as complete.
+
 The composer plugin chooser uses names and versions from the existing local and
 MCP installations. Drafts retain the user's nullable selection; sent and queued
 inputs capture it independently. As with model/effort, only unsent chats enter

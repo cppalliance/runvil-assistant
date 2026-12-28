@@ -74,6 +74,10 @@ pub(super) struct Installation {
 }
 
 impl Installation {
+    pub(super) fn plugin_set(&self) -> &PluginSet {
+        self.attached.plugin_set()
+    }
+
     pub(super) fn info(&self) -> Option<runvil_host::PluginInfo> {
         self.attached
             .plugin_set()

@@ -133,6 +133,55 @@ name: string,
  * Version reported by the installed plugin.
  */
 version: string, };
+export type PluginToolSummary = {
+/**
+ * Exact local tool name in this pack.
+ */
+name: string,
+/**
+ * Optional display title supplied by the plugin.
+ */
+title: string | null,
+/**
+ * Installed tool description, without schema or runtime resources.
+ */
+description: string, };
+export type PluginPackSummary = {
+/**
+ * Fully qualified accepted pack name.
+ */
+name: string,
+/**
+ * Installed pack description.
+ */
+description: string,
+/**
+ * Static catalog only; no remote discovery or model rendering.
+ */
+tools: Array<PluginToolSummary>, };
+export type PluginDetails = {
+/**
+ * Exact identity from the installed plugin list.
+ */
+name: string,
+/**
+ * Version supplied by the same installation.
+ */
+version: string,
+/**
+ * Accepted packs owned by this exact installed plugin.
+ */
+packs: Array<PluginPackSummary>, };
+export type PluginDetailsError = "notFound" | "unavailable" | "tooLarge";
+export type PluginDetailsResult = { "kind": "ready",
+/**
+ * The exact inspected plugin, including its identity.
+ */
+plugin: PluginDetails, } | { "kind": "failed",
+/**
+ * Typed reason suitable for local UI wording.
+ */
+error: PluginDetailsError, };
 export type Draft = {
 /**
  * Chat identity. Old saved drafts are assigned one at load.
@@ -310,7 +359,19 @@ events: Array<TurnEvent>,
  * Recorded elapsed time, zero if interrupted before timing was recorded.
  */
 elapsedMs: number, };
-export type Command = { "kind": "inspect",
+export type Command = { "kind": "inspectPlugin",
+/**
+ * Fresh UUID for this attempt; also used to cancel and correlate the result.
+ */
+id: string,
+/**
+ * Exact identity from Ready.plugins.
+ */
+name: string, } | { "kind": "cancelPluginInspection",
+/**
+ * Only this request may be canceled; a later request is unaffected.
+ */
+id: string, } | { "kind": "inspect",
 /**
  * Runvil model selector.
  */
@@ -462,7 +523,19 @@ text: string, } | { "kind": "image",
  * Data URL containing the original bytes, limited to 4 MiB before encoding.
  */
 data: string, };
-export type ServerEvent = { "kind": "history",
+export type ServerEvent = { "kind": "pluginDetails",
+/**
+ * UUID supplied by the requester.
+ */
+id: string,
+/**
+ * Exact requested plugin identity, including on failure.
+ */
+name: string,
+/**
+ * Complete bounded metadata or a typed failure.
+ */
+result: PluginDetailsResult, } | { "kind": "history",
 /**
  * Durable input and public facts.
  */

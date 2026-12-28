@@ -18,6 +18,8 @@ pub(super) struct Inbox {
     pub(super) catalog: assistant_chat::Catalog,
     listing: JoinSet<(String, Option<assistant_chat::ProviderModels>)>,
     inspection: JoinSet<Event>,
+    plugin_details: JoinSet<Event>,
+    plugin_request: Option<String>,
     servers: JoinSet<Event>,
     file_search: JoinSet<Event>,
     files: JoinSet<Event>,
@@ -47,6 +49,47 @@ fn preview_event(id: String, result: Result<assistant_chat::Preview, &'static st
     }
 }
 
+fn plugin_event(
+    id: String,
+    name: String,
+    details: Result<assistant_chat::PluginDetails, assistant_chat::PluginDetailsError>,
+) -> Event {
+    use assistant_protocol::{PluginDetailsError as Error, PluginDetailsResult as Result};
+    let result = match details {
+        Ok(plugin) => Result::Ready {
+            plugin: assistant_protocol::PluginDetails {
+                name: plugin.name,
+                version: plugin.version,
+                packs: plugin
+                    .packs
+                    .into_iter()
+                    .map(|pack| assistant_protocol::PluginPackSummary {
+                        name: pack.name,
+                        description: pack.description,
+                        tools: pack
+                            .tools
+                            .into_iter()
+                            .map(|tool| assistant_protocol::PluginToolSummary {
+                                name: tool.name,
+                                title: tool.title,
+                                description: tool.description,
+                            })
+                            .collect(),
+                    })
+                    .collect(),
+            },
+        },
+        Err(error) => Result::Failed {
+            error: match error {
+                assistant_chat::PluginDetailsError::NotFound => Error::NotFound,
+                assistant_chat::PluginDetailsError::Unavailable => Error::Unavailable,
+                assistant_chat::PluginDetailsError::TooLarge => Error::TooLarge,
+            },
+        },
+    };
+    Event::PluginDetails { id, name, result }
+}
+
 impl Inbox {
     pub(super) fn new(updates: Updates, catalog: assistant_chat::Catalog) -> Self {
         Self {
@@ -54,6 +97,8 @@ impl Inbox {
             catalog,
             listing: JoinSet::new(),
             inspection: JoinSet::new(),
+            plugin_details: JoinSet::new(),
+            plugin_request: None,
             servers: JoinSet::new(),
             file_search: JoinSet::new(),
             files: JoinSet::new(),
@@ -88,6 +133,15 @@ impl Inbox {
         self.listing.spawn(async move {
             let models = assistant_chat::list_models(provider).await.ok();
             (id, models)
+        });
+    }
+
+    fn inspect_plugin(&mut self, id: String, name: String) {
+        self.plugin_details = JoinSet::new();
+        self.plugin_request = Some(id.clone());
+        self.plugin_details.spawn(async move {
+            let details = assistant_chat::inspect_plugin(name.clone()).await;
+            plugin_event(id, name, details)
         });
     }
 
@@ -174,6 +228,10 @@ impl Inbox {
                     });
                     return Some(Incoming::Notify(Event::Catalog { id, models }));
                 }
+                Some(result) = self.plugin_details.join_next() => {
+                    self.plugin_request = None;
+                    return Some(Incoming::Notify(result.ok()?));
+                }
                 Some(result) = self.inspection.join_next() => return Some(Incoming::Notify(result.ok()?)),
                 Some(result) = self.servers.join_next() => return Some(Incoming::Notify(result.ok()?)),
                 Some(result) = self.file_search.join_next() => return Some(Incoming::Notify(result.ok()?)),
@@ -185,65 +243,91 @@ impl Inbox {
                 Message::Ping(_) | Message::Pong(_) => continue,
                 _ => return None,
             };
-            match serde_json::from_str(&text).ok()? {
-                Command::ListMcpServers { id } => {
-                    if id.is_empty() || id.len() > 64 {
-                        return None;
-                    }
-                    self.list_servers(id);
-                }
-                Command::FindFiles { id, project, query } => {
-                    if id.is_empty() || id.len() > 64 || project.len() > 128 || query.len() > 1024 {
-                        return None;
-                    }
-                    self.find_files(id, &project, query);
-                }
-                Command::CancelFindFiles => self.file_search = JoinSet::new(),
-                Command::ListFolder { id, project, path } => {
-                    if id.is_empty() || id.len() > 64 || project.len() > 128 {
-                        return None;
-                    }
-                    if let Some(reply) = self.list_folder(id, &project, path) {
-                        return Some(Incoming::Notify(reply));
-                    }
-                }
-                Command::PreviewFile { id, project, path } => {
-                    if id.is_empty() || id.len() > 64 || project.len() > 128 {
-                        return None;
-                    }
-                    if let Some(reply) = self.preview_file(id, &project, path) {
-                        return Some(Incoming::Notify(reply));
-                    }
-                }
-                Command::CancelFiles => self.files = JoinSet::new(),
-                Command::Inspect { model } => {
-                    if model.len() > 1024 {
-                        return None;
-                    }
-                    self.inspect(model);
-                }
-                Command::AddProject => {
-                    if self.picking.is_empty() {
-                        let pick = self.updates.pick.clone();
-                        self.picking.spawn_blocking(move || {
-                            pick().as_deref().map(crate::drafts::directory).transpose()
-                        });
-                    }
-                }
-                Command::Remember { drafts } => {
-                    if text.len() <= 768 * 1024 {
-                        self.updates.remember(drafts);
-                    }
-                }
-                Command::Browse { id, provider } => {
-                    if id.is_empty() || id.len() > 64 || provider.len() > 256 {
-                        return None;
-                    }
-                    self.browse(id, provider);
-                }
-                Command::CancelBrowse => self.listing = JoinSet::new(),
-                command => return Some(Incoming::Command(command)),
+            if let Some(incoming) = self
+                .dispatch(serde_json::from_str(&text).ok()?, text.len())
+                .ok()?
+            {
+                return Some(incoming);
             }
         }
+    }
+
+    // Invalid commands close the socket; handled requests keep receiving independently.
+    fn dispatch(&mut self, command: Command, bytes: usize) -> Result<Option<Incoming>, ()> {
+        match command {
+            Command::InspectPlugin { id, name } => {
+                if uuid::Uuid::parse_str(&id).is_err() || name.is_empty() || name.len() > 256 {
+                    return Err(());
+                }
+                self.inspect_plugin(id, name);
+            }
+            Command::CancelPluginInspection { id } => {
+                if uuid::Uuid::parse_str(&id).is_err() {
+                    return Err(());
+                }
+                if self.plugin_request.as_ref() == Some(&id) {
+                    self.plugin_details = JoinSet::new();
+                    self.plugin_request = None;
+                }
+            }
+            Command::ListMcpServers { id } => {
+                if id.is_empty() || id.len() > 64 {
+                    return Err(());
+                }
+                self.list_servers(id);
+            }
+            Command::FindFiles { id, project, query } => {
+                if id.is_empty() || id.len() > 64 || project.len() > 128 || query.len() > 1024 {
+                    return Err(());
+                }
+                self.find_files(id, &project, query);
+            }
+            Command::CancelFindFiles => self.file_search = JoinSet::new(),
+            Command::ListFolder { id, project, path } => {
+                if id.is_empty() || id.len() > 64 || project.len() > 128 {
+                    return Err(());
+                }
+                if let Some(reply) = self.list_folder(id, &project, path) {
+                    return Ok(Some(Incoming::Notify(reply)));
+                }
+            }
+            Command::PreviewFile { id, project, path } => {
+                if id.is_empty() || id.len() > 64 || project.len() > 128 {
+                    return Err(());
+                }
+                if let Some(reply) = self.preview_file(id, &project, path) {
+                    return Ok(Some(Incoming::Notify(reply)));
+                }
+            }
+            Command::CancelFiles => self.files = JoinSet::new(),
+            Command::Inspect { model } => {
+                if model.len() > 1024 {
+                    return Err(());
+                }
+                self.inspect(model);
+            }
+            Command::AddProject => {
+                if self.picking.is_empty() {
+                    let pick = self.updates.pick.clone();
+                    self.picking.spawn_blocking(move || {
+                        pick().as_deref().map(crate::drafts::directory).transpose()
+                    });
+                }
+            }
+            Command::Remember { drafts } => {
+                if bytes <= 768 * 1024 {
+                    self.updates.remember(drafts);
+                }
+            }
+            Command::Browse { id, provider } => {
+                if id.is_empty() || id.len() > 64 || provider.len() > 256 {
+                    return Err(());
+                }
+                self.browse(id, provider);
+            }
+            Command::CancelBrowse => self.listing = JoinSet::new(),
+            command => return Ok(Some(Incoming::Command(command))),
+        }
+        Ok(None)
     }
 }

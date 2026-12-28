@@ -8,6 +8,7 @@ use runvil_types::{
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{oneshot, watch};
+mod catalog;
 mod listing;
 mod mentions;
 mod output;
@@ -15,6 +16,9 @@ mod plugins;
 mod preview;
 mod project;
 pub use assistant_mcp::servers as mcp_servers;
+pub use catalog::{
+    PluginDetails, PluginDetailsError, PluginPackSummary, PluginToolSummary, inspect_plugin,
+};
 pub use listing::FolderEntry;
 pub use output::Execution;
 pub use plugins::{ThreadPlugins, installed_plugins};

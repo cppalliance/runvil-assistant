@@ -77,6 +77,72 @@ pub struct InstalledPlugin {
     pub version: String,
 }
 
+/// Static, model-independent summary of one installed tool.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PluginToolSummary {
+    /// Exact local tool name in this pack.
+    pub name: String,
+    /// Optional display title supplied by the plugin.
+    pub title: Option<String>,
+    /// Installed tool description, without schema or runtime resources.
+    pub description: String,
+}
+
+/// An accepted pack and its statically advertised tools.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PluginPackSummary {
+    /// Fully qualified accepted pack name.
+    pub name: String,
+    /// Installed pack description.
+    pub description: String,
+    /// Static catalog only; no remote discovery or model rendering.
+    pub tools: Vec<PluginToolSummary>,
+}
+
+/// Read-only installed metadata, bounded to 256 KiB when serialized as UTF-8 JSON.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PluginDetails {
+    /// Exact identity from the installed plugin list.
+    pub name: String,
+    /// Version supplied by the same installation.
+    pub version: String,
+    /// Accepted packs owned by this exact installed plugin.
+    pub packs: Vec<PluginPackSummary>,
+}
+
+/// Bounded inspection failures; retrying never invokes a tool or model.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum PluginDetailsError {
+    /// No installed plugin has the requested identity.
+    NotFound,
+    /// Catalog query, worker capacity or deadline prevented inspection.
+    Unavailable,
+    /// Complete serialized details exceed the display limit; nothing was truncated.
+    TooLarge,
+}
+
+/// Complete details or an explicit failure for one inspection attempt.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum PluginDetailsResult {
+    /// Installed metadata was read without starting a run.
+    Ready {
+        /// The exact inspected plugin, including its identity.
+        plugin: PluginDetails,
+    },
+    /// The installed list and draft selection remain unchanged.
+    Failed {
+        /// Typed reason suitable for local UI wording.
+        error: PluginDetailsError,
+    },
+}
+
 /// Unsent text and its composer settings.
 #[derive(Clone, Deserialize, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -324,6 +390,18 @@ pub struct HistoricalTurn {
 #[serde(deny_unknown_fields)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Command {
+    /// Inspect one installed plugin without additional Host attachment or execution.
+    InspectPlugin {
+        /// Fresh UUID for this attempt; also used to cancel and correlate the result.
+        id: String,
+        /// Exact identity from Ready.plugins.
+        name: String,
+    },
+    /// Stop waiting for the matching inspection; synchronous catalog work may finish later.
+    CancelPluginInspection {
+        /// Only this request may be canceled; a later request is unaffected.
+        id: String,
+    },
     /// Inspect reasoning levels for one model.
     Inspect {
         /// Runvil model selector.
@@ -491,6 +569,15 @@ pub enum PreviewContent {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ServerEvent {
+    /// Read-only result for the matching plugin inspection attempt.
+    PluginDetails {
+        /// UUID supplied by the requester.
+        id: String,
+        /// Exact requested plugin identity, including on failure.
+        name: String,
+        /// Complete bounded metadata or a typed failure.
+        result: PluginDetailsResult,
+    },
     /// An inert historical turn, delivered before live recovery.
     History {
         /// Durable input and public facts.
@@ -831,6 +918,11 @@ mod tests {
             SendKey::decl(),
             Appearance::decl(),
             InstalledPlugin::decl(),
+            PluginToolSummary::decl(),
+            PluginPackSummary::decl(),
+            PluginDetails::decl(),
+            PluginDetailsError::decl(),
+            PluginDetailsResult::decl(),
             Draft::decl(),
             Drafts::decl(),
             Attachment::decl(),

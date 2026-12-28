@@ -13,6 +13,9 @@ static LOCAL: LazyLock<AttachedPlugins> = LazyLock::new(|| {
         .build();
     set.attach()
 });
+pub(super) fn plugin_set() -> &'static PluginSet {
+    LOCAL.plugin_set()
+}
 pub(super) type Resources = fn() -> Result<String, &'static str>;
 #[expect(
     clippy::unnecessary_wraps,

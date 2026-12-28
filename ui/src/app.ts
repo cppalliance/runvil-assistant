@@ -233,7 +233,7 @@ function receive(event: Event) {
     return;
   }
   if (event.kind === "mcpServers" || event.kind === "folder"
-    || event.kind === "filePreview" || event.kind === "fileMatches") {
+    || event.kind === "filePreview" || event.kind === "fileMatches" || event.kind === "pluginDetails") {
     files.receive(event);
     return;
   }

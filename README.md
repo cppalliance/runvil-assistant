@@ -734,6 +734,16 @@ have run. Unsent steering stays in the paused queue.
 
 ## Choose plugins for a chat
 
+Open **Plugins** in the sidebar to browse installed names and versions. Select
+a plugin to read its installed pack and tool summaries. These static catalogs
+may differ from the tools available during a turn. Browsing creates no chat,
+contacts no remote service and runs no tools. If details are unavailable,
+**Retry** makes a fresh request; plugin selection remains usable.
+
+**Use for this chat**, **All installed** and **None** apply immediately through
+the same selection as the composer. Opening or closing the browser preserves
+the draft, Files view and pending approvals.
+
 Click **Plugins** beside the composer to choose the installed plugins offered
 to the model. **All installed** is the default; **None** disables model tools,
 including MCP discovery. An MCP plugin still needs a server selected through

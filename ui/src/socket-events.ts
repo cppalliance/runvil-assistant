@@ -38,6 +38,19 @@ const turn = z.discriminatedUnion("kind", [
 
 const schema = z.discriminatedUnion("kind", [
   z.object({
+    kind: z.literal("pluginDetails"), id: z.uuid(), name: z.string(),
+    result: z.discriminatedUnion("kind", [
+      z.object({ kind: z.literal("ready"), plugin: z.object({
+        name: z.string(), version: z.string(), packs: z.array(z.object({
+          name: z.string(), description: z.string(), tools: z.array(z.object({
+            name: z.string(), title: z.string().nullable(), description: z.string(),
+          })),
+        })),
+      }) }),
+      z.object({ kind: z.literal("failed"), error: z.enum(["notFound", "unavailable", "tooLarge"]) }),
+    ]),
+  }),
+  z.object({
     kind: z.literal("ready"),
     active: z.array(turnKey).max(64),
     projects: z.array(project),

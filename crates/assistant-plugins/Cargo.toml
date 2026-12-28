@@ -13,6 +13,7 @@ plugin-web.workspace = true
 plugin-std.workspace = true
 runvil-plugin-sdk.workspace = true
 runvil-types.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 

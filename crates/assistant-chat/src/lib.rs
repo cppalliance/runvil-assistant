@@ -9,7 +9,10 @@ mod question;
 mod turn;
 
 pub use activity::Activity;
-pub use assistant_plugins::{Preview, Project, installed_plugins, mcp_servers};
+pub use assistant_plugins::{
+    PluginDetails, PluginDetailsError, Preview, Project, inspect_plugin, installed_plugins,
+    mcp_servers,
+};
 pub use catalog::{Catalog, ModelSettings, ProviderModels, list_models, providers, saved_models};
 pub use conversation::{Answer, Conversation};
 pub use question::Question;

@@ -25,6 +25,13 @@ pub fn plugin_info() -> Option<runvil_host::PluginInfo> {
     INSTALLED.info()
 }
 
+/// Borrow the same installation used by `plugin_info` for metadata queries.
+/// This creates no additional Host attachment, run or remote connection.
+#[must_use]
+pub fn plugin_set() -> &'static runvil_host::PluginSet {
+    INSTALLED.plugin_set()
+}
+
 const SETTINGS: &str = "Unable to read the MCP servers in Runvil.";
 const UNAVAILABLE: &str = "Unable to connect to this MCP server. Check its settings in Runvil.";
 const INVALID: &str = "This MCP tool request cannot be reviewed.";

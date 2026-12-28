@@ -6,6 +6,7 @@ import { fileSearch } from "./file-search";
 import { projectInstructions } from "./project-instructions";
 import { mcpPicker } from "./mcp";
 import { pluginPicker } from "./plugin-picker";
+import { pluginBrowser } from "./plugin-browser";
 import { fileMentions, insertProjectMention } from "./file-mentions";
 import { quoteSelection, quoteList } from "./quotes";
 import { element } from "./element";
@@ -14,7 +15,7 @@ import type { findInView } from "./find";
 import type { ComposerActions } from "./composer-actions";
 import type { Command, Event, InstalledPlugin } from "./protocol";
 
-type FileEvent = Extract<Event, { kind: "mcpServers" | "fileMatches" | "folder" | "filePreview" }>;
+type FileEvent = Extract<Event, { kind: "mcpServers" | "fileMatches" | "folder" | "filePreview" | "pluginDetails" }>;
 
 export function composerFiles(
   state: Workspace, prompt: HTMLTextAreaElement, transcript: HTMLElement, find: ReturnType<typeof findInView>,
@@ -105,12 +106,14 @@ export function composerFiles(
     } else if (state.active) delete state.active.mcp;
     refresh();
   }, id => transmit({ kind: "listMcpServers", id }));
-  const plugins = pluginPicker(selection => {
+  const choosePlugins = (selection: string[] | null) => {
     if (!state.online || !actions().writable) return;
     ensureChat().plugins = selection;
     refresh();
     remember();
-  });
+  };
+  const plugins = pluginPicker(choosePlugins);
+  const browser = pluginBrowser(choosePlugins, transmit);
 
   attach.onclick = () => { fileInput.click(); };
   fileInput.onchange = () => {
@@ -150,7 +153,8 @@ export function composerFiles(
     () => state.project ? filenames.inProject(state.project) : undefined,
   );
   return {
-    viewer, configure: plugins.configure, attachPaste, dismissMentions: mentions.dismiss,
+    viewer, attachPaste, dismissMentions: mentions.dismiss,
+    configure(available) { plugins.configure(available); browser.configure(available); },
     sync(available) {
       const { active, online } = state;
       if (!available.writable) clearSelection();
@@ -161,18 +165,21 @@ export function composerFiles(
       const editing = active?.queue.editing;
       mcp.sync(editing ? null : active?.mcp ?? null, online && available.canShare);
       plugins.sync(active?.plugins ?? null, online && available.writable);
+      browser.sync(active?.plugins ?? null, online, available.writable);
       showInstructions(editing ? null : active?.instructions?.path ?? null);
     },
     leave(changed) {
       mcp.close();
       plugins.close();
+      browser.close();
       if (changed) viewer.leaveProject();
       mentions.dismiss();
       clearImageCopy();
       clearSelection();
     },
     receive(event) {
-      if (event.kind === "mcpServers") mcp.receive(event.id, event.servers);
+      if (event.kind === "pluginDetails") browser.receive(event);
+      else if (event.kind === "mcpServers") mcp.receive(event.id, event.servers);
       else if (event.kind === "fileMatches") filenames.receive(event.id, event.paths);
       else filesPanel.receive(event);
     },
@@ -180,6 +187,7 @@ export function composerFiles(
       filesPanel.cancel();
       mcp.close();
       plugins.close();
+      browser.close();
       mentions.dismiss();
       filenames.interrupt();
     },
