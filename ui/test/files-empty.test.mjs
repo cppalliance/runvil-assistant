@@ -38,7 +38,9 @@ test("Files opens without a project and the picker preserves drafts through canc
   const open = panel.getByRole("button", { name: "Open project", exact: true });
   const draft = "Keep this unsent draft";
   await files.waitFor();
-  assert.equal(await files.innerText(), "Files");
+  assert.equal((await files.innerText()).trim(), "");
+  assert.ok(await files.locator("svg").isVisible());
+  assert.equal(await files.getAttribute("title"), "Files (Ctrl+Alt+B)");
   assert.equal(await files.getAttribute("aria-keyshortcuts"), "Control+Alt+B");
   await prompt.fill(draft);
   await files.click();

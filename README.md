@@ -91,9 +91,9 @@ request. Previous messages and approved tool results remain in the chat.
 An approved **Read** or **Grep** can share text
 from project files with the model.
 
-Click **Files** in the header or press **Ctrl+Alt+B** to open the right-side
-panel. Without a project, choose **Open project** to browse a folder. Canceling
-or failing to open the folder keeps the panel and your draft. Selecting a
+Click the panel icon in the header, whose tooltip is **Files (Ctrl+Alt+B)**,
+or press **Ctrl+Alt+B** to open the right-side panel. Without a project,
+choose **Open project** to browse a folder. Canceling or failing to open the folder keeps the panel and your draft. Selecting a
 project opens its file tree; an existing draft stays available in Recents.
 Expand a folder with **Right** or click it. Open a
 file with **Enter** or a click. **Back to Files** restores the expanded
@@ -444,7 +444,7 @@ The viewer uses the local copy. It never reads the file again or sends
 its contents to a provider. Changes made later by tools affect only the
 temporary workspace for that turn.
 
-With a file open, choose **Toggle side panel** in the conversation header
+With a file open, click the same panel icon in the conversation header
 or press **Ctrl+Alt+B** to hide it and return at the same reading position.
 On narrow screens, use the shortcut to get back to the chat. Closing the
 tab or removing the attachment clears the preview.
