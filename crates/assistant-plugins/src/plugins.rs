@@ -170,7 +170,7 @@ mod tests {
 
     thread_local! {
         // Only synchronous Plugin loading needs the handoff. Calls can move threads.
-        static NEXT_COUNTER: Cell<Arc<AtomicU32>> = Cell::default();
+        static NEXT_COUNTER: Cell<Option<Arc<AtomicU32>>> = const { Cell::new(None) };
     }
 
     #[derive(Clone)]
@@ -185,7 +185,9 @@ mod tests {
 
         fn load(_: &str) -> Result<Self, sdk::Refusal> {
             Ok(Self {
-                effects: NEXT_COUNTER.with(Cell::take),
+                effects: NEXT_COUNTER
+                    .with(Cell::take)
+                    .expect("archive counter handoff set"),
             })
         }
 
@@ -253,7 +255,7 @@ mod tests {
     async fn archive_tools() -> (crate::Tools, Arc<AtomicU32>) {
         use runvil_types::{ModelDescriptor, ModelId};
         let effects = Arc::new(AtomicU32::new(0));
-        NEXT_COUNTER.set(Arc::clone(&effects));
+        NEXT_COUNTER.set(Some(Arc::clone(&effects)));
         let (set, _) = PluginSet::builder()
             .with_plugin(sdk::entry::<Archive>)
             .build();
