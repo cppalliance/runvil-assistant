@@ -3,7 +3,6 @@
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use runvil_host::keys::{KeyStore, McpServer};
@@ -19,7 +18,7 @@ use runvil_types::{
 use serde_json::{Value, json};
 use tokio::sync::{Mutex, OnceCell};
 
-use crate::{Client, FAILED, Route, UNAVAILABLE, valid_name};
+use crate::{Client, FAILED, UNAVAILABLE, valid_name};
 
 const CATALOG: &str = "This MCP server has no usable tools or its catalog is invalid.";
 const LARGE: &str = "This MCP catalog exceeds 64 tools or 64 KiB. Discovery may have contacted the server. No tool call or model request was sent. Send again without MCP.";
@@ -72,12 +71,6 @@ fn host_resources(value: &Value) -> Result<HostResources, &'static str> {
 /// so zero namespaces are pinned and zero background threads start idle.
 pub(super) struct Installation {
     attached: AttachedPlugins,
-    /// Serializes blocking credential resolution so concurrent selections
-    /// wait in order without dropping active runs when cancelled.
-    gate: Arc<Mutex<()>>,
-    /// Tracks the latest committed configuration revision per server name so
-    /// an `A -> B -> A` revert across chats never reuses an older `Run`.
-    revisions: Mutex<BTreeMap<String, (SecretString, u64)>>,
 }
 
 impl Default for Installation {
@@ -87,8 +80,6 @@ impl Default for Installation {
             .build();
         Self {
             attached: set.attach(),
-            gate: Arc::new(Mutex::new(())),
-            revisions: Mutex::new(BTreeMap::new()),
         }
     }
 }
@@ -98,16 +89,12 @@ impl Default for Installation {
 /// `HostResources`.
 #[derive(Default)]
 pub struct ThreadPlugins {
-    handle: OnceCell<Arc<Mutex<PluginRun>>>,
-    active: Mutex<Option<Arc<Run>>>,
+    handle: OnceCell<Mutex<PluginRun>>,
 }
 
 pub(super) struct Run {
-    server_name: String,
     resources: SecretString,
-    revision: u64,
     pack: Arc<dyn Pack>,
-    refresh_on_select: AtomicBool,
     dispatch: Mutex<()>,
 }
 
@@ -123,75 +110,36 @@ impl ThreadPlugins {
             return Err(UNAVAILABLE);
         }
         tokio::time::timeout(Duration::from_secs(12), async {
-            let mut active = self.active.lock().await;
-            let guard = Arc::clone(&installed.gate).lock_owned().await;
             let resolved = tokio::task::spawn_blocking(move || {
-                let _guard = guard;
                 let server = keys().mcp_server(&server).map_err(|_| UNAVAILABLE)?;
                 let value = mcp_value(&server)?;
                 let doc = resources_document(&value)?;
                 Ok::<_, &'static str>((server, value, doc))
             })
             .await
-            .map_err(|_| UNAVAILABLE)?
-            .inspect_err(|_| *active = None)?;
+            .map_err(|_| UNAVAILABLE)??;
             let (server, value, doc) = resolved;
-            let revision = {
-                let revisions = installed.revisions.lock().await;
-                revisions
-                    .get(server.name())
-                    .and_then(|(cur, rev)| (*cur == doc).then_some(*rev))
-            };
-            if let Some(run) = active.as_ref()
-                && run.server_name == server.name()
-                && run.resources == doc
-                && Some(run.revision) == revision
-                && !run.refresh_on_select.load(Ordering::Acquire)
-            {
-                return discover(server, Arc::clone(run), model).await;
-            }
-            let handle = Arc::clone(
-                self.handle
-                    .get_or_init(|| async {
-                        Arc::new(Mutex::new(
-                            installed.attached.begin_run(HostResources::new()),
-                        ))
-                    })
-                    .await,
-            );
+            let handle = self
+                .handle
+                .get_or_init(|| async {
+                    Mutex::new(installed.attached.begin_run(HostResources::new()))
+                })
+                .await;
             let resources = host_resources(&value)?;
+            // The plugin owns transport reuse, catalog freshness and credential
+            // epochs. Every explicit selection obtains its current snapshot.
             let pack = handle
                 .lock()
                 .await
                 .pack_with("runvil/mcp", &resources)
                 .await
                 .map_err(|_| UNAVAILABLE)?;
-            let next_rev = {
-                let mut revisions = installed.revisions.lock().await;
-                match revisions.get_mut(server.name()) {
-                    Some((cur, rev)) if *cur == doc => *rev,
-                    Some(entry) => {
-                        let next = entry.1 + 1;
-                        *entry = (doc.clone(), next);
-                        next
-                    }
-                    None => {
-                        revisions.insert(server.name().to_owned(), (doc.clone(), 1));
-                        1
-                    }
-                }
-            };
-            let run = Arc::new(Run {
-                server_name: server.name().to_owned(),
+            let run = Run {
                 resources: doc,
-                revision: next_rev,
                 pack,
-                refresh_on_select: AtomicBool::new(false),
                 dispatch: Mutex::new(()),
-            });
-            let client = discover(server, Arc::clone(&run), model).await?;
-            *active = Some(run);
-            Ok(client)
+            };
+            discover(server, run, model).await
         })
         .await
         .map_err(|_| "The MCP server took too long to connect.")?
@@ -200,7 +148,7 @@ impl ThreadPlugins {
 
 async fn discover(
     server: McpServer,
-    run: Arc<Run>,
+    run: Run,
     model: &ModelDescriptor,
 ) -> Result<Client, &'static str> {
     let pack = &run.pack;
@@ -223,9 +171,7 @@ async fn discover(
     for tool in tools {
         let offer = ToolOffer::from(&tool);
         validate_tool_schema(&offer.name, &offer.input_schema).map_err(|_| CATALOG)?;
-        let route = Route {
-            id: ToolId::from_tool_info(&tool).map_err(|_| CATALOG)?,
-        };
+        let route = ToolId::from_tool_info(&tool).map_err(|_| CATALOG)?;
         if routes.insert(offer.name.clone(), route).is_some() {
             return Err(CATALOG);
         }
@@ -283,12 +229,6 @@ impl Run {
                 "The MCP server rejected the arguments. Check the tool parameters and the \
                  previous outcome before requesting a corrected call.",
             ),
-            Err(error) if error.code == runvil_types::ErrorCode::ToolTransport => {
-                // Runvil uses this code for a stale route and for failures
-                // after dispatch. Never retry the call or infer its outcome.
-                self.refresh_on_select.store(true, Ordering::Release);
-                Err(FAILED)
-            }
             _ => Err(FAILED),
         }
     }

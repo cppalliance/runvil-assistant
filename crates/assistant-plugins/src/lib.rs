@@ -94,6 +94,7 @@ async fn bounded<T>(
     future: impl std::future::Future<Output = T>,
     mut review: watch::Receiver<usize>,
 ) -> Result<T, &'static str> {
+    const TIMEOUT: &str = "Tool timed out. Check the outcome before retrying.";
     tokio::pin!(future);
     let mut remaining = Duration::from_secs(30);
     loop {
@@ -103,10 +104,14 @@ async fn bounded<T>(
             biased;
             value = &mut future => return Ok(value),
             changed = review.changed() => {
-                if changed.is_err() { return Err("Tool workspace closed."); }
                 if !paused { remaining = remaining.saturating_sub(start.elapsed()); }
+                if changed.is_err() {
+                    // The callback can drop before the dispatch result arrives.
+                    // No reviews remain; completion still belongs to the operation.
+                    return tokio::time::timeout(remaining, future).await.map_err(|_| TIMEOUT);
+                }
             }
-            () = tokio::time::sleep(remaining), if !paused => return Err("Tool timed out. Check the outcome before retrying."),
+            () = tokio::time::sleep(remaining), if !paused => return Err(TIMEOUT),
         }
     }
 }
@@ -396,6 +401,38 @@ mod timeout_tests {
             .is_err()
         );
         assert!(Snapshot::new(vec![("readable".into(), "nul\0".into())]).is_err());
+    }
+    #[tokio::test(start_paused = true)]
+    async fn review_callback_closure_preserves_the_result_and_remaining_deadline() {
+        let (state, waiting) = watch::channel(0);
+        drop(state);
+        assert_eq!(
+            bounded(
+                async {
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                    "completed"
+                },
+                waiting
+            )
+            .await,
+            Ok("completed")
+        );
+
+        let (state, waiting) = watch::channel(0);
+        let start = tokio::time::Instant::now();
+        assert!(
+            bounded(
+                async {
+                    tokio::time::sleep(Duration::from_secs(29)).await;
+                    drop(state);
+                    tokio::time::sleep(Duration::from_secs(2)).await;
+                },
+                waiting
+            )
+            .await
+            .is_err()
+        );
+        assert_eq!(start.elapsed(), Duration::from_secs(30));
     }
     #[tokio::test(start_paused = true)]
     async fn review_wait_does_not_consume_the_execution_budget() {

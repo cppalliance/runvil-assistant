@@ -151,29 +151,44 @@ impl Fixture {
 }
 
 #[tokio::test]
-async fn only_the_same_chat_reuses_its_run_across_selected_turns() {
+async fn selections_refresh_catalogs_and_share_transport_across_independent_chats() {
     let fixture = Fixture::start(vec![tool("greet")]).await;
     let first = fixture.connect("demo").await.unwrap();
-    let run = Arc::downgrade(&first.run);
     drop(first);
     let next = fixture
         .select(&fixture.thread, "demo", "another")
         .await
         .unwrap();
-    assert!(Arc::ptr_eq(&run.upgrade().unwrap(), &next.run));
     assert_eq!(next.offers()[0].name, "mcp_demo__greet");
-    assert_eq!(fixture.requests.lock().unwrap().len(), 2);
+    assert_eq!(fixture.requests.lock().unwrap().len(), 3);
 
     let thread = ThreadPlugins::default();
     let other = fixture.select(&thread, "demo", "chat").await.unwrap();
-    assert!(!Arc::ptr_eq(&next.run, &other.run));
     let call = ToolCall::from_parts("id", "mcp_demo__greet", json!({"who":"Ada"})).unwrap();
     assert_eq!(other.call(&call).await.unwrap().text(), "Hello Ada");
     assert_eq!(next.call(&call).await.unwrap().text(), "Hello Ada");
+    assert_eq!(
+        fixture
+            .requests
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|r| r["method"] == "server/discover")
+            .count(),
+        1
+    );
     let changed = fixture.connect("other").await.unwrap();
     assert_eq!(changed.offers()[0].name, "mcp_other__greet");
-    drop(next);
-    assert!(run.upgrade().is_none());
+    // Changing one chat's selection does not replace the other chat's run.
+    assert_eq!(other.call(&call).await.unwrap().text(), "Hello Ada");
+    let requests = fixture.requests.lock().unwrap();
+    assert_eq!(
+        requests
+            .iter()
+            .filter(|r| r["method"] == "server/discover")
+            .count(),
+        2
+    );
 }
 
 #[tokio::test]
@@ -194,20 +209,22 @@ async fn a_stale_tool_recovers_only_on_the_next_explicit_selection() {
     assert_eq!(refreshed.offers()[0].name, "mcp_demo__new");
     assert_eq!(refreshed.call(&old).await.unwrap_err(), INVALID);
     let again = fixture.select(&other, "demo", "chat").await.unwrap();
-    assert!(Arc::ptr_eq(&second.run, &again.run));
+    assert_eq!(again.offers()[0].name, "mcp_demo__new");
     let new = ToolCall::from_parts("next", "mcp_demo__new", json!({"who":"Ada"})).unwrap();
     assert_eq!(refreshed.call(&new).await.unwrap().text(), "Hello Ada");
     let healthy = fixture.connect("demo").await.unwrap();
-    assert!(Arc::ptr_eq(&refreshed.run, &healthy.run));
+    assert_eq!(healthy.offers()[0].name, "mcp_demo__new");
     let requests = fixture.requests.lock().unwrap();
-    assert_eq!(requests.len(), 5);
+    assert_eq!(requests.len(), 7);
     assert_eq!(requests[3]["method"], "tools/list");
-    assert_eq!(requests[4]["method"], "tools/call");
-    assert_eq!(requests[4]["params"]["name"], "new");
+    assert_eq!(requests[4]["method"], "tools/list");
+    assert_eq!(requests[5]["method"], "tools/call");
+    assert_eq!(requests[5]["params"]["name"], "new");
+    assert_eq!(requests[6]["method"], "tools/list");
 }
 
 #[tokio::test]
-async fn a_failed_lookup_resets_only_the_requesting_chat() {
+async fn a_failed_lookup_preserves_existing_calls_and_requires_explicit_reselection() {
     let mut fixture = Fixture::start(vec![tool("greet")]).await;
     let first = fixture.connect("demo").await.unwrap();
     let other = ThreadPlugins::default();
@@ -221,20 +238,30 @@ async fn a_failed_lookup_resets_only_the_requesting_chat() {
     fixture.keys = keys;
 
     let resumed = fixture.connect("demo").await.unwrap();
-    assert!(Arc::ptr_eq(&first.run, &resumed.run));
-    assert_eq!(fixture.requests.lock().unwrap().len(), before);
+    assert_eq!(resumed.offers()[0].name, "mcp_demo__greet");
+    assert_eq!(fixture.requests.lock().unwrap().len(), before + 1);
     let retry = fixture.select(&other, "demo", "chat").await.unwrap();
-    assert!(!Arc::ptr_eq(&second.run, &retry.run));
+    let call = ToolCall::from_parts("id", "mcp_demo__greet", json!({"who":"Ada"})).unwrap();
+    for selected in [&first, &second, &retry] {
+        assert_eq!(selected.call(&call).await.unwrap().text(), "Hello Ada");
+    }
+    let requests = fixture.requests.lock().unwrap();
+    assert_eq!(requests.len(), before + 5);
+    assert_eq!(
+        requests
+            .iter()
+            .filter(|r| r["method"] == "server/discover")
+            .count(),
+        1
+    );
 }
 
 #[tokio::test]
-async fn stopping_a_settings_recheck_preserves_the_live_run_and_serializes_selection() {
+async fn stopping_a_settings_recheck_preserves_calls_without_blocking_other_chats() {
     use std::sync::mpsc;
 
     let fixture = Arc::new(Fixture::start(vec![tool("greet")]).await);
     let first = fixture.connect("demo").await.unwrap();
-    let run = Arc::downgrade(&first.run);
-    drop(first);
     let model = ModelDescriptor::new(
         ModelId::new("fixture", "chat").unwrap(),
         "Local",
@@ -252,7 +279,7 @@ async fn stopping_a_settings_recheck_preserves_the_live_run_and_serializes_selec
                 .open(&fixture.installed, "demo".into(), &model, move || {
                     started.send(()).unwrap();
                     let _ = paused.recv();
-                    // This failed recheck must not evict the installed host after Stop.
+                    // A canceled lookup cannot mutate the chat's plugin run.
                     KeyStore::in_memory()
                 })
                 .await
@@ -262,23 +289,14 @@ async fn stopping_a_settings_recheck_preserves_the_live_run_and_serializes_selec
     recheck.abort();
     assert!(recheck.await.is_err_and(|error| error.is_cancelled()));
 
-    // Poll another chat's selection once, then cancel it. A waiting future
-    // drops its sender immediately. A spawned worker either holds it or sent.
+    // The old blocking lookup is still alive, but another chat can select.
     let other = ThreadPlugins::default();
-    let (entered, observed) = mpsc::channel();
-    tokio::select! {
-        biased;
-        result = other.open(&fixture.installed, "demo".into(), &model, move || {
-            let _ = entered.send(());
-            KeyStore::in_memory()
-        }) => panic!("unexpected completion: {:?}", result.err()),
-        () = std::future::ready(()) => {}
-    }
-    assert_eq!(observed.try_recv(), Err(mpsc::TryRecvError::Disconnected));
+    let next = fixture.select(&other, "demo", "chat").await.unwrap();
     release.send(()).unwrap();
-    let next = fixture.connect("demo").await.unwrap();
-    assert!(Arc::ptr_eq(&run.upgrade().unwrap(), &next.run));
-    assert_eq!(fixture.requests.lock().unwrap().len(), 2);
+    assert_eq!(next.offers()[0].name, "mcp_demo__greet");
+    assert_eq!(fixture.requests.lock().unwrap().len(), 3);
+    let call = ToolCall::from_parts("id", "mcp_demo__greet", json!({"who":"Ada"})).unwrap();
+    assert_eq!(first.call(&call).await.unwrap().text(), "Hello Ada");
 }
 
 #[tokio::test]
@@ -289,7 +307,12 @@ async fn simultaneous_selections_share_a_load_but_never_a_run() {
         fixture.connect("demo"),
         fixture.select(&thread, "demo", "chat"),
     );
-    assert!(!Arc::ptr_eq(&first.unwrap().run, &second.unwrap().run));
+    let first = first.unwrap();
+    let second = second.unwrap();
+    drop(thread);
+    let call = ToolCall::from_parts("id", "mcp_demo__greet", json!({"who":"Ada"})).unwrap();
+    assert_eq!(first.call(&call).await.unwrap().text(), "Hello Ada");
+    assert_eq!(second.call(&call).await.unwrap().text(), "Hello Ada");
     let requests = fixture.requests.lock().unwrap();
     assert_eq!(
         requests
@@ -298,7 +321,13 @@ async fn simultaneous_selections_share_a_load_but_never_a_run() {
             .count(),
         1
     );
-    assert!(!requests.iter().any(|r| r["method"] == "tools/call"));
+    assert_eq!(
+        requests
+            .iter()
+            .filter(|r| r["method"] == "tools/call")
+            .count(),
+        2
+    );
 }
 
 #[tokio::test]
@@ -399,7 +428,6 @@ async fn changed_or_disabled_settings_cannot_reuse_an_approved_route() {
     assert_eq!(fixture.requests.lock().unwrap().len(), 2);
     let other = ThreadPlugins::default();
     let next = fixture.select(&other, "demo", "chat").await.unwrap();
-    assert!(!Arc::ptr_eq(&first.run, &next.run));
     assert_eq!(fixture.requests.lock().unwrap().len(), 4);
     assert!(
         !serde_json::to_string(next.offers())
@@ -413,7 +441,7 @@ async fn changed_or_disabled_settings_cannot_reuse_an_approved_route() {
     assert_eq!(next.call(&call).await.unwrap_err(), UNAVAILABLE);
     assert_eq!(fixture.requests.lock().unwrap().len(), 4);
     let reverted = fixture.connect("demo").await.unwrap();
-    assert!(!Arc::ptr_eq(&first.run, &reverted.run));
+    assert_eq!(first.call(&call).await.unwrap_err(), FAILED);
     // Warm connection A is reused within CONNECTION_GRACE (60s); zero-TTL listing refreshes.
     assert_eq!(fixture.requests.lock().unwrap().len(), 5);
     server.set_enabled(false).unwrap();
@@ -445,6 +473,58 @@ async fn listing_and_invalid_selections_never_contact_a_server() {
         assert!(fixture.connect(invalid).await.is_err());
     }
     assert!(fixture.requests.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn settings_rotated_during_review_invalidate_the_pending_call_even_after_revert() {
+    let fixture = Arc::new(Fixture::start(vec![tool("greet")]).await);
+    let client = fixture.connect("demo").await.unwrap();
+    let peer_thread = ThreadPlugins::default();
+    let peer = fixture.select(&peer_thread, "other", "chat").await.unwrap();
+    let call = ToolCall::from_parts("id", "mcp_demo__greet", json!({"who":"Ada"})).unwrap();
+    let (asked, waiting) = tokio::sync::oneshot::channel();
+    let (approve, decision) = tokio::sync::oneshot::channel();
+    let pending = tokio::spawn(async move {
+        let channels = Mutex::new(Some((asked, decision)));
+        client
+            .call_with(
+                &call,
+                &move |_| {
+                    let (asked, decision) = channels.lock().unwrap().take().unwrap();
+                    asked.send(()).unwrap();
+                    Box::pin(async move { decision.await.unwrap() })
+                },
+                &|_| {},
+            )
+            .await
+    });
+    waiting.await.unwrap();
+
+    let server = fixture.keys.mcp_server("demo").unwrap();
+    let mut changed = fixture.settings.clone();
+    let McpTargetInput::Remote { headers, .. } = &mut changed.target else {
+        unreachable!()
+    };
+    headers.push(McpKeyValue {
+        key: "X-Revision".into(),
+        value: Some("review-rotation".into()),
+    });
+    server.update_with(&changed, &McpEnv::empty()).unwrap();
+    fixture.connect("demo").await.unwrap();
+    server
+        .update_with(&fixture.settings, &McpEnv::empty())
+        .unwrap();
+    let fresh = fixture.connect("demo").await.unwrap();
+    let before = fixture.requests.lock().unwrap().len();
+    approve.send(Approval::AllowOnce).unwrap();
+    assert_eq!(pending.await.unwrap().unwrap_err(), FAILED);
+    assert_eq!(fixture.requests.lock().unwrap().len(), before);
+
+    let call = ToolCall::from_parts("new", "mcp_demo__greet", json!({"who":"Grace"})).unwrap();
+    assert_eq!(fresh.call(&call).await.unwrap().text(), "Hello Grace");
+    let call = ToolCall::from_parts("peer", "mcp_other__greet", json!({"who":"Lin"})).unwrap();
+    assert_eq!(peer.call(&call).await.unwrap().text(), "Hello Lin");
+    assert_eq!(fixture.requests.lock().unwrap().len(), before + 2);
 }
 
 #[test]
@@ -533,9 +613,9 @@ async fn rejected_arguments_are_private_and_correction_is_a_separate_call() {
     assert_eq!(result.trust(), ToolOutputTrust::Untrusted);
     assert_eq!(result.text(), "Hello Ada");
     let again = fixture.connect("demo").await.unwrap();
-    assert!(Arc::ptr_eq(&client.run, &again.run));
+    assert_eq!(again.offers()[0].name, "mcp_demo__greet");
     let requests = fixture.requests.lock().unwrap();
-    assert_eq!(requests.len(), 4);
+    assert_eq!(requests.len(), 5);
     assert_eq!(requests[2]["params"]["arguments"], json!({}));
     assert_eq!(requests[3]["params"]["arguments"], json!({"who":"Ada"}));
 }
@@ -549,8 +629,8 @@ async fn failures_and_oversized_results_are_private_and_never_retried() {
         assert_eq!(client.call(&call).await.unwrap_err(), FAILED);
     }
     let again = fixture.connect("demo").await.unwrap();
-    assert!(Arc::ptr_eq(&client.run, &again.run));
-    assert_eq!(fixture.requests.lock().unwrap().len(), 5);
+    assert_eq!(again.offers()[0].name, "mcp_demo__greet");
+    assert_eq!(fixture.requests.lock().unwrap().len(), 6);
 }
 
 #[tokio::test]

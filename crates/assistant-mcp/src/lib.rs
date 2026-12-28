@@ -5,7 +5,7 @@ mod plugin;
 mod tests;
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, LazyLock};
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use plugin::Installation;
@@ -76,16 +76,12 @@ pub async fn servers() -> Result<Vec<Server>, &'static str> {
         .map_err(|_| SETTINGS)?
 }
 
-struct Route {
-    id: ToolId,
-}
-
 /// One explicitly selected turn's tool catalog and connection to the chosen server.
 pub struct Client {
     server: McpServer,
     offers: Vec<ToolOffer>,
-    routes: BTreeMap<String, Route>,
-    run: Arc<plugin::Run>,
+    routes: BTreeMap<String, ToolId>,
+    run: plugin::Run,
 }
 
 impl ThreadPlugins {
@@ -133,7 +129,7 @@ impl Client {
         self.run
             .call(
                 self.server.clone(),
-                &route.id,
+                route,
                 Value::Object(call.arguments.clone()),
                 review,
                 output,

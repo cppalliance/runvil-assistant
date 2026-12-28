@@ -315,27 +315,29 @@ test("only the selected MCP server connects and every call needs its own approva
   fixture.finish(" again");
   await page.locator(".answer").getByText("Hello again", { exact: true }).waitFor();
 
-  // Reuse the live chat's catalog across an unselected turn and Stop.
+  // Reuse the live chat's transport across an unselected turn and Stop.
+  // Explicit selections let the plugin revalidate this legacy catalog.
   // Even an identical call still needs a separate decision each time.
-  const repeat = async text => {
+  const repeat = async (text, listings) => {
     await picker.click();
     await demo.click();
     fixture.requestCommands({ mcpTool: tool, args });
     await send(text);
     await field(review, "Arguments").getByText(/Ada/).waitFor();
-    assert.deepEqual(requests.map(r => r.method), ["server/discover", "tools/list", "tools/call"]);
+    assert.deepEqual(requests.filter(r => r.method !== "tools/list").map(r => r.method), ["server/discover", "tools/call"]);
+    assert.equal(requests.filter(r => r.method === "tools/list").length, listings);
   };
-  await repeat("Try again");
+  await repeat("Try again", 2);
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await review.waitFor({ state: "hidden" });
   await page.locator("article").last().getByText("Stopped", { exact: true }).waitFor();
   // ToolStarted marks invocation, not first effect. The generic UI cannot
   // infer what a plugin did before its question; prove no remote redispatch.
   assert.equal(requests.filter(request => request.method === "tools/call").length, 1);
-  await repeat("Continue");
+  await repeat("Continue", 3);
   await review.getByRole("button", { name: "Allow once" }).click();
   await live();
-  assert.deepEqual(requests.map(r => r.method), ["server/discover", "tools/list", "tools/call", "tools/call"]);
+  assert.deepEqual(requests.map(r => r.method), ["server/discover", "tools/list", "tools/call", "tools/list", "tools/list", "tools/call"]);
   fixture.finish(" reused");
   await page.locator(".answer").getByText("Hello reused", { exact: true }).waitFor();
   await desktop.close(true);
