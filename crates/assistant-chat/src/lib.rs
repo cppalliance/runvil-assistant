@@ -9,7 +9,7 @@ mod question;
 mod turn;
 
 pub use activity::Activity;
-pub use assistant_plugins::{Project, mcp_servers};
+pub use assistant_plugins::{Preview, Project, mcp_servers};
 pub use catalog::{Catalog, ModelSettings, ProviderModels, list_models, providers, saved_models};
 pub use conversation::{Answer, Conversation};
 pub use question::Question;

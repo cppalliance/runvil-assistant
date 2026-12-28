@@ -390,6 +390,23 @@ pub enum Outcome {
     Declined,
 }
 
+/// Local file content for the Files panel, never submitted to a model.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum PreviewContent {
+    /// Original UTF-8 source with tabs and line endings preserved.
+    Text {
+        /// Complete text up to 1 MiB.
+        text: String,
+    },
+    /// A PNG or JPEG selected by its file signature. The window decodes it.
+    Image {
+        /// Data URL containing the original bytes, limited to 4 MiB before encoding.
+        data: String,
+    },
+}
+
 /// Session and workspace updates independent of turn progress.
 #[derive(Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -408,8 +425,8 @@ pub enum ServerEvent {
     FilePreview {
         /// Request identifier.
         id: String,
-        /// Unmodified source, or null on failure.
-        text: Option<String>,
+        /// Complete text or image content, or null on failure.
+        content: Option<PreviewContent>,
         /// Safe display message on failure.
         error: Option<String>,
     },
@@ -703,6 +720,7 @@ mod tests {
             RestoredTurn::decl(),
             Command::decl(),
             Resume::decl(),
+            PreviewContent::decl(),
             ServerEvent::decl(),
             TurnEvent::decl(),
         ] {

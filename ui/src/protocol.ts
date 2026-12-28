@@ -400,6 +400,15 @@ steering: string | null,
  * Number of recorded events, excluding `Preview` and `ToolProgress`.
  */
 through: number, };
+export type PreviewContent = { "kind": "text",
+/**
+ * Complete text up to 1 MiB.
+ */
+text: string, } | { "kind": "image",
+/**
+ * Data URL containing the original bytes, limited to 4 MiB before encoding.
+ */
+data: string, };
 export type ServerEvent = { "kind": "folder",
 /**
  * Request identifier.
@@ -418,9 +427,9 @@ error: string | null, } | { "kind": "filePreview",
  */
 id: string,
 /**
- * Unmodified source, or null on failure.
+ * Complete text or image content, or null on failure.
  */
-text: string | null,
+content: PreviewContent | null,
 /**
  * Safe display message on failure.
  */

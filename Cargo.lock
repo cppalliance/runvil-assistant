@@ -148,6 +148,7 @@ dependencies = [
  "assistant-protocol",
  "assistant-threads",
  "axum",
+ "base64 0.22.1",
  "futures-util",
  "serde",
  "serde_json",

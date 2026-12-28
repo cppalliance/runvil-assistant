@@ -1,5 +1,7 @@
 //! Verify the same loopback server, resources and socket as the desktop.
 
+mod images;
+
 use std::time::Duration;
 
 use assistant_server::Server;
@@ -356,7 +358,7 @@ async fn exercise_project_panel(socket: &mut Socket, project: &str) {
     ] {
         for (command, path, expected, field) in [
             ("listFolder", folder, "folder", "entries"),
-            ("previewFile", file, "filePreview", "text"),
+            ("previewFile", file, "filePreview", "content"),
         ] {
             let reply = round_trip(
                 socket,
@@ -383,7 +385,10 @@ async fn exercise_project_panel(socket: &mut Socket, project: &str) {
     .await;
     assert_eq!(preview["kind"], "filePreview");
     assert_eq!(preview["id"], "note");
-    assert_eq!(preview["text"], "# Notes\n\n日本語\n");
+    assert_eq!(
+        preview["content"],
+        json!({"kind":"text", "text":"# Notes\n\n日本語\n"})
+    );
 }
 
 #[tokio::test]

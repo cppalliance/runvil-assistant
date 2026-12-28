@@ -35,7 +35,7 @@ test("browse project folders and preview only the selected file without sending 
     });
     server.onMessage(frame => {
       const event = JSON.parse(frame);
-      if (event.kind === "filePreview" && event.text === "private source") capture(() => client.send(frame));
+      if (event.kind === "filePreview" && event.content?.kind === "text" && event.content.text === "private source") capture(() => client.send(frame));
       else client.send(frame);
     });
   });
@@ -83,7 +83,7 @@ test("browse project folders and preview only the selected file without sending 
   await item("src").click();
   await panel.getByText("No files in this folder").waitFor();
   await item("data.bin").click();
-  await panel.getByText("Only UTF-8 text files can be previewed.").waitFor();
+  await panel.getByText("Only UTF-8 text, PNG, and JPEG files can be previewed.").waitFor();
   assert.ok(await panel.locator("#file-options").isHidden());
   await back.click();
   await page.setViewportSize({ width: 390, height: 758 });

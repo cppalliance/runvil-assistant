@@ -102,7 +102,12 @@ Browsing stays local. It adds nothing to the prompt and grants no model
 access. The tree can show folders with up to 1,000 entries. Names made
 entirely of whitespace are unavailable in Files and to project tools.
 Spaces inside a name are preserved exactly. The viewer accepts
-UTF-8 text up to 1 MiB and formats Markdown up to 64 KiB.
+UTF-8 text up to 1 MiB and formats Markdown up to 64 KiB. PNG and JPEG
+images up to 4 MiB fit inside the same panel. Their format comes from the
+file contents, so a misleading extension does not change the preview.
+**Back to Files** and **Reveal open file in tree** work for images too.
+Unsupported, oversized, missing, or damaged files show an error without
+changing the draft. Browsing an image never attaches it or sends it to a model.
 
 To find a file inside a collapsed folder, type part of its path in
 **Filter files**, including spaces. The local search shows up to 12

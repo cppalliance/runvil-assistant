@@ -40,6 +40,7 @@ export function fileViewer(
   const close = panel.querySelector<HTMLButtonElement>(".close");
   const source = panel.querySelector<HTMLPreElement>(".file-source");
   const preview = panel.querySelector<HTMLElement>(".file-preview");
+  const imagePanel = panel.querySelector<HTMLElement>("#project-image");
   const empty = panel.querySelector<HTMLElement>("#files-empty");
   const openProject = panel.querySelector<HTMLButtonElement>("#files-open-project");
   const main = document.querySelector("main");
@@ -47,7 +48,7 @@ export function fileViewer(
   const trigger = document.getElementById("toggle-panel");
   const prompt = document.querySelector<HTMLTextAreaElement>("#prompt");
   const mentions = prompt && draftMentions(prompt);
-  if (!title || !close || !source || !preview || !empty || !openProject || !main || !sidebar || !trigger) throw new Error("Missing file viewer");
+  if (!title || !close || !source || !preview || !imagePanel || !empty || !openProject || !main || !sidebar || !trigger) throw new Error("Missing file viewer");
   const clearLine = goToLine(panel, source, find);
   const clearView = () => {
     panel.querySelector<HTMLElement>("#project-files :popover-open")?.hidePopover();
@@ -58,10 +59,11 @@ export function fileViewer(
   const { project } = workspace;
   const renderFile = fileOptions(panel, source, preview, chat, clearView, workspace);
   const showFile = (file?: Snapshot, path?: string) => {
-    empty.hidden = true;
+    empty.hidden = imagePanel.hidden = true;
+    imagePanel.replaceChildren();
     renderFile(file, path);
   };
-  const content = () => source.hidden ? preview : source;
+  const content = () => !imagePanel.hidden ? imagePanel : source.hidden ? preview : source;
   let owner: HTMLButtonElement | undefined;
   let returnTo: HTMLElement = trigger;
   function unlink() {
@@ -74,7 +76,14 @@ export function fileViewer(
   }
   // Back and Reveal transfer ownership to Files. Keep the original link
   // only for Escape, so editing the draft cannot dismiss a different file.
-  const browser = projectBrowser(panel, title, workspace, { showFile, content, onBrowse: unlink });
+  const browser = projectBrowser(panel, title, workspace, {
+    showFile, content, onBrowse: unlink,
+    showImage(image) {
+      showFile();
+      imagePanel.append(image);
+      imagePanel.hidden = false;
+    },
+  });
   const focusFile = () => {
     const target = !empty.hidden ? (openProject.disabled ? empty : openProject) : browser.control() ?? content();
     target.focus({ preventScroll: true });
@@ -216,6 +225,6 @@ export function fileViewer(
     },
     leaveProject() { if (browser.active()) closeTab(false); },
     revealChat() { if (main.inert) collapse(); },
-    searchTarget: () => !panel.hidden && empty.hidden && !browser.control() && (focused || main.inert) ? content() : undefined,
+    searchTarget: () => !panel.hidden && empty.hidden && imagePanel.hidden && !browser.control() && (focused || main.inert) ? content() : undefined,
   };
 }

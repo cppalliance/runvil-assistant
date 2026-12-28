@@ -11,6 +11,7 @@ export type ProjectWorkspace = {
 
 type View = {
   showFile: (file?: { name: string; text: string }, path?: string) => void;
+  showImage: (image: HTMLImageElement) => void;
   content: () => HTMLElement;
   onBrowse: () => void;
 };
@@ -76,11 +77,20 @@ export function projectBrowser(panel: HTMLElement, title: HTMLElement, workspace
     status.textContent = "Loading…";
     back.focus();
     try {
-      const text = await files.preview(id, path);
+      const file = await files.preview(id, path);
       if (request !== current) return;
+      if (file.kind === "image") {
+        const image = new Image();
+        image.alt = name;
+        image.src = file.data;
+        try { await image.decode(); }
+        catch { throw new Error("This image could not be decoded. Try another PNG or JPEG file."); }
+        // Navigation can change while the browser decodes a valid response.
+        if (request !== current) return;
+        view.showImage(image);
+      } else showFile({ name, text: file.text }, path);
       status.textContent = "";
       status.hidden = true;
-      showFile({ name, text }, path);
       reveal.hidden = false;
       reveal.onclick = () => {
         if (request === current && !panel.hidden && workspace.project() === id) void browse(id).reveal(path);

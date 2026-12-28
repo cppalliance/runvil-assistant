@@ -77,14 +77,17 @@ async fn blank_components_stay_hidden_even_when_requested_by_exact_path() {
     let root = project.list_folder("/project").await.unwrap();
     assert_eq!(root.len(), 1);
     assert_eq!(root[0].name, "Team\u{2003}Notes");
-    assert_eq!(project.preview_text(visible).await.unwrap(), "note");
+    assert_eq!(
+        project.preview(visible).await.unwrap(),
+        assistant_plugins::Preview::Text("note".into())
+    );
     assert!(project.list_folder(hidden).await.is_err());
     let paths = [
         "/project/\u{2003}/one  file.txt",
         "/project/Team\u{2003}Notes/\u{2003}",
     ];
     for path in paths {
-        assert!(project.preview_text(path).await.is_err());
+        assert!(project.preview(path).await.is_err());
     }
 
     let tools = ThreadPlugins::default()

@@ -266,7 +266,7 @@ test("mention and preview project files locally, cancel old matches and approve 
   // A reference opens today's file, even when the sent message is older.
   await writeFile(join(root, "src", "main.rs"), "binary\0data");
   await mention.click();
-  await panel.getByText("Only UTF-8 text files can be previewed.").waitFor();
+  await panel.getByText("Only UTF-8 text, PNG, and JPEG files can be previewed.").waitFor();
   assert.equal(await source.textContent(), "");
   await panel.getByRole("button", { name: "Back to Files" }).click();
   await panel.getByRole("treeitem", { name: "src", exact: true }).waitFor();

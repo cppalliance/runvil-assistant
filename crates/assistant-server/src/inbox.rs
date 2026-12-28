@@ -2,10 +2,11 @@
 //! never delay a stop, an approval decision, or saving a draft.
 
 use axum::extract::ws::{Message, WebSocket};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use tokio::task::JoinSet;
 
 use crate::drafts::Updates;
-use assistant_protocol::{Command, McpServer, ProjectEntry, ServerEvent as Event};
+use assistant_protocol::{Command, McpServer, PreviewContent, ProjectEntry, ServerEvent as Event};
 
 pub(super) enum Incoming {
     Command(Command),
@@ -33,11 +34,16 @@ fn folder_event(id: String, result: Result<Vec<ProjectEntry>, &'static str>) -> 
     }
 }
 
-fn preview_event(id: String, result: Result<String, &'static str>) -> Event {
+fn preview_event(id: String, result: Result<assistant_chat::Preview, &'static str>) -> Event {
     Event::FilePreview {
         id,
         error: result.as_ref().err().map(ToString::to_string),
-        text: result.ok(),
+        content: result.ok().map(|preview| match preview {
+            assistant_chat::Preview::Text(text) => PreviewContent::Text { text },
+            assistant_chat::Preview::Image { mime, bytes } => PreviewContent::Image {
+                data: format!("data:{mime};base64,{}", STANDARD.encode(bytes)),
+            },
+        }),
     }
 }
 
@@ -139,7 +145,7 @@ impl Inbox {
             Err(error) => return Some(preview_event(id, Err(error))),
         };
         self.files
-            .spawn(async move { preview_event(id, folder.preview_text(&path).await) });
+            .spawn(async move { preview_event(id, folder.preview(&path).await) });
         None
     }
 

@@ -18,6 +18,7 @@ pub use assistant_mcp::servers as mcp_servers;
 pub use listing::FolderEntry;
 pub use output::Execution;
 pub use plugins::ThreadPlugins;
+pub use preview::Preview;
 pub use project::Project;
 fn visible(value: &str) -> bool {
     !value.chars().any(|c| c.is_control() || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))

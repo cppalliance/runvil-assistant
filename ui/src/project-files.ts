@@ -1,4 +1,4 @@
-import type { Command, ProjectEntry, ServerEvent } from "./protocol";
+import type { Command, PreviewContent, ProjectEntry, ServerEvent } from "./protocol";
 
 type Response = Extract<ServerEvent, { kind: "folder" | "filePreview" }>;
 type Request = Extract<Command, { kind: "listFolder" | "previewFile" }>;
@@ -7,7 +7,7 @@ type Request = Extract<Command, { kind: "listFolder" | "previewFile" }>;
 // or resend queue, even if a socket disconnects during a read.
 export function projectFiles(send: (command: Command) => boolean): {
   list: (project: string, path: string) => Promise<ProjectEntry[]>;
-  preview: (project: string, path: string) => Promise<string>;
+  preview: (project: string, path: string) => Promise<PreviewContent>;
   receive: (event: Response) => void;
   cancel: () => void;
 } {
@@ -39,8 +39,8 @@ export function projectFiles(send: (command: Command) => boolean): {
     },
     async preview(project, path) {
       const event = await request("previewFile", project, path);
-      if (event.kind !== "filePreview" || event.text === null) throw new Error(event.error ?? "Unable to preview this file.");
-      return event.text;
+      if (event.kind !== "filePreview" || event.content === null) throw new Error(event.error ?? "Unable to preview this file.");
+      return event.content;
     },
     receive(event) { pending.get(event.id)?.(event); },
     cancel() {
