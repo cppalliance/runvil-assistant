@@ -1,0 +1,160 @@
+# Runvil Assistant: an implementor's guide
+
+Open a project, attach a screenshot and ask Assistant to fix a layout bug. While the first chat waits for permission to edit, ask a second chat to check the library documentation. Reload the window. The first chat should still show the original question. The second should show its sources. Approve once, inspect the changed page and ask for a follow-up. If the model disconnects after the edit, the user should still be able to find out which file changed.
+
+This is the integration test for the architecture. It requires independent conversations, reliable evidence of effects and a UI that can reconstruct work without starting it again.
+
+## What to trust
+
+- **Assistant today** refers to the implementation linked throughout this guide. Use [the manifest](../Cargo.toml) and [lockfile](../Cargo.lock) to identify the Runvil interfaces available in the current build.
+- **Codex evidence** refers to the read-only checkout at [b78f3a1](https://github.com/openai/codex/tree/b78f3a1653d39a37b975a8a8c1a0b9e7a6ff1b4e/codex-rs). Codex source paths below start at `codex-rs/`. The Rust source establishes behavior in that component. A terminal shortcut, configuration type or analytics event alone cannot establish desktop behavior.
+- **Implementation directions** describe the target. Each linked feature document supplies the user interactions and acceptance cases. Verify unresolved desktop details against the running app and bundle. Build independently of Codex crates and checkouts.
+
+## Assign each decision to one owner
+
+Runvil Assistant owns its Rust harness. Runvil supplies the services that harness calls. Keep the application usable with a local text model, then enable additional behavior from the selected model, available services, project and policy. An unavailable optional service should block only actions that require it.
+
+1. **Desktop:** [Tauri entry point](../crates/runvil-assistant/src/main.rs) owns startup, windows, native pickers, foreground state, OS notifications and shutdown. Start Axum in process on an assigned loopback port. Open the packaged SPA when its origin is ready. Keep application credentials confined to that origin.
+2. **Views:** [TypeScript connection owner](../ui/src/connection.ts) authenticates, reconnects and routes events. Views own focus, selection, provisional text, unsent drafts and disclosure. A view sends intent. Rust reports what happened. Closing a view detaches a subscriber.
+3. **Boundary:** [assistant-protocol](../crates/assistant-protocol/src/lib.rs) defines the wire types. Generate TypeScript from Rust and validate incoming values at runtime. [assistant-server](../crates/assistant-server/src/session.rs) authenticates, resolves the requested project and routes commands. Keep model calls, plugin execution and retry policy out of Axum handlers.
+4. **Work:** [assistant-threads](../crates/assistant-threads/src/lib.rs) owns admission, active tasks, control channels, subscriptions and outcomes. [assistant-chat](../crates/assistant-chat/src/conversation.rs) owns the conversation, context selection and repeated inference inside a turn. Goals request work through the same admission path as the composer.
+5. **Tools:** [assistant-plugins](../crates/assistant-plugins/src/lib.rs) binds offers to operations, grants and Runvil packs. [assistant-mcp](../crates/assistant-mcp/src/plugin.rs) isolates selected server configuration and transport state. Keep the authority to dispatch in Rust, including for tools invoked from a menu or an automatic continuation.
+
+Keep this dependency direction when adding a feature. A file renderer consumes an authorized artifact revision. It should not reach back through the socket handler to ask the model for the path. The turn loop should run in a test without Axum, Tauri or a browser.
+
+## Reuse Runvil at the service boundary
+
+Use the public services in [Runvil core](https://github.com/cppalliance/runvil-core) and the Runvil plugin SDK. Keep dependency versions in Cargo. When updating Runvil, check the resolved workspace graph for the exact package names `runvil-engine` and `runvil-harness` and reject either, including transitive dependencies. `runvil-engine-types` is a separate package.
+
+### Model selection and sampling
+
+- Follow [catalog.rs](../crates/assistant-chat/src/catalog.rs) and [inference.rs](../crates/assistant-chat/src/inference.rs). Use `KeyStore::open_default()` and its `model_sources()`, `endpoints()` and `roles()` for configured choices. Use `Client::new(endpoint)?.fetch_models().await` for a catalog refresh. Distinguish lookup failure from an empty catalog. Preserve the selected identity if it becomes unavailable.
+- Resolve a submitted selector through `Model::resolve` and attach its descriptor with `with_model_info`. Derive supported reasoning options, modalities, tools and input allowance from the resolved model and actual integrations. Capture that selection for the turn. Recheck permission at dispatch even if an offer was valid at admission. Keep provider authentication, request formats and model-specific defaults behind the adapter.
+- The existing inference chain is `model.infer(messages).options(options).tools(offers).on_event(sink).await`. Use `runvil_types` messages, calls and replies through to `response.exchange(replies)`. Use `validate_history` on imported model history. Avoid a second provider client, tool argument dialect or transcript-to-prompt converter.
+
+### Link three external plugins
+
+Link these plugins directly into the Assistant executable as Rust libraries. Register their SDK entries at startup. A linked tool becomes available to a turn only when its resources, model capabilities and permissions allow it.
+
+- **STD** (`plugin-std`, `runvil/std`) supplies local file operations. Use Glob and Grep for discovery and Read for approved content. Keep [project access](../crates/assistant-plugins/src/project.rs) scoped to the actual operation. A grant for one file in one turn cannot authorize the next file or turn.
+- **MCP** (`plugin-mcp-client`, `runvil/mcp`) connects to the server selected for the turn. Keep its installation and credentials isolated from the local plugins.
+- **Web** (`plugin-web`, `runvil/web`) supplies `web_search`, `web_fetch` and `web_download`. Link with `default-features = false` to disable the DLL entry point and register `entry::<plugin_web::Web>`. Fetching a page by URL uses Web directly.
+
+Migration from [current registration](../crates/assistant-plugins/src/plugins.rs): replace the Bashkit and RAG entries with Web, retain STD and the separate MCP installation, and update the dependent offers and tests together. RAG and URLs serve Runvil prompt workflows. Assistant's own loop uses STD for local discovery and Web for online content. Treat shell execution as a separate capability decision.
+
+### Plugin lifetimes
+
+- **Process:** register linked entries with `PluginSet::builder().with_plugin(entry::<T>).build()` and attach the set. Keep the MCP installation separate from local plugins. A process-wide installation does not imply process-wide authority.
+- **Conversation:** create a `PluginRun` with `begin_run(HostResources::new())` on the attached installation. Await `run.pack(name)` readiness and retain the ready packs with the conversation across turns, Stop and reconnect. Keep composer Glob separate from model execution. Release packs and runs when the conversation closes for good.
+- **Turn:** select the offered tools, MCP server, VFS resources and grants afresh. The current [MCP adapter](../crates/assistant-mcp/src/plugin.rs) resolves the selected server, provides `runvil/mcp` through `HostResources::provide` and prepares it with `pack_with`. Supply resources again to the render and call contexts. Recheck the saved server and revision after approval. A changed endpoint invalidates the old selection. Keep credentials out of local packs and public events.
+- **Operation:** validate the offered identity and arguments, resolve affected resources, check policy, request any decision, then revalidate before calling the plugin. Scope the dispatch lock to the resources it protects, including lazy initialization and cleanup. Never hold the registry lock while waiting for a person. Rediscovering tools after transport failure is distinct from retrying an operation that may have completed.
+
+Check the registered plugin identities in an integration test. With MCP disconnected and search credentials unavailable, verify that STD can still read an approved file and Web can still fetch a permitted public page. Check that only Web receives its search credentials.
+
+When a public service is missing, record the blocked user action and exact upstream gap in [the project handoff](../todo.md). Examples include typed search matches, reliable error classification, progressive tool resolution and history compaction. Do not copy private Runvil internals or classify an error by searching arbitrary file content for the word “Error”.
+
+## Make each thread independently recoverable
+
+Start with [the app server contract](unlocking-the-codex-harness.md). Codex's `app-server/src/request_processors/thread_lifecycle.rs:1415` associates pending request replay with the resumed thread. In `app-server/tests/suite/v2/thread_resume.rs:6429` the resumed command approval compares equal to the original request, including its identity. The file change case starts at line 6537. The observable requirement is the same decision on the same work, not a visually similar replacement prompt.
+
+### Change the unit of admission
+
+Today `Threads` stores a `Conversation` and submitted IDs per thread, but `latest: Option<Turn>` and `busy()` apply to the whole registry. `start` rejects a second chat while the first awaits review. Starting another turn also replaces the previous replay window. The [thread tests](../crates/assistant-threads/src/tests.rs) encode this restriction. Change the test and its callers together.
+
+1. Move the turn slot into each `Thread` beside its submitted IDs. Resolve `TurnKey { thread, id }` against the selected entry for start, resume, Stop, steering and decisions. Admit one running turn per thread. Reject a duplicate ID in the same thread. Apply a separate bounded process capacity limit when resources require it.
+2. Audit global callers of `busy()`. Forget checks the selected thread. A project mutation checks affected roots and operations. Shutdown stops and joins every live task before dropping packs. Preserve serialization of competing writes to the same resource across chats, or require isolated worktrees.
+3. Keep one selected conversation subscription per view initially. Send lightweight status changes for other chats so Activity can report a pending decision without subscribing to every token. Before multiplexing streams, include the full turn key on every routed event. Some current events carry only a turn ID. Never infer their destination from the selected tab.
+
+### Preserve the existing wire semantics
+
+- `Hello` authenticates and supplies recovery state. `ServerEvent::Ready` differentiates `resume` for a retained view from `restore` for an empty one. Continue using the existing `/socket` connection. Retry the handshake with bounded backoff. Never buffer a consequential command for automatic resubmission.
+- `Ask` submits one `TurnInput`. `AskQueued` submits one input and retains the unsent remainder outside model history. `RememberFollowUp` saves draft text and queue state. Acceptance and a final answer are separate facts.
+- [Timeline](../crates/assistant-threads/src/timeline.rs) counts non-preview records in `through`. `Cursor::open` checks the requested position. The current preview is a bounded string replayed from its beginning. Replace the old provisional text on reattach, then append deltas. `Update` commits progress. `Answer`, `Failed` and `Stopped` are terminal. A preview, closed socket or tool result cannot finish a turn.
+- `Decide` addresses a turn and a one-based step. `Cursor::can_decide` requires the subscriber to have seen the outstanding operation. Preserve that check and [single consumption](../crates/assistant-threads/src/approvals.rs). Add an explicit resolution record for acceptance, denial or cancellation. If a step can later ask twice, introduce a request ID before allowing that behavior.
+- `Steer` identifies both the observed turn and instruction. Keep the queued row until `Steered` confirms admission. On rejection or a stale target, preserve the text for an explicit next send. Reconcile an edited queue row by identity and admitted content, not text alone.
+
+### Separate three kinds of state
+
+**Public history** answers “what happened?” Keep ordered facts for admission, decisions, dispatch, confirmed effects, artifact revisions, citations and terminal outcomes. **Model history** answers “what can this provider consume next?” Keep validated exchanges and compatible private continuation data separate from public facts. **Live state** holds channels, timers, cancellation, packs and current grants. Rebuild these under current policy. A transcript cannot confer authority.
+
+This distinction matters today. `Conversation::execute` extends `self.history` only after `turn::run` succeeds. The failure case in `assistant-chat/src/conversation.rs:603` discards an unsuccessful exchange. Preserve valid model history semantics. Record effects independently so a failed final answer cannot erase evidence of a write.
+
+For restart recovery, first verify whether the public Runvil journal meets the storage and dependency requirements. Use it if compatible. Keep the application's record contract independent of the backend:
+
+1. Before an external effect, persist its turn, operation identity, authorized target revision and attempt state. If recording fails, stop before dispatch. Protect sensitive inputs and keep secrets out of public records.
+2. Record the confirmed result or an uncertain outcome. A crash between dispatch and recording can leave an external change. On restart reconcile using a supported operation lookup or an approved read. Otherwise show uncertainty and require a reviewed retry. Local deduplication cannot guarantee exactly-once external effects.
+3. Publish the committed outcome to subscribers. Restore from a consistent snapshot plus subsequent records. A gap triggers fresh state. Keep the current in-memory preview cursor separate from a durable history position.
+4. Stop targets one turn, blocks new dispatch, cancels owned work and settles pending decisions. Drain known results before reporting the terminal outcome. Remote MCP work may outlive the local wait. Codex `app-server/tests/suite/v2/turn_interrupt.rs:342` checks interrupted approval resolution across restart. Test the uncertain dispatch case separately.
+
+## Drive the next inference
+
+Follow [the agent loop](unrolling-the-codex-agent-loop.md) and extend [turn.rs](../crates/assistant-chat/src/turn.rs). In Codex `core/src/session/turn.rs:911` another sample can be required by the model, pending input or prompt resumption. The same file handles completed output items near line 3656, response completion near 3987 and tool drainage near 4273. A provider response ending is a decision point inside a turn.
+
+1. **Build context.** `Conversation::prompt` currently clones successful history, adds workspace context and reviewed instructions, then appends the new message. It excludes those transient additions from saved history. Preserve role and scope when adding project guidance, permission descriptions, skills and attachments. Keep tool ordering deterministic. Reuse a stable prefix where possible, but reapply current policy immediately. Test the actual provider messages rather than the rendered transcript.
+2. **Check fit.** Use `ModelDescriptor::input_limit(options.max_tokens)` and [budget.rs](../crates/assistant-chat/src/budget.rs). The input allowance already reserves generation space. Assistant currently uses `UsageAnchor`, `precheck` and `estimate_tokens` from `runvil-lua`. Keep that dependency limited to these helpers until Host exposes equivalents. The initial estimate misses schemas. Anchor later estimates to measured usage and invalidate measurements on model, prefix or offer changes. Never sum successive full prompts to calculate current occupancy.
+3. **Sample and review.** Stream only public text. Read `pending_calls()` from the completed response. Pair each accepted, denied, failed or skipped call with its reply. Preserve call order and use `exchange` to validate the group. Keep full public activity distinct from bounded model excerpts. Today the turn limits are 64 reviews, 12 errors, a 4 MiB output threshold and eight steering inputs. Exhaustion withdraws offers and lets the model finish with the evidence already available.
+4. **Consume steering.** Append accepted instructions after the exchange, check fit, then acknowledge. If calls or admitted input require follow-up, sample again. Otherwise inspect `visible_text()` and `stop_reason()`. Preserve partial answers and reject an empty final answer. Keep approval waits distinct from a final clarifying question that returns control to the user.
+5. **Protect private replay.** The current guard checks `ModelId`. Also check provider and endpoint identity before replaying opaque blocks. If the same label now points elsewhere, require a supported public-history projection or keep the original model and offer a fresh chat. Never smuggle private blocks into text.
+
+**Compaction:** Codex `core/src/session/turn.rs:1817,1885,1979` checks before sampling, on model transitions and during automatic compaction. `core/src/compact_remote_v2_installation.rs:229` combines active context, provider output and retained media before installation. Treat compaction as a validated replacement of model input. Keep the original until the replacement fits and its source revision is still current. Queue new steering separately, retain complete call pairs and reset the usage anchor. Leave effects and grants outside the replacement. Until a compatible Runvil operation exists, preserve the explicit overflow error and distinguish initial rejection from failure after tools ran.
+
+## Build features on those boundaries
+
+### Projects, images and generated files
+
+[Projects](projects.md) determine where work runs. Codex `app-server-protocol/src/protocol/v2/thread.rs:98` accepts runtime roots and `core/src/session/turn_context.rs:338` materializes permissions against them. Assistant's [project storage](../crates/assistant-server/src/drafts.rs) currently registers one folder per project. Migrate each existing folder to the first primary root while retaining the project ID. Save membership, primary choice and revision together. Keep the thread's starting directory and checkout separate from the project's default. A primary change affects new chats. A removed root revokes future access even for older chats.
+
+Resolve a file selection against its root and revision before preview, model read, annotation or write. Distinguish browsing, selecting, reading and editing. A mention selects context; Rust checks actual rights at use. Start a project-free chat with empty project scope. Associate changes with the correct checkout and root so staged, unstaged and last-turn review answer different questions.
+
+[Image inputs](image-inputs.md) enter through [attachment.ts](../ui/src/attachment.ts) and [composer-files.ts](../ui/src/composer-files.ts). The Tauri entry point disables native drag handling. Keep DOM drop as the sole owner. It currently accepts drops without requiring Shift. Verify the intended modifier behavior before restricting it. Assign an attachment ID and position before decoding, ignore late results after removal and preserve the draft if validation fails.
+
+Codex `user-input/src/local_media.rs:20` snapshots bounded media and `local_media_tests.rs:82,112` exercises invalid and oversized inputs. Extend [question.rs](../crates/assistant-chat/src/question.rs) beyond signature and size checks with bounded decode and model compatibility checks. Submit ordered typed content. Keep images out of the shell. Reload must reference the submitted snapshot rather than silently reading changed bytes.
+
+[File previews and annotations](artifacts-viewer.md) start with `preview_file` in [inbox.rs](../crates/assistant-server/src/inbox.rs). Codex `core-plugins/src/artifact_operation.rs:51` recognizes attributed create/edit markers and `core/src/tools/events.rs:150` records analytics. A marker establishes intent, not a successful write. Publish an output identity from a confirmed operation with producing turn, root, revision, format and checks. Track write, rendering and verification outcomes independently.
+
+Use revision-bound locators for slide regions, cells and passages. Revalidate before editing and request a fresh selection on ambiguity. A late background preview cannot replace the foreground document. Keep the last successful PDF beside newer LaTeX source when compilation fails. Treat interactive HTML as untrusted content using the browser isolation boundary below. Unsupported rendering still leaves the output and reported checks available.
+
+### Browser and search
+
+[Browser](browser.md) requires an unprivileged browsing view and separate profile. Preserve the application navigation restriction and token injection in `crates/runvil-assistant/src/main.rs:108` and the listener checks in [server.rs](../crates/assistant-server/src/server.rs). Keep application IPC, credentials and the control socket inaccessible to browsed pages, including localhost previews.
+
+Codex `config/src/browser_use.rs:9` distinguishes history, default origin policy and per-origin operations. `core/src/config/managed_config_tests.rs:971` covers managed disabling. Implement enforcement independently in Rust at navigation, redirect and action time. Apply mandatory restrictions before exceptions and defaults. Check browsing, upload, download, history and full inspection separately. Suspend capture during manual sign-in. Tie page comments to tab, document generation, URL, viewport, element or region and captured evidence. A reload invalidates a stale action target even if the URL is unchanged.
+
+[Web search](web-search.md) is a separate operation from project Grep or browser navigation. Codex `core/src/tools/hosted_spec.rs:14` omits disabled search, turns external access off for cached mode and distinguishes indexed from live search. It also passes filters, location, context size and supported media. `core/src/tools/spec_plan.rs:1509` gates availability. Do not equate a search provider's index with a contractual offline or cached-only mode.
+
+Route Assistant web operations through the linked Web pack. Supply the Host's `runvil/web-search` resource only to Web at call time so credential changes take effect between calls. Let the plugin handle search requests, pacing and page extraction. Check search availability independently from fetch and download. Review the destination and file grant before a download. Use the isolated browser for localhost previews because Web's fetch policy targets public HTTPS resources.
+
+Check whether filtering constrains the outbound request or only returned results before promising a domain policy. Offer a route only when it satisfies the selected mode and restrictions. A provider-executed search is already executed; map its result into activity instead of dispatching it again.
+
+Record the effective mode, query, outcome and validated source links against the turn and call. Attach citations to the claims they support. Distinguish zero matches from failure and publication date from retrieval time. Require an explicit choice to change freshness guarantees. Restore citations from recorded evidence, never by repeating a search. Compare `app-server/tests/suite/v2/web_search.rs:176`.
+
+### Commands, slash actions and preferences
+
+Use [commands](commands.md), [slash commands](slash-commands.md) and [settings](settings.md) as inventories for one action registry. A definition supplies a stable action ID, contexts, labels, bindings, argument shape, availability and effect. Distinguish opening a picker, editing a draft, changing a preference, steering and submitting. Resolve keyboard, menu and slash actions through the same handler. Rust revalidates consequential actions. A deep link can prepare an editable draft or select an authorized resource; it cannot grant access or send the draft.
+
+- Codex `tui/src/keymap.rs:2514` validates conflicts. Assistant [shortcuts.ts](../ui/src/shortcuts.ts) maps Ctrl+K to chat search today. Moving it to the command menu changes muscle memory. Update menus, help, accessibility hints and bindings together. Preserve Search chats as an action. Give terminal clear and binding capture precedence in their own focus contexts.
+- Codex `tui/src/slash_command.rs:188` separates inline arguments from availability. `tui/src/chatwidget/slash_dispatch.rs:1133` handles goal controls. Retain the existing [model picker](../ui/src/recent-models.ts). Recognize executable slash actions at the first non-whitespace token, preserve literal paths and prose elsewhere, and distinguish selecting a suggestion from executing a request. Test the existing inline picker separately before changing it. Never convert an unsupported command into a silently submitted prompt.
+- Resolve input composition, modal or picker handling and queue editing before the Enter preference. Then decide whether a send steers or queues. [follow-ups.ts](../ui/src/follow-ups.ts) currently snapshots plain text. Recover attachments only when their backing data survives. Avoid restoring a misleading text-only version of an attachment-dependent request.
+- Codex `app-server/src/config_manager_service.rs:355` checks expected versions. Apply the same idea to settings and project edits. Compare the saved revision, validate scope, commit atomically and broadcast the applied revision. A conflicting window keeps its attempted change for review. Store application preferences, machine instructions and thread choices at their respective scopes.
+
+### Long-running work, Activity and recovery
+
+[Long-running work](long-running-work.md) has two distinct lifecycles. Codex `ext/goal/src/runtime.rs:443` holds a permit across checking deferral, reading the active goal and calling `start_goal_turn_if_idle`. `state/src/runtime/goals.rs` stores goal state. This is evidence for between-turn continuation. The desktop's same-turn Persistent mode is a separate requirement.
+
+- **Goal:** save objective, criteria revision, verification results, status and next eligible check. Serialize edit, pause, clear and continuation admission per thread. Recheck the revision and idle state when waking. Invalidate superseded evidence on edit, stop scheduling on clear and block repeated empty continuations. Codex `app-server/tests/suite/v2/thread_goal_empty_responses.rs:36` exercises three inactive continuations.
+- **Persistent:** expose only with supported behavior and settings. Keep one turn through steering and timed rest. A Rust timer owns waking; resting consumes zero inference requests. Recheck cancellation, user input, policy and completion criteria before continuing. Treat a pending approval separately from a pause. Stop invalidates outstanding wakeups. Neither mode relaxes the tool budget or permissions.
+
+[Notifications](notifications.md) and [troubleshooting](troubleshooting.md) should read the same state. Codex `app-server/src/thread_status.rs:441` distinguishes pending permissions from user input. Add a typed question state rather than treating every question as a tool approval. Derive one Activity row per chat from progress, pending decisions and unread position. Mark all read records a cutoff so later events stay unread.
+
+Tauri requests OS delivery only for new eligible transitions, applying foreground state, event-specific preferences and Windows permissions. Opening an old alert resolves its target to the current outcome. Dismissing or reading cannot decide a request. On reconnect rebuild Activity without replaying notifications. Diagnostics should identify the affected provider, project, operation, last confirmed effect and safe next action without exposing secrets. Preserve unsent text when setup fails or steering loses a race.
+
+## Implementation order and release checks
+
+1. **Prove independent admission and replay.** Pause chat A on an approval, finish B and reconnect both through a real Axum listener on port zero. Compare the original question, accept from one subscriber and reject a late answer from another. Assert one plugin execution. Stop A in a separate run and verify B stays usable.
+2. **Prove effects survive failure.** With a counting plugin and scripted model, fail after a write but before the final answer. Check public evidence separately from valid model history. Exercise cold restart before dispatch, during uncertain execution and after a confirmed result. Hold automatic retries until these cases are distinguishable.
+3. **Exercise the shared loop and desktop together.** Record actual messages for a read, edit, steering input and answer. Change the endpoint behind an unchanged selector. Exercise an oversized follow-up. In WebView2, switch chats during attachment loading, remove a root after approval and resolve conflicting shortcuts. Check that the correct draft survives each rejection.
+4. **Add optional services independently.** Test blocked browser redirects, stale annotations, unavailable search modes, late preview results and notification replay with fixtures. Run goal continuation only after admission and recovery are reliable. Race pause and clear against a due wakeup. Assert the number of inference requests as well as the visible outcome.
+
+For each slice, run the owning Rust tests, protocol generation and drift checks, UI type and interaction checks, then the integrated desktop gesture and its failure path. Recheck the resolved dependency graph after adding a service. Follow [the repository verification rules](../AGENTS.md) before a commit. The Codex tests cited here are behavioral references, not dependencies or evidence that Assistant already passes them.
+
+**Priority: high confidence.** Start with per-thread admission and effect recording. The current global slot and success-only history commit are concrete failure points that affect every later feature.
