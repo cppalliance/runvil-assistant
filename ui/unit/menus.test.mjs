@@ -44,6 +44,7 @@ function fixture(t) {
     settings: () => calls.push({ focus: document.activeElement, open: host.next.open }),
     toggleTheme: () => calls.push("theme"), create: noop, search: noop, searchFiles: noop,
     find: noop, sidebar: noop, files: noop, fullView: noop, activity: noop, commands: noop, zoom,
+    fullscreen: { active: false, available: true, toggle: noop, onChange: noop },
   });
   return { popup: host.next, editor, origin, zoom, calls,
     heading: label => host.children.find(item => item.textContent === label),

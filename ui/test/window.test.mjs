@@ -739,6 +739,7 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   await search.fill("LINE TWO");
   assert.equal(await page.getByRole("option").count(), 1);
   await page.getByRole("option", { name: "First draft" }).click();
+  await page.waitForFunction(() => document.querySelector("#prompt").value === "First draft\nline two");
   assert.equal(await prompt.inputValue(), "First draft\nline two");
   await prompt.press("Control+k");
   await search.fill("draft");
@@ -750,6 +751,7 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
     await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../search.png"), scale: "css" });
   }
   await search.press("Enter");
+  await page.waitForFunction(() => document.querySelector("#prompt").value === "<b>another draft</b>");
   assert.equal(await prompt.inputValue(), "<b>another draft</b>");
   assert.equal(await page.evaluate(() => document.activeElement?.id), "prompt");
   await page.keyboard.press("Control+Shift+s");
@@ -983,7 +985,7 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   assert.ok(await second.page.locator("#project-group").isHidden());
   await second.close();
   assert.deepEqual(JSON.parse(await readFile(path, "utf8")), {
-    items: [], selected: null, appearance: { light: true, hideProjects: true, hidePinned: false, pinnedProjects: [] },
+    items: [], selected: null, appearance: { light: true, theme: "light", sendKey: "enter", hideProjects: true, hidePinned: false, pinnedProjects: [] },
   });
   const reopened = await launch();
   assert.equal(await reopened.page.locator("main").evaluate(node => getComputedStyle(node).backgroundColor), "rgb(255, 255, 255)");

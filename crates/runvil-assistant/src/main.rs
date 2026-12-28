@@ -97,6 +97,8 @@ fn launch(hidden_test: bool) -> Result<(), Problem> {
             .remote(url.to_string())
             .window(WINDOW_LABEL)
             .permission("core:webview:allow-set-webview-zoom")
+            .permission("core:window:allow-is-fullscreen")
+            .permission("core:window:allow-set-fullscreen")
             .permission("core:window:allow-is-maximized")
             .permission("core:window:allow-toggle-maximize")
             .permission("core:window:allow-minimize")

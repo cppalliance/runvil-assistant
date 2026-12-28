@@ -177,6 +177,18 @@ zoom factor. This window-local control adds no saved preference or Runvil
 service. The commands reference guides its interaction; installed bundle
 inspection did not establish exact whole-app Codex zoom parity.
 
+Native fullscreen has its own small window owner. F11 and View use Tauri's
+public state and fullscreen operations through the existing origin-scoped
+capability. The platform owns prior window placement; Assistant adds no
+geometry cache or persisted fullscreen setting. Explicit failures report
+without taking focus or blocking other commands.
+
+Edit captures the menu's originating text field and uses native editing
+operations to preserve selection and undo. Composer-specific attachment and
+queued-edit behavior is invoked only for the composer. An asynchronous
+clipboard result must still match its original field, chat, value and
+selection before it can change text.
+
 Search chats reads submitted prompts and completed replies from the existing
 public transcript records, including records rebuilt by cold history. It adds
 no search index or persistence layer. Each matching chat supplies an excerpt

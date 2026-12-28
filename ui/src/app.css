@@ -5,6 +5,7 @@
 @import url("./files-full-view.css");
 @import url("./files-tabs.css");
 @import url("./window-zoom.css");
+@import url("./edit-menu.css");
 @import url("./mcp.css");
 @import url("./plugin-picker.css");
 @import url("./copy-turn.css");
@@ -1297,7 +1298,7 @@
   }
   .thumbnail .icon:where(:hover) { background: var(--secondary); }
 
-  .draft-warning, #edit-notice:not(:empty) {
+  .draft-warning {
     padding: 4px 6px 10px;
     color: var(--secondary);
     font-size: 13px;

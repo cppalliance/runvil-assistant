@@ -66,6 +66,7 @@ function fixture(t) {
     models: { recent: record("recent-models"), choose: record("model") },
     editor: { attachPaste: () => false, undoQueuedEdit: () => false },
     activity: { toggle: record("activity"), isOpen: () => state.activity },
+    fullscreen: { handleKey: () => false },
     zoom: { handleKey(event) {
       if (!event.ctrlKey || event.altKey || event.metaKey || event.key !== "=") return false;
       event.preventDefault(); calls.push("zoom"); return true;

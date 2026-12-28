@@ -39,7 +39,15 @@ successfully applied scale. A failed change offers **Retry** and **Reset**.
 Zoom resets when the window reloads or the app restarts. Inside the image
 dialog, these shortcuts keep controlling the image instead.
 
+Use **View → Enter full screen** or **F11** to fill the screen. Press **F11**
+again to return to the previous window placement. This is separate from
+Files full view and window zoom; it keeps your draft and open dialogs.
+If the native window operation fails, a notice explains how to retry.
+
 Use **Edit → Find** or **Ctrl+F** to search text in the current chat or file preview.
+The Edit menu's text commands act on the field you were using, including
+Find and Filter files. They preserve the browser's undo history. Clipboard
+access that finishes after you change fields or chats is discarded.
 Expand a command first to include its output. Use Enter or Shift+Enter
 to cycle through matches, including matches in code blocks. Escape returns
 to your draft. Find highlights up to 1,000 matches.

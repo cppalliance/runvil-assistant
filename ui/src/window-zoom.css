@@ -1,9 +1,9 @@
 @layer shell {
-  [id="window-zoom-notice"] {
+  .window-notice {
     position: fixed;
     z-index: 20;
     inset-inline: 12px;
-    inset-block-end: 12px;
+    inset-block: auto 12px;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -18,6 +18,6 @@
     box-shadow: 0 4px 18px #0003;
   }
 
-  [id="window-zoom-notice"][hidden] { display: none; }
-  [id="window-zoom-notice"] button { border: 1px solid var(--line); }
+  .window-notice[hidden] { display: none; }
+  .window-notice button { border: 1px solid var(--line); }
 }

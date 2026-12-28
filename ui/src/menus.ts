@@ -1,3 +1,5 @@
+import { editMenu } from "./edit-menu";
+import type { WindowFullscreen } from "./window-fullscreen";
 import type { WindowZoom } from "./window-zoom";
 
 type Item = { id?: string; label: string; keys?: string; run?: () => void };
@@ -31,53 +33,6 @@ type PasteTarget = {
   undoQueuedEdit: () => boolean;
 };
 
-function editing(editor: HTMLTextAreaElement, notice: HTMLElement, target: PasteTarget): Item[] {
-  // WebView2's native editing operations preserve its undo history.
-  const apply = (operation: string, value?: string) => {
-    editor.focus();
-    // eslint-disable-next-line @typescript-eslint/no-deprecated -- No replacement yet for undoable native text edits.
-    document.execCommand(operation, false, value);
-  };
-  let request = 0;
-  let timer: number | undefined;
-  const paste = async () => {
-    clearTimeout(timer);
-    notice.textContent = "";
-    editor.focus();
-    const attempt = ++request;
-    const chat = target.chatId();
-    const { value, selectionStart, selectionEnd } = editor;
-    // Permission prompts can outlive a chat switch, even to an identical draft.
-    const current = () => attempt === request && chat === target.chatId()
-      && document.activeElement === editor && value === editor.value
-      && selectionStart === editor.selectionStart && selectionEnd === editor.selectionEnd;
-    let text: string;
-    try {
-      text = await navigator.clipboard.readText();
-    } catch {
-      if (!current()) return;
-      notice.textContent = "Use Ctrl+V to paste into the message.";
-      timer = window.setTimeout(() => { notice.textContent = ""; }, 4000);
-      return;
-    }
-    if (current() && text && !target.attachPaste(text)) apply("insertText", text);
-  };
-  return [
-    { label: "Undo", keys: "Ctrl+Z", run: () => { if (!target.undoQueuedEdit()) apply("undo"); } },
-    { label: "Redo", keys: "Ctrl+Y", run: () => { apply("redo"); } },
-    { label: "Cut", keys: "Ctrl+X", run: () => { apply("cut"); } },
-    { label: "Copy", keys: "Ctrl+C", run: () => {
-      if (window.getSelection()?.toString()) {
-        // eslint-disable-next-line @typescript-eslint/no-deprecated -- Keep the browser selection's formatting.
-        document.execCommand("copy");
-      } else apply("copy");
-    } },
-    { label: "Paste", keys: "Ctrl+V", run: () => { void paste(); } },
-    { label: "Delete", keys: "Del", run: () => { apply("delete"); } },
-    { label: "Select All", keys: "Ctrl+A", run: () => { editor.focus(); editor.select(); } },
-  ];
-}
-
 export function desktopMenus(
   host: HTMLElement,
   editor: HTMLTextAreaElement,
@@ -98,11 +53,12 @@ export function desktopMenus(
     settings: () => void;
     commands: () => void;
     zoom: WindowZoom;
+    fullscreen: WindowFullscreen;
   },
 ): void {
   const root = document.documentElement;
   const shortcuts = () => { help.showModal(); };
-  const editItems = editing(editor, notice, actions);
+  const editItems = editMenu(editor, notice, actions, () => origin);
   const sections: Section[] = [
     { label: "File", items: () => [
       { label: "New chat", keys: "Ctrl+N", run: actions.create },
@@ -111,8 +67,7 @@ export function desktopMenus(
       { label: "Settings…", keys: "Ctrl+,", run: actions.settings },
     ] },
     { label: "Edit", items: () => [
-      ...editItems.map(item => ({ ...item, run: (editor.disabled || editor.readOnly)
-        && item.label !== "Copy" && item.label !== "Select All" ? undefined : item.run })),
+      ...editItems(),
       { label: "Find", keys: "Ctrl+F", run: actions.find },
     ] },
     { label: "View", items: () => [
@@ -122,6 +77,9 @@ export function desktopMenus(
       { label: "Files", keys: "Ctrl+Alt+B", run: actions.files },
       { label: "Files full view", keys: "Ctrl+Shift+F", run: actions.fullView },
       { label: "Activity", keys: "Ctrl+Alt+U", run: actions.activity },
+      { id: "fullscreen", label: actions.fullscreen.active === null ? "Toggle full screen"
+        : actions.fullscreen.active ? "Exit full screen" : "Enter full screen", keys: "F11",
+      run: actions.fullscreen.available ? actions.fullscreen.toggle : undefined },
       { label: "Window zoom: " + (actions.zoom.percent === null ? "unavailable" : String(actions.zoom.percent) + "%") },
       { label: "Zoom in", keys: "Ctrl+=", run: actions.zoom.canIncrease ? () => { actions.zoom.step(1); } : undefined },
       { label: "Zoom out", keys: "Ctrl+-", run: actions.zoom.canDecrease ? () => { actions.zoom.step(-1); } : undefined },
@@ -188,12 +146,14 @@ export function desktopMenus(
   });
   host.after(popup);
   const enabled = () => Array.from(popup.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));
-  actions.zoom.onChange(() => {
+  const refreshView = () => {
     if (sections[current]?.label !== "View" || !popup.matches(":popover-open")) return;
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.command : undefined;
     open(current);
     enabled().find(item => item.dataset.command === focused)?.focus();
-  });
+  };
+  actions.zoom.onChange(refreshView);
+  actions.fullscreen.onChange(refreshView);
   function open(index: number) {
     const section = sections[index];
     const trigger = triggers[index];

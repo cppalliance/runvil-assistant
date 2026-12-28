@@ -6,6 +6,7 @@ import type { findInView } from "./find";
 import { desktopMenus } from "./menus";
 import { chatSearch } from "./chat-search";
 import { commandPalette } from "./command-palette";
+import type { WindowFullscreen } from "./window-fullscreen";
 import type { WindowZoom } from "./window-zoom";
 
 type Actions = {
@@ -20,6 +21,7 @@ type Actions = {
   activity: { toggle: () => void; isOpen: () => boolean };
   settings: () => void;
   zoom: WindowZoom;
+  fullscreen: WindowFullscreen;
 };
 
 export function desktopShortcuts(
@@ -84,7 +86,7 @@ export function desktopShortcuts(
       toggleTheme: sidebar.toggleTheme,
       settings: actions.settings,
       commands,
-      zoom: actions.zoom,
+      zoom: actions.zoom, fullscreen: actions.fullscreen,
     },
   );
 
@@ -103,7 +105,7 @@ export function desktopShortcuts(
   document.addEventListener("keydown", event => {
     if (event.defaultPrevented || event.isComposing || event.getModifierState("AltGraph")
       || (event.ctrlKey && event.metaKey)) return;
-    if (actions.zoom.handleKey(event)) {
+    if (actions.fullscreen.handleKey(event) || actions.zoom.handleKey(event)) {
       document.querySelector<HTMLElement>(".app-menu:popover-open")?.hidePopover();
       return;
     }
