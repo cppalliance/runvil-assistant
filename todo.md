@@ -6,9 +6,9 @@ Read [api-design-rulebook.md](../tools-public/rulebooks/api-design-rulebook.md),
 
 ## Active story
 
-Harden public-repository Actions access before using the new desktop runner. Public pull requests must execute on GitHub-hosted machines. The separate GHA runner must accept only the trusted master-branch manual UI workflow through a server-side runner-group restriction; labels alone are not access control.
+Assistant's public-repository runner hardening is complete. Public pull requests execute on GitHub-hosted machines. The separate GHA runner accepts only the trusted master-branch manual UI workflow through a verified server-side runner-group restriction; labels alone are not access control.
 
-Acceptance: read-only default token, Actions PR approvals disabled, approval required for all external contributors, pinned actions, no Assistant access to the shared unrestricted runner group, and a verified restricted UI runner registration. Manual runner diagnostics supplement required local desktop verification.
+Verified: read-only default token, Actions PR approvals disabled, approval required for all external contributors, enforced full-SHA action pins, no Assistant access to the shared unrestricted runner group, and a restricted organization-level UI runner registration. Both hosted CI and the hidden native smoke passed. Manual runner diagnostics supplement required local desktop verification. The companion audit of other Runvil repositories is read-only; do not change their files or settings.
 
 The approved delivery sequence is complete: generic Plugin API 0.16 cleanup, discoverable Files, project image previews, then independent chats. Plugins own behavior, permission policy, and enforcement; Assistant provides generic integration and consent. The next delivery cycle starts with two substantial UI outcomes.
 
@@ -23,11 +23,9 @@ The approved delivery sequence is complete: generic Plugin API 0.16 cleanup, dis
 ### Team and next action
 
 - Main owns orchestration, review, shared tracking, integration, combined verification, commits, pushes, and CI triage. Workers own implementation and test authoring in detached worktrees. Keep the main checkout clean until a tested handoff is ready to land.
-- Worker 1 owns the headless CI workflow: GitHub-hosted routing, verified action pins, and no persisted checkout credentials. YAML parsing and independent review passed.
-- Worker 2 owns the operational GHA migration script outside the repository; main owns credentials, GitHub settings, and migration execution.
-- Worker 3 owns the manual trusted UI smoke workflow and its README instructions, with independent review of CI routing.
+- Workers delivered the hosted CI workflow, operational migration script, and restricted manual smoke workflow with independent reviews. Main integrated and verified them. The follow-up audit is split across organization applications, organization plugins, and personal Runvil repositories without repository mutations.
 - Main runs combined/native checks in the designated verification worktree before landing. Serialize native desktop runs so tests do not compete for focus.
-- Next action: land the CI and restricted manual workflow, enforce server-side access, migrate GHA, and verify the native smoke. After runner hardening, re-rank the next two UI outcomes; do not start another harness expansion first.
+- Next action: report the read-only audit without changing the other repositories. Before further product implementation, re-rank the next two UI outcomes; do not start another harness expansion first.
 
 ### Evidence and verification
 
@@ -38,9 +36,9 @@ The approved delivery sequence is complete: generic Plugin API 0.16 cleanup, dis
 - Files uses a compact icon-only header button matching the user's reference, with a Files tooltip, accessible name, and Ctrl+Alt+B shortcut. The no-project state, cancel/failure draft preservation, and tree navigation remain intact. UI checks/unit tests, local desktop gestures, and visual review passed.
 - Image previews passed workspace checks, UI checks/unit tests, listener byte-preservation tests, and desktop PNG/JPEG, narrow layout, error, navigation, stale-decode, and draft checks. Text/Markdown/diff regressions pass. Reads remain project-scoped and bounded to 1 MiB text or 4 MiB images, with no model call or approval.
 - Independent chats passed workspace formatting/Clippy/tests, generated-type checks, UI checks/unit tests, relevant desktop regressions, and both configured real-model consent turns. Native scenarios cover equal turn IDs, concurrent approvals, independent Stop/queues, one chat finishing while another streams, multi-chat reconnect/reload, and edits or selection changes during delayed recovery.
-- CI no longer installs WebView2 or launches desktop tests. The unused CI desktop wrapper was removed; local UI and portable-package verification remain intact. No runner-session workaround is needed for UI delivery.
+- Regular CI does not install WebView2 or launch desktop tests. The unused CI desktop wrapper was removed; local UI and portable-package verification remain intact. The manual trusted smoke is an optional diagnostic.
 - Public CI uses GitHub-hosted Windows, pinned actions, and no persisted checkout credentials. Repository defaults are read-only with Actions PR approvals disabled; all external contributors still require approval. Full-SHA pins are enforced, and Assistant no longer has access to the shared unrestricted runner group.
-- The supplemental manual UI smoke accepts only master and no inputs, checks the standard GHA desktop session before checkout, and uses the dispatch's exact commit. Independent workflow review, YAML and PowerShell parsing passed. Restricted group migration and the first native runner execution remain pending.
+- The supplemental manual UI smoke accepts only master and no inputs, checks the standard GHA desktop session before checkout, and uses the dispatch's exact commit. Independent workflow review, YAML and PowerShell parsing passed. The native smoke passed on the migrated organization runner in its restricted group. GHA starts through an interactive, unelevated logon task; no automatic sign-in or password storage was configured, and temporary migration tokens were deleted.
 - The installed Codex bundle and local source are available as references. Live automation of Codex was blocked by the desktop tool. Distinguish bundle/source evidence from observed UI behavior.
 
 ## Delivery sequence
