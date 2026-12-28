@@ -2,6 +2,14 @@
 
 **Read and apply [api-design-rulebook.md](../tools-public/rulebooks/api-design-rulebook.md) in full on every refresh.** It is a primary instruction source for Rust APIs, plugin integration, protocols, build tools, and user-facing interactions.
 
+## Mandatory: three workers implement; the main context orchestrates
+
+**Implementation belongs to the three subagents in their separate detached worktrees. The main context must not take on implementation or test-authoring work in the main checkout.** Assign concrete work with exclusive file ownership, agree shared contracts, and keep the three workers coordinated. Never assign overlapping files. Reconcile the live roster, worktree state, and assignments at startup, after compaction, at handoff, and on every scheduled refresh.
+
+**The main context owns orchestration, review, integration, combined verification, shared tracking files, commits, pushes, and CI triage.** Workers leave changes in their assigned worktrees and report paths, checks, and risks. The main context reviews and integrates those changes, runs required combined checks and live diagnostics, then commits and pushes each tested unit promptly. Sync workers to tested commits while preserving in-flight work. Do not accumulate completed work or commit unfinished or unverified implementation. Follow the full [AGENTS.md orchestration policy](AGENTS.md#three-parallel-subagents).
+
+## Scheduled refresh
+
 This file is a scheduled context refresh, delivered approximately every 60 minutes. Read it and the current [todo.md](todo.md) from disk each time. Read [AGENTS.md](AGENTS.md) at startup, after compaction, and whenever it changes. Refresh context at story transitions as well. Continue the current authorized work, respecting newer user instructions, explicit pauses, and approval boundaries. A scheduled reminder does not authorize starting paused implementation or expanding scope.
 
 This file contains stable guidance. Change it only when the user explicitly requests a revision. Keep changing priorities, assignments, evidence, and next actions in `todo.md`.

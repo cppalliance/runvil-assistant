@@ -19,10 +19,10 @@ The initial pending documentation checkpoint is committed. Execution is authoriz
 
 ### Team and next action
 
-- Main owns instructions, handoff, integration, verification, commits, pushes, and CI triage.
-- Worker 1 owns plugin adapters, chat activity, and dependency pins.
-- Worker 2 owns consent protocol, thread state, server propagation, and associated Rust tests.
-- Worker 3 owns generic consent UI, its tests, and subsequent Files UI work.
+- Main owns orchestration, review, shared tracking, integration, combined verification, commits, pushes, and CI triage. Implementation and test authoring belong to workers; unfinished main-context edits have been transferred to their worktrees.
+- Worker 1 owns plugin adapters, chat activity, dependency pins, architecture/README alignment, and the MCP desktop suite.
+- Worker 2 owns consent protocol, thread state, server propagation, associated Rust tests, and the assigned project desktop suites.
+- Worker 3 owns generic consent UI, unit tests, desktop/live-test migration outside the other workers' assigned suites, and subsequent Files UI work. Its source/unit changes are ready for integration; desktop migration continues.
 - Work in the three detached worker checkouts on non-overlapping paths. Agree callback and wire shapes before implementation. Integrate and check the completed outcome, then stop cleanup.
 
 ### Evidence and verification
