@@ -91,8 +91,11 @@ request. Previous messages and approved tool results remain in the chat.
 An approved **Read** or **Grep** can share text
 from project files with the model.
 
-Open a project chat and press **Ctrl+Alt+B** or click **Toggle side panel**
-to browse **Files**. Expand a folder with **Right** or click it. Open a
+Click **Files** in the header or press **Ctrl+Alt+B** to open the right-side
+panel. Without a project, choose **Open project** to browse a folder. Canceling
+or failing to open the folder keeps the panel and your draft. Selecting a
+project opens its file tree; an existing draft stays available in Recents.
+Expand a folder with **Right** or click it. Open a
 file with **Enter** or a click. **Back to Files** restores the expanded
 folders. **Escape** closes the tab. Close and reopen Files to refresh.
 Browsing stays local. It adds nothing to the prompt and grants no model

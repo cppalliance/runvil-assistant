@@ -1,21 +1,13 @@
+import { fileOptions, type FileSharing, type Snapshot } from "./file-options";
 import { draftMentions } from "./draft-mentions";
-import { copyNotice } from "./clipboard";
 import type { findInView } from "./find";
 import { goToLine } from "./go-to-line";
-import { renderDiff } from "./diff-preview";
-import { renderMarkdown } from "./markdown";
-import { menuNavigation } from "./menus";
 import { projectBrowser, type ProjectWorkspace } from "./project-browser";
 import { referencePath } from "./project-reference";
-import type { Instructions } from "./protocol";
 
 // A text attachment always opens the exact snapshot shown on its chip.
 // Never resolve the provider-facing path against the local machine.
-type Snapshot = { name: string; text: string };
-type ProjectPanel = ProjectWorkspace & {
-  canShare: () => boolean;
-  share: (instructions: Instructions) => void;
-};
+type ProjectPanel = ProjectWorkspace & FileSharing;
 type ViewerChat = { richPreview?: boolean; project: string | null; body: HTMLElement };
 type CurrentChat = () => ViewerChat | undefined;
 const snapshots = new WeakMap<HTMLButtonElement, Snapshot>();
@@ -48,12 +40,14 @@ export function fileViewer(
   const close = panel.querySelector<HTMLButtonElement>(".close");
   const source = panel.querySelector<HTMLPreElement>(".file-source");
   const preview = panel.querySelector<HTMLElement>(".file-preview");
+  const empty = panel.querySelector<HTMLElement>("#files-empty");
+  const openProject = panel.querySelector<HTMLButtonElement>("#files-open-project");
   const main = document.querySelector("main");
   const sidebar = document.getElementById("sidebar");
   const trigger = document.getElementById("toggle-panel");
   const prompt = document.querySelector<HTMLTextAreaElement>("#prompt");
   const mentions = prompt && draftMentions(prompt);
-  if (!title || !close || !source || !preview || !main || !sidebar || !trigger) throw new Error("Missing file viewer");
+  if (!title || !close || !source || !preview || !empty || !openProject || !main || !sidebar || !trigger) throw new Error("Missing file viewer");
   const clearLine = goToLine(panel, source, find);
   const clearView = () => {
     panel.querySelector<HTMLElement>("#project-files :popover-open")?.hidePopover();
@@ -62,7 +56,11 @@ export function fileViewer(
     clearSelection();
   };
   const { project } = workspace;
-  const showFile = fileOptions(panel, source, preview, chat, clearView, workspace);
+  const renderFile = fileOptions(panel, source, preview, chat, clearView, workspace);
+  const showFile = (file?: Snapshot, path?: string) => {
+    empty.hidden = true;
+    renderFile(file, path);
+  };
   const content = () => source.hidden ? preview : source;
   let owner: HTMLButtonElement | undefined;
   let returnTo: HTMLElement = trigger;
@@ -77,7 +75,10 @@ export function fileViewer(
   // Back and Reveal transfer ownership to Files. Keep the original link
   // only for Escape, so editing the draft cannot dismiss a different file.
   const browser = projectBrowser(panel, title, workspace, { showFile, content, onBrowse: unlink });
-  const focusFile = () => { (browser.control() ?? content()).focus({ preventScroll: true }); };
+  const focusFile = () => {
+    const target = !empty.hidden ? (openProject.disabled ? empty : openProject) : browser.control() ?? content();
+    target.focus({ preventScroll: true });
+  };
   // Opening the Edit menu temporarily moves focus out of either pane.
   let focused = false;
   panel.addEventListener("focusin", () => { focused = true; });
@@ -96,7 +97,6 @@ export function fileViewer(
 
   const display = (visible: boolean) => {
     panel.hidden = !visible;
-    trigger.hidden = !owner && !project();
     trigger.setAttribute("aria-pressed", String(visible));
     owner?.setAttribute("aria-expanded", String(visible));
     layout();
@@ -125,10 +125,14 @@ export function fileViewer(
     if (restore) returnTo.focus({ preventScroll: true });
   };
   const toggle = () => {
-    if (!owner && !browser.active()) {
+    if (!owner && !browser.active() && empty.hidden) {
       const id = project();
-      if (!id) return false;
-      browser.start(id);
+      if (id) browser.start(id);
+      else {
+        showFile();
+        title.textContent = "Files";
+        empty.hidden = false;
+      }
       display(true);
       focusFile();
       return true;
@@ -204,86 +208,14 @@ export function fileViewer(
       mentions?.sync(current?.project ? current : undefined);
       if (!returnTo.isConnected) returnTo = trigger;
       if ((owner && !owner.isConnected) || (browser.active() && browser.active() !== project())) closeTab(false);
-      trigger.hidden = !owner && !project();
+      const id = project();
+      if (!empty.hidden && id) {
+        browser.start(id);
+        if (!panel.hidden) { layout(); focusFile(); }
+      }
     },
     leaveProject() { if (browser.active()) closeTab(false); },
     revealChat() { if (main.inert) collapse(); },
-    searchTarget: () => !panel.hidden && !browser.control() && (focused || main.inert) ? content() : undefined,
-  };
-}
-
-function fileOptions(
-  panel: HTMLElement, source: HTMLElement, preview: HTMLElement, chat: CurrentChat, clearView: () => void,
-  workspace: ProjectPanel,
-) {
-  const trigger = panel.querySelector<HTMLButtonElement>("#file-options");
-  const notice = panel.querySelector<HTMLElement>('[role="status"]');
-  const menu = panel.querySelector<HTMLElement>("#file-menu");
-  const copy = menu?.querySelector<HTMLButtonElement>('[role="menuitem"]');
-  const rich = menu?.querySelector<HTMLButtonElement>("#rich-preview");
-  const wrap = menu?.querySelector<HTMLButtonElement>("#file-wrap");
-  const use = menu?.querySelector<HTMLButtonElement>("#use-project-instructions");
-  if (!trigger || !notice || !menu || !wrap || !copy || !rich || !use) throw new Error("Missing file viewer options");
-  const clipboard = copyNotice(notice);
-  const dismiss = () => {
-    menu.hidePopover();
-    trigger.focus();
-  };
-  let render: typeof renderMarkdown | undefined;
-  const setRich = (enabled: boolean) => {
-    clearView();
-    const rendered = enabled && !!render && render(preview, source.textContent);
-    if (enabled && !rendered) rich.hidden = true;
-    if (!rendered) preview.replaceChildren();
-    preview.hidden = !rendered;
-    source.hidden = wrap.hidden = rendered;
-    rich.setAttribute("aria-checked", String(rendered));
-  };
-  rich.onclick = () => {
-    const current = chat();
-    setRich(preview.hidden === true);
-    if (current && !rich.hidden) current.richPreview = !preview.hidden;
-    dismiss();
-  };
-  copy.onclick = () => {
-    dismiss();
-    void clipboard.copy(source.textContent, "Copied", "Copy failed");
-  };
-  wrap.onclick = () => {
-    wrap.setAttribute("aria-checked", String(source.classList.toggle("wrapped")));
-    dismiss();
-  };
-  let instructions: Instructions | undefined;
-  // Only the project browser supplies a path. An attachment with an
-  // identical filename must never become a project instruction implicitly.
-  menu.onbeforetoggle = () => {
-    use.hidden = !instructions || source.hidden || !workspace.canShare();
-  };
-  use.onclick = () => {
-    if (!instructions || source.hidden || !workspace.canShare()) return;
-    dismiss();
-    workspace.share(instructions);
-  };
-  menuNavigation(menu, [copy, rich, wrap, use]);
-  return (file?: Snapshot, path?: string) => {
-    instructions = file && (path === "/project/AGENTS.md" || path === "/project/AGENTS.override.md")
-      && file.text.trim() && new TextEncoder().encode(file.text).length <= 32 * 1024
-      ? { path, text: file.text } : undefined;
-    if (menu.matches(":popover-open")) menu.hidePopover();
-    clipboard.clear();
-    // Copy always reads the unchanged source. Limit synchronous parsing
-    // to the same 64 KiB accepted for an inline text attachment.
-    source.textContent = file?.text ?? "";
-    render = undefined;
-    if (file && file.name.lastIndexOf(".") > 0 && new TextEncoder().encode(file.text).length <= 64 * 1024) {
-      if (/\.(?:diff|patch)$/iu.test(file.name)) render = renderDiff;
-      else if (/\.(?:markdown|md|mdown|mdx|mkd)$/iu.test(file.name)) render = renderMarkdown;
-    }
-    rich.hidden = !render;
-    setRich(!rich.hidden && (chat()?.richPreview ?? true));
-    trigger.hidden = !file;
-    if (!file) source.hidden = true;
-    source.scrollTo(0, 0);
-    preview.scrollTo(0, 0);
+    searchTarget: () => !panel.hidden && empty.hidden && !browser.control() && (focused || main.inert) ? content() : undefined,
   };
 }

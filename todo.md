@@ -4,23 +4,23 @@ Read [api-design-rulebook.md](../tools-public/rulebooks/api-design-rulebook.md),
 
 ## Active story
 
-Make Files immediately discoverable in the window. A user can open the right-side panel from the header, choose a project from a useful empty state, and browse or preview files without losing the draft. Reuse the existing tree, filter, refresh, reveal, keyboard, and narrow-window behavior.
+Complete project image previews in the Files panel. Clicking a PNG or JPEG shows a fitted image beside the chat, with the filename, Back to Files, and Reveal controls. Keep text, Markdown, and diff previews usable and preserve drafts when switching files or chats.
 
-The generic Plugin API 0.16 cleanup is complete. Plugins own behavior, permission policy, and enforcement; Assistant provides generic invocation, consent, progress, and conversation state. Stop architectural expansion and deliver the two agreed UI outcomes next.
+The generic Plugin API 0.16 cleanup and the first UI outcome, discoverable Files, are complete. Plugins own behavior, permission policy, and enforcement; Assistant provides generic integration and consent. Finish the second UI outcome before starting the independent-chat harness feature.
 
 ### Acceptance criteria
 
-- The header has an always-visible, labeled Files control with the existing keyboard shortcut.
-- Without a project, opening Files shows a useful empty state and Open project action using the existing folder picker.
-- Canceling or failing to open a project preserves the panel and draft; successful selection opens the existing file tree.
-- Tree, filter, refresh, reveal, attachment previews, close/reopen, and narrow-window focus remain usable.
-- Follow with PNG/JPEG project previews in the same panel, preserving Back, Reveal, draft contents, and local-only browsing.
+- PNG/JPEG files preview in the existing right-side panel; format comes from the bytes rather than the filename.
+- Preserve Back, Reveal, draft contents, text/Markdown/diff previews, switching files/chats, and narrow-window behavior.
+- Reads remain within the selected project and bounded to 1 MiB text or 4 MiB images. Missing, unsupported, oversized, and undecodable files produce useful errors with a way back.
+- Previewing is local: no model request, tool invocation, or approval is caused by browsing.
 
 ### Team and next action
 
 - Main owns orchestration, review, shared tracking, integration, combined verification, commits, pushes, and CI triage. Workers own implementation and test authoring in detached worktrees. Keep the main checkout clean until a tested handoff is ready to land.
-- Synchronize the completed cleanup to all three workers before assigning the next exclusive paths.
-- Worker 3's Files control/empty-state proposal is ready. Worker 2's bounded project-image preview API proposal is ready. Split concrete implementation and verification between the three workers without overlapping files.
+- Worker 1 owns typed project preview reads and exports. Its four-file image backend is tested and ready.
+- Worker 2 owns the image protocol, server transport, generated declarations, and listener tests. Its image handoff is tested and ready.
+- Worker 3 owns the image viewer integration and desktop verification after the Files commit. Bring both backend snapshots into the verification worktree before that integration.
 - Main runs combined/native checks in the designated verification worktree before landing. Serialize native desktop runs so tests do not compete for focus.
 
 ### Evidence and verification
@@ -29,18 +29,19 @@ The generic Plugin API 0.16 cleanup is complete. Plugins own behavior, permissio
 - Matched Core/API/plugins resolve without `runvil-engine` or `runvil-harness`. Bashkit/RAG and per-tool Host policy branches were removed; local file navigation remains.
 - Cleanup passed workspace formatting, Clippy, Rust tests, generated-type drift checks, UI checks/unit tests, and relevant hidden desktop consent, lifecycle, project, navigation, output, and MCP tests.
 - Two real desktop turns passed with `unsloth/unsloth/gemma-4-26B-A4B-it-GGUF`: an approved read returned the requested line, and a denied read withheld it. Use `ASSISTANT_TEST_HIDDEN=1` for native checks.
+- Files now has a visible header control and a useful no-project state. Cancel/failure preserve the draft, and successful project selection opens the tree while retaining the old draft. UI checks/unit tests, relevant desktop gestures, visual review, and workspace checks passed.
 - CI standard-user smoke is blocked by WebView2 starting in Windows Session 0 without an interactive desktop. Local hidden checks pass. The runner needs a signed-in user session; do not add browser/bootstrap workarounds to Assistant.
 - The installed Codex bundle and local source are available as references. Live automation of Codex was blocked by the desktop tool. Distinguish bundle/source evidence from observed UI behavior.
 
 ## Delivery sequence
 
 1. Completed prerequisite: generic plugin invocation, consent, progress, and lifetime cleanup.
-2. UI outcome — discoverable Files button and dependable right-side project browser. Existing tree, filter, and keyboard behavior are implemented; finish the normal window interaction and useful unavailable/loading/error states.
+2. Completed UI outcome — discoverable Files button, useful no-project state, and existing right-side project browser.
 3. UI outcome — complete file previews alongside chat, retaining source/Markdown/diff viewers and adding project images. Verify return to tree, switching files/chats, and draft preservation.
 4. Harness outcome — independent active turn and replay per chat, replacing the registry-wide latest slot and global admission guard.
 5. Continue two substantial UI outcomes for each harness outcome. Track completed outcomes here at handoff.
 
-Current feature balance after the architectural prerequisite is two UI outcomes due before the next harness feature.
+Current feature balance after the architectural prerequisite is one UI outcome delivered; image previews are the second before the next harness feature.
 
 ## Upstream gaps and deferred work
 

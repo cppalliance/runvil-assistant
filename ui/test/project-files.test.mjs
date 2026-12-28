@@ -102,7 +102,7 @@ test("browse project folders and preview only the selected file without sending 
   await panel.waitFor({ state: "hidden" });
   release();
   await page.locator("#prompt").fill("Another draft");
-  assert.ok(await toggle.isHidden());
+  assert.ok(await toggle.isVisible());
   assert.ok(requests.some(r => r.kind === "cancelFiles"));
   assert.equal(await source.textContent(), "");
   assert.equal(fixture.exchanges.length, 0);

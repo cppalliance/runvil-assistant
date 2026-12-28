@@ -105,3 +105,21 @@
 
   .project-tree [role="alert"] { color: light-dark(#b42318, #ff938a); }
 }
+
+@layer chat {
+  .files-empty:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+    padding: 24px;
+    color: var(--secondary);
+  }
+
+  .files-empty button {
+    background: var(--ink);
+    color: var(--paper);
+  }
+
+  .files-empty button:disabled { opacity: 0.5; }
+}

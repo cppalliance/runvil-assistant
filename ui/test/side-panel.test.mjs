@@ -11,13 +11,13 @@ test("hide and reopen the side panel at the same line, then release the tab", {
   const { page } = desktop;
   await page.setViewportSize({ width: 1121, height: 758 });
   const editor = page.getByRole("textbox", { name: "Message" });
-  const toggle = page.getByRole("button", { name: "Toggle side panel" });
+  const toggle = page.getByRole("button", { name: "Files", exact: true });
   const opener = page.getByRole("button", { name: "Open file book.txt" });
   const panel = page.locator("#file-viewer");
   const file = panel.locator("#file-source");
   const shortcut = "Control+Alt+b";
   const position = () => file.evaluate(node => [node.scrollLeft, node.scrollTop]);
-  assert.ok(await toggle.isHidden());
+  assert.ok(await toggle.isVisible());
   await editor.fill("Keep the selection");
   await page.locator("#source").setInputFiles({
     name: "book.txt", mimeType: "text/plain", buffer: Buffer.from(("words ".repeat(70) + "\n").repeat(200)),
@@ -26,6 +26,8 @@ test("hide and reopen the side panel at the same line, then release the tab", {
   await editor.click();
   await editor.evaluate(node => node.setSelectionRange(5, 8));
   await editor.press(shortcut);
+  await panel.getByRole("button", { name: "Open project", exact: true }).waitFor();
+  await page.keyboard.press("Escape");
   assert.ok(await panel.isHidden());
   await opener.click();
   assert.equal(await toggle.getAttribute("aria-pressed"), "true");
@@ -54,7 +56,7 @@ test("hide and reopen the side panel at the same line, then release the tab", {
   assert.ok(await panel.isVisible());
   await page.keyboard.press("Escape");
   assert.ok(await panel.isHidden());
-  assert.ok(await toggle.isHidden());
+  assert.ok(await toggle.isVisible());
   assert.equal(await file.textContent(), "");
   await opener.click();
   assert.deepEqual(await position(), [0, 0]);
@@ -84,10 +86,10 @@ test("hide and reopen the side panel at the same line, then release the tab", {
   assert.ok(await file.evaluate(node => node === document.activeElement));
   await page.keyboard.press(shortcut);
   await page.locator("#selected").getByRole("button", { name: "Remove attachment" }).click();
-  assert.ok(await toggle.isHidden());
+  assert.ok(await toggle.isVisible());
   assert.equal(await file.textContent(), "");
   await editor.press(shortcut);
-  assert.ok(await panel.isHidden());
+  await panel.getByRole("button", { name: "Open project", exact: true }).waitFor();
   assert.equal(fixture.exchanges.length, 0);
   await desktop.close(true);
 });

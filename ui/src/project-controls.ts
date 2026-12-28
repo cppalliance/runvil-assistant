@@ -31,10 +31,13 @@ export function projectControls(
   disconnected: () => void;
 } {
   const add = element("add-project", HTMLButtonElement);
+  const open = element("files-open-project", HTMLButtonElement);
+  const panelStatus = element("files-project-status", HTMLElement);
   const name = element("project-name", HTMLElement);
   const warning = element("project-warning", HTMLElement);
   const preview = projectPreview(element("project-preview", HTMLElement), () => workspace.chats, renameProject);
   let picking = false;
+  let pickerFailed = false;
 
   function renameProject(id: string, name: string) {
     const busy = !!actions.pending();
@@ -51,10 +54,11 @@ export function projectControls(
   function openFolder() {
     if (add.disabled) return;
     warning.hidden = true;
+    pickerFailed = false;
     picking = actions.transmit({ kind: "addProject" });
     actions.refresh();
   }
-  add.onclick = openFolder;
+  add.onclick = open.onclick = openFolder;
 
   const groups = projectGroups(
     element("projects", HTMLElement), element("pinned-projects", HTMLElement), element("folder", HTMLTemplateElement),
@@ -102,7 +106,11 @@ export function projectControls(
   return {
     groups, openFolder, refreshPreview: preview.refresh,
     sync(writable, showName) {
-      add.disabled = !workspace.online || picking || !writable;
+      add.disabled = open.disabled = !workspace.online || picking || !writable;
+      const message = !workspace.online ? "Reconnect to open a project." : picking ? "Choose a folder in the dialog."
+        : pickerFailed ? "Couldn’t open project. Choose another folder." : "";
+      panelStatus.textContent = message;
+      panelStatus.hidden = !message;
       name.textContent = groups.find(workspace.project)?.name ?? "";
       name.hidden = !showName || !name.textContent;
       preview.refresh();
@@ -126,6 +134,7 @@ export function projectControls(
         return;
       }
       picking = false;
+      pickerFailed = event.failed;
       warning.hidden = !event.failed;
       warning.textContent = event.failed ? "Couldn’t add project. Choose another folder." : "";
       if (event.project) {
