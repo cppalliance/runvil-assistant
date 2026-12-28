@@ -801,9 +801,21 @@ session in `desktop.mjs`. The runner picks these up automatically. Keep
 the smoke test small.
 
 GitHub Actions runs headless UI type, lint and unit checks; Rust formatting,
-dependency-boundary, Clippy and test checks; and application builds. Desktop
-scenarios and real-model turns run only locally. Local portable packaging also
-runs the full desktop suite against the extracted ZIP.
+dependency-boundary, Clippy and test checks; and application builds on disposable
+GitHub-hosted Windows runners, including for public pull requests. Required
+desktop verification and real-model turns stay local. Local portable packaging
+also runs the full desktop suite against the extracted ZIP.
+
+For a supplemental desktop check, a maintainer can open **Actions → Trusted UI
+smoke → Run workflow**, select **master**, and start the run. The dedicated
+`runvil-assistant-ui` organization runner group must allow only this repository
+and `cppalliance/runvil-assistant/.github/workflows/ui-smoke.yml@refs/heads/master`.
+The workflow accepts no inputs and checks out the dispatch's exact commit.
+Other branches are rejected; public pull requests never run this desktop check.
+Keep the standard `GHA` Windows account signed in with its interactive runner
+running. The job checks that account and session before building and running
+the hidden `smoke` scenario with fixtures. No real model or external artifact
+is used, and this optional diagnostic does not replace local UI verification.
 
 The desktop test uses the debug executable, disposable WebView2 profiles
 and isolated settings and draft directories. It closes and opens the app.

@@ -1,0 +1,50 @@
+name: Trusted UI smoke
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trusted-ui-smoke
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    # The organization runner group also allows only this workflow on master.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+    runs-on:
+      group: runvil-assistant-ui
+      labels: [self-hosted, Windows, X64, runvil-ui]
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      ASSISTANT_TEST_HIDDEN: '1'
+    steps:
+      - name: Check interactive GHA session
+        run: |
+          $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+          $principal = [Security.Principal.WindowsPrincipal]::new($identity)
+          if ($identity.Name -ine "$env:COMPUTERNAME\GHA") {
+            throw 'The UI runner must run as the local GHA account.'
+          }
+          if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+            throw 'The UI runner must not run elevated.'
+          }
+          if ([Diagnostics.Process]::GetCurrentProcess().SessionId -eq 0) {
+            throw 'The UI runner needs a signed-in desktop session, not a service.'
+          }
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --prefix ui --ignore-scripts
+      # npm's pretest builds the locked Rust binaries and examples first.
+      - run: npm test --prefix ui -- smoke
