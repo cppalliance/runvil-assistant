@@ -69,6 +69,9 @@ async fn at_limit(
         let mut skipped = None;
         while let Some(event) = rx.recv().await {
             match event {
+                Activity::ToolStarted { committed, .. } | Activity::Output { committed, .. } => {
+                    committed.send(()).unwrap();
+                }
                 Activity::Review { step, decision, .. } => {
                     assert!(step <= TOOL_LIMIT && first_skipped.is_none_or(|first| step < first));
                     decision.send(approve(step)).unwrap();

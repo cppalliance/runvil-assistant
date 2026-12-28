@@ -997,19 +997,10 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   await reopened.close(true);
   assert.equal(JSON.parse(await readFile(path, "utf8")).appearance.hideProjects, false);
   const original = await readFile(path, "utf8");
-  // The same unavailable state is reported if the desktop can't locate
-  // its data directory. Never "repair" an unreadable file on shutdown.
+  // Invalid durable state fails before the window. Never "repair" the file
+  // or fall back to a temporary profile when opening it fails.
   await writeFile(path, "{incomplete");
-  const unavailable = await launch();
-  const warning = unavailable.page.locator("#draft-warning");
-  await warning.waitFor();
-  assert.equal(await warning.textContent(), "Drafts unavailable. This window will keep changes in memory.");
-  assert.ok(await unavailable.page.locator("#add-project").isDisabled());
-  await unavailable.page.locator("#prompt").fill("Temporary text");
-  await unavailable.page.keyboard.press("Control+n");
-  await unavailable.page.getByRole("button", { name: "Temporary text" }).click();
-  assert.equal(await unavailable.page.locator("#prompt").inputValue(), "Temporary text");
-  await unavailable.close(true);
+  await launch({ expectFailure: true });
   assert.equal(await readFile(path, "utf8"), "{incomplete");
   await writeFile(path, original);
   const recovered = await launch();

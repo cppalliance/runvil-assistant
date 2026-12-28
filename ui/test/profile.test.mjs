@@ -4,7 +4,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { session } from "./desktop.mjs";
 
-test("a relative data directory opens a temporary window and never writes its draft", {
+test("an invalid profile path or malformed drafts fail startup without replacing saved data", {
   skip: process.platform !== "win32", timeout: 35000,
 }, async t => {
   const { profile, launch } = await session(t);
@@ -13,16 +13,12 @@ test("a relative data directory opens a temporary window and never writes its dr
   await mkdir(state);
   const saved = JSON.stringify({ items: [{ text: "Isolated", model: "" }], selected: 0 });
   await writeFile(file, saved);
-  const temporary = await launch({ relativeState: true });
-  const warning = temporary.page.locator("#draft-warning");
-  await warning.waitFor();
-  assert.match(await warning.textContent(), /keep changes in memory/);
-  const editor = temporary.page.getByRole("textbox", { name: "Message" });
-  assert.equal(await editor.inputValue(), "");
-  assert.ok(await temporary.page.locator("#add-project").isDisabled());
-  await editor.fill("Keep this temporary");
-  await temporary.close(true);
+  await launch({ relativeState: true, expectFailure: true });
   assert.equal(await readFile(file, "utf8"), saved);
+  await writeFile(file, "malformed saved drafts");
+  await launch({ expectFailure: true });
+  assert.equal(await readFile(file, "utf8"), "malformed saved drafts");
+  await writeFile(file, saved);
   const restored = await launch();
   assert.ok(await restored.page.locator("#draft-warning").isHidden());
   assert.equal(await restored.page.locator("#prompt").inputValue(), "Isolated");

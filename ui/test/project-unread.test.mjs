@@ -47,6 +47,7 @@ test("clear a project's existing unread replies without losing a new reply or an
     await run(text);
     fixture.finish(" in " + text);
     await page.locator(".answer").getByText("Hello in " + text).waitFor();
+    await page.locator("article").last().locator(".answer-actions").waitFor();
     await page.keyboard.press("Control+Shift+u");
     assert.equal(await row(text).getAttribute("aria-description"), "Unread");
   }

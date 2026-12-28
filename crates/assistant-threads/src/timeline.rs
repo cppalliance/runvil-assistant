@@ -2,6 +2,10 @@
 //! cursor. The inference loop bounds tool steps, and a slow window only
 //! needs one copy of the latest preview instead of a queue of token deltas.
 
+use super::journal::{Record, STREAM};
+use runvil_journal::{Journal, RunId};
+use std::collections::VecDeque;
+use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use assistant_protocol::{ApprovalKey, QueuedText, Resume, TurnEvent};
@@ -11,7 +15,9 @@ const PREVIEW_LIMIT: usize = 1024 * 1024;
 
 #[derive(Default)]
 pub(super) struct Timeline {
-    items: Vec<Arc<TurnEvent>>,
+    through: u32,
+    ended: bool,
+    pub(super) failure: Option<&'static str>,
     preview: String,
     clipped: bool,
     tool_progress: Option<Arc<TurnEvent>>,
@@ -22,6 +28,14 @@ pub(super) struct Timeline {
 }
 
 impl Timeline {
+    pub(super) fn restored(through: u32, elapsed_ms: u32) -> Self {
+        Self {
+            through,
+            ended: true,
+            finished_ms: Some(elapsed_ms),
+            ..Self::default()
+        }
+    }
     pub(super) fn push(&mut self, event: TurnEvent) {
         if let TurnEvent::ToolProgress { id, step, mut text } = event {
             text.truncate(text.floor_char_boundary(16 * 1024));
@@ -49,11 +63,12 @@ impl Timeline {
             self.preview.clear();
             self.clipped = false;
         }
-        self.items.push(Arc::new(event));
+        self.ended = event.is_terminal();
+        self.through += 1;
     }
 
     pub(super) fn finished(&self) -> bool {
-        self.items.last().is_some_and(|event| event.is_terminal())
+        self.ended || self.failure.is_some()
     }
 
     pub(super) fn status(&self, id: &str) -> Resume {
@@ -61,7 +76,7 @@ impl Timeline {
             id: id.to_owned(),
             approval: self.approval,
             steering: self.steering.as_ref().map(|row| row.id.clone()),
-            through: u32::try_from(self.items.len()).unwrap_or(u32::MAX),
+            through: self.through,
         }
     }
 
@@ -76,6 +91,12 @@ impl Timeline {
 pub(super) struct Cursor {
     feed: watch::Receiver<Timeline>,
     seen: usize,
+    scanned: usize,
+    reader: std::sync::Weak<Journal>,
+    run: RunId,
+    after: Option<runvil_journal::Cursor>,
+    buffered: VecDeque<Arc<TurnEvent>>,
+    failed: bool,
     bytes: usize,
     progress_revision: u64,
 }
@@ -85,14 +106,28 @@ impl Cursor {
         self.feed.borrow()
     }
 
-    pub(super) fn open(feed: &watch::Receiver<Timeline>, seen: usize) -> Option<Self> {
-        let items = &feed.borrow().items;
-        if seen > items.len() || (seen > 0 && items[seen - 1].is_terminal()) {
+    pub(super) fn open(
+        feed: &watch::Receiver<Timeline>,
+        seen: usize,
+        reader: std::sync::Weak<Journal>,
+        run: RunId,
+        base: runvil_journal::Cursor,
+    ) -> Option<Self> {
+        let snapshot = feed.borrow();
+        if seen > snapshot.through as usize
+            || (seen > 0 && seen == snapshot.through as usize && snapshot.finished())
+        {
             return None;
         }
         Some(Self {
             feed: feed.clone(),
             seen,
+            scanned: 0,
+            reader,
+            run,
+            after: Some(base),
+            buffered: VecDeque::new(),
+            failed: false,
             bytes: 0,
             progress_revision: 0,
         })
@@ -106,21 +141,77 @@ impl Cursor {
         // A pending review is the last item until it is answered. A reader
         // still catching up must see the operation before answering it.
         let snapshot = self.feed.borrow();
-        self.seen == snapshot.items.len() && snapshot.approval == Some(key)
+        self.seen == snapshot.through as usize && snapshot.approval == Some(key)
     }
 
     // Reading the snapshot and marking it seen is atomic with respect to
     // publishers. Never hold the watch guard over an await or a socket write.
     pub(super) async fn next(&mut self, id: &str) -> Option<Arc<TurnEvent>> {
         loop {
+            if self.failed {
+                return None;
+            }
+            if let Some(event) = self.buffered.pop_front() {
+                self.seen += 1;
+                if matches!(*event, TurnEvent::Update { .. }) {
+                    self.bytes = 0;
+                }
+                return Some(event);
+            }
+            if self.seen < self.feed.borrow().through as usize {
+                let reader = self.reader.upgrade()?;
+                let page = reader
+                    .read(
+                        STREAM.parse().expect("fixed stream"),
+                        self.after.clone(),
+                        NonZeroU32::new(64).expect("nonzero page"),
+                    )
+                    .await;
+                let loaded = match page {
+                    Ok(page) => {
+                        let mut valid = true;
+                        for fact in page.facts {
+                            if fact.run != self.run {
+                                break;
+                            }
+                            match serde_json::from_str::<Record>(&fact.value) {
+                                Ok(Record::Event(event)) => {
+                                    self.scanned += 1;
+                                    if self.scanned > self.seen {
+                                        self.buffered.push_back(Arc::new(event));
+                                    }
+                                }
+                                Ok(_) => (),
+                                Err(_) => {
+                                    valid = false;
+                                    break;
+                                }
+                            }
+                        }
+                        let advanced = self.after.as_ref() != Some(&page.next);
+                        self.after = Some(page.next);
+                        valid && (advanced || !self.buffered.is_empty())
+                    }
+                    Err(_) => false,
+                };
+                if !loaded {
+                    self.failed = true;
+                    return Some(Arc::new(TurnEvent::Failed {
+                        id: id.into(),
+                        message: "Could not read the saved conversation. Reopen the chat to retry."
+                            .into(),
+                    }));
+                }
+                continue;
+            }
             {
                 let snapshot = self.feed.borrow_and_update();
-                if let Some(event) = snapshot.items.get(self.seen) {
-                    self.seen += 1;
-                    if matches!(**event, TurnEvent::Update { .. }) {
-                        self.bytes = 0;
-                    }
-                    return Some(Arc::clone(event));
+                if let Some(message) = snapshot.failure {
+                    self.failed = true;
+                    return Some(Arc::new(TurnEvent::Failed {
+                        id: id.into(),
+                        message: message.into(),
+                    }));
                 }
                 if snapshot.finished() {
                     return None;
@@ -135,7 +226,7 @@ impl Cursor {
                     let text = snapshot.preview[self.bytes..].to_owned();
                     self.bytes = snapshot.preview.len();
                     return Some(Arc::new(TurnEvent::Preview {
-                        id: id.to_owned(),
+                        id: id.into(),
                         text,
                     }));
                 }
@@ -148,151 +239,140 @@ impl Cursor {
 #[cfg(test)]
 mod tests {
     use super::*;
-
+    use crate::{
+        journal::{self, Recording},
+        publish_event,
+    };
+    use assistant_protocol::TurnInput;
+    use runvil_journal::Begin;
+    struct Fixture {
+        journal: Arc<Journal>,
+        recording: Recording,
+        tx: watch::Sender<Timeline>,
+        feed: watch::Receiver<Timeline>,
+        base: runvil_journal::Cursor,
+        run: RunId,
+    }
+    impl Fixture {
+        async fn new() -> Self {
+            let journal = Arc::new(Journal::memory().await.unwrap());
+            journal::initialize(&journal).await.unwrap();
+            let Begin::New(writer) = journal
+                .begin(STREAM.parse().unwrap(), "turn".parse().unwrap(), "input")
+                .await
+                .unwrap()
+            else {
+                panic!("new run")
+            };
+            let run = writer.run();
+            let mut recording = Recording {
+                writer,
+                journal: Arc::clone(&journal),
+            };
+            let base = recording
+                .append(&Record::Input(TurnInput::default()), None, None)
+                .await
+                .unwrap();
+            let (tx, feed) = watch::channel(Timeline::default());
+            Self {
+                journal,
+                recording,
+                tx,
+                feed,
+                base,
+                run,
+            }
+        }
+        fn cursor(&self, seen: usize) -> Option<Cursor> {
+            Cursor::open(
+                &self.feed,
+                seen,
+                Arc::downgrade(&self.journal),
+                self.run,
+                self.base.clone(),
+            )
+        }
+        async fn publish(&mut self, event: TurnEvent) {
+            let terminal = event.is_terminal().then_some(0);
+            publish_event(&mut self.recording, &self.tx, event, terminal)
+                .await
+                .unwrap();
+        }
+    }
     fn preview(text: &str) -> TurnEvent {
         TurnEvent::Preview {
             id: "t".into(),
             text: text.into(),
         }
     }
-
-    #[tokio::test]
-    async fn tool_progress_is_bounded_provisional_and_does_not_move_the_replay_cursor() {
-        let (tx, feed) = watch::channel(Timeline::default());
-        let mut live = Cursor::open(&feed, 0).unwrap();
-        tx.send_modify(|state| {
-            state.push(TurnEvent::ToolStarted {
-                id: "t".into(),
-                step: 1,
-                name: "Fixture".into(),
-            });
-            for text in ["old".into(), "β".repeat(10_000)] {
-                state.push(TurnEvent::ToolProgress {
-                    id: "t".into(),
-                    step: 1,
-                    text,
-                });
-            }
-        });
-        assert!(matches!(
-            &*live.next("t").await.unwrap(),
-            TurnEvent::ToolStarted { .. }
-        ));
-        assert_eq!(live.status("t").through, 1);
-        let mut resumed = Cursor::open(&feed, 1).unwrap();
-        for reader in [&mut live, &mut resumed] {
-            assert!(
-                matches!(&*reader.next("t").await.unwrap(), TurnEvent::ToolProgress { text, .. }
-                if text.len() == 16 * 1024 && text.chars().all(|ch| ch == 'β'))
-            );
+    fn update(text: &str) -> TurnEvent {
+        TurnEvent::Update {
+            id: "t".into(),
+            text: text.into(),
+            tokens: Some(10_000),
+            window: Some(32_000),
         }
-        tx.send_modify(|state| state.push(TurnEvent::Stopped { id: "t".into() }));
-        let mut reloaded = Cursor::open(&feed, 1).unwrap();
-        assert!(matches!(
-            &*reloaded.next("t").await.unwrap(),
-            TurnEvent::Stopped { .. }
-        ));
-        assert!(reloaded.next("t").await.is_none());
-        assert!(feed.borrow().tool_progress.is_none());
     }
-
     #[tokio::test]
-    async fn replay_keeps_usage_on_the_update_before_a_pending_review() {
-        let (tx, feed) = watch::channel(Timeline::default());
-        tx.send_modify(|state| {
-            state.push(TurnEvent::Update {
-                id: "t".into(),
-                text: String::new(),
-                tokens: Some(10_000),
-                window: Some(32_000),
-            });
-            state.push(TurnEvent::Permission {
-                id: "t".into(),
-                step: 1,
-                automatic: false,
-                request: 1,
-                action: "fixture.inspect".into(),
-                target: "sample".into(),
-                details: vec![],
-            });
-            state.approval = Some(ApprovalKey {
-                step: 1,
-                request: 1,
-            });
-        });
-        let mut replay = Cursor::open(&feed, 0).unwrap();
-        assert!(matches!(
-            &*replay.next("t").await.unwrap(),
-            TurnEvent::Update { id, text, tokens: Some(10_000), window: Some(32_000) }
-                if id == "t" && text.is_empty()
-        ));
-        let mut resumed = Cursor::open(&feed, 1).unwrap();
-        for reader in [&mut replay, &mut resumed] {
-            assert!(!reader.can_decide(ApprovalKey {
-                step: 1,
-                request: 1
-            }));
-            assert!(matches!(
-                &*reader.next("t").await.unwrap(),
-                TurnEvent::Permission { step: 1, .. }
-            ));
-            assert!(reader.can_decide(ApprovalKey {
-                step: 1,
-                request: 1
-            }));
+    async fn replay_skips_multiple_pages_and_metadata_before_new_events() {
+        let mut f = Fixture::new().await;
+        for _ in 0..130 {
+            f.publish(update("old")).await;
         }
-        tx.send_modify(|state| state.push(TurnEvent::Stopped { id: "t".into() }));
-        assert_eq!(resumed.status("t").approval, None);
+        for _ in 0..70 {
+            f.recording
+                .append(&Record::Checkpoint, None, None)
+                .await
+                .unwrap();
+        }
+        let mut resumed = f.cursor(130).unwrap();
+        f.publish(update("new")).await;
+        assert!(
+            matches!(&*resumed.next("t").await.unwrap(), TurnEvent::Update { text, tokens:Some(10_000), window:Some(32_000), .. } if text == "new")
+        );
+        f.publish(TurnEvent::Stopped { id: "t".into() }).await;
         assert!(matches!(
             &*resumed.next("t").await.unwrap(),
             TurnEvent::Stopped { .. }
         ));
         assert!(resumed.next("t").await.is_none());
     }
-
     #[tokio::test]
-    async fn replay_starts_after_seen_items_and_rebuilds_only_the_current_preview() {
-        let (tx, feed) = watch::channel(Timeline::default());
-        let mut live = Cursor::open(&feed, 0).unwrap();
-        tx.send_modify(|state| state.push(preview("α")));
-        assert_eq!(live.status("t").through, 0);
-        assert!(
-            matches!(&*live.next("t").await.unwrap(), TurnEvent::Preview { text, .. } if text == "α")
-        );
-        tx.send_modify(|state| {
-            state.push(TurnEvent::Update {
-                id: "t".into(),
-                text: "progress".into(),
-                tokens: None,
-                window: None,
-            });
-            state.push(preview("β"));
-            state.push(preview(" things"));
-        });
-        assert!(Cursor::open(&feed, 2).is_none());
+    async fn provisional_text_is_bounded_and_replayed_without_advancing_records() {
+        let mut f = Fixture::new().await;
+        f.publish(preview("α")).await;
+        let mut live = f.cursor(0).unwrap();
+        assert!(matches!(&*live.next("t").await.unwrap(),TurnEvent::Preview{text,..} if text=="α"));
+        f.publish(update("ready")).await;
+        f.publish(preview("β next")).await;
+        f.publish(TurnEvent::ToolProgress {
+            id: "t".into(),
+            step: 1,
+            text: "β".repeat(10_000),
+        })
+        .await;
         assert_eq!(live.status("t").through, 1);
         assert!(matches!(
             &*live.next("t").await.unwrap(),
             TurnEvent::Update { .. }
         ));
-        let mut resumed = Cursor::open(&feed, 1).unwrap();
+        let mut resumed = f.cursor(1).unwrap();
         for reader in [&mut live, &mut resumed] {
             assert!(
-                matches!(&*reader.next("t").await.unwrap(), TurnEvent::Preview { text, .. } if text == "β things")
+                matches!(&*reader.next("t").await.unwrap(),TurnEvent::ToolProgress{text,..} if text.len()==16*1024)
+            );
+            assert!(
+                matches!(&*reader.next("t").await.unwrap(),TurnEvent::Preview{text,..} if text=="β next")
             );
         }
-        tx.send_modify(|state| {
-            state.push(preview(" more"));
-            state.push(TurnEvent::Stopped { id: "t".into() });
-        });
+        f.publish(TurnEvent::Stopped { id: "t".into() }).await;
         assert!(matches!(
             &*resumed.next("t").await.unwrap(),
             TurnEvent::Stopped { .. }
         ));
-        assert!(resumed.next("t").await.is_none());
-        assert!(Cursor::open(&feed, 2).is_none());
+        assert!(f.cursor(2).is_none());
+        assert!(f.feed.borrow().tool_progress.is_none());
     }
-
     #[test]
     fn oversized_previews_remain_utf8_prefixes_until_the_next_response() {
         let mut timeline = Timeline::default();
@@ -301,19 +381,10 @@ mod tests {
         timeline.push(preview("β overflow"));
         timeline.push(preview("x"));
         assert_eq!(timeline.preview, prefix);
-
-        timeline.push(TurnEvent::Update {
-            id: "t".into(),
-            text: "complete".into(),
-            tokens: None,
-            window: None,
-        });
+        timeline.push(update("complete"));
         timeline.push(preview("β"));
         assert_eq!(timeline.preview, "β");
-        timeline.push(TurnEvent::Failed {
-            id: "t".into(),
-            message: "failed".into(),
-        });
+        timeline.push(TurnEvent::Stopped { id: "t".into() });
         assert_eq!(timeline.preview.capacity(), 0);
     }
 }

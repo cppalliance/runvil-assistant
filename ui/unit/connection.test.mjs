@@ -6,11 +6,12 @@ const { connect } = await loadSource("connection.ts");
 const key = { thread: "chat", id: "turn" };
 const resume = { id: key.id, through: 1, approval: null, steering: null };
 const ready = {
+  active: [],
   kind: "ready", approvalsDisabled: false, projects: [], unsaved: false,
   providers: [], models: {}, drafts: null,
 };
 
-function session(t, jitter = []) {
+function session(t, jitter = [], history = false) {
   const timers = new Map();
   const sent = [], statuses = [], events = [];
   let now = 0, sequence = 0, socket;
@@ -20,7 +21,7 @@ function session(t, jitter = []) {
     assistantToken: "test", location: { href: "http://localhost/" },
     performance: { now: () => now },
     setTimeout(run, ms) {
-      timers.set(++sequence, { run, ms });
+      timers.set(++sequence, { run, ms, at: now + ms });
       return sequence;
     },
     clearTimeout(id) { timers.delete(id); },
@@ -34,20 +35,33 @@ function session(t, jitter = []) {
   };
   t.after(() => { delete globalThis.window; });
   const client = connect(event => events.push(event), state => statuses.push(state),
-    () => ({ recover: recover.map(key => ({ key, seen: 1, restore: false })) }));
+    () => ({ ...(history ? { history: true } : {}), recover: recover.map(key => ({ key, seen: 1, restore: false })) }));
   const receive = event => socket.onmessage({ data: JSON.stringify(["preview", "stopped"].includes(event.kind) ? { kind: "turn", key: { ...key, id: event.id }, event } : event) });
   return {
     ...client, sent, events, statuses, timers, receive,
     close() { socket.close(); },
     resumeTurn() { recover = [key]; },
     resumeTurns(keys) { recover = keys; },
-    authenticate() {
+    authenticate(completeHistory = true, active = []) {
       socket.onopen();
-      receive(ready);
+      receive({ ...ready, active });
+      if (history && completeHistory) receive({ kind: "historyComplete" });
       for (const key of recover) receive({ kind: "resumed", key, resume: { ...resume, id: key.id }, restore: null });
-      assert.equal(timers.size, 0);
+      assert.equal(timers.size, history && !completeHistory ? 1 : 0);
     },
     idle(ms) { now += ms; },
+    advance(ms) {
+      const end = now + ms;
+      while (true) {
+        const next = [...timers.entries()].sort((a, b) => a[1].at - b[1].at)[0];
+        if (!next || next[1].at > end) break;
+        const [id, task] = next;
+        now = task.at;
+        timers.delete(id);
+        task.run();
+      }
+      now = end;
+    },
     runTimer(ms) {
       assert.equal(timers.size, 1);
       const [id, task] = timers.entries().next().value;
@@ -92,6 +106,82 @@ test("Ready, settings refreshes and replayed text cannot keep reconnecting", t =
   c.receive({ kind: "stopped", id: key.id });
   c.close();
   c.runTimer(600);
+});
+
+test("initial history remains a bounded handshake and only accepts matching completed turns", t => {
+  const c = session(t, [], true);
+  c.authenticate(false);
+  assert.equal(c.sent[0].history, true);
+  const input = { thread: crypto.randomUUID(), id: crypto.randomUUID(), project: null,
+    prompt: "Saved", model: "test", effort: null, mcp: null, instructions: null, quotes: [], files: [] };
+  c.receive({ kind: "history", turn: { input, elapsedMs: 10, events: [{ kind: "stopped", id: input.id }] } });
+  assert.equal(c.events.at(-1).kind, "history");
+  assert.equal(c.timers.size, 1);
+  c.receive({ kind: "historyComplete" });
+  assert.equal(c.timers.size, 0);
+  c.receive({ kind: "history", turn: { input, elapsedMs: 10, events: [{ kind: "stopped", id: input.id }] } });
+  assert.equal(c.statuses.at(-1), "waiting");
+});
+
+test("a cold history frame cannot bind another turn's results or an actionable unfinished turn", t => {
+  const c = session(t, [], true);
+  c.authenticate(false);
+  const input = { thread: crypto.randomUUID(), id: crypto.randomUUID(), project: null,
+    prompt: "Saved", model: "test", effort: null, mcp: null, instructions: null, quotes: [], files: [] };
+  c.receive({ kind: "history", turn: { input, elapsedMs: 10, events: [{ kind: "stopped", id: "wrong" }] } });
+  assert.equal(c.statuses.at(-1), "waiting");
+  assert.equal(c.events.filter(event => event.kind === "history").length, 0);
+  c.reconnect();
+  c.authenticate(false);
+  c.receive({ kind: "history", turn: { input, elapsedMs: 10,
+    events: [{ kind: "toolStarted", id: input.id, step: 1, name: "Unfamiliar" }] } });
+  assert.equal(c.statuses.at(-1), "waiting");
+  assert.equal(c.events.filter(event => event.kind === "history").length, 0);
+});
+
+test("new historical turns extend a slow transfer while duplicate frames cannot hide a stall", t => {
+  const c = session(t, [], true);
+  c.authenticate(false);
+  let frame;
+  for (let index = 0; index < 3; index++) {
+    c.advance(5000);
+    const input = { thread: crypto.randomUUID(), id: crypto.randomUUID(), project: null,
+      prompt: "Saved", model: "test", effort: null, mcp: null, instructions: null, quotes: [], files: [] };
+    frame = { kind: "history", turn: { input, elapsedMs: 10, events: [{ kind: "stopped", id: input.id }] } };
+    c.receive(frame);
+    assert.deepEqual(c.statuses, []);
+  }
+  assert.equal(c.events.filter(event => event.kind === "history").length, 3);
+  c.advance(5000);
+  c.receive(frame);
+  c.advance(1000);
+  assert.equal(c.statuses.at(-1), "waiting");
+});
+
+test("Ready discovers live work when a cold window has no browser recovery keys", t => {
+  const c = session(t, [], true);
+  const key = { thread: crypto.randomUUID(), id: crypto.randomUUID() };
+  c.authenticate(false, [key]);
+  assert.deepEqual(c.sent[0].recover, []);
+  c.receive({ kind: "historyComplete" });
+  assert.equal(c.timers.size, 1);
+  const input = { ...key, project: null, prompt: "Running", model: "test", effort: null,
+    mcp: null, instructions: null, quotes: [], files: [] };
+  c.receive({ kind: "resumed", key, resume: { ...resume, id: key.id },
+    restore: { input, followUp: "", queue: [], steering: null, elapsedMs: 10 } });
+  assert.equal(c.events.at(-1).kind, "resumed");
+  assert.equal(c.timers.size, 0);
+  assert.deepEqual(c.statuses, []);
+});
+
+test("history read failure remains pending and cannot masquerade as a completed handshake", t => {
+  const c = session(t, [], true);
+  c.authenticate(false);
+  c.receive({ kind: "historyError", message: "Saved conversation could not be read." });
+  assert.equal(c.events.at(-1).kind, "historyError");
+  assert.equal(c.events.some(event => event.kind === "historyComplete"), false);
+  c.advance(6000);
+  assert.equal(c.statuses.at(-1), "waiting");
 });
 
 test("manual reconnect cancels the waiting retry and idle stability restores its budget", t => {

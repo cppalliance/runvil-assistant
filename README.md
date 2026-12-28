@@ -175,8 +175,10 @@ choose **Remove project**. Finish any running turn first. **Remove** moves
 unpinned chats to **Recents**, keeps pins and ends access to the folder.
 Files stay on disk. A message still waiting to start in a removed project
 is rejected before inference. Reopen the folder to send it there.
-Previous messages and tool results remain in their chats. The app still
-saves only unsent first messages across launches.
+Previous messages and tool results remain in their chats across launches.
+Each conversation has a local Runvil journal containing its submitted turns,
+public activity and private model history. Restarting lists saved chats in the
+sidebar; select one to inspect its transcript or continue the conversation.
 
 To delete a chat, open **•••** or right-click its title and choose **Delete**.
 **Ctrl+Shift+Delete** opens the confirmation for the current chat.
@@ -188,8 +190,9 @@ It cannot recall anything already sent to a provider.
 If the confirmation reply is lost, the chat stays visible and read-only.
 Closing the warning doesn't cancel the deletion. Reconnect or retry
 **Delete** for that chat. You can keep editing other chats in the meantime.
-Confirmation means the app removed the chat in memory. A crash before
-the next disk write can still leave a draft on disk.
+Confirmation means the app removed the chat's journal and its current view.
+The draft file is saved separately; a crash before its next write can still
+leave a draft on disk, but does not restore the deleted conversation history.
 
 Reloading the window keeps the selected project even before you type a
 first message. The window remembers only its project ID. A restored turn
@@ -198,14 +201,15 @@ the selection. Plugins still apply their own permission policy.
 
 Unsent new chats reopen with the app. The local draft file holds the text,
 model names, a stable ID for each draft and which draft was selected.
-Clear the text to remove a saved draft. File attachments, completed chats
-and follow-up drafts stay in memory. Opening older drafts adds IDs on
-the next save. Older builds cannot load those upgraded files. They keep
-edits in memory and leave the file intact.
-If the app cannot locate or open its data folder, or it cannot read
-the saved drafts, the composer warns that edits will stay in this window.
-You can still chat. Copy any drafts you need before closing. Adding projects
-is disabled until storage is available. Relaunch after restoring access.
+Clear the text to remove a saved draft. Unsent file attachments and follow-up
+drafts stay in memory; completed conversations use their separate journals.
+Supported older draft formats acquire stable IDs on the next save. Unsupported
+or unreadable saved data fails startup and is left intact.
+If the app cannot locate or open its data folder or conversation journals,
+startup fails before opening the window. Correct the location or close the
+other app using that profile, then relaunch. An unreadable or malformed saved
+draft file also stops startup; Assistant leaves it intact instead of opening
+a replacement profile or an empty conversation store.
 The app leaves unreadable files untouched. If Windows briefly blocks replacement,
 the app retries for up to 300 ms. If saving still fails, keep the window
 open. The next edit retries with your latest text. The warning clears
@@ -215,8 +219,9 @@ can leave older drafts on disk, including ones you just deleted.
 
 Launchers can set `RUNVIL_ASSISTANT_DATA_DIR` to an absolute folder to
 keep drafts and project registrations separate. Leave the variable unset
-to use the normal profile. An empty or relative override leaves storage
-unavailable for that window. Correct the path and relaunch to save drafts.
+to use the normal profile. An empty or relative override fails startup;
+it never opens a temporary replacement or the normal profile. Correct the
+path and relaunch.
 
 ## Chat
 
@@ -329,10 +334,10 @@ including tool follow-ups. Switching models resets the override.
 
 You can continue ordinary text and tool exchanges on a different model.
 If a provider returns private data needed to resume the exchange, the
-app keeps that chat on its original Runvil server and model ID. Sending
-with another ID restores your draft before inference or MCP discovery.
-Switch back to continue, or start a new chat. If a server is repointed
-to a different endpoint under the same ID, start a new chat yourself.
+app binds that chat to its original Runvil server/model ID, endpoint URL,
+and wire dialect. Changing any of those rejects the next request before
+inference or MCP discovery. Switch back to continue, or start a new chat.
+The binding also survives restart; provider replay data never reaches the UI.
 
 Press **Enter** to send or **Shift+Enter** for a new line. The button becomes
 **Stop** while a reply streams. Press **Escape** to stop a reply in the
@@ -377,8 +382,18 @@ The approval buttons stay gone and reconnecting never repeats the call.
 Queued messages stay paused and edits made offline stay in the composer.
 The server checks both the chat and turn before returning activity,
 stopping work or applying an approval. Switching chats cannot redirect
-a late approval or Stop to another turn. The server keeps
-each chat’s latest turn in memory until that chat’s next request, deletion or app shutdown.
+a late approval or Stop to another turn. Live subscriptions follow the current
+turn; the Runvil journal retains committed activity and conversation history.
+
+After an app restart, completed turns reopen as history. An unfinished turn
+is marked interrupted: a dispatched external action may have completed, but
+Assistant does not retry it or infer success. Inspect the recorded activity
+before starting fresh work. Old approvals are display-only; no decision,
+queued message, or plugin permission grant is replayed. Temporary plugin files
+and attachment access expire. Submitted attachment content may remain in model
+history, but reopening a chat does not make it available as a tool file.
+An invocation intent is committed before entering a plugin, and its outcome
+is committed before the next model request.
 
 If the webview reloads while turns are pending, it recovers each from the
 running app while preserving the selected chat or unsent draft. The window
@@ -720,7 +735,8 @@ When Delete is unconfirmed you can still preview an attachment, but
 you cannot remove it or move pasted text into the locked draft.
 
 `turn-controller.ts` submits and reconnects a turn. `pending-turn.ts`
-renders it. `draft-storage.ts` projects unsent chats to disk using chat
+renders it, and `chat-history.ts` renders journal history without creating
+active work or approval callbacks. `draft-storage.ts` projects unsent chats to disk using chat
 state. `follow-ups.ts` owns queued edits, ordering and steering. The queue
 view renders rows and `follow-up-sync.ts` sends recoverable text to Rust.
 

@@ -2,7 +2,7 @@
 
 use assistant_chat::{Activity, Answer};
 use assistant_protocol::{Outcome, Reply, TurnEvent as Event};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 
 // Inference has stopped. A result may have been queued just before Stop
 // won the select. Keep those records in order, without waiting for a
@@ -16,7 +16,7 @@ pub(super) fn finish(
     let mut events = Vec::new();
     while let Ok(update) = rx.try_recv() {
         if !matches!(update, Activity::Preview(_))
-            && let Some(event) = progress(&id, update)
+            && let (Some(event), _) = progress(&id, update)
         {
             events.push(event);
         }
@@ -39,9 +39,10 @@ pub(super) fn finish(
     events
 }
 
-pub(super) fn progress(id: &str, update: Activity) -> Option<Event> {
+pub(super) fn progress(id: &str, update: Activity) -> (Option<Event>, Option<oneshot::Sender<()>>) {
     let id = id.to_owned();
-    Some(match update {
+    let mut acknowledgment = None;
+    let event = match update {
         Activity::Preview(text) => Event::Preview { id, text },
         Activity::Update {
             text,
@@ -59,8 +60,15 @@ pub(super) fn progress(id: &str, update: Activity) -> Option<Event> {
             step,
             reason: reason.into(),
         },
-        Activity::Review { .. } => return None,
-        Activity::ToolStarted { step, name } => Event::ToolStarted { id, step, name },
+        Activity::Review { .. } | Activity::Checkpoint { .. } => return (None, None),
+        Activity::ToolStarted {
+            step,
+            name,
+            committed,
+        } => {
+            acknowledgment = Some(committed);
+            Event::ToolStarted { id, step, name }
+        }
         Activity::Started { step } => Event::Started { id, step },
         Activity::ToolProgress { step, text } => Event::ToolProgress { id, step, text },
         Activity::Output {
@@ -70,21 +78,26 @@ pub(super) fn progress(id: &str, update: Activity) -> Option<Event> {
             exit,
             duration_ms,
             text,
-        } => Event::Output {
-            id,
-            step,
-            outcome: if !approved {
-                Outcome::Declined
-            } else if failed {
-                Outcome::Failed
-            } else {
-                Outcome::Completed
-            },
-            exit,
-            duration_ms,
-            text,
-        },
-    })
+            committed,
+        } => {
+            acknowledgment = Some(committed);
+            Event::Output {
+                id,
+                step,
+                outcome: if !approved {
+                    Outcome::Declined
+                } else if failed {
+                    Outcome::Failed
+                } else {
+                    Outcome::Completed
+                },
+                exit,
+                duration_ms,
+                text,
+            }
+        }
+    };
+    (Some(event), acknowledgment)
 }
 
 #[cfg(test)]
@@ -130,6 +143,7 @@ mod tests {
             exit: Some(0),
             duration_ms: Some(318),
             text: "done".into(),
+            committed: oneshot::channel().0,
         })
         .unwrap();
         tx.try_send(Activity::Preview("partial".into())).unwrap();

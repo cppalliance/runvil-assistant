@@ -27,6 +27,10 @@ export type Hello = {
  */
 token: string,
 /**
+ * Load the durable transcript before resuming live turns.
+ */
+history: boolean,
+/**
  * Latest turn in each chat to rejoin after a lost connection.
  */
 recover: Array<Recovery>, };
@@ -262,6 +266,19 @@ steering: string | null,
  * Time since turn start, frozen when the turn ends.
  */
 elapsedMs: number, };
+export type HistoricalTurn = {
+/**
+ * Original displayable input. Transient instructions are omitted.
+ */
+input: TurnInput,
+/**
+ * Ordered committed public events.
+ */
+events: Array<TurnEvent>,
+/**
+ * Recorded elapsed time, zero if interrupted before timing was recorded.
+ */
+elapsedMs: number, };
 export type Command = { "kind": "inspect",
 /**
  * Runvil model selector.
@@ -414,7 +431,15 @@ text: string, } | { "kind": "image",
  * Data URL containing the original bytes, limited to 4 MiB before encoding.
  */
 data: string, };
-export type ServerEvent = { "kind": "folder",
+export type ServerEvent = { "kind": "history",
+/**
+ * Durable input and public facts.
+ */
+turn: HistoricalTurn, } | { "kind": "historyComplete" } | { "kind": "historyError",
+/**
+ * Safe diagnosis without private data.
+ */
+message: string, } | { "kind": "folder",
 /**
  * Request identifier.
  */
@@ -484,6 +509,10 @@ id: string,
  * separately. False does not resolve a previous unacknowledged attempt.
  */
 removed: boolean, } | { "kind": "ready",
+/**
+ * Running turns discovered during a full transcript load.
+ */
+active: Array<TurnKey>,
 /**
  * Whether interactive approval is disabled until process restart.
  */

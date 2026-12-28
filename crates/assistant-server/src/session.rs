@@ -81,6 +81,7 @@ async fn ready(
     socket: &mut WebSocket,
     updates: &mut Updates,
     approval_mode: &mut watch::Receiver<bool>,
+    active: Vec<TurnKey>,
 ) -> Option<()> {
     let (models, providers) = time::timeout(Duration::from_secs(3), async {
         tokio::join!(assistant_chat::saved_models(), assistant_chat::providers())
@@ -93,6 +94,7 @@ async fn ready(
     send(
         socket,
         &Event::Ready {
+            active,
             approvals_disabled,
             models,
             providers,
@@ -165,6 +167,7 @@ async fn admit(
     };
     threads
         .start(input, model, question, remaining)
+        .await
         .map(|turn| join(key, turn))
 }
 
@@ -205,15 +208,28 @@ async fn restore_turns(
     Some(joined)
 }
 
-async fn session(
+async fn restore_session(
     socket: &mut WebSocket,
-    chats: Histories,
-    token: String,
-    mut updates: Updates,
-    catalog: Catalog,
-) -> Option<()> {
-    let hello = authenticate(socket, &token).await?;
+    chats: &Histories,
+    updates: &mut Updates,
+    mut hello: Hello,
+) -> Option<(VecDeque<Joined>, watch::Receiver<bool>)> {
     updates.claim_drafts();
+    let load_history = hello.history;
+    let active = if load_history {
+        chats.lock().await.active()
+    } else {
+        Vec::new()
+    };
+    for key in &active {
+        if !hello.recover.iter().any(|request| request.key == *key) {
+            hello.recover.push(Recovery {
+                key: key.clone(),
+                seen: 0,
+                restore: true,
+            });
+        }
+    }
     let recovered = {
         let threads = chats.lock().await;
         hello
@@ -227,9 +243,49 @@ async fn session(
             })
             .collect::<Vec<_>>()
     };
+    let excluded = recovered
+        .iter()
+        .filter_map(|(request, turn)| turn.as_ref().map(|_| request.key.clone()))
+        .collect();
+    let mut history = chats.lock().await.history(excluded);
     let mut approval_mode = chats.lock().await.approval_mode();
-    ready(socket, &mut updates, &mut approval_mode).await?;
-    let mut joined = restore_turns(socket, recovered).await?;
+    ready(socket, updates, &mut approval_mode, active).await?;
+    if load_history {
+        loop {
+            match history.next().await {
+                Ok(Some(turn)) => {
+                    send(socket, &Event::History { turn }).await?;
+                }
+                Ok(None) => break,
+                Err(message) => {
+                    send(
+                        socket,
+                        &Event::HistoryError {
+                            message: message.into(),
+                        },
+                    )
+                    .await?;
+                    return None;
+                }
+            }
+        }
+        send(socket, &Event::HistoryComplete).await?;
+    }
+    drop(history);
+    let joined = restore_turns(socket, recovered).await?;
+    Some((joined, approval_mode))
+}
+
+async fn session(
+    socket: &mut WebSocket,
+    chats: Histories,
+    token: String,
+    mut updates: Updates,
+    catalog: Catalog,
+) -> Option<()> {
+    let hello = authenticate(socket, &token).await?;
+    let (mut joined, mut approval_mode) =
+        restore_session(socket, &chats, &mut updates, hello).await?;
     let mut inbox = Inbox::new(updates, catalog);
     loop {
         let next = next_command(socket, &mut inbox, &mut joined, &mut approval_mode).await?;
@@ -264,7 +320,15 @@ async fn session(
             // after a lost acknowledgement must also be safe.
             let removed = {
                 let mut threads = chats.lock().await;
-                inbox.updates.delete(&thread, || threads.forget(&thread))
+                if inbox.updates.can_delete() {
+                    let removed = threads.forget(&thread).await;
+                    if removed {
+                        inbox.updates.deleted(&thread);
+                    }
+                    removed
+                } else {
+                    false
+                }
             };
             if removed {
                 joined.retain(|turn| turn.key.thread != thread);
@@ -475,12 +539,19 @@ mod tests {
         }))
         .unwrap();
         first.remember(stale.clone());
-        let chats = Histories::default();
-        let delete = |window: &Updates| {
-            let mut threads = chats.try_lock().unwrap();
-            window.delete(&removed, || threads.forget(&removed))
+        let chats = Arc::new(Mutex::new(Threads::memory()));
+        let delete = async |window: &Updates| {
+            let mut threads = chats.lock().await;
+            if !window.can_delete() {
+                return false;
+            }
+            let gone = threads.forget(&removed).await;
+            if gone {
+                window.deleted(&removed);
+            }
+            gone
         };
-        assert!(delete(&first));
+        assert!(delete(&first).await);
         // The same document reconnects without seeing the deletion reply.
         let mut current = first.clone();
         current.claim_drafts();
@@ -496,7 +567,7 @@ mod tests {
         // No yield on this single-thread runtime until after the retry. The
         // new turn is busy, then its empty question fails without a provider.
         assert!(chats.try_lock().unwrap().busy());
-        assert!(delete(&inbox.updates));
+        assert!(delete(&inbox.updates).await);
         let expected = {
             // A full draft save can progress even while admission is locked.
             let _guard = chats.try_lock().unwrap();
@@ -515,7 +586,7 @@ mod tests {
             &*joined.active.as_mut().unwrap().next().await.unwrap(),
             TurnEvent::Failed { .. }
         ));
-        assert!(delete(&inbox.updates));
+        assert!(delete(&inbox.updates).await);
         drop(first);
         drop(inbox);
         writer.await.unwrap().unwrap();
@@ -535,7 +606,7 @@ mod tests {
             .register(dir.path().canonicalize().unwrap())
             .unwrap();
         let inbox = Inbox::new(updates, Catalog::default());
-        let chats = Histories::default();
+        let chats = Arc::new(Mutex::new(Threads::memory()));
         let key = TurnKey {
             thread: "chat".into(),
             id: "turn".into(),

@@ -1,4 +1,5 @@
 import { chatList } from "./chat-list";
+import { chatHistory } from "./chat-history";
 import type { Chat, Workspace } from "./chat";
 import { chatClipboard } from "./clipboard";
 import { composer } from "./composer";
@@ -55,6 +56,7 @@ const list = chatList(workspace, {
   },
 });
 const drafts = draftStorage(workspace, list, transmit, select);
+const history = chatHistory(workspace, list.add, select);
 const models = modelControls(workspace, prompt, {
   ensureChat, transmit, refresh, remember, available: () => actions().canChoose,
 });
@@ -111,7 +113,7 @@ function refresh(): void {
     const label = approval + " · Ctrl+Alt+A";
     if (approvalJump.textContent !== label) approvalJump.textContent = label;
     if (status.firstChild !== approvalJump) status.replaceChildren(approvalJump);
-  } else status.textContent = !online ? offlineLabel : elsewhere ? "Working in another chat" : "";
+  } else status.textContent = !online ? history.error ?? offlineLabel : elsewhere ? "Working in another chat" : "";
 }
 
 function atBottom() {
@@ -185,21 +187,31 @@ function select(chat?: Chat, project = chat?.project ?? null): void {
 
 function receive(event: Event) {
   if (event.kind === "ready") {
-    workspace.online = !controller.recovering;
+    workspace.online = history.complete && !controller.recovering;
     approvalMode.hidden = !event.approvalsDisabled;
     retry.hidden = true;
     models.configure(event);
     list.reconcile(event.projects);
     list.reconnect();
     drafts.restore(event.drafts, event.unsaved);
-    controller.ready();
+    controller.ready(event.active);
+    refresh();
+    return;
+  }
+  if (event.kind === "history") { history.append(event.turn); return; }
+  if (event.kind === "historyError") { history.fail(event.message); refresh(); return; }
+  if (event.kind === "historyComplete") {
+    history.finish();
+    transcript.hidden = !workspace.active?.hasTurns;
+    messages.show(workspace.active?.body);
+    workspace.online = !controller.recovering;
     refresh();
     return;
   }
   if (event.kind === "resumed") {
     const restored = controller.resumed(event);
     if (restored) drafts.recovered(restored);
-    workspace.online = !controller.recovering;
+    workspace.online = history.complete && !controller.recovering;
     if (workspace.online) { controller.refreshFollowUps(); remember(); }
     else refresh();
     return;
@@ -242,7 +254,9 @@ function disconnected(state: Offline) {
   refresh();
 }
 
-const connection = connect(receive, disconnected, () => controller.recovery(drafts.restored));
+const connection = connect(receive, disconnected, () => ({
+  ...controller.recovery(drafts.restored), history: !history.complete,
+}));
 retry.onclick = () => {
   connection.reconnect();
   prompt.focus();

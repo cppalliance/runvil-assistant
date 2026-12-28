@@ -2,7 +2,7 @@
 
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use axum::extract::{Request, WebSocketUpgrade};
@@ -24,7 +24,9 @@ pub struct Server {
     listener: TcpListener,
     address: SocketAddr,
     token: uuid::Uuid,
-    storage: drafts::Storage,
+    drafts: drafts::Updates,
+    writer: tokio::task::JoinHandle<io::Result<()>>,
+    threads: assistant_threads::Threads,
     pick: drafts::Picker,
 }
 
@@ -36,32 +38,45 @@ impl Server {
     pub async fn bind() -> io::Result<Self> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
         let address = listener.local_addr()?;
+        let (drafts, writer) = drafts::start(drafts::Storage::Memory).await;
         Ok(Self {
             listener,
             address,
             token: uuid::Uuid::new_v4(),
-            storage: drafts::Storage::Memory,
+            drafts,
+            writer,
+            threads: assistant_threads::Threads::memory(),
             pick: Arc::new(|| None),
         })
     }
 
-    /// Keep unsent text across launches in a private application directory.
-    /// By default the server uses memory only. Opening storage is best
-    /// effort. If opening fails, the window warns and keeps edits in
-    /// memory until restart. A subsequent write failure is retried on
-    /// the next edit with the latest snapshot.
-    #[must_use]
-    pub fn with_drafts_in(mut self, path: PathBuf) -> Self {
-        self.storage = drafts::Storage::Directory(path);
-        self
-    }
-
-    /// Report that the host could not locate the draft directory.
-    /// This gives the window the same warning as a failed storage open.
-    #[must_use]
-    pub fn with_unavailable_drafts(mut self) -> Self {
-        self.storage = drafts::Storage::Unavailable;
-        self
+    /// Open a persistent profile before creating its window.
+    /// The profile lease is acquired before any journal recovery.
+    ///
+    /// # Errors
+    /// Returns an error if the profile is unavailable, already open or corrupt.
+    pub async fn open(path: &Path) -> io::Result<Self> {
+        let mut server = Self::bind().await?;
+        let (drafts, writer) = drafts::start(drafts::Storage::Directory(path.to_owned())).await;
+        if drafts.initial().0.is_none() {
+            drop(drafts);
+            let _ = writer.await;
+            return Err(io::Error::other(
+                "Application storage is unavailable or already open",
+            ));
+        }
+        let threads = match assistant_threads::Threads::open(&path.join("chats")).await {
+            Ok(threads) => threads,
+            Err(error) => {
+                drop(drafts);
+                let _ = writer.await;
+                return Err(error);
+            }
+        };
+        server.drafts = drafts;
+        server.writer = writer;
+        server.threads = threads;
+        Ok(server)
     }
 
     /// Ask the desktop to let the user select a local directory. The
@@ -100,16 +115,16 @@ impl Server {
     ) -> io::Result<()> {
         let origin = self.origin();
         let token = self.window_token();
-        let (mut drafts, writer) = drafts::start(self.storage).await;
+        let mut drafts = self.drafts;
+        let writer = self.writer;
+        let registry = self.threads;
         let host = self.address.to_string();
         let (stop, stopped) = watch::channel(false);
         let listener = crate::closing::Loopback {
             tcp: self.listener,
             stopped: stopped.clone(),
         };
-        let threads = Arc::new(tokio::sync::Mutex::new(
-            assistant_threads::Threads::default(),
-        ));
+        let threads = Arc::new(tokio::sync::Mutex::new(registry));
         let chats = Arc::clone(&threads);
         // Axum clones the handler per request. Completed discoveries are
         // shared across sockets, while pending requests stay in each Inbox.
@@ -214,18 +229,16 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn unavailable_drafts_are_distinct_from_intentional_memory_storage() {
-        let server = Server::bind().await.unwrap();
-        let (memory, task) = drafts::start(server.storage).await;
-        assert!(memory.initial().0.is_some());
-        task.await.unwrap().unwrap();
-
-        let server = Server::bind().await.unwrap().with_unavailable_drafts();
-        let (unavailable, task) = drafts::start(server.storage).await;
-        unavailable.remember(assistant_protocol::Drafts::default());
-        assert!(unavailable.initial().0.is_none());
-        assert!(!*unavailable.failure.borrow());
-        task.await.unwrap().unwrap();
+    async fn persistent_open_fails_before_serve_for_locked_or_invalid_profiles() {
+        let memory = Server::bind().await.unwrap();
+        assert!(memory.drafts.initial().0.is_some());
+        let dir = tempfile::tempdir().unwrap();
+        let first = Server::open(dir.path()).await.unwrap();
+        assert!(Server::open(dir.path()).await.is_err());
+        let invalid = dir.path().join("not-a-directory");
+        std::fs::write(&invalid, "x").unwrap();
+        assert!(Server::open(&invalid).await.is_err());
+        first.serve(async {}).await.unwrap();
     }
 
     #[tokio::test]

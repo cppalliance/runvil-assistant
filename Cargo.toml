@@ -16,6 +16,7 @@ plugin-std = { git = "https://github.com/cppalliance/runvil-plugin-std", rev = "
 base64 = "0.22.1"
 assistant-plugins = { path = "crates/assistant-plugins", version = "0.1.0" }
 runvil-host = { git = "https://github.com/cppalliance/runvil-core", rev = "01cd9576851a4ae872fa84803e52543df872b197", version = "0.3.0" }
+runvil-journal = { git = "https://github.com/cppalliance/runvil-core", rev = "01cd9576851a4ae872fa84803e52543df872b197", version = "0.3.0" }
 runvil-plugin-sdk = { git = "https://github.com/cppalliance/runvil-plugin-api", rev = "d246100ddd6612fc9024a34bc935add78b7f8276", version = "0.16.0" }
 assistant-chat = { path = "crates/assistant-chat", version = "0.1.0" }
 runvil-lua = { git = "https://github.com/cppalliance/runvil-core", rev = "01cd9576851a4ae872fa84803e52543df872b197", version = "0.3.0" }

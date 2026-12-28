@@ -143,18 +143,19 @@ async function provider(t) {
   };
 }
 
-async function start(cleanup, profile, environment, binary, { relativeState = false } = {}) {
+async function start(cleanup, profile, environment, binary, { relativeState = false, expectFailure = false } = {}) {
   const webview = await mkdtemp(join(profile, "browser-"));
   const reservation = createServer();
   const port = await listen(reservation);
   await new Promise(resolve => reservation.close(resolve));
-  const hidden = process.env.ASSISTANT_TEST_HIDDEN === "1";
+  const hidden = expectFailure || process.env.ASSISTANT_TEST_HIDDEN === "1";
   const app = spawn(binary, [], {
     cwd: profile,
     windowsHide: hidden,
     env: {
       ...process.env,
       ...environment,
+      ...(expectFailure ? { ASSISTANT_TEST_HIDDEN: "1" } : {}),
       RUNVIL_ASSISTANT_DATA_DIR: relativeState ? "state" : join(profile, "state"),
       WEBVIEW2_USER_DATA_FOLDER: webview,
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=" + port,
@@ -166,6 +167,11 @@ async function start(cleanup, profile, environment, binary, { relativeState = fa
     if (app.exitCode === null) app.kill();
     await exited;
   });
+  if (expectFailure) {
+    const [code] = await Promise.race([exited, delay(10000, ["timeout"], { ref: false })]);
+    assert.equal(code, 1, "An invalid or locked profile must fail before opening a window");
+    return { exitCode: code };
+  }
   const browser = await attach(webview, app, port);
   const context = browser.contexts()[0];
   const page = context.pages()[0] ?? await context.waitForEvent("page");
@@ -189,7 +195,13 @@ async function start(cleanup, profile, environment, binary, { relativeState = fa
     }).catch(() => "window unavailable");
     throw new Error("Desktop did not connect: " + JSON.stringify(state), { cause });
   }
-  return { page, async close(useTitlebar = false) {
+  return { page, async crash() {
+    // Terminate only this fixture's child process, before graceful shutdown can
+    // write a terminal event. Restart must use durable facts alone.
+    app.kill();
+    await exited;
+    await browser.close();
+  }, async close(useTitlebar = false) {
     // CloseMainWindow can only find a visible top-level window.
     if (useTitlebar || hidden) {
       await page.getByRole("button", { name: "Close window" }).click();

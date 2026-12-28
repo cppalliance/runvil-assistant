@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { loadSource } from "./load-source.mjs";
+
+const { chatHistory } = await loadSource("chat-history.ts", {
+  "./pending-turn": "./history-view.mjs", "./attachment": "./history-view.mjs",
+});
+const input = { thread: crypto.randomUUID(), id: crypto.randomUUID(), project: null, prompt: "Original",
+  model: "original/model", effort: null, mcp: null, instructions: null, files: [], quotes: [] };
+
+function open(existing) {
+  const workspace = { chats: existing ? [existing] : [], active: existing };
+  const selected = [];
+  const history = chatHistory(workspace, draft => {
+    const chat = { ...draft, rendered: [], history: { record() {} }, queue: { untouched: true } };
+    workspace.chats.push(chat);
+    return chat;
+  }, chat => selected.push(chat));
+  return { workspace, selected, history };
+}
+
+test("cold tool history never recreates approval callbacks or queues and repeated frames are inert", () => {
+  const { workspace, selected, history } = open();
+  const turn = { input, elapsedMs: 30, events: [
+    { kind: "toolStarted", id: input.id, step: 1, name: "Unfamiliar" },
+    { kind: "permission", id: input.id, step: 1, request: 1, action: "Publish", target: "item", details: [], automatic: false },
+    { kind: "stopped", id: input.id },
+  ] };
+  history.append(turn);
+  history.append(turn); // A connection may fail before HistoryComplete.
+  history.finish();
+  assert.equal(history.complete, true);
+  assert.equal(workspace.chats.length, 1);
+  const chat = workspace.chats[0];
+  assert.equal(chat.text, "");
+  assert.deepEqual(chat.queue, { untouched: true });
+  assert.equal(chat.rendered.length, 1);
+  assert.deepEqual(chat.rendered[0].calls.map(call => [call[0], call.at(-1)]), [
+    ["toolStarted", false], ["permission", undefined], ["end", "Stopped"], ["finish", "Stopped"],
+  ]);
+  assert.deepEqual(selected, []);
+});
+
+test("cold answers preserve a selected draft's model, queued work, and focus", () => {
+  const existing = { id: input.thread, text: "New draft", model: "new/model", rendered: [],
+    history: { record() {} }, queue: { untouched: true } };
+  const { history, workspace, selected } = open(existing);
+  for (const id of [input.id, crypto.randomUUID()]) history.append({ input: { ...input, id }, elapsedMs: 30,
+    events: [{ kind: "answer", id, text: id, partial: false, elapsedMs: 30, tokens: null, window: null }] });
+  history.finish();
+  assert.equal(workspace.chats.length, 1);
+  assert.equal(existing.text, "New draft");
+  assert.equal(existing.model, "new/model");
+  assert.deepEqual(existing.queue, { untouched: true });
+  assert.deepEqual(existing.rendered.map(turn => turn.calls[0]), [
+    ["answer", input.id, true], ["answer", existing.rendered[1].input.id, true],
+  ]);
+  assert.deepEqual(selected, []);
+});
+
+test("a cold chat uses its last historical model and effort until the user changes the choice", () => {
+  const { history, workspace } = open();
+  const append = (model, effort) => {
+    const id = crypto.randomUUID();
+    history.append({ input: { ...input, id, model, effort }, elapsedMs: 10,
+      events: [{ kind: "stopped", id }] });
+  };
+  append("first/model", null);
+  append("last/model", "high");
+  const chat = workspace.chats[0];
+  assert.equal(chat.model, "last/model");
+  assert.equal(chat.effort, "high");
+  chat.model = "user/model";
+  chat.effort = "low";
+  append("later/model", "medium");
+  append("last/model", "high");
+  assert.equal(chat.model, "user/model");
+  assert.equal(chat.effort, "low");
+});
+
+test("history failure stays visible and blocks completion until a successful reload", () => {
+  const { history } = open();
+  history.fail("Saved conversation could not be read.");
+  assert.equal(history.error, "Saved conversation could not be read.");
+  assert.equal(history.complete, false);
+  history.finish();
+  assert.equal(history.error, undefined);
+  assert.equal(history.complete, true);
+});

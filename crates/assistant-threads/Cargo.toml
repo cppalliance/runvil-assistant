@@ -9,9 +9,14 @@ publish = false
 [dependencies]
 assistant-chat.workspace = true
 assistant-protocol.workspace = true
+runvil-journal.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
+tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 
 [lints]

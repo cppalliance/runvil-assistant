@@ -39,6 +39,7 @@ const turn = z.discriminatedUnion("kind", [
 const schema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("ready"),
+    active: z.array(turnKey).max(64),
     projects: z.array(project),
     unsaved: z.boolean(),
     approvalsDisabled: z.boolean(),
@@ -61,6 +62,12 @@ const schema = z.discriminatedUnion("kind", [
     }).nullable(),
     restore: restoredTurn.nullable(),
   }),
+  z.object({ kind: z.literal("history"), turn: z.object({
+    input: restoredTurn.shape.input, events: z.array(turn), elapsedMs: z.uint32(),
+  }).refine(value => value.events.every(event => event.id === value.input.id)
+    && ["answer", "failed", "stopped"].includes(value.events.at(-1)?.kind ?? "")) }),
+  z.object({ kind: z.literal("historyComplete") }),
+  z.object({ kind: z.literal("historyError"), message: z.string() }),
   z.object({ kind: z.literal("projectPicked"), project: project.nullable(), failed: z.boolean() }),
   z.object({
     kind: z.literal("folder"), id: z.string(), error: z.string().nullable(),

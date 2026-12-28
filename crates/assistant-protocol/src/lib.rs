@@ -9,6 +9,9 @@ use serde::{Deserialize, Serialize};
 pub struct Hello {
     /// Per-launch credential, never placed in a URL.
     pub token: String,
+    /// Load the durable transcript before resuming live turns.
+    #[serde(default)]
+    pub history: bool,
     /// Latest turn in each chat to rejoin after a lost connection.
     #[serde(default)]
     pub recover: Vec<Recovery>,
@@ -45,7 +48,7 @@ pub struct TurnKey {
 }
 
 /// The authoritative visible answer, including partial completions.
-#[derive(Clone, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Reply {
     /// Originating turn.
@@ -253,6 +256,19 @@ pub struct RestoredTurn {
     pub elapsed_ms: u32,
 }
 
+/// One completed turn restored for display, never for execution.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct HistoricalTurn {
+    /// Original displayable input. Transient instructions are omitted.
+    pub input: TurnInput,
+    /// Ordered committed public events.
+    pub events: Vec<TurnEvent>,
+    /// Recorded elapsed time, zero if interrupted before timing was recorded.
+    pub elapsed_ms: u32,
+}
+
 /// Requests from the UI after the authenticated handshake.
 #[derive(Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -392,7 +408,7 @@ pub enum Decision {
 }
 
 /// Reported tool result after approval or denial.
-#[derive(Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum Outcome {
@@ -426,6 +442,18 @@ pub enum PreviewContent {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ServerEvent {
+    /// An inert historical turn, delivered before live recovery.
+    History {
+        /// Durable input and public facts.
+        turn: HistoricalTurn,
+    },
+    /// All requested historical turns have been delivered.
+    HistoryComplete,
+    /// A durable transcript could not be restored. Submission stays blocked.
+    HistoryError {
+        /// Safe diagnosis without private data.
+        message: String,
+    },
     /// Contents of a single project folder.
     Folder {
         /// Request identifier.
@@ -487,6 +515,8 @@ pub enum ServerEvent {
     },
     /// Authentication succeeded. Missed activity follows this frame.
     Ready {
+        /// Running turns discovered during a full transcript load.
+        active: Vec<TurnKey>,
         /// Whether interactive approval is disabled until process restart.
         #[serde(rename = "approvalsDisabled")]
         approvals_disabled: bool,
@@ -573,7 +603,7 @@ pub struct Resume {
 }
 
 /// Public events for one turn. `Preview` and `ToolProgress` text are provisional.
-#[derive(Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum TurnEvent {
@@ -755,6 +785,7 @@ mod tests {
             QueuedText::decl(),
             PendingMessages::decl(),
             RestoredTurn::decl(),
+            HistoricalTurn::decl(),
             Command::decl(),
             Resume::decl(),
             PreviewContent::decl(),

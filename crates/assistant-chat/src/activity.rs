@@ -10,8 +10,17 @@ use runvil_types::{ToolCall, ToolExecutor, ToolReply};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time;
 
-/// Public progress for a single request.
+/// Progress and durable handoffs for a single request.
+/// Acknowledge durable handoffs only after committing them. Dropping an
+/// acknowledgment stops the turn; it never authorizes an invocation.
 pub enum Activity {
+    /// Private model history, never sent to the interface.
+    Checkpoint {
+        /// Opaque state accepted by [`crate::Conversation::restore`].
+        state: String,
+        /// Confirm the state is durable before the answer becomes current.
+        committed: oneshot::Sender<()>,
+    },
     /// An incremental piece of the public answer.
     Preview(String),
     /// Final public text for an intermediate response, before tool calls or steering.
@@ -48,6 +57,8 @@ pub enum Activity {
         step: u32,
         /// Rendered tool name.
         name: String,
+        /// Confirm durable invocation intent before entering the plugin.
+        committed: oneshot::Sender<()>,
     },
     /// Public text reported by the plugin.
     ToolProgress {
@@ -70,6 +81,8 @@ pub enum Activity {
     },
     /// A tool reached a terminal state, or permission was denied.
     Output {
+        /// Confirm the outcome is durable before another model request.
+        committed: oneshot::Sender<()>,
         /// The index assigned in the review.
         step: u32,
         /// Whether the invocation was authorized or the plugin completed a
@@ -111,6 +124,25 @@ async fn await_approval(
     }
     Ok(approved)
 }
+async fn record_invocation(
+    progress: &mpsc::Sender<Activity>,
+    call: &ToolCall,
+    step: u32,
+) -> Result<(), &'static str> {
+    let (committed, stored) = oneshot::channel();
+    progress
+        .send(Activity::ToolStarted {
+            step,
+            name: call.name.clone(),
+            committed,
+        })
+        .await
+        .map_err(|_| "Tool start could not be displayed.")?;
+    stored
+        .await
+        .map_err(|_| "Tool start could not be saved. No tool was dispatched.")
+}
+
 pub(super) async fn review(
     progress: &mpsc::Sender<Activity>,
     tools: &Tools,
@@ -129,13 +161,7 @@ pub(super) async fn review(
             .map_err(|_| "Tool result could not be displayed.")?;
         return Ok((ToolReply::error(call, reason), 0));
     }
-    progress
-        .send(Activity::ToolStarted {
-            step,
-            name: call.name.clone(),
-        })
-        .await
-        .map_err(|_| "Tool start could not be displayed.")?;
+    record_invocation(progress, call, step).await?;
     let denied = Arc::new(AtomicBool::new(false));
     let failure = Arc::new(Mutex::new(None));
     let waiting = Arc::new(Mutex::new(Duration::ZERO));
@@ -238,8 +264,10 @@ async fn emit_result(
         }
     };
     let bytes = text.len();
+    let (committed, stored) = oneshot::channel();
     progress
         .send(Activity::Output {
+            committed,
             step,
             approved,
             duration_ms,
@@ -249,6 +277,9 @@ async fn emit_result(
         })
         .await
         .map_err(|_| "Tool result could not be displayed.")?;
+    stored
+        .await
+        .map_err(|_| "Tool result could not be saved. Check the activity before retrying.")?;
     Ok((reply, bytes))
 }
 #[cfg(test)]
@@ -284,32 +315,72 @@ mod tests {
             )
             .await;
         let (tx, mut rx) = mpsc::channel(1);
-        let (reply, _) = emit_result(&tx, &call, 1, 1024, result, true, 12)
+        let (result, ()) =
+            tokio::join!(emit_result(&tx, &call, 1, 1024, result, true, 12), async {
+                let Some(Activity::Output {
+                    approved: true,
+                    failed: false,
+                    duration_ms: Some(12),
+                    text,
+                    committed,
+                    ..
+                }) = rx.recv().await
+                else {
+                    panic!("expected successful output");
+                };
+                assert!(text.contains("private result"));
+                committed.send(()).unwrap();
+            });
+        let (reply, _) = result.unwrap();
+        assert!(!reply.is_error);
+        let (result, ()) = tokio::join!(
+            emit_result(
+                &tx,
+                &call,
+                2,
+                1024,
+                Err("permission denied".into()),
+                true,
+                12,
+            ),
+            async {
+                let Some(Activity::Output {
+                    approved: false,
+                    duration_ms: None,
+                    committed,
+                    ..
+                }) = rx.recv().await
+                else {
+                    panic!("expected denial");
+                };
+                committed.send(()).unwrap();
+            }
+        );
+        let (reply, _) = result.unwrap();
+        assert!(reply.is_error);
+    }
+
+    #[tokio::test]
+    async fn invocation_waits_for_durable_intent_and_stops_if_it_cannot_be_saved() {
+        use assistant_plugins::{Snapshot, ThreadPlugins};
+        let tools = ThreadPlugins::default()
+            .turn(&Snapshot::new(Vec::new()).unwrap(), None)
             .await
             .unwrap();
-        assert!(!reply.is_error);
-        assert!(
-            matches!(rx.recv().await, Some(Activity::Output {approved:true, failed:false, duration_ms:Some(12), text, ..}) if text.contains("private result"))
-        );
-        let (reply, _) = emit_result(
-            &tx,
-            &call,
-            2,
-            1024,
-            Err("permission denied".into()),
-            true,
-            12,
-        )
-        .await
-        .unwrap();
-        assert!(reply.is_error);
-        assert!(matches!(
-            rx.recv().await,
-            Some(Activity::Output {
-                approved: false,
-                duration_ms: None,
-                ..
-            })
-        ));
+        let call = ToolCall::from_parts("id", "Read", serde_json::json!({"path":"/note"})).unwrap();
+        let (tx, mut rx) = mpsc::channel(1);
+        let run = review(&tx, &tools, &call, 1, 1024);
+        tokio::pin!(run);
+        let committed = tokio::select! {
+            result = &mut run => panic!("invocation finished before durable intent: {result:?}"),
+            event = rx.recv() => {
+                let Some(Activity::ToolStarted { committed, .. }) = event else { panic!("expected invocation intent"); };
+                committed
+            }
+        };
+        assert!(rx.try_recv().is_err());
+        drop(committed);
+        assert!(run.await.unwrap_err().contains("No tool was dispatched"));
+        assert!(rx.try_recv().is_err());
     }
 }

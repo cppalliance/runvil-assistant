@@ -173,7 +173,25 @@ pub(super) struct Updates {
 }
 
 impl Updates {
+    pub(super) fn can_delete(&self) -> bool {
+        self.snapshots
+            .borrow()
+            .as_ref()
+            .is_none_or(|state| Arc::ptr_eq(&state.editor, &self.editor))
+    }
+
+    // A deletion already authorized by the current editor may finish after
+    // another window joins. Remove only its exact identity from the new state.
+    pub(super) fn deleted(&self, id: &str) {
+        self.snapshots.send_if_modified(|current| {
+            let Some(state) = current else { return false };
+            state.removed = Some(id.to_owned());
+            state.remove_item(id)
+        });
+    }
+
     /// Forget an unsent draft and its optional conversation in the same admission.
+    #[cfg(test)]
     pub(super) fn delete(&self, id: &str, forget: impl FnOnce() -> bool) -> bool {
         let mut removed = false;
         self.snapshots.send_if_modified(|current| {
@@ -394,7 +412,6 @@ impl std::error::Error for UnsavedDrafts {
 
 pub(super) enum Storage {
     Memory,
-    Unavailable,
     Directory(PathBuf),
 }
 
@@ -403,7 +420,6 @@ pub(super) enum Storage {
 pub(super) async fn start(storage: Storage) -> (Updates, tokio::task::JoinHandle<io::Result<()>>) {
     let (store, initial) = match storage {
         Storage::Memory => (None, Some(State::default())),
-        Storage::Unavailable => (None, None),
         Storage::Directory(path) => {
             match tokio::task::spawn_blocking(move || Store::open(path)).await {
                 Ok(Ok((store, drafts))) => (Some(store), Some(drafts)),

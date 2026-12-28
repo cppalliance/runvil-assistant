@@ -7,7 +7,7 @@ import { sendTurn } from "./follow-up-sync";
 import type { Outgoing, QueuedMessage, StartResult, Submission } from "./follow-ups";
 import { displayTurn, rebuildTurn, showReply } from "./pending-turn";
 import type { Pending } from "./pending-turn";
-import type { Command, Draft, Hello, Recovery, ServerEvent, TurnInput, TurnNotification } from "./protocol";
+import type { Command, Draft, Hello, Recovery, ServerEvent, TurnInput, TurnKey, TurnNotification } from "./protocol";
 import { markUnread } from "./sidebar";
 import { forgetTurn, interruptedTurns, rememberStop, rememberTurn } from "./turn-recovery";
 
@@ -39,11 +39,11 @@ export type TurnController = {
   resumeQueue: () => void;
   rememberFollowUp: () => void;
   refreshFollowUps: () => void;
-  ready: () => void;
+  ready: (active: TurnKey[]) => void;
   resumed: (event: Resumed) => Chat | undefined;
   receive: (event: Incoming) => void;
   disconnected: () => void;
-  recovery: (restored: boolean) => Omit<Hello, "token">;
+  recovery: (restored: boolean) => Omit<Hello, "token" | "history">;
 };
 
 export function turnController(workspace: Workspace, host: Host): TurnController {
@@ -246,13 +246,20 @@ export function turnController(workspace: Workspace, host: Host): TurnController
       nextFollowUp(workspace.active, true);
       prompt.focus();
     },
-    ready() {
+    ready(active = []) {
+      for (const key of active) {
+        if (recovering.get(key.thread)?.key.id !== key.id) {
+          recovering.set(key.thread, { key, seen: 0, restore: true });
+        }
+      }
       for (const { key, restore } of recovering.values()) {
         const chat = workspace.chats.find(chat => chat.id === key.thread);
         if (restore && chat && !recoveryDrafts.has(key.thread)) recoveryDrafts.set(key.thread, chat.text);
       }
     },
     resumed(event) {
+      const target = recovering.get(event.key.thread)?.key ?? turns.get(event.key.thread)?.key;
+      if (target && target.id !== event.key.id) { forgetTurn(event.key); return; }
       recovering.delete(event.key.thread);
       let pending = turns.get(event.key.thread);
       if (event.restore) {

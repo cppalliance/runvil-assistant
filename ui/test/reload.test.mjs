@@ -139,7 +139,7 @@ test("reload keeps the pending decision and its unsent follow-up without sending
     assert.ok(await queue.isHidden());
   }
   await stop.click();
-  await page.getByText("Stopped", { exact: true }).waitFor();
+  await page.locator("article").last().getByText("Stopped", { exact: true }).waitFor();
   assert.equal(await prompt.inputValue(), "Check once more");
   assert.equal(await card.count(), 0);
 
@@ -154,7 +154,7 @@ test("reload keeps the pending decision and its unsent follow-up without sending
   assert.equal(await prompt.inputValue(), draft);
   assert.deepEqual(followUps.at(-1), [asks[2], draft]);
   await stop.click();
-  await page.getByText("Stopped", { exact: true }).waitFor();
+  await page.locator("article").last().getByText("Stopped", { exact: true }).waitFor();
   assert.equal(await prompt.inputValue(), draft);
   assert.equal(asks.length, 3);
   assert.equal(asks[1].thread, asks[0].thread);

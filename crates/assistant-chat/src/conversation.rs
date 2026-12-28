@@ -1,8 +1,10 @@
 //! Keep returned answers, including partial text. Dropping an unfinished request discards its prompt.
 
 use assistant_plugins::{ThreadPlugins, Tools};
-use runvil_types::{BlockContent, Message, ModelId};
-use tokio::sync::mpsc;
+use runvil_host::client::{BaseUrl, Dialect, Model};
+use runvil_types::{BlockContent, Message, ModelId, validate_history};
+use serde::{Deserialize, Serialize};
+use tokio::sync::{mpsc, oneshot};
 
 use crate::{Activity, ModelSettings, Question, Steering, inference::Inference, turn};
 
@@ -12,13 +14,44 @@ use crate::{Activity, ModelSettings, Question, Steering, inference::Inference, t
 #[derive(Default)]
 pub struct Conversation {
     history: Vec<Message>,
-    replay_model: Option<ModelId>,
+    replay_model: Option<ReplayTarget>,
     plugins: ThreadPlugins,
 }
 
 struct Prompt {
-    model: ModelId,
+    model: ReplayTarget,
     messages: Vec<Message>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ReplayTarget {
+    model: ModelId,
+    endpoint: String,
+    dialect: Dialect,
+}
+
+impl ReplayTarget {
+    fn from_model(model: &Model) -> Self {
+        Self {
+            model: model.model_id().clone(),
+            endpoint: model.endpoint().base_url().url().to_owned(),
+            dialect: model.dialect(),
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Checkpoint {
+    history: Vec<Message>,
+    replay_model: Option<ReplayTarget>,
+}
+
+#[derive(Serialize)]
+struct CheckpointView<'a> {
+    history: &'a [Message],
+    replay_model: &'a Option<ReplayTarget>,
 }
 
 fn needs_original_model(message: &Message) -> bool {
@@ -47,6 +80,59 @@ pub struct Answer {
 }
 
 impl Conversation {
+    /// Restore private model history without restoring plugin resources,
+    /// attachments, instructions, or permission grants.
+    ///
+    /// Use only state from the private journal, never interface input.
+    ///
+    /// # Errors
+    /// Rejects malformed history, unpaired calls, missing private-data binding,
+    /// and endpoint identities that contain credentials or are invalid.
+    pub fn restore(saved: &str) -> Result<Self, &'static str> {
+        let mut conversation = Self::default();
+        conversation.restore_checkpoint(saved)?;
+        Ok(conversation)
+    }
+
+    /// Reconcile history with the journal while retaining this chat's live
+    /// plugin resources. Use this after an interrupted durable handoff before
+    /// admitting the next turn. This never restores permission grants.
+    ///
+    /// # Errors
+    /// The same validation errors as [`Self::restore`] leave this conversation
+    /// unchanged.
+    pub fn restore_checkpoint(&mut self, saved: &str) -> Result<(), &'static str> {
+        let mut state: Checkpoint =
+            serde_json::from_str(saved).map_err(|_| "Saved conversation is invalid.")?;
+        validate_history(&state.history).map_err(|_| "Saved conversation is invalid.")?;
+        if state.history.iter().any(needs_original_model) && state.replay_model.is_none() {
+            return Err("Saved conversation is missing its private model binding.");
+        }
+        if let Some(target) = &mut state.replay_model {
+            BaseUrl::new(&target.endpoint)
+                .map_err(|_| "Saved conversation has an invalid model endpoint.")?
+                .url()
+                .clone_into(&mut target.endpoint);
+        }
+        self.history = state.history;
+        self.replay_model = state.replay_model;
+        Ok(())
+    }
+
+    /// Serialize model history for a private journal. This contains provider
+    /// replay data and must never be sent to the interface or a different model.
+    /// Plugin resources, credentials and permission grants are not included.
+    ///
+    /// # Errors
+    /// Returns a fixed diagnosis if the history cannot be serialized.
+    pub fn checkpoint(&self) -> Result<String, &'static str> {
+        serde_json::to_string(&CheckpointView {
+            history: &self.history,
+            replay_model: &self.replay_model,
+        })
+        .map_err(|_| "Conversation could not be saved.")
+    }
+
     /// Ask a configured Runvil model, with the preceding successful exchanges.
     /// Drain progress concurrently with this future. A full channel delays
     /// public updates, reviews and tool results. Send false to decline a call
@@ -60,7 +146,9 @@ impl Conversation {
     ///
     /// # Errors
     /// Returns a user-facing diagnosis on invalid input, missing configuration,
-    /// timeout or provider failure. History is unchanged on error.
+    /// timeout or provider failure. In-memory history is unchanged on error.
+    /// A committed checkpoint can outlive cancellation before acknowledgment;
+    /// restore the journal's latest checkpoint before admitting another turn.
     pub async fn ask(
         &mut self,
         settings: ModelSettings,
@@ -96,7 +184,7 @@ impl Conversation {
             .for_model(model.model.model_info())
             .await?;
         let prompt = self.prompt(
-            model.model.model_info().id(),
+            &ReplayTarget::from_model(&model.model),
             input.message,
             input.instructions,
             &tools,
@@ -114,7 +202,7 @@ impl Conversation {
 
     fn prompt(
         &self,
-        model: &ModelId,
+        model: &ReplayTarget,
         message: Message,
         instructions: Option<Message>,
         tools: &Tools,
@@ -152,12 +240,30 @@ impl Conversation {
             mut messages,
         } = prompt;
         let prompt_index = messages.len() - 1;
-        let answer = turn::run(&mut messages, model, tools, progress, steering).await?;
-        if self.replay_model.is_none() && messages[prompt_index..].iter().any(needs_original_model)
-        {
-            self.replay_model = Some(target);
-        }
-        self.history.extend(messages.into_iter().skip(prompt_index));
+        let answer = turn::run(&mut messages, model, tools, progress.clone(), steering).await?;
+        let replay_model = self.replay_model.clone().or_else(|| {
+            messages[prompt_index..]
+                .iter()
+                .any(needs_original_model)
+                .then_some(target)
+        });
+        let mut history = self.history.clone();
+        history.extend(messages.into_iter().skip(prompt_index));
+        let state = serde_json::to_string(&CheckpointView {
+            history: &history,
+            replay_model: &replay_model,
+        })
+        .map_err(|_| "Conversation could not be saved.")?;
+        let (committed, stored) = oneshot::channel();
+        progress
+            .send(Activity::Checkpoint { state, committed })
+            .await
+            .map_err(|_| "Conversation could not be saved.")?;
+        stored
+            .await
+            .map_err(|_| "Conversation could not be saved.")?;
+        self.history = history;
+        self.replay_model = replay_model;
         Ok(answer)
     }
 }
@@ -177,6 +283,31 @@ mod tests {
         Snapshot::new(vec![("note".into(), "completed".into())]).unwrap()
     }
 
+    // Existing turn tests inspect visible events. This durable consumer commits
+    // the private handoffs while preserving the outward event ordering.
+    async fn save_progress(
+        mut incoming: mpsc::Receiver<Activity>,
+        outgoing: mpsc::Sender<Activity>,
+    ) {
+        while let Some(mut event) = incoming.recv().await {
+            match &mut event {
+                Activity::Checkpoint { committed, .. } => {
+                    let sender = std::mem::replace(committed, oneshot::channel().0);
+                    sender.send(()).unwrap();
+                    continue;
+                }
+                Activity::ToolStarted { committed, .. } | Activity::Output { committed, .. } => {
+                    let sender = std::mem::replace(committed, oneshot::channel().0);
+                    sender.send(()).unwrap();
+                }
+                _ => {}
+            }
+            if outgoing.send(event).await.is_err() {
+                break;
+            }
+        }
+    }
+
     impl Conversation {
         // Run a scripted inference with the same turn context as a real request.
         async fn run(
@@ -189,17 +320,26 @@ mod tests {
             steering: mpsc::Receiver<Steering>,
         ) -> Result<Answer, &'static str> {
             let prompt = self.prompt(&test_model(), message, instructions, &tools)?;
-            self.execute(prompt, model, tools, progress, steering).await
+            let (tx, rx) = mpsc::channel(1);
+            let (result, ()) = tokio::join!(
+                self.execute(prompt, model, tools, tx, steering),
+                save_progress(rx, progress),
+            );
+            result
         }
     }
 
-    fn test_model() -> ModelId {
-        ModelId::new("local", "fixture").unwrap()
+    fn test_model() -> ReplayTarget {
+        ReplayTarget {
+            model: ModelId::new("local", "fixture").unwrap(),
+            endpoint: "http://localhost:1234/v1".into(),
+            dialect: Dialect::OpenAi,
+        }
     }
 
     async fn ask_model(
         chat: &mut Conversation,
-        target: &ModelId,
+        target: &ReplayTarget,
         reply: Message,
         requests: &mut Vec<Vec<Message>>,
     ) -> Result<Answer, &'static str> {
@@ -209,8 +349,12 @@ mod tests {
         let response =
             InferenceResponse::new("fixture", vec![reply], InferenceStopReason::Stop).unwrap();
         let model = Capture(requests, Script([response].into()));
-        chat.execute(prompt, model, tools, mpsc::channel(1).0, mpsc::channel(1).1)
-            .await
+        let (tx, rx) = mpsc::channel(1);
+        let (result, ()) = tokio::join!(
+            chat.execute(prompt, model, tools, tx, mpsc::channel(1).1),
+            save_progress(rx, mpsc::channel(1).0),
+        );
+        result
     }
 
     #[tokio::test]
@@ -219,7 +363,10 @@ mod tests {
         let mut chat = Conversation::default();
         let mut seen = Vec::new();
         let original = test_model();
-        let other = ModelId::new("other", "fixture").unwrap();
+        let other = ReplayTarget {
+            model: ModelId::new("other", "fixture").unwrap(),
+            ..test_model()
+        };
         let public = Message::assistant("Public");
         ask_model(&mut chat, &other, public.clone(), &mut seen)
             .await
@@ -234,8 +381,23 @@ mod tests {
             .unwrap();
         assert_eq!(answer.text, "Ready");
         assert_eq!(seen[1][1], public);
+        chat = Conversation::restore(&chat.checkpoint().unwrap()).unwrap();
         let saved = chat.history.clone();
-        for target in [other, ModelId::new("local", "other").unwrap()] {
+        for target in [
+            other,
+            ReplayTarget {
+                model: ModelId::new("local", "other").unwrap(),
+                ..test_model()
+            },
+            ReplayTarget {
+                endpoint: "http://localhost:5678/v1".into(),
+                ..test_model()
+            },
+            ReplayTarget {
+                dialect: Dialect::OpenAiResponses,
+                ..test_model()
+            },
+        ] {
             let unused = Message::assistant("Unused");
             let error = ask_model(&mut chat, &target, unused, &mut seen)
                 .await
@@ -273,6 +435,111 @@ mod tests {
                 vec![block]
             )));
         }
+    }
+
+    #[test]
+    fn restore_rejects_invalid_history_and_private_history_without_its_target() {
+        let chat = Conversation {
+            history: vec![Message::user("Question"), Message::assistant("Answer")],
+            ..Conversation::default()
+        };
+        let saved = chat.checkpoint().unwrap();
+        assert_eq!(Conversation::restore(&saved).unwrap().history, chat.history);
+        let mut state: serde_json::Value = serde_json::from_str(&saved).unwrap();
+        state["history"] = serde_json::to_value(vec![Message::tool("orphan", "output")]).unwrap();
+        assert!(Conversation::restore(&state.to_string()).is_err());
+        let hidden = Message::new(
+            MessageRole::Assistant,
+            vec![runvil_types::MessageBlock::new(BlockContent::Reasoning {
+                text: Some("private marker".into()),
+            })],
+        );
+        state["history"] = serde_json::to_value(vec![hidden]).unwrap();
+        assert!(Conversation::restore(&state.to_string()).is_err());
+        state["replay_model"] = serde_json::to_value(test_model()).unwrap();
+        assert!(Conversation::restore(&state.to_string()).is_ok());
+        state["replay_model"]["endpoint"] = "https://secret@example.com".into();
+        assert!(Conversation::restore(&state.to_string()).is_err());
+        state["replay_model"]["endpoint"] = "HTTP://LOCALHOST:1234/v1/".into();
+        assert_eq!(
+            Conversation::restore(&state.to_string())
+                .unwrap()
+                .replay_model,
+            Some(test_model())
+        );
+    }
+
+    #[tokio::test]
+    async fn final_history_waits_for_checkpoint_and_a_lost_ack_preserves_memory() {
+        let mut chat = Conversation {
+            history: vec![Message::user("First"), Message::assistant("Done")],
+            ..Conversation::default()
+        };
+        let previous = chat.checkpoint().unwrap();
+        let tools = chat.plugins.turn(&test_snapshot(), None).await.unwrap();
+        let prompt = chat
+            .prompt(&test_model(), Message::user("Second"), None, &tools)
+            .unwrap();
+        let (tx, mut rx) = mpsc::channel(1);
+        let model = Script([InferenceResponse::text("test", "Next").unwrap()].into());
+        let ask = chat.execute(prompt, model, tools, tx, mpsc::channel(1).1);
+        let store = async {
+            let Some(Activity::Checkpoint { state, committed }) = rx.recv().await else {
+                panic!("expected private checkpoint");
+            };
+            let restored = Conversation::restore(&state).unwrap();
+            assert_eq!(
+                restored.history.last().unwrap(),
+                &Message::assistant("Next")
+            );
+            // A writer can commit successfully and lose the acknowledgment.
+            drop(committed);
+            state
+        };
+        let (result, committed) = tokio::join!(ask, store);
+        assert!(result.is_err());
+        assert_eq!(chat.checkpoint().unwrap(), previous);
+        chat = Conversation::restore(&committed).unwrap();
+        assert_eq!(chat.history.len(), 4);
+    }
+
+    #[tokio::test]
+    async fn an_unsaved_tool_result_cannot_start_another_model_request() {
+        let tools = ThreadPlugins::default()
+            .turn(&test_snapshot(), None)
+            .await
+            .unwrap();
+        let mut requests = Vec::new();
+        let model = Capture(
+            &mut requests,
+            Script([read_request("first", "/note")].into()),
+        );
+        let mut messages = vec![Message::user("Check")];
+        let (tx, mut rx) = mpsc::channel(1);
+        let run = turn::run(&mut messages, model, tools, tx, mpsc::channel(1).1);
+        let writer = async {
+            while let Some(event) = rx.recv().await {
+                match event {
+                    Activity::ToolStarted { committed, .. } => {
+                        committed.send(()).unwrap();
+                    }
+                    Activity::Review { decision, .. } => {
+                        decision.send(true).unwrap();
+                    }
+                    Activity::Output { committed, .. } => {
+                        drop(committed);
+                    }
+                    _ => {}
+                }
+            }
+        };
+        let (result, ()) = tokio::join!(run, writer);
+        assert!(
+            result
+                .unwrap_err()
+                .contains("Tool result could not be saved")
+        );
+        assert_eq!(requests.len(), 1);
     }
 
     struct Script(std::collections::VecDeque<InferenceResponse>);
@@ -454,7 +721,10 @@ mod tests {
 
         // Ordinary text and tool exchanges can move to a different model intact.
         let previous = chat.history.clone();
-        let target = ModelId::new("other", "fixture").unwrap();
+        let target = ReplayTarget {
+            model: ModelId::new("other", "fixture").unwrap(),
+            ..test_model()
+        };
         ask_model(
             &mut chat,
             &target,
@@ -518,6 +788,7 @@ mod tests {
                 panic!("expected tool output");
             };
             assert_eq!(text.contains("private text"), present);
+            chat = Conversation::restore(&chat.checkpoint().unwrap()).unwrap();
         }
     }
 

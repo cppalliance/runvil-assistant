@@ -12,10 +12,9 @@ assistant-plugins.workspace = true
 runvil-host.workspace = true
 runvil-lua.workspace = true
 runvil-types.workspace = true
-tokio.workspace = true
-
-[dev-dependencies]
+serde.workspace = true
 serde_json.workspace = true
+tokio.workspace = true
 
 [lints]
 workspace = true

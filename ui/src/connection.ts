@@ -85,8 +85,10 @@ function openSocket(
 ): Send {
   const socket = new window.WebSocket(new URL("/socket", window.location.href));
   let ready = false;
+  let history = recovery.history;
+  const historyTurns = new Set<string>();
   const recovering = new Map(recovery.recover.map(item => [JSON.stringify([item.key.thread, item.key.id]), item]));
-  const timeout = window.setTimeout(() => { socket.close(); }, 6000);
+  let timeout = window.setTimeout(() => { socket.close(); }, 6000);
   socket.onopen = () => {
     const token = window.assistantToken;
     if (!token) {
@@ -108,7 +110,28 @@ function openSocket(
       socket.close();
       return;
     }
-    if (result.data.kind === "resumed") {
+    if (result.data.kind === "ready") {
+      for (const key of result.data.active) {
+        const identity = JSON.stringify([key.thread, key.id]);
+        if (!history) { socket.close(); return; }
+        if (!recovering.has(identity)) recovering.set(identity, { key, seen: 0, restore: true });
+      }
+    } else if (result.data.kind === "history") {
+      if (!history) { socket.close(); return; }
+      const { thread, id } = result.data.turn.input;
+      const identity = JSON.stringify([thread, id]);
+      if (!historyTurns.has(identity)) {
+        historyTurns.add(identity);
+        window.clearTimeout(timeout);
+        timeout = window.setTimeout(() => { socket.close(); }, 6000);
+      }
+    } else if (result.data.kind === "historyComplete") {
+      if (!history) { socket.close(); return; }
+      history = false;
+    } else if (result.data.kind === "historyError" && !history) {
+      socket.close();
+      return;
+    } else if (result.data.kind === "resumed") {
       const { key, resume, restore } = result.data;
       const identity = JSON.stringify([key.thread, key.id]);
       const requested = recovering.get(identity);
@@ -123,7 +146,7 @@ function openSocket(
       socket.close();
       return;
     }
-    if (!recovering.size) window.clearTimeout(timeout);
+    if (!recovering.size && !history) window.clearTimeout(timeout);
     ready = true;
     onEvent(result.data);
   };

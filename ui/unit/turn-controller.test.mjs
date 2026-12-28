@@ -29,7 +29,7 @@ beforeEach(t => {
 });
 
 // Start each window at Ready, just before the restored chat is selected.
-function open(turnKey = key, through = 0) {
+function open(turnKey = key, through = 0, restore = true) {
   const workspace = { online: true, chats: [] };
   const sent = [];
   const controller = turnController(workspace, {
@@ -45,13 +45,41 @@ function open(turnKey = key, through = 0) {
   });
   const input = { ...turnKey, prompt: "Check", model: "test", effort: null, project: null,
     mcp: null, instructions: null, files: [], quotes: [] };
-  workspace.active = controller.resumed({
+  if (restore) workspace.active = controller.resumed({
     key: turnKey,
     restore: { input, followUp: "", queue: [], steering: null, elapsedMs: 50 },
     resume: { ...resume(through), id: turnKey.id },
   });
   return { controller, sent, workspace };
 }
+
+test("a discovered active key supersedes a stale marker without releasing recovery or losing draft edits", () => {
+  const { controller, workspace } = open(key, 0, false);
+  sessionStorage.setItem("runvil.pendingTurn", JSON.stringify([key]));
+  controller.recovery(false);
+  const draft = { id: key.thread, text: "Before Ready", model: "test", effort: null, project: null,
+    queue: new FollowUps(), history: { record() {} }, body: { append() {} } };
+  workspace.chats.push(draft);
+  const active = { ...key, id: crypto.randomUUID() };
+  controller.ready([active]);
+  draft.text = "Edited while recovering";
+  assert.deepEqual(controller.recovery(true), { recover: [{ key: active, seen: 0, restore: true }] });
+  assert.equal(controller.resumed({ key, resume: null, restore: null }), undefined);
+  assert.equal(controller.recovering, true);
+  const input = { ...active, prompt: "Current task", model: "test", effort: null, project: null,
+    mcp: null, instructions: null, files: [], quotes: [] };
+  controller.resumed({ key: active, restore: { input, followUp: "Older server draft", queue: [], steering: null, elapsedMs: 10 },
+    resume: { ...resume(0), id: active.id } });
+  assert.equal(controller.recovering, false);
+  assert.equal(draft.text, "Edited while recovering");
+  assert.equal(controller.all.length, 1);
+  assert.deepEqual(controller.all[0].key, active);
+  // A delayed obsolete response cannot replace the active turn either.
+  controller.resumed({ key, restore: { input: { ...input, ...key }, followUp: "Stale", queue: [], steering: null, elapsedMs: 10 },
+    resume: resume(0) });
+  assert.deepEqual(controller.all[0].key, active);
+  assert.equal(draft.text, "Edited while recovering");
+});
 
 test("Stop retries once after the replay boundary and a second loss enables manual Stop", () => {
   const { controller, sent } = open();

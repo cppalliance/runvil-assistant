@@ -2,14 +2,19 @@
 //! task that runs inference or the authority to answer a later turn's review.
 
 mod approvals;
+mod archive;
+pub use archive::History;
 mod events;
 mod follow_up;
+mod journal;
 mod timeline;
 
 #[cfg(test)]
 mod tests;
 
 use std::collections::{HashMap, HashSet};
+use std::io;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use assistant_chat::{Activity, Answer, Conversation, ModelSettings, Question, Steering};
@@ -23,6 +28,8 @@ use tokio::time::Instant;
 
 use follow_up::FollowUp;
 pub use follow_up::FollowUpWriter;
+use journal::{Record, Recording, STORAGE, STREAM, Saved};
+use runvil_journal::{Begin, Journal, RunId};
 use timeline::{Cursor, Timeline};
 
 const TURN_ENDED: &str = "This turn is no longer running.";
@@ -34,13 +41,17 @@ const TEXT_LIMIT: usize = 64 * 1024;
 pub struct Threads {
     entries: HashMap<String, Thread>,
     approval_mode: watch::Sender<bool>,
+    root: Option<PathBuf>,
 }
 
-impl Default for Threads {
-    fn default() -> Self {
+impl Threads {
+    /// Create a disposable registry, with an in-memory Runvil journal per chat.
+    #[must_use]
+    pub fn memory() -> Self {
         Self {
             entries: HashMap::new(),
             approval_mode: watch::Sender::new(false),
+            root: None,
         }
     }
 }
@@ -48,12 +59,12 @@ impl Default for Threads {
 struct TurnState {
     publish: watch::Sender<Timeline>,
     approval_mode: watch::Sender<bool>,
+    recording: Recording,
 }
 
-#[derive(Default)]
 struct Thread {
     conversation: Arc<Mutex<Conversation>>,
-    submitted: HashSet<String>,
+    journal: Arc<Journal>,
     latest: Option<Turn>,
 }
 
@@ -63,7 +74,10 @@ struct Turn {
     started: Instant,
     feed: watch::Receiver<Timeline>,
     control: mpsc::Sender<Control>,
-    task: JoinHandle<()>,
+    task: Option<JoinHandle<()>>,
+    run: RunId,
+    base: runvil_journal::Cursor,
+    reader: std::sync::Weak<Journal>,
 }
 
 enum Control {
@@ -92,6 +106,20 @@ fn matches_turn(input: &TurnInput, key: &TurnKey) -> bool {
 }
 
 impl Threads {
+    /// List live turns for a newly opened window without browser recovery keys.
+    #[must_use]
+    pub fn active(&self) -> Vec<TurnKey> {
+        self.entries
+            .values()
+            .filter(|thread| thread.busy())
+            .filter_map(|thread| thread.latest.as_ref())
+            .map(|turn| TurnKey {
+                thread: turn.input.thread.clone(),
+                id: turn.input.id.clone(),
+            })
+            .collect()
+    }
+
     /// Observe the process-local approval mode. Every new application starts enabled.
     #[must_use]
     pub fn approval_mode(&self) -> watch::Receiver<bool> {
@@ -112,31 +140,39 @@ impl Threads {
     /// Returns a user-facing explanation if the same chat already has a running
     /// turn, the same chat has previously accepted this turn id or the remaining
     /// drafts are invalid. At most [`MAX_RECOVERED_CHATS`] chats can run at once;
-    /// completed chats do not count. Rejected input is not admitted. Retry a
+    /// completed chats do not count. Storage failures may leave admitted input;
+    /// its identity remains reserved and recovery never executes it. Retry a
     /// failed or stopped request with a fresh id.
-    pub fn start(
+    pub async fn start(
         &mut self,
         input: TurnInput,
         settings: ModelSettings,
         question: Question,
         remaining: PendingMessages,
     ) -> Result<Subscription, &'static str> {
+        if self.root.is_some() {
+            let identity = uuid::Uuid::parse_str(&input.thread)
+                .map_err(|_| "Invalid conversation identifier.")?;
+            if self.entries.keys().any(|key| {
+                key != &input.thread && uuid::Uuid::parse_str(key).ok() == Some(identity)
+            }) {
+                return Err("Use this conversation's original identifier.");
+            }
+        }
+        if input.id == journal::INITIALIZATION {
+            return Err("Invalid request identifier.");
+        }
         if self.entries.get(&input.thread).is_some_and(Thread::busy) {
             return Err("Wait for this reply or stop it first.");
         }
         let follow_up = FollowUp::new(remaining)?;
-        if self
-            .entries
-            .get(&input.thread)
-            .is_some_and(|thread| thread.submitted.contains(&input.id))
-        {
-            return Err("This request has already been submitted.");
-        }
         if self.entries.values().filter(|thread| thread.busy()).count() >= MAX_RECOVERED_CHATS {
             return Err("64 chats are already running. Stop a reply or wait for one to finish.");
         }
-        let history = self.entries.entry(input.thread.clone()).or_default();
-        history.submitted.insert(input.id.clone());
+        let (recording, base, prior) = self.record_input(&input).await?;
+        let run = recording.writer.run();
+        let history = self.entries.get_mut(&input.thread).ok_or(STORAGE)?;
+        let reader = Arc::downgrade(&history.journal);
         let conversation = Arc::clone(&history.conversation);
         let (control, commands) = mpsc::channel(8);
         let (publish, feed) = watch::channel(Timeline::default());
@@ -145,9 +181,18 @@ impl Threads {
         let state = TurnState {
             publish,
             approval_mode: self.approval_mode.clone(),
+            recording,
         };
         let task = tokio::spawn(async move {
             let mut chat = conversation.lock().await;
+            if let Some(saved) = prior
+                && let Err(message) = chat.restore_checkpoint(&saved)
+            {
+                state
+                    .publish
+                    .send_modify(|state| state.failure = Some(message));
+                return;
+            }
             let (tx, rx) = mpsc::channel(128);
             let (steering, input) = mpsc::channel(Steering::LIMIT);
             let answer = chat.ask_with_steering(settings, question, tx, input);
@@ -159,11 +204,97 @@ impl Threads {
             started,
             feed,
             control,
-            task,
+            task: Some(task),
+            run,
+            base,
+            reader,
         };
         let stream = turn.subscribe(0).ok_or("Unable to open this turn.")?;
         history.latest = Some(turn);
         Ok(stream)
+    }
+
+    async fn record_input(
+        &mut self,
+        input: &TurnInput,
+    ) -> Result<(Recording, runvil_journal::Cursor, Option<String>), &'static str> {
+        if !self.entries.contains_key(&input.thread) {
+            let journal = if let Some(root) = &self.root {
+                let id = uuid::Uuid::parse_str(&input.thread)
+                    .map_err(|_| "Invalid conversation identifier.")?;
+                let path = root.join(id.to_string());
+                let directory = path.clone();
+                tokio::task::spawn_blocking(move || std::fs::create_dir_all(directory))
+                    .await
+                    .map_err(|_| STORAGE)?
+                    .map_err(|_| STORAGE)?;
+                Journal::open_or_create(path.join("journal.sqlite"))
+                    .await
+                    .map_err(|_| STORAGE)?
+            } else {
+                Journal::memory().await.map_err(|_| STORAGE)?
+            };
+            self.entries.insert(
+                input.thread.clone(),
+                Thread {
+                    conversation: Arc::default(),
+                    journal: Arc::new(journal),
+                    latest: None,
+                },
+            );
+        }
+        let history = self.entries.get_mut(&input.thread).ok_or(STORAGE)?;
+        journal::initialize(&history.journal).await?;
+        if let Some(turn) = history.latest.as_mut()
+            && let Some(task) = turn.task.take()
+        {
+            let _ = task.await;
+        }
+        let recovered = journal::settle(&history.journal).await?;
+        if recovered || history.latest.is_none() {
+            history.latest = journal::saved(&history.journal)
+                .await?
+                .pop()
+                .map(|saved| Turn::archived(&history.journal, saved));
+        }
+        let prior = if let Some(turn) = &history.latest {
+            history
+                .journal
+                .recover(turn.run)
+                .await
+                .map_err(|_| STORAGE)?
+                .private
+        } else {
+            None
+        };
+        let mut durable_input = input.clone();
+        durable_input.instructions = None;
+        let encoded = serde_json::to_string(&durable_input).map_err(|_| STORAGE)?;
+        let writer = match history
+            .journal
+            .begin(
+                STREAM.parse().map_err(|_| STORAGE)?,
+                input
+                    .id
+                    .clone()
+                    .try_into()
+                    .map_err(|_| "Invalid request identifier.")?,
+                encoded,
+            )
+            .await
+            .map_err(|_| STORAGE)?
+        {
+            Begin::New(writer) => writer,
+            Begin::Existing(_) => return Err("This request has already been submitted."),
+        };
+        let mut recording = Recording {
+            writer,
+            journal: history.journal.clone(),
+        };
+        let base = recording
+            .append(&Record::Input(durable_input), prior.clone(), None)
+            .await?;
+        Ok((recording, base, prior))
     }
 
     /// Rejoin a matching turn after the given number of non-preview items.
@@ -179,12 +310,56 @@ impl Threads {
     }
 
     /// Release an idle chat and its replay data. Repeated deletion is safe.
-    /// Returns false only when this chat is running; other chats are unaffected.
-    pub fn forget(&mut self, thread: &str) -> bool {
+    /// Returns false while work or a read is active, or on storage/removal failure.
+    /// Removal may already have started on filesystem failure; retry is safe.
+    /// Other chats are unaffected.
+    pub async fn forget(&mut self, thread: &str) -> bool {
         if self.entries.get(thread).is_some_and(Thread::busy) {
             return false;
         }
-        self.entries.remove(thread);
+        if let Some(mut entry) = self.entries.remove(thread) {
+            if let Some(turn) = entry.latest.as_mut()
+                && let Some(task) = turn.task.take()
+            {
+                let _ = task.await;
+            }
+            if entry.journal.unfinished().await.is_err() {
+                self.entries.insert(thread.to_owned(), entry);
+                return false;
+            }
+            let Thread {
+                conversation,
+                journal,
+                latest,
+            } = entry;
+            match Arc::try_unwrap(journal) {
+                Ok(journal) => drop(journal),
+                Err(journal) => {
+                    self.entries.insert(
+                        thread.to_owned(),
+                        Thread {
+                            conversation,
+                            journal,
+                            latest,
+                        },
+                    );
+                    return false;
+                }
+            }
+            drop(latest);
+        }
+        if let Some(root) = &self.root {
+            let Ok(id) = uuid::Uuid::parse_str(thread) else {
+                return false;
+            };
+            let path = root.join(id.to_string());
+            return tokio::task::spawn_blocking(move || match std::fs::remove_dir_all(path) {
+                Ok(()) => true,
+                Err(error) => error.kind() == io::ErrorKind::NotFound,
+            })
+            .await
+            .unwrap_or(false);
+        }
         true
     }
 
@@ -202,7 +377,9 @@ impl Threads {
             .values_mut()
             .filter_map(|thread| thread.latest.as_mut())
         {
-            let _ = (&mut turn.task).await;
+            if let Some(task) = turn.task.take() {
+                let _ = task.await;
+            }
         }
         self.entries.clear();
     }
@@ -217,30 +394,55 @@ impl Drop for Threads {
             .values()
             .filter_map(|thread| thread.latest.as_ref())
         {
-            turn.task.abort();
+            if let Some(task) = &turn.task {
+                task.abort();
+            }
         }
     }
 }
 
 impl Thread {
     fn busy(&self) -> bool {
-        self.latest
-            .as_ref()
-            .is_some_and(|turn| !turn.feed.borrow().finished() && !turn.task.is_finished())
+        self.latest.as_ref().is_some_and(|turn| {
+            !turn.feed.borrow().finished()
+                && turn.task.as_ref().is_some_and(|task| !task.is_finished())
+        })
     }
 }
 
 impl Turn {
+    fn archived(journal: &Arc<Journal>, saved: Saved) -> Self {
+        let (control, _) = mpsc::channel(1);
+        let (_, feed) = watch::channel(Timeline::restored(saved.count, saved.elapsed_ms));
+        Self {
+            input: Arc::new(saved.input),
+            follow_up: Arc::new(watch::Sender::new(FollowUp::default())),
+            started: Instant::now(),
+            feed,
+            control,
+            task: None,
+            run: saved.run,
+            base: saved.base,
+            reader: Arc::downgrade(journal),
+        }
+    }
     fn subscribe(&self, seen: usize) -> Option<Subscription> {
         // A task lost before its outcome cannot answer a replayed review.
-        if self.task.is_finished() && !self.feed.borrow().finished() {
+        if self.task.as_ref().is_some_and(JoinHandle::is_finished) && !self.feed.borrow().finished()
+        {
             return None;
         }
         Some(Subscription {
             input: Arc::clone(&self.input),
             follow_up: Arc::clone(&self.follow_up),
             started: self.started,
-            cursor: Cursor::open(&self.feed, seen)?,
+            cursor: Cursor::open(
+                &self.feed,
+                seen,
+                self.reader.clone(),
+                self.run,
+                self.base.clone(),
+            )?,
             control: self.control.clone(),
         })
     }
@@ -396,6 +598,7 @@ async fn run_turn(
     let TurnState {
         publish,
         approval_mode,
+        mut recording,
     } = state;
     let mut mode = approval_mode.subscribe();
     let mut reviews = approvals::Reviews::default();
@@ -412,33 +615,61 @@ async fn run_turn(
                         let _ = admitted.send(enqueue(&steering, &mut submitted, input, &publish));
                     }
                     Some(Control::Decide { key, decision }) => {
-                        reviews.decide(&id, key, decision, &publish, &approval_mode);
+                        if let Err(error) = reviews.decide(&id, key, decision, &publish, &approval_mode, &mut recording).await { break Some(Err(error)); }
                     }
                 },
-                () = reviews.closed() => { reviews.resolve(&id, false, &publish); },
+                () = reviews.closed() => { if let Err(error) = reviews.resolve(&id, false, &publish, &mut recording).await { break Some(Err(error)); } },
                 changed = mode.changed() => {
-                    if changed.is_ok() && *mode.borrow_and_update() {
-                        reviews.resolve(&id, true, &publish);
-                    }
+                    if changed.is_ok() && *mode.borrow_and_update() && let Err(error) = reviews.resolve(&id, true, &publish, &mut recording).await { break Some(Err(error)); }
                 },
                 result = &mut answer => break Some(result),
                 Some(update) = rx.recv() => {
-                    if let Activity::Review { step, request, permission, decision } = update {
-                        reviews.request(&id, ApprovalKey { step, request }, permission, decision, &publish, *approval_mode.borrow());
-                    } else if let Some(event) = events::progress(&id, update) {
-                        publish.send_modify(|state| state.push(event));
+                    match update {
+                        Activity::Review { step, request, permission, decision } => {
+                            let disabled = *approval_mode.borrow();
+                            if let Err(error) = reviews.request(&id, ApprovalKey { step, request }, (permission, decision), &publish, disabled, &mut recording).await { break Some(Err(error)); }
+                        }
+                        Activity::Checkpoint { state, committed } => {
+                            if let Err(error) = recording.append(&Record::Checkpoint, Some(state), None).await { break Some(Err(error)); }
+                            let _ = committed.send(());
+                        }
+                        update => {
+                            let (event, committed) = events::progress(&id, update);
+                            if let Some(event) = event && let Err(error) = publish_event(&mut recording, &publish, event, None).await { break Some(Err(error)); }
+                            if let Some(committed) = committed { let _ = committed.send(()); }
+                        }
                     }
                 }
             }
         }
     };
-    reviews.resolve(&id, false, &publish);
+    let _ = reviews.resolve(&id, false, &publish, &mut recording).await;
     let elapsed_ms = elapsed_ms(started);
     let closing = events::finish(id, result, rx, elapsed_ms);
-    publish.send_modify(|state| {
-        state.finished_ms = Some(elapsed_ms);
-        for event in closing {
-            state.push(event);
+    for event in closing {
+        let terminal = event.is_terminal().then_some(elapsed_ms);
+        if let Err(error) = publish_event(&mut recording, &publish, event, terminal).await {
+            publish.send_modify(|state| state.failure = Some(error));
+            return;
         }
-    });
+    }
+    publish.send_modify(|state| state.finished_ms = Some(elapsed_ms));
+}
+
+async fn publish_event(
+    recording: &mut Recording,
+    publish: &watch::Sender<Timeline>,
+    event: TurnEvent,
+    terminal: Option<u32>,
+) -> Result<(), &'static str> {
+    if !matches!(
+        event,
+        TurnEvent::Preview { .. } | TurnEvent::ToolProgress { .. }
+    ) {
+        recording
+            .append(&Record::Event(event.clone()), None, terminal)
+            .await?;
+    }
+    publish.send_modify(|state| state.push(event));
+    Ok(())
 }

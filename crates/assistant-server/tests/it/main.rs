@@ -2,6 +2,7 @@
 
 mod images;
 mod independent;
+mod persistence;
 
 use std::time::Duration;
 
@@ -33,10 +34,7 @@ async fn launch_serve_and_close() {
 #[tokio::test]
 async fn close_with_a_partly_loaded_window() {
     let dir = tempfile::tempdir().unwrap();
-    let server = Server::bind()
-        .await
-        .unwrap()
-        .with_drafts_in(dir.path().into());
+    let server = Server::open(dir.path()).await.unwrap();
     let origin = server.origin();
     let address = origin.strip_prefix("http://").unwrap();
     let (stop, stopped) = oneshot::channel();
@@ -698,10 +696,7 @@ async fn delete_survives_lost_ack_legacy_restart_and_other_draft_edits() {
         let legacy = json!({"model":"test","text":"Same text"});
         let original = json!({"items":[legacy,legacy,legacy],"selected":2});
         std::fs::write(&path, original.to_string()).unwrap();
-        let server = Server::bind()
-            .await
-            .unwrap()
-            .with_drafts_in(dir.path().into());
+        let server = Server::open(dir.path()).await.unwrap();
         let origin = server.origin();
         let address = origin.strip_prefix("http://").unwrap();
         let hello = json!({"token":server.window_token()});
@@ -747,10 +742,7 @@ async fn delete_survives_lost_ack_legacy_restart_and_other_draft_edits() {
         task.await.unwrap().unwrap();
         let file: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
         assert_eq!(file, *saved);
-        let server = Server::bind()
-            .await
-            .unwrap()
-            .with_drafts_in(dir.path().into());
+        let server = Server::open(dir.path()).await.unwrap();
         let origin = server.origin();
         let address = origin.strip_prefix("http://").unwrap();
         let hello = json!({"token":server.window_token()});

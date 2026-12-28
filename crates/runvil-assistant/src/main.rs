@@ -69,16 +69,17 @@ fn launch(hidden_test: bool) -> Result<(), Problem> {
     let app = tauri::Builder::default()
         .build(tauri::generate_context!())
         .map_err(|e| Problem::Startup(e.into()))?;
-    let server = async_runtime::block_on(Server::bind()).map_err(|e| Problem::Startup(e.into()))?;
     let path = draft_directory(
         std::env::var_os("RUNVIL_ASSISTANT_DATA_DIR").map(PathBuf::from),
         || app.path().app_local_data_dir().ok(),
     );
-    let server = if let Some(dir) = path {
-        server.with_drafts_in(dir)
-    } else {
-        server.with_unavailable_drafts()
-    };
+    let path = path.ok_or_else(|| {
+        Problem::Startup(
+            std::io::Error::other("Application storage path is unavailable or invalid.").into(),
+        )
+    })?;
+    let server =
+        async_runtime::block_on(Server::open(&path)).map_err(|e| Problem::Startup(e.into()))?;
     let server = if hidden_test {
         server
     } else {

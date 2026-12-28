@@ -4,6 +4,17 @@ Ask “Search the publisher’s release notes for the newest stable version. Lin
 
 Source: [OpenAI Web search](https://developers.openai.com/codex/web-search/)
 
+## Applicability to current Assistant
+
+The modes, domain filtering and acceptance cases below describe reference or
+future capabilities, not current delivery requirements. Plugins own their
+behavior, permission policy and enforcement; the Host supplies generic
+integration and consent. Prioritize broad, visible UI features over filter
+details. When a Runvil service cannot support an interaction, record the
+concrete upstream gap in [runvil-gaps.md](../../runvil-gaps.md) and move on;
+do not build Host scaffolding to compensate. Apply the ownership and priority
+rules in [AGENTS.md](../../AGENTS.md) when using this reference.
+
 ## What the reference documents
 
 ### Search and research
