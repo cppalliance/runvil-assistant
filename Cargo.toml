@@ -9,18 +9,18 @@ rust-version = "1.95"
 repository = "https://github.com/cppalliance/runvil-assistant"
 
 [workspace.dependencies]
-plugin-mcp-client = { git = "https://github.com/cppalliance/runvil-plugin-mcp", rev = "870871e2facca974ee1949ebd45f7a7fd61b3d4c", version = "0.1.0", default-features = false }
+plugin-mcp-client = { git = "https://github.com/cppalliance/runvil-plugin-mcp", rev = "1e1558e8ec3c790e3b3075d21887b207edf4d033", version = "0.1.0", default-features = false }
 assistant-mcp = { path = "crates/assistant-mcp", version = "0.1.0" }
-plugin-rag = { git = "https://github.com/cppalliance/runvil-plugin-rag", rev = "678a09a5327e31215625460232cb4ef20318999c", version = "0.1.0", default-features = false }
-plugin-std = { git = "https://github.com/cppalliance/runvil-plugin-std", rev = "c3826b4566ae4148898f1d56881dd2eaa15acb4a", version = "0.1.0", default-features = false }
+plugin-rag = { git = "https://github.com/cppalliance/runvil-plugin-rag", rev = "9be7ce0730ff24a5e4856a33db3778c3990893bf", version = "0.1.0", default-features = false }
+plugin-std = { git = "https://github.com/cppalliance/runvil-plugin-std", rev = "c2fcab24c2009ad1c6e7ce676faa8ed56464f86d", version = "0.1.0", default-features = false }
 base64 = "0.22.1"
 assistant-plugins = { path = "crates/assistant-plugins", version = "0.1.0" }
-runvil-host = { git = "https://github.com/vinniefalco/runvil-core", rev = "9690b680aecec6a53fa9dfd3e87179fa8915b022", version = "0.3.0" }
-runvil-plugin-sdk = { git = "https://github.com/cppalliance/runvil-plugin-api", rev = "71ec7c01a1301587c0e1ae07197a781739fe290a", version = "0.14.0" }
-plugin-bashkit = { git = "https://github.com/cppalliance/runvil-plugin-bashkit", rev = "e4c3ed6cf3ee7bca61b2981908ddc973463b8fe2", version = "0.1.0", default-features = false }
+runvil-host = { git = "https://github.com/cppalliance/runvil-core", rev = "edfc74ca4dc5ad351297bba8e21af519cc591d4f", version = "0.3.0" }
+runvil-plugin-sdk = { git = "https://github.com/cppalliance/runvil-plugin-api", rev = "5102769e4b08fb866d04d75b9df5bf2f65e1cc98", version = "0.15.0" }
+plugin-bashkit = { git = "https://github.com/cppalliance/runvil-plugin-bashkit", rev = "1935507a484466b238beb37ff751709dcce368ea", version = "0.1.0", default-features = false }
 assistant-chat = { path = "crates/assistant-chat", version = "0.1.0" }
-runvil-lua = { git = "https://github.com/vinniefalco/runvil-core", rev = "9690b680aecec6a53fa9dfd3e87179fa8915b022", version = "0.3.0" }
-runvil-types = { git = "https://github.com/vinniefalco/runvil-core", rev = "9690b680aecec6a53fa9dfd3e87179fa8915b022", version = "0.3.0" }
+runvil-lua = { git = "https://github.com/cppalliance/runvil-core", rev = "edfc74ca4dc5ad351297bba8e21af519cc591d4f", version = "0.3.0" }
+runvil-types = { git = "https://github.com/cppalliance/runvil-core", rev = "edfc74ca4dc5ad351297bba8e21af519cc591d4f", version = "0.3.0" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tempfile = "3"

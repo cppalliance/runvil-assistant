@@ -1,22 +1,21 @@
-//! The installation shares Runvil transports. A chat owns a run, and a turn
-//! gets only the rendered offers it explicitly selected.
+//! One process-wide MCP Plugin installation, one execution scope per chat,
+//! and explicit per-turn `runvil/mcp` selection through `HostResources`.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Weak};
 use std::time::Duration;
 
-use runvil_host::HostResources;
 use runvil_host::keys::{KeyStore, McpServer};
 use runvil_host::plugin::{Pack, RenderContext, ToolContext, ToolFiles};
-use runvil_host::plugins::{Attachment, RunHandle, await_ready, load_with};
 use runvil_host::vfs::{VfsError, VfsOp, VfsOutcome};
+use runvil_host::{AttachedPlugins, HostResources, PluginRun, PluginSet};
 use runvil_types::{
     BoxFuture, ModelDescriptor, SecretString, ToolCallOrigin, ToolCaller, ToolId, ToolOffer,
     ToolOutput, ToolOutputTrust, validate_tool_schema,
 };
 use serde_json::{Value, json};
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, OnceCell};
 
 use crate::{Client, FAILED, Route, UNAVAILABLE, valid_name};
 
@@ -35,7 +34,7 @@ impl ToolFiles for NoFiles {
     }
 }
 
-fn credentials(server: &McpServer) -> Result<SecretString, &'static str> {
+fn mcp_value(server: &McpServer) -> Result<Value, &'static str> {
     let mut selected = server
         .resolve()
         .map_err(|_| UNAVAILABLE)?
@@ -47,96 +46,70 @@ fn credentials(server: &McpServer) -> Result<SecretString, &'static str> {
             .unwrap_or(MAX_RESULT)
             .min(MAX_RESULT),
     );
-    // Compare the exact effective loader input, including expanded secrets and
-    // execution limits. Never use a URL or credential as a public cache key.
-    let input =
-        json!({"mcpResolvedServers":{(server.name()): selected.to_json()}, "mcpDeferred":true});
-    SecretString::new(input.to_string()).map_err(|_| UNAVAILABLE)
+    Ok(json!({
+        "resolvedServers": { (server.name()): selected.to_json() },
+        "allowed": [server.name()],
+        "deferred": true
+    }))
 }
 
-struct Host {
-    credentials: SecretString,
-    attachment: Option<Arc<Attachment>>,
+fn resources_document(value: &Value) -> Result<SecretString, &'static str> {
+    SecretString::new(json!({"runvil/mcp": value}).to_string()).map_err(|_| UNAVAILABLE)
 }
 
-impl Drop for Host {
-    fn drop(&mut self) {
-        // The last attachment unloads the plugin and joins its I/O thread.
-        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-            let attachment = self.attachment.take();
-            runtime.spawn_blocking(move || drop(attachment));
-        }
-    }
+fn host_resources(value: &Value) -> Result<HostResources, &'static str> {
+    let mut resources = HostResources::new();
+    let cloned = value.clone();
+    resources
+        .provide("runvil/mcp", move || Some(cloned.clone()))
+        .map_err(|_| UNAVAILABLE)?;
+    Ok(resources)
 }
 
-/// Process-wide MCP installation. Only selected configurations are loaded.
-/// The last live chat or turn using a transport releases it.
-#[derive(Default)]
+/// Process-wide MCP Plugin installation loaded with empty startup resources
+/// so zero namespaces are pinned and zero background threads start idle.
 pub(super) struct Installation {
-    hosts: Arc<Mutex<BTreeMap<String, Weak<Host>>>>,
+    attached: AttachedPlugins,
+    /// Serializes blocking credential resolution so concurrent selections
+    /// wait in order without dropping active runs when cancelled.
+    gate: Arc<Mutex<()>>,
+    /// Tracks the latest committed configuration revision per server name so
+    /// an `A -> B -> A` revert across chats never reuses an older `Run`.
+    revisions: Mutex<BTreeMap<String, (SecretString, u64)>>,
 }
 
-impl Installation {
-    async fn select(
-        &self,
-        name: String,
-        keys: impl FnOnce() -> KeyStore + Send + 'static,
-    ) -> Result<(Arc<Host>, McpServer), &'static str> {
-        // Serialize resolution and load, never network discovery or tool calls.
-        // Keep at most the plugin's namespace limit across live selections.
-        let mut hosts = Arc::clone(&self.hosts).lock_owned().await;
-        hosts.retain(|_, host| host.strong_count() > 0);
-        if hosts.len() >= 128 && !hosts.contains_key(&name) {
-            return Err(UNAVAILABLE);
+impl Default for Installation {
+    fn default() -> Self {
+        let (set, _) = PluginSet::builder()
+            .with_plugin(runvil_plugin_sdk::entry::<plugin_mcp_client::Mcp>)
+            .build();
+        Self {
+            attached: set.attach(),
+            gate: Arc::new(Mutex::new(())),
+            revisions: Mutex::new(BTreeMap::new()),
         }
-        let previous = hosts.get(&name).and_then(Weak::upgrade);
-        let load = move || {
-            let server = keys().mcp_server(&name).map_err(|_| UNAVAILABLE)?;
-            let credentials = credentials(&server)?;
-            if let Some(host) = previous
-                && host.credentials == credentials
-            {
-                return Ok((host, server));
-            }
-            // PluginSet delivers credentials to every queued load. Only the
-            // selected MCP transport may receive this server's secrets.
-            let attachment = load_with(
-                runvil_plugin_sdk::entry::<plugin_mcp_client::Mcp>,
-                credentials.expose_secret(),
-            )
-            .and_then(|plugin| plugin.attach_with(&json!({"servers":[name]}).to_string()))
-            .map_err(|_| UNAVAILABLE)?;
-            let host = Arc::new(Host {
-                credentials,
-                attachment: Some(attachment),
-            });
-            Ok((host, server))
-        };
-        // Stop or timeout drops the waiter, but cannot stop blocking work.
-        // Keep the lock until that work ends. Only a live waiter may publish.
-        let (mut hosts, loaded) = tokio::task::spawn_blocking(move || (hosts, load()))
-            .await
-            .map_err(|_| UNAVAILABLE)?;
-        // A failed lookup in one chat must not evict another chat's live host.
-        if let Ok((host, server)) = &loaded {
-            hosts.insert(server.name().to_owned(), Arc::downgrade(host));
-        }
-        loaded
     }
 }
 
-/// A chat retains one selected server's run. A transport failure requests a
-/// fresh catalog on the next selection. Changed settings require a fresh run.
+/// One conversation's MCP execution scope. Reuses a single `PluginRun` across
+/// turns and selects only the current turn's authorized server via
+/// `HostResources`.
 #[derive(Default)]
 pub struct ThreadPlugins {
+    handle: OnceCell<Arc<Mutex<PluginRun>>>,
     active: Mutex<Option<Arc<Run>>>,
 }
 
 pub(super) struct Run {
-    // Release the pack and its RunHandle before unloading the host.
+    server_name: String,
+    resources: SecretString,
+    revision: u64,
     pack: Arc<dyn Pack>,
-    pub(super) handle: Arc<RunHandle>,
-    host: Arc<Host>,
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "keeps the PluginRun alive until its Pack drops")
+    )]
+    pub(super) handle: Arc<Mutex<PluginRun>>,
     refresh_on_select: AtomicBool,
     dispatch: Mutex<()>,
 }
@@ -154,33 +127,69 @@ impl ThreadPlugins {
         }
         tokio::time::timeout(Duration::from_secs(12), async {
             let mut active = self.active.lock().await;
-            // Keep the existing run if Stop interrupts a settings recheck
-            // or a render for a different model on the same server.
-            let (host, server) = installed
-                .select(server, keys)
-                .await
-                .inspect_err(|_| *active = None)?;
-            let handle = if let Some(run) = active.as_ref()
-                && Arc::ptr_eq(&host, &run.host)
-            {
-                if !run.refresh_on_select.load(Ordering::Acquire) {
-                    return discover(server, Arc::clone(run), model).await;
-                }
-                Arc::clone(&run.handle)
-            } else {
-                *active = None;
-                host.attachment
-                    .as_ref()
-                    .ok_or(UNAVAILABLE)?
-                    .begin_run(HostResources::new())
-                    .map_err(|_| UNAVAILABLE)?
+            let guard = Arc::clone(&installed.gate).lock_owned().await;
+            let resolved = tokio::task::spawn_blocking(move || {
+                let _guard = guard;
+                let server = keys().mcp_server(&server).map_err(|_| UNAVAILABLE)?;
+                let value = mcp_value(&server)?;
+                let doc = resources_document(&value)?;
+                Ok::<_, &'static str>((server, value, doc))
+            })
+            .await
+            .map_err(|_| UNAVAILABLE)?
+            .inspect_err(|_| *active = None)?;
+            let (server, value, doc) = resolved;
+            let revision = {
+                let revisions = installed.revisions.lock().await;
+                revisions
+                    .get(server.name())
+                    .and_then(|(cur, rev)| (*cur == doc).then_some(*rev))
             };
-            let pack = handle.new_pack("runvil/mcp").map_err(|_| UNAVAILABLE)?;
-            await_ready(&pack).await.map_err(|_| UNAVAILABLE)?;
+            if let Some(run) = active.as_ref()
+                && run.server_name == server.name()
+                && run.resources == doc
+                && Some(run.revision) == revision
+                && !run.refresh_on_select.load(Ordering::Acquire)
+            {
+                return discover(server, Arc::clone(run), model).await;
+            }
+            let handle = Arc::clone(
+                self.handle
+                    .get_or_init(|| async {
+                        Arc::new(Mutex::new(
+                            installed.attached.begin_run(HostResources::new()),
+                        ))
+                    })
+                    .await,
+            );
+            let resources = host_resources(&value)?;
+            let pack = handle
+                .lock()
+                .await
+                .pack_with("runvil/mcp", &resources)
+                .await
+                .map_err(|_| UNAVAILABLE)?;
+            let next_rev = {
+                let mut revisions = installed.revisions.lock().await;
+                match revisions.get_mut(server.name()) {
+                    Some((cur, rev)) if *cur == doc => *rev,
+                    Some(entry) => {
+                        let next = entry.1 + 1;
+                        *entry = (doc.clone(), next);
+                        next
+                    }
+                    None => {
+                        revisions.insert(server.name().to_owned(), (doc.clone(), 1));
+                        1
+                    }
+                }
+            };
             let run = Arc::new(Run {
+                server_name: server.name().to_owned(),
+                resources: doc,
+                revision: next_rev,
                 pack,
                 handle,
-                host,
                 refresh_on_select: AtomicBool::new(false),
                 dispatch: Mutex::new(()),
             });
@@ -200,8 +209,11 @@ async fn discover(
 ) -> Result<Client, &'static str> {
     let pack = &run.pack;
     // Only rendering filters out Lua-only resource, prompt and task helpers.
+    let render_cx = RenderContext::new("chat", model)
+        .with_resources(run.resources.expose_secret())
+        .map_err(|_| CATALOG)?;
     let tools = pack
-        .render(RenderContext::new("chat", model), pack.tools())
+        .render(render_cx, pack.tools())
         .await
         .map_err(|_| CATALOG)?;
     if tools.is_empty() {
@@ -272,14 +284,19 @@ impl Run {
             .try_lock()
             .map_err(|_| "The MCP server is busy or disconnected.")?;
         // Approval applies only to the exact configuration used for discovery.
-        let current = tokio::task::spawn_blocking(move || credentials(&server))
-            .await
-            .map_err(|_| UNAVAILABLE)??;
-        if current != self.host.credentials {
+        let current = tokio::task::spawn_blocking(move || {
+            let value = mcp_value(&server)?;
+            resources_document(&value)
+        })
+        .await
+        .map_err(|_| UNAVAILABLE)??;
+        if current != self.resources {
             return Err(UNAVAILABLE);
         }
         let origin = ToolCallOrigin::new("chat", ToolCaller::Model);
-        let context = ToolContext::new(id, &origin, &NoFiles);
+        let context = ToolContext::new(id, &origin, &NoFiles)
+            .with_resources(current.expose_secret())
+            .map_err(|_| UNAVAILABLE)?;
         match self.pack.call(context, arguments).await {
             Ok(value)
                 if value.trust() == ToolOutputTrust::Untrusted

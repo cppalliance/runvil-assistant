@@ -308,10 +308,18 @@ async fn a_new_chat_rediscovers_the_server_after_the_last_turn_is_released() {
 
     fixture.connect("demo").await.unwrap();
     let requests = fixture.requests.lock().unwrap();
+    // Connection stays warm during CONNECTION_GRACE (60s); zero-TTL listing refreshes.
     assert_eq!(
         requests
             .iter()
             .filter(|r| r["method"] == "server/discover")
+            .count(),
+        1
+    );
+    assert_eq!(
+        requests
+            .iter()
+            .filter(|r| r["method"] == "tools/list")
             .count(),
         2
     );
@@ -406,11 +414,12 @@ async fn changed_or_disabled_settings_cannot_reuse_an_approved_route() {
     assert_eq!(fixture.requests.lock().unwrap().len(), 4);
     let reverted = fixture.connect("demo").await.unwrap();
     assert!(!Arc::ptr_eq(&first.run, &reverted.run));
-    assert_eq!(fixture.requests.lock().unwrap().len(), 6);
+    // Warm connection A is reused within CONNECTION_GRACE (60s); zero-TTL listing refreshes.
+    assert_eq!(fixture.requests.lock().unwrap().len(), 5);
     server.set_enabled(false).unwrap();
     assert!(fixture.connect("demo").await.is_err());
     assert_eq!(reverted.call(&call).await.unwrap_err(), UNAVAILABLE);
-    assert_eq!(fixture.requests.lock().unwrap().len(), 6);
+    assert_eq!(fixture.requests.lock().unwrap().len(), 5);
 }
 
 #[tokio::test]
