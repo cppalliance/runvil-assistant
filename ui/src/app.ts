@@ -1,4 +1,6 @@
 import { chatList } from "./chat-list";
+import { activityOverview } from "./activity-overview";
+import { settings } from "./settings";
 import { chatHistory } from "./chat-history";
 import type { Chat, Workspace } from "./chat";
 import { chatClipboard } from "./clipboard";
@@ -56,6 +58,7 @@ const list = chatList(workspace, {
   },
 });
 const drafts = draftStorage(workspace, list, transmit, select);
+const preferences = settings(list.preferences, drafts);
 const history = chatHistory(workspace, list.add, select);
 const models = modelControls(workspace, prompt, {
   ensureChat, transmit, refresh, remember, available: () => actions().canChoose,
@@ -77,8 +80,10 @@ const controller = turnController(workspace, {
 });
 const editor = composer(workspace, prompt, controller, {
   actions, ensureChat, remember, refresh, chooseModel: models.open,
+  sendKey: list.preferences.sendKey,
   scrollToEnd() { transcript.scrollTop = transcript.scrollHeight; },
 });
+const activity = activityOverview(() => ({ chats: workspace.chats, live: controller.all, online: workspace.online }), select);
 
 function actions(): ComposerActions {
   const { active } = workspace;
@@ -107,6 +112,8 @@ function refresh(): void {
   list.sync(drafts.writable, controller.all.map(turn => ({ chat: turn.chat, approval: turn.view.activity.approval?.ariaLabel ?? null })));
   editor.sync(available);
   files.sync(available);
+  activity.sync();
+  preferences.refresh();
 
   const elsewhere = online && controller.all.some(turn => turn.chat !== active);
   if (elsewhere && approval) {
@@ -236,6 +243,7 @@ function receive(event: Event) {
   }
   if (event.kind === "storage") {
     drafts.report(event.unsaved);
+    preferences.refresh();
     return;
   }
   controller.receive(event);
@@ -264,6 +272,7 @@ retry.onclick = () => {
 
 desktopShortcuts(workspace, list.shortcuts, {
   select, find, viewer: files.viewer,
+  activity, settings: preferences.open,
   moveMessage: messages.move,
   copyLastCode: clipboard.lastCode,
   models: { recent: models.openRecent, choose: models.open },

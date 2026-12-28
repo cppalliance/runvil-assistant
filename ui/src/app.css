@@ -4,6 +4,8 @@
 @import url("./mcp.css");
 @import url("./diff-preview.css");
 @import url("./project-instructions.css");
+@import url("./activity-overview.css");
+@import url("./settings.css");
 
 @layer reset {
   * { box-sizing: border-box; }

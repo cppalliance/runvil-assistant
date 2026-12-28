@@ -23,6 +23,22 @@ Reverified against STD `3612eaf931bcfc234a8baed87e50db4c733b8019` during the Plu
 - `plugin-rag` / `plugin-bashkit` (only if retained anywhere): `rag/clear` retains cumulative byte and mutation limits, and Bashkit model calls need typed failure envelopes.
 - Plugin permissions support only Allow Once and Deny. We will improve this later but for now just work with it. Dont try to persist the permissions across launches.
 
+## Terminal integration blockers
+
+Reviewed against `plugin-terminal` revision `8d46ee374f883e19e0376c05a395b565bf48da93`. Registration and generic consent are supported; the following boundaries block enabling it in Assistant. No terminal implementation or substitute Host services were added.
+
+### Background command lifetime
+
+User action: run a command that yields a session, then press Stop or finish the turn. Active native work must stop before the project is treated as idle. The plugin [README](../runvil-plugin-terminal/README.md) scopes sessions to its run, and [sessions.rs](../runvil-plugin-terminal/src/sessions.rs) retains a live session after yielding. Core's [PluginRun](../runvil-core/crates-host/host-plugins/src/scope.rs) ends plugin work only after the scope and its opened Packs drop; the public Pack has no shutdown hook. Assistant retains local Packs across turns.
+
+Needed upstream: a plugin-owned cancellation boundary with completion semantics for active native work, distinct from retained session state. A turn-owned Pack is a narrower supported product choice, but loses cross-turn sessions. Do not build a Host terminal session manager to bridge that difference.
+
+### Trusted helper outside writable projects
+
+User action: grant a writable project while using a portable Assistant installation. The plugin [README](../runvil-plugin-terminal/README.md) requires `terminal-sandbox` outside writable workspaces, while its resource contract accepts an absolute root. Helper resolution in [session.rs](../runvil-plugin-terminal/src/session.rs) verifies an absolute existing file, without enforcing the exclusion. A selected root can encompass the portable installation.
+
+Needed upstream: plugin-owned validation or enforcement protecting the helper and required trusted launch files from writes through the granted workspace, with a clear failure before launch. Assistant can package the upstream helper; it must not recreate terminal-specific sandbox checks.
+
 ## Resolved observations
 
 - Journal independence is available at Core `01cd9576851a4ae872fa84803e52543df872b197`, already pinned by Assistant. `runvil-journal` depends on `journal-storage` and storage/runtime libraries, without `runvil-harness` or `runvil-engine`. The separate `runvil-harness-journal` retains the harness dependency and prompt replay format; it is not the Assistant dependency. Confirmed with the resolved normal dependency tree and both manifests.

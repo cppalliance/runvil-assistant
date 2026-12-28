@@ -6,7 +6,7 @@ import type { Usage } from "./context";
 import { FollowUpSync } from "./follow-up-sync";
 import type { Outgoing } from "./follow-ups";
 import { renderMarkdown } from "./markdown";
-import type { Draft, PendingMessages, Reply, RestoredTurn, Resume, TurnInput, TurnKey } from "./protocol";
+import type { ApprovalKey, Draft, PendingMessages, Reply, RestoredTurn, Resume, TurnInput, TurnKey } from "./protocol";
 import { markUnread } from "./sidebar";
 import { duration, turn } from "./transcript";
 import { interruptedStop } from "./turn-recovery";
@@ -24,6 +24,7 @@ export type Pending = Outgoing & {
   stopping?: "requested" | "replay" | "restored" | "retried";
   seen: number;
   replay?: Resume;
+  review?: ApprovalKey;
 };
 
 // Both a fresh submission and a reload create one row. Neither rendering
@@ -60,6 +61,7 @@ export function rebuildTurn(recovery: RestoredTurn, addChat: (draft: Draft) => C
 
 export function showReply(pending: Pending, event: Reply, active: Chat | undefined): void {
   const { chat, view } = pending;
+  chat.lastOutcome = event.partial ? "Incomplete" : "Completed";
   chat.usage = reportedUsage(pending.model, event);
   renderMarkdown(view.answer, event.text);
   view.finish(event.text);

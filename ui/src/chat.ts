@@ -20,6 +20,7 @@ export type Chat = Omit<Draft, "id"> & {
   scroll: number | null;
   selection?: Selection;
   usage?: Usage;
+  lastOutcome?: "Completed" | "Incomplete" | "Failed" | "Stopped" | "Interrupted";
 };
 
 export type Workspace = {

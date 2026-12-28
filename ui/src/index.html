@@ -69,6 +69,10 @@
         </button>
       </div>
       <div id="primary">
+        <button type="button" id="activity-toggle" aria-controls="activity-overview" aria-expanded="false" aria-haspopup="dialog" aria-keyshortcuts="Control+Alt+U" aria-label="Activity" title="Activity (Ctrl+Alt+U)">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8a5 5 0 0 1 10 0v4l2 3H3l2-3Zm3 9h4"/></svg>
+          <span>Activity</span><span id="activity-count" aria-hidden="true" hidden></span>
+        </button>
         <button type="button" id="create" aria-label="New chat" title="New chat (Ctrl+N)">
           <svg viewBox="0 0 20 20" aria-hidden="true">
             <path d="M10 3H7Q3 3 3 7v6q0 4 4 4h6q4 0 4-4v-3M8 12l.5-2.5L15 3a1.6 1.6 0 0 1 2.3 2.3L10.6 12l-2.6.5Z"/>
@@ -400,6 +404,22 @@
       <p><span id="recent-title">Recent models</span><kbd>Alt+M</kbd></p>
       <div role="none"></div>
     </div>
+    <dialog id="activity-overview" aria-labelledby="activity-title">
+      <div class="activity-heading"><h2 id="activity-title">Activity</h2><button type="button" id="close-activity" aria-label="Close activity" autofocus>Close</button></div>
+      <button type="button" id="activity-read">Mark all as read</button>
+      <p id="activity-empty">You’re all caught up. Running chats and unread results appear here.</p>
+      <ul id="activity-rows" aria-label="Chat activity"></ul>
+    </dialog>
+    <dialog id="settings" aria-labelledby="settings-title">
+      <header><h2 id="settings-title">Settings</h2><button type="button" id="close-settings" aria-label="Close settings" autofocus>Close</button></header>
+      <label for="send-key">Send message with</label>
+      <select id="send-key" aria-describedby="send-key-help"><option value="enter">Enter</option><option value="ctrlEnter">Ctrl+Enter</option></select>
+      <p id="send-key-help">Shift+Enter always inserts a newline. Ctrl+Enter queues a message during a reply.</p>
+      <label for="settings-theme">Appearance</label>
+      <select id="settings-theme"><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select>
+      <p id="settings-status" role="status" hidden></p>
+      <button type="button" id="retry-settings" hidden>Retry saving</button>
+    </dialog>
     <dialog id="keyboard" aria-labelledby="keyboard-title">
       <form method="dialog">
         <h2 id="keyboard-title">Keyboard Shortcuts</h2>
@@ -415,6 +435,8 @@
           <dt>Copy last code block</dt><dd><kbd>Ctrl+Shift+;</kbd></dd>
           <dt>Toggle sidebar</dt><dd><kbd>Ctrl+B</kbd></dd>
           <dt>Files</dt><dd><kbd>Ctrl+Alt+B</kbd></dd>
+          <dt>Activity</dt><dd><kbd>Ctrl+Alt+U</kbd></dd>
+          <dt>Settings</dt><dd><kbd>Ctrl+,</kbd></dd>
           <dt>Close tab</dt><dd><kbd>Ctrl+W</kbd> / <kbd>Ctrl+F4</kbd></dd>
           <dt>Reopen closed panel tab</dt><dd><kbd>Ctrl+Shift+T</kbd></dd>
           <dt>Previous chat</dt><dd><kbd>Ctrl+Alt+←</kbd></dd>
@@ -427,7 +449,7 @@
           <dt>Pin/unpin chat</dt><dd><kbd>Ctrl+Alt+P</kbd></dd>
           <dt>Mark as unread</dt><dd><kbd>Ctrl+Shift+U</kbd></dd>
           <dt>Delete chat</dt><dd><kbd>Ctrl+Shift+Del</kbd></dd>
-          <dt>Send message</dt><dd><kbd>Enter</kbd></dd>
+          <dt>Send message</dt><dd><kbd>Enter</kbd> or <kbd>Ctrl+Enter</kbd> (Settings)</dd>
           <dt>Stop a reply</dt><dd><kbd>Esc</kbd></dd>
           <dt>Queue follow-up</dt><dd><kbd>Ctrl+Enter</kbd></dd>
           <dt>Insert line break</dt><dd><kbd>Shift+Enter</kbd></dd>

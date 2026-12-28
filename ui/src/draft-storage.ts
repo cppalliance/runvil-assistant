@@ -28,6 +28,7 @@ export function draftStorage(
   restore: (drafts: Drafts | null, unsaved: boolean) => void;
   recovered: (chat: Chat) => void;
   report: (unsaved: boolean) => void;
+  status: () => string;
 } {
   const warning = element("draft-warning", HTMLElement);
   let restored = false;
@@ -40,10 +41,19 @@ export function draftStorage(
     let message = "";
     if (!writable) message = "Drafts unavailable. This window will keep changes in memory.";
     else if (oversized) message = "Drafts are too large to save. Shorten or clear a draft.";
-    else if (unsaved) message = "Couldn’t save drafts. Your next edit will retry. Copy any changes before closing.";
+    else if (unsaved) message = "Couldn’t save drafts or settings. Your next edit will retry. Copy any changes before closing.";
     if (warning.textContent === message) return;
     warning.hidden = !message;
     warning.textContent = message;
+  }
+
+  function status() {
+    if (!restored) return "Connecting to saved settings. Changes apply in this window until they can be saved.";
+    if (!writable) return "Storage unavailable. Settings apply in this window but cannot be saved.";
+    if (!workspace.online) return "Reconnect to save settings. Your choices still apply in this window.";
+    if (oversized) return "Drafts are too large to save settings. Shorten or clear a draft, then retry.";
+    if (unsaved) return "Couldn’t save drafts or settings. Your choices apply in this window but are not saved. Retry before closing.";
+    return "";
   }
 
   function remember() {
@@ -80,7 +90,7 @@ export function draftStorage(
   return {
     get restored() { return restored; },
     get writable() { return writable; },
-    remember, restore, report,
+    remember, restore, report, status,
     recovered(chat) {
       // Draft selection wins. A background restored turn never steals focus.
       if (workspace.active === chat || (!workspace.active && selectedChat() === chat.id)) select(chat);

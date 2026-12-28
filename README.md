@@ -16,6 +16,13 @@ order. Collapsed groups and chats hidden by **Show more** are skipped.
 Click **Search** or press **Ctrl+K** to find a title or draft in this window.
 Use the arrow keys and Enter to switch, or Escape to return to the editor.
 
+Open **File → Settings…** or press **Ctrl+,** while composing. Choose
+**Enter** or **Ctrl+Enter** to send; **Shift+Enter** inserts a line break.
+Choose **Light**, **Dark** or **System** appearance. System follows Windows.
+Settings use the existing local draft file and survive restart. If saving
+fails, your choices stay applied in this window; use **Retry saving** after
+restoring storage before closing. Opening Settings preserves your draft.
+
 Use **Edit → Find** or **Ctrl+F** to search visible text in this chat.
 Expand a command first to include its output. Use Enter or Shift+Enter
 to cycle through matches, including matches in code blocks. Escape returns
@@ -52,6 +59,12 @@ chat unread after a turn ends. These marks last for this session.
 When a folder has unread replies, its menu offers **Mark all as read**.
 This includes pinned chats and older chats under **Show more**. Replies
 that arrive after the menu opens keep their dots.
+
+Click the sidebar bell or press **Ctrl+Alt+U** to open **Activity**.
+It lists running chats, pending approvals and unread results in this window.
+Choose a row to return to that chat. **Mark all as read** clears current
+unread marks; running work and pending approvals remain, and later results
+can become unread again. Opening Activity never answers an approval.
 
 To group chats under a folder, choose **+** beside **Projects**, use
 **File → Open Folder…** or press **Ctrl+O**. Select a folder to start

@@ -45,6 +45,7 @@ export function chatList(workspace: Workspace, actions: Actions): {
   reveal: () => void;
   sync: (writable: boolean, activity: { chat: Chat; approval: string | null }[]) => void;
   appearance: () => Appearance;
+  preferences: ReturnType<typeof windowAppearance>;
   restore: (drafts: Drafts) => Chat | undefined;
   hasProject: (id: string | null) => boolean;
   deleting: (thread: string) => boolean;
@@ -79,7 +80,7 @@ export function chatList(workspace: Workspace, actions: Actions): {
 
   chatNumbers(sidebar);
   const appearance = windowAppearance(
-    element("pinned-group", HTMLElement), element("project-group", HTMLElement), remember,
+    element("pinned-group", HTMLElement), element("project-group", HTMLElement), () => { remember(); refresh(); },
   );
   sidebarOptions(
     element("sidebar-options", HTMLButtonElement), optionsMenu, element("sections-menu", HTMLElement), appearance.changed,
@@ -267,6 +268,7 @@ export function chatList(workspace: Workspace, actions: Actions): {
       projects.sync(writable, current.hidden);
     },
     appearance: () => appearance.read(groups.pinnedIds()),
+    preferences: appearance,
     restore(drafts) {
       appearance.restore(drafts.appearance);
       groups.restorePins(drafts.appearance.pinnedProjects);

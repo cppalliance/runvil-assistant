@@ -123,8 +123,10 @@ export function turnController(workspace: Workspace, host: Host): TurnController
     refresh();
   }
 
-  function interrupt(pending: Pending, label: string, restore = true) {
+  function interrupt(pending: Pending, label: string, restore = true, outcome: Chat["lastOutcome"] = "Interrupted") {
     const { view, chat } = pending;
+    chat.lastOutcome = outcome;
+    if (chat !== workspace.active) markUnread(chat.button, true);
     chat.queue.pause(pending.stopping !== undefined || label === "Stopped");
     view.activity.end(label);
     view.finish(label);
@@ -150,6 +152,8 @@ export function turnController(workspace: Workspace, host: Host): TurnController
     const { view, key } = pending;
     switch (event.kind) {
       case "permission":
+        if (!event.automatic && (!pending.replay || (pending.replay.approval?.step === event.step
+          && pending.replay.approval.request === event.request))) pending.review = { step: event.step, request: event.request };
         view.activity.permission(event, event.automatic
           || (pending.replay && (pending.replay.approval?.step !== event.step
             || pending.replay.approval.request !== event.request)) ? undefined : decision => {
@@ -181,6 +185,7 @@ export function turnController(workspace: Workspace, host: Host): TurnController
         if (pending.stopping) view.activity.stop();
         break;
       case "permissionResolved":
+        if (pending.review?.step === event.step && pending.review.request === event.request) delete pending.review;
         view.activity.permissionResolved(event, !pending.replay || pending.seen === pending.replay.through);
         if (pending.stopping) view.activity.stop();
         refresh();
@@ -220,10 +225,10 @@ export function turnController(workspace: Workspace, host: Host): TurnController
         break;
       }
       case "stopped":
-        interrupt(pending, "Stopped");
+        interrupt(pending, "Stopped", true, "Stopped");
         break;
       case "failed":
-        interrupt(pending, event.message);
+        interrupt(pending, event.message, true, "Failed");
         break;
     }
     if (turns.get(key.thread) === pending) retryStop(pending, replayHost);
@@ -272,7 +277,10 @@ export function turnController(workspace: Workspace, host: Host): TurnController
       recoveryDrafts.delete(event.key.thread);
       if (!pending || pending.key.id !== event.key.id) { forgetTurn(event.key); return; }
       if (!event.resume) interrupt(pending, "Connection lost. The request may have completed.", false);
-      else resumeTurn(pending, event.resume, replayHost);
+      else {
+        pending.review = event.resume.approval ?? undefined;
+        resumeTurn(pending, event.resume, replayHost);
+      }
       return event.restore ? pending.chat : undefined;
     },
     disconnected() {

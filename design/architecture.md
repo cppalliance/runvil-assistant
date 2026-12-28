@@ -132,6 +132,8 @@ Record the effective mode, query, outcome and validated source links against the
 
 ### Commands, slash actions and preferences
 
+Implemented Settings exposes send-key and Light/Dark/System choices through the existing appearance and atomic draft-storage owners. Menu and shortcut open the same dialog while the composer remains mounted. Failed persistence leaves choices applied in this window and offers an explicit retry. The installed Codex bundle confirms the Settings command and shortcut; it is interaction guidance, not a dependency. The broader registry and configuration ideas below are future reference, not prerequisites for these controls.
+
 Use [commands](sources/commands.md), [slash commands](sources/slash-commands.md) and [settings](sources/settings.md) as inventories for one action registry. A definition supplies a stable action ID, contexts, labels, bindings, argument shape, availability and effect. Distinguish opening a picker, editing a draft, changing a preference, steering and submitting. Resolve keyboard, menu and slash actions through the same handler. Rust revalidates consequential actions. A deep link can prepare an editable draft or select an authorized resource; it cannot grant access or send the draft.
 
 - Codex `tui/src/keymap.rs:2514` validates conflicts. Assistant [shortcuts.ts](../ui/src/shortcuts.ts) maps Ctrl+K to chat search today. Moving it to the command menu changes muscle memory. Update menus, help, accessibility hints and bindings together. Preserve Search chats as an action. Give terminal clear and binding capture precedence in their own focus contexts.
@@ -140,6 +142,8 @@ Use [commands](sources/commands.md), [slash commands](sources/slash-commands.md)
 - Codex `app-server/src/config_manager_service.rs:355` checks expected versions. Apply the same idea to settings and project edits. Compare the saved revision, validate scope, commit atomically and broadcast the applied revision. A conflicting window keeps its attempted change for review. Store application preferences, machine instructions and thread choices at their respective scopes.
 
 ### Long-running work, Activity and recovery
+
+Implemented Activity derives one row per chat from the existing controller's typed pending approval, running/stop state and session-local unread marks. It adds no scheduler or notification service. Mark all read takes a synchronous snapshot; later terminal events can mark a chat unread again. Opening or reading Activity never answers a permission request. OS notifications and the continuation modes below remain future work requiring their own supported service boundaries.
 
 [Long-running work](sources/long-running-work.md) has two distinct lifecycles. Codex `ext/goal/src/runtime.rs:443` holds a permit across checking deferral, reading the active goal and calling `start_goal_turn_if_idle`. `state/src/runtime/goals.rs` stores goal state. This is evidence for between-turn continuation. The desktop's same-turn Persistent mode is a separate requirement.
 

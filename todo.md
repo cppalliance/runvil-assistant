@@ -1,45 +1,32 @@
 # Runvil Assistant working memory
 
-Read [api-design-rulebook.md](../tools-public/rulebooks/api-design-rulebook.md), [rust-rulebook.md](../tools-public/rulebooks/rust-rulebook.md), [AGENTS.md](AGENTS.md), and this file. The hourly refresh reads the API rulebook, `CONTINUITY.md`, and this handoff. Work on `master`; other repositories are read-only. Main orchestrates three workers in detached worktrees, reviews, integrates, verifies, commits, pushes, and tracks CI. Pushes of verified commits are explicitly authorized.
+Read [api-design-rulebook.md](../tools-public/rulebooks/api-design-rulebook.md), [rust-rulebook.md](../tools-public/rulebooks/rust-rulebook.md), [AGENTS.md](AGENTS.md), and this file. The hourly refresh reads the API rulebook, `CONTINUITY.md`, and this handoff. Main orchestrates three workers in detached worktrees; workers author implementation/tests, main reviews, integrates, verifies, commits, pushes and tracks CI. Pushes of verified commits to canonical upstream `master` are explicitly authorized. Never create topical branches or merge commits. Other repositories are read-only.
 
-**Desktop UI verification runs locally. Do not depend on the CI runner for it.** The restricted manual native smoke is supplemental.
+**Test the desktop locally; do not depend on the Windows CI runner.** Run hidden fixture windows and serialize native tests. The restricted manual CI smoke is supplemental.
 
 ## Active story
 
-The requested journal/MCP cleanup and final project-scope alignment are verified. Finish landing the tested handoff and keep all three worktrees synchronized; Activity and Settings are the next visible UI pair. Keep one independent journal per conversation. Never use `runvil-engine` or `runvil-harness`, directly or transitively; `runvil-engine-types` is a separate allowed package. Do not use `runvil-harness-journal`, which retains the prohibited harness dependency.
+The authorized Activity and Settings UI pair is verified for delivery. Terminal plugin support was the selected harness feature; its feasibility review found [upstream integration constraints](runvil-gaps.md#terminal-integration-blockers). The gaps are recorded; no Host session manager or sandbox checks were added.
 
-### Delivered cleanup
+**Integrate Runvil services. Never build extensive Assistant implementation to replace Runvil shortcomings.** Preserve one independent journal per conversation. Never use `runvil-engine` or `runvil-harness`, even transitively. `runvil-engine-types` is separately allowed; `runvil-harness-journal` is not.
 
-- MCP selection now obtains fresh `PluginRun::pack_with` resources. Removed Assistant's revision map, active selection cache, refresh flag, global credential-lookup gate and redundant ownership/route wrapper. Plugin-owned catalogs, transports and credential epochs remain authoritative. Exact configuration checks and no automatic remote retries remain. Review-observer closure cannot override the actual tool result.
-- Independent `runvil-journal` replaces the per-chat submitted-ID set and retained public event list. Each conversation owns its directory, database and sidecars; directory enumeration discovers history without another persistent index. Live previews, subscriptions, tasks, Stop, steering and pending consent remain runtime state.
-- Admission reserves a durable turn identity. Invocation intent, decisions, results and model checkpoints are acknowledged only after recording. Lost acknowledgments reconcile through journal receipts. Hot history reconciliation preserves the chat's plugin resources. Cold recovery records interruption and uncertainty without replaying tools, queues or approvals.
-- Saved conversations reopen without browser recovery keys. History is inert; live turns retain their exact keys and pending questions. Stale keys cannot hide older history or clear newer recovery. Deletion releases journal readers and supports retry; failed storage initialization stops before the window opens.
-- Private model history is validated with Runvil and bound to model ID, endpoint URL and wire dialect. No provider replay data enters the UI. Approval mode and grants remain process-local and reset at launch.
-- Project rename/removal now checks only the affected project's running chats in both Rust and the UI. Removed the obsolete global busy query. Mutation remains serialized with admission; an unrelated project's approval stays intact while an idle project is renamed or removed.
+## Current ownership and acceptance
 
-### Verification and handoff
+- Worktree 1: Activity, shared UI wiring, typed review/outcome state and its tests. Sidebar bell/Ctrl+Alt+U lists one row per chat; pending approvals sort first. Navigate to the exact chat; mark-all clears current unread marks without deciding requests or hiding running work. Later results can become unread. Preserve focus, drafts and Files across opening, closing and reconnect.
+- Worktree 3: Settings, appearance/composer/menus, protocol/preferences schema and its tests. File menu/Ctrl+, opens the same dialog. Enter/Ctrl+Enter preference and Light/Dark/System use existing atomic draft storage. Preserve legacy data, drafts and selection. Save failure keeps local choices applied and offers retry; successful choices survive restart.
+- Worktree 2: Terminal public-API feasibility and independent review of both UI features. No implementation added. Plugin registration and generic callbacks are supported. Run-scoped cleanup exists; retaining sessions across turns while cancelling yielded work lacks a public boundary. The documented trusted-helper exclusion from writable projects is not enforced upstream. Keep the divergent terminal clone untouched.
+- Main: review, documentation/tracker integration, combined checks, commits/pushes, CI and worktree synchronization. Shared author ownership stays exclusive even when exact snapshots are copied into a combined verification checkout.
 
-Combined work passed workspace tests, all-target/all-feature Clippy, formatting, generated protocol drift, binaries/examples build, UI checks/unit tests, and the all-feature dependency boundary check. The complete local desktop suite plus focused reruns covered all scenarios: six failures were corrected test assumptions about completion, retained history, model setup, wording and startup failure; no production changes were needed during that triage. Both configured real-model Allow once and Deny turns passed with `ASSISTANT_TEST_HIDDEN=1`.
+## Verified state and next action
 
-The requested design refresher confirmed current ownership boundaries against `design/` without reading `design/reserve/`. Updated stale architecture descriptions, MCP freshness ownership and broken source-note links. Future search/filter proposals are explicitly subordinate to plugin ownership and broad visible UI delivery; reference inventories are not requirements to implement every feature.
+Both UI handoffs passed combined verification in worktree 3: formatting, all-target/all-feature Clippy, workspace tests, binaries/examples build, generated protocol and all UI checks/units. Local desktop scenarios passed Activity reconnect/approval/cutoff/focus/Files, Settings restart/theme/send-key and save failure/retry, concurrent chats/recovery, queued text, smoke and generic consent. A hidden-fixture keyboard failure was fixed by clicking the editor before the shortcut; no product change or weakened assertion. Both configured actual-model Allow once/Deny turns passed. Visual review caught shared CSS status-dot collisions in Activity; scoped attributes fixed them, with a passing native regression and corrected dark/light captures. All three workers completed their frozen handoffs. Land the verified snapshots, synchronize all worktrees and track CI without waiting. Reuse successful checks unless changes justify repeating them.
 
-The project-scope follow-up also passed combined Rust/Clippy/formatting, UI checks/units, relevant local desktop suites and both real-model consent turns. Its regression holds project A's original approval while renaming/removing B, verifies A remains protected and preserves both file contents and B's draft. Existing admission/removal race coverage still passes.
+The preceding cleanup is committed and passed local checks and CI: MCP uses fresh Runvil packs instead of Assistant revision/cache wrappers; independent `runvil-journal` owns each chat's durable records; private model history is bound to model/endpoint/dialect; admission and project busy checks remain scoped to the affected chat/project. Recovery never repeats tool effects, queued sends or permission decisions. Failed durable storage initialization stops startup. Historical approvals are audit/display facts only.
 
-All three workers have completed their handoffs. Worktree 1 supplied Threads/server production, worktree 2 supplied regressions, and worktree 3 supplied chat/UI/native/design changes. Main combined and verified in worktree 3 and owns commits and synchronization. Do not repeat unrelated successful checks unless changes or failures warrant it.
+## Boundaries and backlog
 
-## Next work
-
-1. Visible Activity overview: running chats, pending approvals, unread completions and failures, with navigation to the exact chat. Derive status from existing typed lifetimes; do not add a scheduler or history index.
-2. Small Settings panel: send-key preference and Light/Dark/System appearance, reusing preference persistence. No accounts framework or saved approval choices.
-
-Feature cadence remains two substantial UI outcomes per agent-loop outcome after architectural prerequisites. Files, PNG/JPEG previews and independent chats established the prior pair; Activity and Settings are the next UI pair after this cleanup. Terminal is a later plugin-owned capability requiring helper packaging and native verification. Do not reintroduce RAG/Bashkit without a concrete user outcome.
-
-## Boundaries and remaining gaps
-
-Direct dependency pins matched canonical upstream heads during review. Other repositories were left untouched. The optional terminal clone has divergent local/upstream history; do not merge or reset it.
-
-Plugins own behavior, permission policy and enforcement. The Host provides generic consent and integration. Keep Allow once, Deny, cancellation and the temporary process-memory Disable approvals until restart. Historical decision facts are display/audit data and never grant authority. No permission persistence.
-
-Record genuine upstream friction in [runvil-gaps.md](runvil-gaps.md), then move to an unblocked feature. Lua-independent budget helpers, compaction/public cross-model projection, structured STD failures, progressive discovery and public MCP name lookup remain gaps. Journal checkpoints retain cumulative history on disk; upstream retention must preserve receipts/recovery. Never add Assistant SQL/pruning or substitute frameworks.
-
-Use Codex as a guide; build independently within available Runvil services. Never create topical branches or merge commits. Integrate only tested work, push promptly, track CI without waiting, and leave all three worktrees synchronized while preserving any new work in progress.
+- Two substantial visible UI outcomes per harness outcome. Activity and Settings are the current pair. Finish the tested story before expanding it. Terminal remains deferred until supported composition satisfies the documented constraints; do not substitute another terminal implementation.
+- Plugins own behavior, permission policy, enforcement and resources. Host mechanisms stay generic. Allow once, Deny, cancellation and process-local Disable approvals until restart remain intact. Never persist grants or approval mode.
+- Use Codex as a guide, not a mandatory architecture. Current Settings reference evidence comes from the installed bundle; no targetable Codex window was available for live observation. No Codex dependencies or copied implementation.
+- Upstream gaps include Lua-independent budgeting, public compaction/cross-model projection, structured STD failures, progressive tool discovery, public original MCP names and journal retention preserving receipts/recovery. Keep evidence in `runvil-gaps.md`; no substitute service, SQL/pruning or speculative framework in Assistant.
+- After this pair, choose the next small supported visible interaction from `design/`, excluding `design/reserve/`. Reassess service availability before another harness feature. Do not reintroduce RAG/Bashkit without a concrete user outcome.

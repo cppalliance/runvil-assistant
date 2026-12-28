@@ -1,5 +1,15 @@
 import { hasMessage, type Workspace } from "./chat";
 import type { Pending } from "./pending-turn";
+import type { SendKey } from "./protocol";
+
+// Resolve this at the keystroke, after composition, for sends and queued edits.
+export function submitKey(
+  event: Pick<KeyboardEvent, "key" | "isComposing" | "shiftKey" | "altKey" | "metaKey" | "ctrlKey">,
+  preference: SendKey,
+): boolean {
+  return event.key === "Enter" && !event.isComposing && !event.shiftKey && !event.altKey && !event.metaKey
+    && (event.ctrlKey || preference === "enter");
+}
 
 export type ComposerActions = {
   writable: boolean;

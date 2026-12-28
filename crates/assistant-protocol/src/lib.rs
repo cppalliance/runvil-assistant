@@ -89,13 +89,42 @@ pub struct Draft {
     pub pinned: bool,
 }
 
+/// Preferred color scheme; System follows the operating system.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum Theme {
+    /// Always use the light scheme.
+    Light,
+    /// Always use the dark scheme.
+    Dark,
+    /// Follow the operating system's color scheme.
+    System,
+}
+
+/// Keyboard gesture for submitting an idle composer's message.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum SendKey {
+    /// Enter sends; Shift+Enter inserts a line break.
+    #[default]
+    Enter,
+    /// Ctrl+Enter sends; Enter inserts a line break.
+    CtrlEnter,
+}
+
 /// Window preferences saved alongside drafts.
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct Appearance {
-    /// Use the light color scheme.
+    /// Legacy color scheme, used when theme is absent.
     pub light: bool,
+    /// Explicit scheme preference; None preserves legacy light/dark behavior.
+    pub theme: Option<Theme>,
+    /// Gesture for sending a message while no turn is running.
+    pub send_key: SendKey,
     /// Collapse the pinned chats.
     pub hide_pinned: bool,
     /// Collapse project folders.
@@ -776,6 +805,8 @@ mod tests {
             Project::decl(),
             ProjectEntry::decl(),
             McpServer::decl(),
+            Theme::decl(),
+            SendKey::decl(),
             Appearance::decl(),
             Draft::decl(),
             Drafts::decl(),

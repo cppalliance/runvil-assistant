@@ -97,11 +97,21 @@ name: string,
  * Runvil could not resolve the local configuration for this server.
  */
 configurationError: boolean, };
+export type Theme = "light" | "dark" | "system";
+export type SendKey = "enter" | "ctrlEnter";
 export type Appearance = {
 /**
- * Use the light color scheme.
+ * Legacy color scheme, used when theme is absent.
  */
 light: boolean,
+/**
+ * Explicit scheme preference; None preserves legacy light/dark behavior.
+ */
+theme: Theme | null,
+/**
+ * Gesture for sending a message while no turn is running.
+ */
+sendKey: SendKey,
 /**
  * Collapse the pinned chats.
  */

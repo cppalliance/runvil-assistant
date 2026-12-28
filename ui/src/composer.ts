@@ -4,7 +4,8 @@ import { fitsPrompt, type Outgoing, type QueuedMessage } from "./follow-ups";
 import { queueView } from "./queue-view";
 import type { Pending } from "./pending-turn";
 import type { TurnController } from "./turn-controller";
-import type { ComposerActions } from "./composer-actions";
+import { submitKey, type ComposerActions } from "./composer-actions";
+import type { SendKey } from "./protocol";
 
 function composerContents(chat: Chat): Outgoing {
   return { prompt: chat.text, files: chat.selection?.files ?? [], quotes: chat.quotes };
@@ -17,11 +18,12 @@ type Host = {
   remember: () => void;
   refresh: () => void;
   scrollToEnd: () => void;
+  sendKey: () => SendKey;
 };
 
 export function composer(
   workspace: Workspace, prompt: HTMLTextAreaElement, controller: TurnController,
-  { actions, ensureChat, chooseModel, remember, refresh, scrollToEnd }: Host,
+  { actions, ensureChat, chooseModel, remember, refresh, scrollToEnd, sendKey }: Host,
 ): {
   sync: (available: ComposerActions) => void;
   undoQueuedEdit: () => boolean;
@@ -44,9 +46,11 @@ export function composer(
     const { running, escapeStops: shortcut, problem } = available;
     prompt.readOnly = !available.writable;
     const action = running ? "Stop" : "Send";
-    send.title = shortcut ? "Stop (Esc)" : action;
+    const gesture = sendKey() === "ctrlEnter" ? "Ctrl+Enter" : "Enter";
+    send.title = shortcut ? "Stop (Esc)" : running ? action : `Send (${gesture})`;
     send.setAttribute("aria-label", action);
     if (shortcut) send.setAttribute("aria-keyshortcuts", "Escape");
+    else if (!running) send.setAttribute("aria-keyshortcuts", gesture === "Enter" ? "Enter" : "Control+Enter");
     else send.removeAttribute("aria-keyshortcuts");
     send.classList.toggle("stop", running);
     send.hidden = available.send === "hidden";
@@ -233,7 +237,7 @@ export function composer(
       event.preventDefault();
       return;
     }
-    if (!event.defaultPrevented && !event.isComposing && !event.shiftKey && event.key === "Enter") {
+    if (!event.defaultPrevented && submitKey(event, sendKey())) {
       event.preventDefault();
       if (event.repeat) return;
       if (workspace.active?.queue.editing) queueDraft();

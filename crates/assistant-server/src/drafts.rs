@@ -761,7 +761,11 @@ mod tests {
         assert!(Store::open(dir.path().into()).is_err());
         updates.remember(Drafts {
             selected: Some(0),
-            appearance: Appearance::default(),
+            appearance: Appearance {
+                theme: Some(assistant_protocol::Theme::System),
+                send_key: assistant_protocol::SendKey::CtrlEnter,
+                ..Appearance::default()
+            },
             items: vec![Draft {
                 id: uuid::Uuid::new_v4().to_string(),
                 text: "latest".into(),
@@ -778,6 +782,47 @@ mod tests {
         task.await.unwrap().unwrap();
         let (_, drafts) = Store::open(dir.path().into()).unwrap();
         assert_eq!(drafts.items[0].text, "latest");
+        assert_eq!(
+            drafts.appearance.theme,
+            Some(assistant_protocol::Theme::System)
+        );
+        assert_eq!(
+            drafts.appearance.send_key,
+            assistant_protocol::SendKey::CtrlEnter
+        );
+    }
+
+    #[test]
+    fn settings_preserve_legacy_appearance_and_reopen_with_new_choices() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join("drafts.json"),
+            r#"{"items":[{"text":"Keep draft","model":"one"}],"selected":0,"appearance":{"light":true,"hideProjects":true}}"#,
+        )
+        .unwrap();
+        let (store, mut state) = Store::open(dir.path().into()).unwrap();
+        assert!(state.appearance.light);
+        assert_eq!(state.appearance.theme, None);
+        assert_eq!(
+            state.appearance.send_key,
+            assistant_protocol::SendKey::Enter
+        );
+        state.appearance.theme = Some(assistant_protocol::Theme::Dark);
+        state.appearance.send_key = assistant_protocol::SendKey::CtrlEnter;
+        store.save(&state).unwrap();
+        drop(store);
+        let (_, restored) = Store::open(dir.path().into()).unwrap();
+        assert_eq!(
+            restored.appearance.theme,
+            Some(assistant_protocol::Theme::Dark)
+        );
+        assert_eq!(
+            restored.appearance.send_key,
+            assistant_protocol::SendKey::CtrlEnter
+        );
+        assert!(restored.appearance.hide_projects);
+        assert_eq!(restored.items[0].text, "Keep draft");
+        assert_eq!(restored.selected, Some(0));
     }
 
     #[tokio::test]

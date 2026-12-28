@@ -48,6 +48,8 @@ const schema = z.discriminatedUnion("kind", [
     drafts: z.object({
       appearance: z.object({
         light: z.boolean(), hidePinned: z.boolean(), hideProjects: z.boolean(), pinnedProjects: z.array(z.string()),
+        theme: z.enum(["light", "dark", "system"]).nullable().default(null),
+        sendKey: z.enum(["enter", "ctrlEnter"]).default("enter"),
       }),
       items: z.array(z.object({
         id: z.uuid(), project: z.string().nullable(), pinned: z.boolean(), text: z.string(),

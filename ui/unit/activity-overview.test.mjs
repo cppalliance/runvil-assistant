@@ -1,0 +1,81 @@
+import assert from "node:assert/strict";
+import { beforeEach, test } from "node:test";
+import { loadSource } from "./load-source.mjs";
+
+const { activityRows, readActivity } = await loadSource("activity-overview.ts");
+const { turnController } = await loadSource("turn-controller.ts", {
+  "./transcript": "./plain-turn.mjs", "./attachment": "./plain-turn.mjs",
+});
+const { FollowUps } = await loadSource("follow-ups.ts");
+function chat(id, unread = false) {
+  const classes = new Set(unread ? ["unread"] : []);
+  return { id, text: "Draft stays", button: { classList: {
+    contains: name => classes.has(name),
+    toggle(name, enabled) { if (enabled) classes.add(name); else classes.delete(name); },
+  }, setAttribute() {}, removeAttribute() {} } };
+}
+
+test("one row per chat keeps running and exact pending reviews independent from unread", () => {
+  const a = chat("a", true), b = chat("b"), c = chat("c", true), idle = chat("idle");
+  c.lastOutcome = "Failed";
+  const review = { step: 3, request: 2 };
+  const live = [{ chat: a }, { chat: b, review }];
+  assert.deepEqual(activityRows([a, b, c, idle], live, true).map(row => [row.chat.id, row.label, row.unread]), [
+    ["b", "Needs approval", false], ["a", "Running", true], ["c", "Failed", true],
+  ]);
+  readActivity([a, b, c, idle]);
+  assert.deepEqual(activityRows([a, b, c, idle], live, true).map(row => row.chat.id), ["b", "a"]);
+  assert.deepEqual(live[1].review, review);
+  c.button.classList.toggle("unread", true);
+  assert.equal(activityRows([a, b, c], live, true).find(row => row.chat.id === "c").unread, true);
+  assert.equal(activityRows([b], [live[1]], false)[0].label, "Reconnecting · Needs approval");
+  assert.equal(activityRows([b], [{ ...live[1], stopping: "requested" }], true)[0].label, "Stopping");
+});
+
+beforeEach(t => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+  const values = new Map();
+  Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: {
+    getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key),
+  } });
+  t.after(() => { if (previous) Object.defineProperty(globalThis, "sessionStorage", previous); else delete globalThis.sessionStorage; });
+});
+
+test("replay restores typed review identity without new decisions and failure labels are not parsed", () => {
+  const workspace = { online: true, chats: [] };
+  const commands = [];
+  const controller = turnController(workspace, {
+    addChat(draft) {
+      const value = { ...chat(draft.id), ...draft, queue: new FollowUps(), history: { record() {} }, body: { append() {} } };
+      workspace.chats.push(value);
+      return value;
+    },
+    transmit: command => { commands.push(command); return true; },
+    refresh() {}, prompt: { focus() {} }, shouldFollow: () => false, restorePrompt: () => false, retractRetryDraft() {},
+  });
+  const key = { thread: "one", id: "turn" };
+  const review = { step: 2, request: 7 };
+  const input = { ...key, prompt: "Inspect", model: "test", effort: null, project: null, files: [], quotes: [] };
+  const restored = controller.resumed({ key, restore: { input, followUp: "Draft", queue: [], steering: null, elapsedMs: 0 },
+    resume: { id: key.id, through: 3, steering: null, approval: review } });
+  const send = event => controller.receive({ kind: "turn", key, event: { ...event, id: key.id } });
+  send({ kind: "permission", step: 2, request: 6, automatic: false });
+  assert.deepEqual(controller.all[0].review, review);
+  send({ kind: "permissionResolved", step: 2, request: 6, approved: true });
+  assert.deepEqual(controller.all[0].review, review);
+  send({ kind: "permission", ...review, automatic: false });
+  const decisions = () => commands.filter(command => command.kind === "decide");
+  assert.deepEqual(decisions(), []);
+  readActivity(workspace.chats);
+  assert.deepEqual(controller.all[0].review, review);
+  send({ kind: "permissionResolved", ...review, approved: false });
+  assert.equal(controller.all[0].review, undefined);
+  send({ kind: "failed", message: "Stopped" });
+  assert.equal(restored.lastOutcome, "Failed");
+  assert.equal(activityRows(workspace.chats, controller.all, true)[0].label, "Failed");
+  readActivity(workspace.chats);
+  send({ kind: "failed", message: "Stopped" });
+  assert.deepEqual(activityRows(workspace.chats, controller.all, true), []);
+  assert.equal(restored.text, "Draft");
+  assert.deepEqual(decisions(), []);
+});

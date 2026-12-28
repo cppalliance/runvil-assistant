@@ -15,6 +15,8 @@ type Actions = {
   copyLastCode: () => Promise<void>;
   models: { recent: () => void; choose: () => void };
   editor: { attachPaste: (text: string) => boolean; undoQueuedEdit: () => boolean };
+  activity: { toggle: () => void; isOpen: () => boolean };
+  settings: () => void;
 };
 
 export function desktopShortcuts(
@@ -55,6 +57,7 @@ export function desktopShortcuts(
       openFolder: sidebar.openFolder,
       sidebar: sidebar.toggleSidebar,
       toggleTheme: sidebar.toggleTheme,
+      settings: actions.settings,
     },
   );
 
@@ -71,6 +74,13 @@ export function desktopShortcuts(
   }, true);
 
   document.addEventListener("keydown", event => {
+    if (!event.isComposing && (event.ctrlKey || event.metaKey) && event.altKey && !event.shiftKey
+      && event.code === "KeyU" && !event.getModifierState("AltGraph")
+      && (!document.querySelector("dialog[open], :popover-open") || actions.activity.isOpen())) {
+      event.preventDefault();
+      if (!event.repeat) actions.activity.toggle();
+      return;
+    }
     if (document.querySelector("dialog[open], :popover-open") || event.isComposing) return;
     const primary = event.ctrlKey || event.metaKey;
     const { active } = workspace;
@@ -151,7 +161,8 @@ export function desktopShortcuts(
       }
       return;
     }
-    if (event.code === "KeyF") {
+    if (event.code === "Comma") once(actions.settings);
+    else if (event.code === "KeyF") {
       event.preventDefault();
       openFind();
     } else if (event.code === "KeyO") once(sidebar.openFolder);

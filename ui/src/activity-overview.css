@@ -1,0 +1,81 @@
+@layer shell {
+  #activity-toggle { inline-size: 100%; }
+
+  #activity-count {
+    margin-inline-start: auto;
+    min-inline-size: 20px;
+    border-radius: 10px;
+    background: var(--unread);
+    color: white;
+    text-align: center;
+    font-size: 12px;
+  }
+
+  #activity-overview {
+    inline-size: min(420px, calc(100vw - 32px));
+    max-block-size: calc(100dvh - 64px);
+    padding: 20px;
+    color: var(--ink);
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+  }
+
+  #activity-overview::backdrop { background: #0005; }
+
+  .activity-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  #activity-title {
+    margin: 0;
+    font-size: 18px;
+  }
+
+  #activity-read {
+    margin-block: 12px;
+    color: var(--secondary);
+  }
+  #activity-read:disabled { opacity: 0.5; }
+
+  #activity-empty {
+    padding-block: 24px;
+    color: var(--secondary);
+  }
+  #activity-rows { list-style: none; }
+
+  #activity-rows button {
+    position: relative;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 5px;
+    inline-size: 100%;
+    padding: 12px;
+    text-align: start;
+  }
+
+  #activity-rows strong {
+    overflow-wrap: anywhere;
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  #activity-rows span {
+    color: var(--secondary);
+    font-size: 12px;
+  }
+  #activity-rows [data-waiting] span { color: var(--ink); }
+
+  #activity-rows [data-unread] strong::after {
+    content: "";
+    display: inline-block;
+    margin-inline-start: 8px;
+    inline-size: 6px;
+    block-size: 6px;
+    border-radius: 50%;
+    background: var(--unread);
+  }
+}

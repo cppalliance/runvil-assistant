@@ -88,6 +88,7 @@ export function desktopMenus(
     find: () => void;
     sidebar: () => void;
     toggleTheme: () => void;
+    settings: () => void;
   },
 ): void {
   const root = document.documentElement;
@@ -97,6 +98,7 @@ export function desktopMenus(
     { label: "File", items: () => [
       { label: "New chat", keys: "Ctrl+N", run: actions.create },
       { label: "Open Folder…", keys: "Ctrl+O", run: actions.openFolder },
+      { label: "Settings…", keys: "Ctrl+,", run: actions.settings },
     ] },
     { label: "Edit", items: () => [
       ...editItems,
