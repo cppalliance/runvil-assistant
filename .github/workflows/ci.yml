@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  # A new push must not cancel the preceding commit's desktop test.
+  # A new push must not cancel the preceding commit's checks.
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.sha }}
   cancel-in-progress: true
 
@@ -36,27 +36,6 @@ jobs:
         with:
           cache-on-failure: false
           save-if: ${{ runner.environment == 'github-hosted' }}
-      - name: Ensure the WebView2 runtime is installed
-        shell: pwsh
-        run: |
-          function Get-WebViewVersion {
-            $key = 'Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
-            foreach ($root in 'HKLM:\Software\WOW6432Node', 'HKCU:\Software') {
-              $pv = Get-ItemPropertyValue -LiteralPath "$root\$key" -Name pv -ErrorAction SilentlyContinue
-              if ($pv -and $pv -ne '0.0.0.0') { return $pv }
-            }
-          }
-          if (-not (Get-WebViewVersion)) {
-            $exe = Join-Path $env:RUNNER_TEMP 'MicrosoftEdgeWebview2Setup.exe'
-            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $exe
-            $signature = Get-AuthenticodeSignature -LiteralPath $exe
-            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'CN=Microsoft Corporation') {
-              throw 'Invalid WebView2 bootstrapper signature'
-            }
-            $installer = Start-Process -FilePath $exe -ArgumentList '/silent','/install' -Wait -PassThru -WindowStyle Hidden
-            if (-not (Get-WebViewVersion)) { throw "WebView2 install failed with exit code $($installer.ExitCode)" }
-          }
-          Write-Host "WebView2 $(Get-WebViewVersion)"
       - run: npm ci --prefix ui --ignore-scripts
       - run: npm run check --prefix ui
       - run: npm run test:unit --prefix ui
@@ -72,9 +51,3 @@ jobs:
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --locked --workspace --all-features
       - run: cargo build --locked --quiet --bins --examples
-      - name: Smoke test the desktop as a standard user
-        if: github.event_name == 'push'
-        run: ./.github/scripts/window-test.ps1 -Smoke
-      - name: Exercise every desktop scenario as a standard user
-        if: github.event_name != 'push'
-        run: ./.github/scripts/window-test.ps1

@@ -1,4 +1,4 @@
-// A named run includes the same short launch check as push CI.
+// Every local run includes the short desktop smoke check.
 // No arguments runs every desktop scenario, including newly added files.
 import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";

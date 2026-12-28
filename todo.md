@@ -2,6 +2,8 @@
 
 Read [api-design-rulebook.md](../tools-public/rulebooks/api-design-rulebook.md), [AGENTS.md](AGENTS.md), and this file. The hourly refresh reads the rulebook, `CONTINUITY.md`, and this current handoff. Work on `master`; external repositories are read-only. Keep this file current at story transitions and handoffs.
 
+**Desktop UI verification runs locally. Do not depend on the CI runner for it.** Keep required hidden desktop scenarios, portable-package verification, and configured real-model turns local. CI retains headless UI checks/unit tests, Rust checks/tests, dependency checks, and builds.
+
 ## Active story
 
 Independent chats are complete. Send a request in chat A, switch to chat B and send another without stopping A. Each chat keeps its own progress, approvals, Stop action, queued messages, and reconnect replay.
@@ -34,7 +36,7 @@ The approved delivery sequence is complete: generic Plugin API 0.16 cleanup, dis
 - Files now has a visible header control and a useful no-project state. Cancel/failure preserve the draft, and successful project selection opens the tree while retaining the old draft. UI checks/unit tests, relevant desktop gestures, visual review, and workspace checks passed.
 - Image previews passed workspace checks, UI checks/unit tests, listener byte-preservation tests, and desktop PNG/JPEG, narrow layout, error, navigation, stale-decode, and draft checks. Text/Markdown/diff regressions pass. Reads remain project-scoped and bounded to 1 MiB text or 4 MiB images, with no model call or approval.
 - Independent chats passed workspace formatting/Clippy/tests, generated-type checks, UI checks/unit tests, relevant desktop regressions, and both configured real-model consent turns. Native scenarios cover equal turn IDs, concurrent approvals, independent Stop/queues, one chat finishing while another streams, multi-chat reconnect/reload, and edits or selection changes during delayed recovery.
-- CI standard-user smoke is blocked by WebView2 starting in Windows Session 0 without an interactive desktop. Local hidden checks pass. The runner needs a signed-in user session; do not add browser/bootstrap workarounds to Assistant.
+- CI no longer installs WebView2 or launches desktop tests. The unused CI desktop wrapper was removed; local UI and portable-package verification remain intact. No runner-session workaround is needed for UI delivery.
 - The installed Codex bundle and local source are available as references. Live automation of Codex was blocked by the desktop tool. Distinguish bundle/source evidence from observed UI behavior.
 
 ## Delivery sequence

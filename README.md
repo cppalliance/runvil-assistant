@@ -705,7 +705,7 @@ Cargo builds and embeds the TypeScript UI. The executable starts its own
 loopback server and opens a Tauri window. Run `cargo build --locked --release`
 to produce `target/release/runvil-assistant.exe`. Node.js is only needed to build.
 
-For a portable build, run `.\tools\build-portable.ps1` after installing
+For a local portable build, run `.\tools\build-portable.ps1` after installing
 the UI dependencies. It creates `target/runvil-assistant-windows.zip`,
 extracts the single executable into an isolated directory, verifies that
 it uses the Windows GUI subsystem and runs every desktop scenario. Use the ZIP
@@ -741,7 +741,9 @@ Rust generates `protocol.ts`, which is excluded from this check.
 The linter checks exported function signatures. The TypeScript compiler
 checks every generated server event kind has a matching runtime decoder.
 
-Choose the desktop suites that cover the change. For example, `paste`
+Desktop UI tests run locally. Before committing a UI change, run the desktop
+suites that cover it with `ASSISTANT_TEST_HIDDEN=1`, alongside the checks
+required by [AGENTS.md](AGENTS.md). For example, `paste`
 checks long clipboard text, `files` checks on-request sharing,
 `reload` covers webview recovery between two tool reviews and during completion,
 `live-context` checks the context ring through approvals, reconnect and Stop,
@@ -790,7 +792,7 @@ finally { $env:ASSISTANT_TEST_HIDDEN = $previous }
 
 Hidden tests suppress native dialogs. Use a visible window for native
 controls such as maximize and restore in the `window` suite. Normal app
-launches and CI keep their usual behavior.
+launches keep their usual behavior.
 
 Run `npm test --prefix ui` without names for the full desktop suite.
 Use it for shared test infrastructure changes or when coverage is unclear.
@@ -798,10 +800,10 @@ Put new independent gestures in `ui/test/<name>.test.mjs` using the shared
 session in `desktop.mjs`. The runner picks these up automatically. Keep
 the smoke test small.
 
-GitHub Actions runs the Rust and UI checks and the desktop smoke test on
-each push. Pull requests, manual CI runs and the nightly run at 04:23 UTC
-exercise every desktop suite. A failure in a different feature may therefore
-surface later. Packaging also runs the full suite against the extracted ZIP.
+GitHub Actions runs headless UI type, lint and unit checks; Rust formatting,
+dependency-boundary, Clippy and test checks; and application builds. Desktop
+scenarios and real-model turns run only locally. Local portable packaging also
+runs the full desktop suite against the extracted ZIP.
 
 The desktop test uses the debug executable, disposable WebView2 profiles
 and isolated settings and draft directories. It closes and opens the app.
@@ -812,7 +814,13 @@ loopback fixture with a temporary credentials directory.
 
 ### Diagnose tool dispatch with a local model
 
-For manual troubleshooting on Windows, give the exact selector configured
+Before committing changes affecting inference, tools, consent or their
+integration, [AGENTS.md](AGENTS.md) requires two local real-model turns through
+the integrated desktop: an ordinary call and a denial or recovery. Run them
+with `ASSISTANT_TEST_HIDDEN=1` and the configured selector below. Keep the
+feature uncommitted if the model is unavailable or required verification fails.
+
+For these checks or manual troubleshooting, give the exact selector configured
 in Runvil. Use `--select` to choose it in the disposable desktop profile
 without changing the global default.
 
