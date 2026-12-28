@@ -1,60 +1,46 @@
 # Runvil Assistant working memory
 
-Read [api-design-rulebook.md](../tools-public/rulebooks/api-design-rulebook.md), [AGENTS.md](AGENTS.md), and this file. The hourly refresh reads the rulebook, `CONTINUITY.md`, and this current handoff. Work on `master`; external repositories are read-only. Keep this file current at story transitions and handoffs.
+Read [api-design-rulebook.md](../tools-public/rulebooks/api-design-rulebook.md), [rust-rulebook.md](../tools-public/rulebooks/rust-rulebook.md), [AGENTS.md](AGENTS.md), and this file. The hourly refresh reads the rulebook, `CONTINUITY.md`, and this handoff. Work on `master`; other repositories are read-only. Main owns orchestration, review, shared tracking, integration, verification, commits, pushes, and CI. Three workers own implementation and tests in detached worktrees.
 
-**Desktop UI verification runs locally. Do not depend on the CI runner for it.** Keep required hidden desktop scenarios, portable-package verification, and configured real-model turns local. CI retains headless UI checks/unit tests, Rust checks/tests, dependency checks, and builds.
+**Desktop UI verification runs locally. Do not depend on the CI runner for it.** The restricted manual native smoke is supplemental.
 
 ## Active story
 
-Assistant's public-repository runner hardening is complete. Public pull requests execute on GitHub-hosted machines. The separate GHA runner accepts only the trusted master-branch manual UI workflow through a verified server-side runner-group restriction; labels alone are not access control.
+The dependency review is complete. The user now authorizes a substantial removal-focused cleanup: replace Assistant-owned machinery with existing Runvil services wherever they cover the responsibility. Follow both linked rulebooks. Keep one journal per conversation, preserve generic plugin ownership, and remove superseded machinery rather than layering new abstractions over it.
 
-Verified: read-only default token, Actions PR approvals disabled, approval required for all external contributors, enforced full-SHA action pins, no Assistant access to the shared unrestricted runner group, and a restricted organization-level UI runner registration. Both hosted CI and the hidden native smoke passed. Manual runner diagnostics supplement required local desktop verification. The companion audit of other Runvil repositories is read-only; do not change their files or settings.
+Acceptance: simplify MCP ownership, use independent journal services for durable responsibilities, preserve exact turn/consent/cancellation semantics, run focused and combined checks plus local native/model tests, and keep all three worktrees synchronized after tested commits. Record genuine upstream gaps instead of compensating frameworks.
 
-The approved delivery sequence is complete: generic Plugin API 0.16 cleanup, discoverable Files, project image previews, then independent chats. Plugins own behavior, permission policy, and enforcement; Assistant provides generic integration and consent. The next delivery cycle starts with two substantial UI outcomes.
+### Review findings
 
-### Verified behavior
+- Direct dependency pins already match canonical upstream heads. The resolved Assistant normal graph excludes `runvil-engine` and `runvil-harness`; `runvil-engine-types` is allowed. Other repositories remain untouched. The optional terminal clone has divergent local/upstream history; do not merge or reset it.
+- Worker 1 reviewed journal contracts, recovery, Assistant handoffs, and dependencies. Worker 2 reviewed Core/SDK/plugin ownership. Worker 3 reviewed lifecycle/protocol/UI boundaries and Codex guidance. This was source review: implementation tests were inspected, not rerun.
+- `runvil-journal` is independent at the existing Core pin. `runvil-harness-journal` retains harness dependencies and is not an allowed Assistant dependency. Journal admission/facts can eventually own durable deduplication/history; live tasks, subscriptions, Stop/steering, previews, and consent remain Assistant responsibilities.
+- One journal belongs to one chat stream, meaning one agent conversation. Use per-conversation directories containing the journal and sidecars; enumerate those directories and open the known stream for history. No separate persistent index or global stream-listing API is needed. Deletion must await outstanding work and release that chat's handles. Durable integration must await recording before dispatch or releasing consent; enqueueing an Activity event is not a durability barrier. Recovery never replays an effect or reinstates grants.
+- Selected-plugin attachment now filters handles correctly. MCP owns connections/catalog freshness and configuration epochs; fresh `pack_with` selection can replace Assistant's parallel revision/cache machinery after focused verification.
+- Core exposes endpoint identity. Strengthen the private-history guard beyond ModelId using endpoint URL/dialect. Public cross-model projection remains an upstream gap.
+- Project rename/removal still checks process-wide busy state. Scope the guard to the affected project, retaining serialization with admission. Running project A must not block idle project B.
 
-- A and B run concurrently; a second active turn in the same chat still rejects. Stop, steering, decisions, drafts, and queued follow-ups affect only their exact chat and turn.
-- One socket carries keyed turn events. Reconnect/reload restores each turn independently without resubmission or re-execution, preserving the selected chat and unrelated drafts.
-- Each chat retains its latest replay until its next accepted turn or deletion. Deleting an idle chat and stopping A do not disturb B. Shutdown cleans up every task.
-- Sidebar activity and approvals reflect each chat; Files remains responsive. Disable approvals stays process-wide and memory-only.
-- Up to 64 turns can run concurrently; completed chats do not consume that capacity. Recovery keys and Stop retry markers contain no prompts, outputs, or permission choices.
+## Proposed next work
 
-### Team and next action
+1. Bounded cleanup: strengthen replay target identity, simplify MCP selection/cache ownership, and scope project busy checks. Preserve exact selection, generic consent, per-chat PluginRun lifetime, and no automatic remote retries. Verify changed URL under the same model ID, A-to-B-to-A MCP settings, changes during review, independent chats, explicit reselection, and project admission/removal races.
+2. Visible UI outcome: current-process Activity overview showing running chats, pending approvals, unread completions and failures, with navigation to the exact chat. Add only the typed status needed by this view; stop deriving general status from approval DOM nodes. No persistent history index or new manager.
+3. Visible UI outcome: small Settings panel with send-key preference and Light/Dark/System appearance, reusing preference persistence. No accounts framework or saved approval choices.
+4. Durable history is now a viable bounded follow-up using one independent journal per conversation. Verify restart discovery, interrupted/unknown outcomes without tool replay, model-history restoration, and deletion/retry with all handles released. Terminal is a later capability candidate using plugin-owned sessions and consent, with its helper packaged/tested. Do not reintroduce RAG/Bashkit without a concrete outcome. Defer duplicated event-ID cleanup until the protocol must change for a feature.
 
-- Main owns orchestration, review, shared tracking, integration, combined verification, commits, pushes, and CI triage. Workers own implementation and test authoring in detached worktrees. Keep the main checkout clean until a tested handoff is ready to land.
-- Workers delivered the hosted CI workflow, operational migration script, and restricted manual smoke workflow with independent reviews. Main integrated and verified them. The follow-up audit is split across organization applications, organization plugins, and personal Runvil repositories without repository mutations.
-- Main runs combined/native checks in the designated verification worktree before landing. Serialize native desktop runs so tests do not compete for focus.
-- Next action: report the read-only audit without changing the other repositories. Before further product implementation, re-rank the next two UI outcomes; do not start another harness expansion first.
+Next action: commit the completed review, synchronize workers, agree the journal/turn integration contract, then implement the authorized cleanup across three non-overlapping worker assignments. Activity and Settings remain the next UI pair after this requested architectural cleanup.
 
-### Evidence and verification
+## Last verified product state
 
-- Generic consent supports Allow once, Deny, and a visible process-only Disable approvals until restart. Unfamiliar-plugin tests cover multiple requests, progress, and permitted fallback after denial. No permission persistence was added.
-- Matched Core/API/plugins resolve without `runvil-engine` or `runvil-harness`. Bashkit/RAG and per-tool Host policy branches were removed; local file navigation remains.
-- Cleanup passed workspace formatting, Clippy, Rust tests, generated-type drift checks, UI checks/unit tests, and relevant hidden desktop consent, lifecycle, project, navigation, output, and MCP tests.
-- Two real desktop turns passed with `unsloth/unsloth/gemma-4-26B-A4B-it-GGUF`: an approved read returned the requested line, and a denied read withheld it. Use `ASSISTANT_TEST_HIDDEN=1` for native checks.
-- Files uses a compact icon-only header button matching the user's reference, with a Files tooltip, accessible name, and Ctrl+Alt+B shortcut. The no-project state, cancel/failure draft preservation, and tree navigation remain intact. UI checks/unit tests, local desktop gestures, and visual review passed.
-- Image previews passed workspace checks, UI checks/unit tests, listener byte-preservation tests, and desktop PNG/JPEG, narrow layout, error, navigation, stale-decode, and draft checks. Text/Markdown/diff regressions pass. Reads remain project-scoped and bounded to 1 MiB text or 4 MiB images, with no model call or approval.
-- Independent chats passed workspace formatting/Clippy/tests, generated-type checks, UI checks/unit tests, relevant desktop regressions, and both configured real-model consent turns. Native scenarios cover equal turn IDs, concurrent approvals, independent Stop/queues, one chat finishing while another streams, multi-chat reconnect/reload, and edits or selection changes during delayed recovery.
-- Regular CI does not install WebView2 or launch desktop tests. The unused CI desktop wrapper was removed; local UI and portable-package verification remain intact. The manual trusted smoke is an optional diagnostic.
-- Public CI uses GitHub-hosted Windows, pinned actions, and no persisted checkout credentials. Repository defaults are read-only with Actions PR approvals disabled; all external contributors still require approval. Full-SHA pins are enforced, and Assistant no longer has access to the shared unrestricted runner group.
-- The supplemental manual UI smoke accepts only master and no inputs, checks the standard GHA desktop session before checkout, and uses the dispatch's exact commit. Independent workflow review, YAML and PowerShell parsing passed. The native smoke passed on the migrated organization runner in its restricted group. GHA starts through an interactive, unelevated logon task; no automatic sign-in or password storage was configured, and temporary migration tokens were deleted.
-- The installed Codex bundle and local source are available as references. Live automation of Codex was blocked by the desktop tool. Distinguish bundle/source evidence from observed UI behavior.
+Completed: generic Plugin API 0.16 cleanup, discoverable Files, PNG/JPEG previews, and independent chats. Feature balance is two visible UI outcomes and one harness outcome after the prerequisite cleanup.
 
-## Delivery sequence
+- One active turn per chat, up to 64 active chats. Stop, steering, approvals, drafts, and queues address the exact chat/turn. Each chat retains its latest replay until the next accepted turn or deletion. Reconnect restores without resubmission; shutdown joins all tasks.
+- Generic Allow once/Deny and visible Disable approvals until restart work across chats. Disable remains process-wide and memory-only. Lost reviewers deny pending questions; unfamiliar-plugin tests cover multiple requests and fallback after denial.
+- Files uses the requested icon-only header control, tooltip, accessible name, shortcut, no-project flow, and right-side navigation. Text/Markdown/diff and bounded PNG/JPEG previews work without inference or approval.
+- Prior integrated features passed Rust formatting/lint/tests, generated protocol drift checks, UI checks/unit tests, relevant hidden native scenarios, and two actual model consent turns using `unsloth/unsloth/gemma-4-26B-A4B-it-GGUF`. Use `ASSISTANT_TEST_HIDDEN=1`.
+- Public CI uses hosted Windows and pinned actions. The optional standard-account GHA desktop runner is restricted server-side to the trusted master manual smoke and passed its native smoke. Repository defaults are read-only, Actions PR approvals disabled, external-contributor review required, and SHA pins enforced. The other-repository runner audit was read-only and is complete.
 
-1. Completed prerequisite: generic plugin invocation, consent, progress, and lifetime cleanup.
-2. Completed UI outcome — discoverable Files button, useful no-project state, and existing right-side project browser.
-3. Completed UI outcome — project PNG/JPEG previews alongside chat, retaining source/Markdown/diff viewers, tree navigation, and drafts.
-4. Completed harness outcome — independent active turn and replay per chat, replacing the registry-wide latest slot and global admission guard.
-5. Continue two substantial UI outcomes for each harness outcome. Track completed outcomes here at handoff.
+## Boundaries and verification
 
-Current feature balance after the architectural prerequisite is two UI outcomes and one harness outcome delivered. The next pair should improve visible window controls or workflows, using Codex as a guide and existing Runvil services.
+Plugins remain self-contained; Host integration and consent stay generic. No permission persistence. No Assistant scaffolding for upstream shortcomings: maintain [runvil-gaps.md](runvil-gaps.md) and move to unblocked features. Public budget/compaction helpers, structured STD failures, progressive discovery, and public MCP tool-name lookup remain gaps. Use Codex as a guide; never vendor or depend on it. Ignore `design/reserve/`.
 
-## Upstream gaps and deferred work
-
-Record evidence in [runvil-gaps.md](runvil-gaps.md) and move to unblocked features. Durable journal independence, granular permission tokens, and missing public discovery APIs must not expand this cleanup into replacement infrastructure. Plugin-specific scratch work is superseded by generic integration. File history persistence and GitHub sign-in remain later work.
-
-## Delivery checks
-
-Follow the proportional verification rules in `AGENTS.md`. Integrated milestones run workspace formatting/lint/tests, UI checks/unit tests, relevant desktop gestures, and dependency boundary checks. Inference/tool/consent integration also requires the two configured live-model turns. Keep implementation with incomplete required checks uncommitted. Push tested commits and track CI without waiting to start independent work. Preserve Git rules and useful in-flight work.
+Documentation-only commits need content/link and diff checks. Implementation follows proportional checks in `AGENTS.md`; inference/tools/consent changes also require both configured real-model turns. Keep incomplete implementation uncommitted, push tested units promptly, and track CI without waiting to start independent work. Never create topical branches or merge commits.
