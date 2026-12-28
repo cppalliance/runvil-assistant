@@ -6,7 +6,9 @@ Read [api-design-rulebook.md](../tools-public/rulebooks/api-design-rulebook.md),
 
 ## Active story
 
-Independent chats are complete. Send a request in chat A, switch to chat B and send another without stopping A. Each chat keeps its own progress, approvals, Stop action, queued messages, and reconnect replay.
+Harden public-repository Actions access before using the new desktop runner. Public pull requests must execute on GitHub-hosted machines. The separate GHA runner must accept only the trusted master-branch manual UI workflow through a server-side runner-group restriction; labels alone are not access control.
+
+Acceptance: read-only default token, Actions PR approvals disabled, approval required for all external contributors, pinned actions, no Assistant access to the shared unrestricted runner group, and a verified restricted UI runner registration. Manual runner diagnostics supplement required local desktop verification.
 
 The approved delivery sequence is complete: generic Plugin API 0.16 cleanup, discoverable Files, project image previews, then independent chats. Plugins own behavior, permission policy, and enforcement; Assistant provides generic integration and consent. The next delivery cycle starts with two substantial UI outcomes.
 
@@ -21,11 +23,11 @@ The approved delivery sequence is complete: generic Plugin API 0.16 cleanup, dis
 ### Team and next action
 
 - Main owns orchestration, review, shared tracking, integration, combined verification, commits, pushes, and CI triage. Workers own implementation and test authoring in detached worktrees. Keep the main checkout clean until a tested handoff is ready to land.
-- Worker 1 delivered per-chat ownership and thread tests, plus assigned desktop fixture migrations.
-- Worker 2 delivered keyed wire events, socket recovery, listener tests, and the equal-turn-ID desktop scenario.
-- Worker 3 delivered UI activity/recovery, updated docs, and integrated desktop verification. All handoffs are complete; synchronize workers to the tested commit before new assignments.
+- Worker 1 owns the headless CI workflow: GitHub-hosted routing, verified action pins, and no persisted checkout credentials. YAML parsing and independent review passed.
+- Worker 2 owns the operational GHA migration script outside the repository; main owns credentials, GitHub settings, and migration execution.
+- Worker 3 owns the manual trusted UI smoke workflow and its README instructions, with independent review of CI routing.
 - Main runs combined/native checks in the designated verification worktree before landing. Serialize native desktop runs so tests do not compete for focus.
-- Next action: re-rank the next two UI outcomes against the current app and in-scope design guides before assigning implementation. Do not start another harness expansion first.
+- Next action: land the CI and restricted manual workflow, enforce server-side access, migrate GHA, and verify the native smoke. After runner hardening, re-rank the next two UI outcomes; do not start another harness expansion first.
 
 ### Evidence and verification
 
