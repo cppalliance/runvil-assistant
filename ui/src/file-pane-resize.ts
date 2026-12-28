@@ -14,6 +14,7 @@ export function filePaneResize(panel: HTMLElement): { sync: () => void } {
   const sidebar = document.getElementById("sidebar");
   if (!sidebar) throw new Error("Missing Files resize controls");
   const root = document.documentElement;
+  const sidebarWidth = () => sidebar.getBoundingClientRect().width;
   let viewerWidth = 600;
   let treeWidth = 250;
   const stop: (() => void)[] = [];
@@ -36,6 +37,10 @@ export function filePaneResize(panel: HTMLElement): { sync: () => void } {
     handle.setAttribute("aria-valuetext", width.toString() + " pixels");
   };
   function sync() {
+    const full = panel.dataset.fullView !== undefined;
+    outer.hidden = outer.inert = full;
+    panel.style.setProperty("--files-left", sidebarWidth().toString() + "px");
+    if (full) stop[0]?.();
     if (panel.hidden || !panel.getBoundingClientRect().width) {
       stop.forEach(finish => { finish(); });
       return;
@@ -59,7 +64,7 @@ export function filePaneResize(panel: HTMLElement): { sync: () => void } {
       }
     };
     handle.onpointerdown = event => {
-      if (event.button !== 0 || !event.isPrimary || drag) return;
+      if (handle.hidden || event.button !== 0 || !event.isPrimary || drag) return;
       event.preventDefault();
       sync();
       drag = { pointer: event.pointerId, x: event.clientX, width: current(), focus: document.activeElement };
@@ -78,7 +83,7 @@ export function filePaneResize(panel: HTMLElement): { sync: () => void } {
     };
     handle.onlostpointercapture = finish;
     handle.onkeydown = event => {
-      if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (handle.hidden || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
       if (event.key === "Escape" && drag) {
         event.preventDefault();
         resize(drag.width);

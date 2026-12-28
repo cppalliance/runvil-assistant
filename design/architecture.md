@@ -119,6 +119,15 @@ Follow [the agent loop](sources/unrolling-the-codex-agent-loop.md) and extend [t
 
 The Files panel keeps its preview on the left and a live file tree on the right. Opening another file preserves tree expansion and filtering; Reveal focuses its tree entry without replacing the preview. The outer panel and inner tree divider resize locally with pointer and keyboard bounds. Sizes survive hide/reopen within the window. Existing project requests and stale-response guards remain authoritative; this layout adds no filesystem or persistence service.
 
+Full view belongs to that same viewer: it retains the DOM and split width,
+keeps the tree divider available, and disables the outer divider. Collapsing
+preserves the mode; closing resets it. Explicit chat selection reveals the
+chat through the existing operation. Quick open forwards one search action
+through the viewer and project browser to the existing tree filter. Menus,
+palette and shortcuts invoke these same owners; no second picker, search
+index, file cache or persisted layout is introduced. The commands reference
+and installed bundle's full-view controls guide these interactions.
+
 The installed Codex webview bundle provides the interaction reference: `417083.3999cadad0.js` composes preview then tree in a flex row; `262604.8fe60725b1.js` places the tree's resize handle on its left edge; `509236.1786ba97b3.js` separates closing a tab from collapsing the panel. Assistant retains its single-tab close behavior and window-local widths. It adapts reference starting widths (600 for the outer panel, 250 for the tree) to available chat/preview space. This is bundle evidence, not a claim of live interaction parity or a requirement to reproduce Codex's tab/state machinery.
 
 [Projects](sources/projects.md) determine where work runs. Codex `app-server-protocol/src/protocol/v2/thread.rs:98` accepts runtime roots and `core/src/session/turn_context.rs:338` materializes permissions against them. Assistant's [project storage](../crates/assistant-server/src/drafts.rs) currently registers one folder per project. Migrate each existing folder to the first primary root while retaining the project ID. Save membership, primary choice and revision together. Keep the thread's starting directory and checkout separate from the project's default. A primary change affects new chats. A removed root revokes future access even for older chats.

@@ -123,6 +123,19 @@ panel's left edge to resize it, or the divider beside the tree to change
 the tree width. Focus a divider and use **Left/Right**, or **Home/End**,
 to resize from the keyboard. Sizes stay with this window when Files is hidden.
 In a narrow window, Files fills the window while both panes remain available.
+Choose **Enter full view** in the preview header, or press **Ctrl+Shift+F**,
+to expand Files beside the sidebar. **Exit full view** restores the split
+width. The tree divider still works in full view. Hiding Files preserves
+the view; closing its tab resets it. Selecting a chat brings that chat back
+into view without answering or cancelling a pending approval.
+
+Press **Ctrl+P**, or choose **Search project files** from File or the command
+palette, to open Files and focus its existing filename filter. Type, press
+**Down**, then **Enter** to preview a matching file. Searching preserves
+the current preview until you activate a result. **Escape** clears a nonempty
+filter; pressing it again closes the tab. With no project, choose a folder
+first, then press **Ctrl+P** to search it.
+
 Expand a folder with **Right** or click it. Open a file with **Enter** or
 a click; the tree, expanded folders and filter remain available beside it.
 **Escape** closes the tab. Close the tab and reopen Files to refresh.

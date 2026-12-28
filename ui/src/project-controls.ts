@@ -10,7 +10,7 @@ import { rememberProject } from "./turn-recovery";
 export type ProjectEvent = Extract<ServerEvent, { kind: "projectPicked" | "projectRenamed" | "projectRemoved" }>;
 
 export type ProjectActions = {
-  select: (chat?: Chat, project?: string | null) => void;
+  select: (chat?: Chat, project?: string | null, view?: "chat" | "preserve") => void;
   pending: (thread: string) => boolean;
   transmit: (command: Command) => boolean;
   dismissReferences: () => void;
@@ -143,7 +143,7 @@ export function projectControls(
       warning.textContent = event.failed ? "Couldn’t add project. Choose another folder." : "";
       if (event.project) {
         groups.add(event.project);
-        actions.select(undefined, event.project.id);
+        actions.select(undefined, event.project.id, "preserve");
       } else actions.refresh();
     },
     disconnected() {

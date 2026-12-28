@@ -19,6 +19,7 @@ type View = {
 export function projectBrowser(panel: HTMLElement, title: HTMLElement, workspace: ProjectWorkspace, view: View): {
   active: () => string | undefined;
   control: () => HTMLElement | undefined;
+  search: () => void;
   start: (id: string, path?: string) => void;
   release: () => void;
 } {
@@ -105,6 +106,9 @@ export function projectBrowser(panel: HTMLElement, title: HTMLElement, workspace
   return {
     active: () => project,
     control,
+    search() {
+      if (project === workspace.project() && !panel.hidden && !tree.hidden) browser?.search();
+    },
     start(id: string, path?: string) {
       if (project !== id) release();
       project = id;

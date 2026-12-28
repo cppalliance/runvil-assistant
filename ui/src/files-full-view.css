@@ -1,0 +1,11 @@
+@layer chat {
+  [id="file-viewer"][data-full-view] {
+    --files-display-width: calc(100% - var(--files-left, 0px));
+    --files-layer: 2;
+  }
+
+  [id="files-full-view"] svg { inline-size: 16px; }
+
+  [id="files-full-view"][aria-pressed="true"] .expand-view,
+  [id="files-full-view"][aria-pressed="false"] .collapse-view { display: none; }
+}

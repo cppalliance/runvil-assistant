@@ -36,7 +36,10 @@ export function fileViewer(
   revealChat: () => void;
   toggle: () => boolean;
   reopen: () => void;
+  fullView: () => void;
+  search: () => void;
 } {
+  const full = panel.querySelector<HTMLButtonElement>("#files-full-view");
   const title = panel.querySelector("h2");
   const close = panel.querySelector<HTMLButtonElement>(".close");
   const source = panel.querySelector<HTMLPreElement>(".file-source");
@@ -52,7 +55,7 @@ export function fileViewer(
   const trigger = document.getElementById("toggle-panel");
   const prompt = document.querySelector<HTMLTextAreaElement>("#prompt");
   const mentions = prompt && draftMentions(prompt);
-  if (!title || !close || !source || !preview || !imagePanel || !empty || !openProject || !placeholder || !previewPane || !tree || !main || !sidebar || !trigger) throw new Error("Missing file viewer");
+  if (!full || !title || !close || !source || !preview || !imagePanel || !empty || !openProject || !placeholder || !previewPane || !tree || !main || !sidebar || !trigger) throw new Error("Missing file viewer");
   const resize = filePaneResize(panel);
   const clearLine = goToLine(panel, source, find);
   const clearView = () => {
@@ -113,7 +116,8 @@ export function fileViewer(
 
   const layout = () => {
     resize.sync();
-    main.inert = sidebar.inert = overlay.matches && !panel.hidden;
+    main.inert = !panel.hidden && (overlay.matches || panel.dataset.fullView !== undefined);
+    sidebar.inert = overlay.matches && !panel.hidden;
     if (main.inert && !panel.contains(document.activeElement)) focusFile();
   };
   overlay.addEventListener("change", layout);
@@ -124,7 +128,14 @@ export function fileViewer(
     owner?.setAttribute("aria-expanded", String(visible));
     layout();
   };
+  const setFull = (enabled: boolean) => {
+    if (enabled) panel.dataset.fullView = "";
+    else delete panel.dataset.fullView;
+    full.ariaLabel = full.title = enabled ? "Exit full view" : "Enter full view";
+    full.ariaPressed = String(enabled);
+  };
   const closeTab = (restore: boolean) => {
+    setFull(false);
     browser.release();
     showFile();
     title.textContent = "";
@@ -164,6 +175,13 @@ export function fileViewer(
     else collapse();
     return true;
   };
+  const fullView = () => {
+    const enabled = panel.hidden === true || panel.dataset.fullView === undefined;
+    if (panel.hidden) toggle();
+    setFull(enabled);
+    layout();
+  };
+  full.onclick = fullView;
   trigger.onclick = toggle;
   close.onclick = () => { closeTab(true); };
   panel.onkeydown = event => {
@@ -212,7 +230,15 @@ export function fileViewer(
   // Dropping a file, sending a draft and changing chats all detach the
   // original control. Release the viewer's copy at the same time.
   return {
-    toggle,
+    toggle, fullView,
+    search() {
+      if (panel.hidden) toggle();
+      const id = project();
+      if (id) {
+        if (browser.active() !== id) browser.start(id);
+        browser.search();
+      } else focusFile();
+    },
     reopen() {
       const current = chat();
       const history = current && closed.get(current);

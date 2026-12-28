@@ -2,6 +2,7 @@
 
 @import url("./project-tree.css");
 @import url("./file-pane-resize.css");
+@import url("./files-full-view.css");
 @import url("./mcp.css");
 @import url("./plugin-picker.css");
 @import url("./copy-turn.css");
@@ -1016,7 +1017,8 @@
   #file-viewer {
     position: fixed;
     inset: var(--titlebar) 0 0 auto;
-    width: var(--viewer-width);
+    width: var(--files-display-width, var(--viewer-width));
+    z-index: var(--files-layer, auto);
     color: var(--ink);
     background: var(--paper);
     border-block-start: 1px solid var(--edge);

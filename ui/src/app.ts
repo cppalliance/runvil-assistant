@@ -154,7 +154,7 @@ function ensureChat(): Chat {
   return chat;
 }
 
-function select(chat?: Chat, project = chat?.project ?? null): void {
+function select(chat?: Chat, project = chat?.project ?? null, view: "chat" | "preserve" = "chat"): void {
   // An open search can still contain a row deleted during reconnect.
   if (chat && !workspace.chats.includes(chat)) return;
   const { active } = workspace;
@@ -185,11 +185,11 @@ function select(chat?: Chat, project = chat?.project ?? null): void {
   remember();
   const pending = controller.current;
   const approval = pending && pending.chat === chat ? pending.view.activity.approval : undefined;
+  if (view === "chat" || approval) files.viewer.revealChat();
   if (approval) {
-    files.viewer.revealChat();
     approval.scrollIntoView({ block: "nearest" });
     approval.focus({ preventScroll: true });
-  } else prompt.focus();
+  } else if (view === "chat" || element("file-viewer", HTMLElement).hidden) prompt.focus();
 }
 
 function receive(event: Event) {

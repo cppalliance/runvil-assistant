@@ -51,7 +51,7 @@ export function projectTree(
   search: FileSearch,
   open: (path: string) => void,
   addToChat: (path: string) => void,
-): { reveal: (path: string) => Promise<void>; dispose: () => void } {
+): { search: () => void; reveal: (path: string) => Promise<void>; dispose: () => void } {
   const filter = root.querySelector("input");
   const clear = root.querySelector<HTMLButtonElement>(".file-filter button");
   if (!filter || !clear) throw new Error("Missing file filter");
@@ -275,5 +275,13 @@ export function projectTree(
     controller.abort();
     tree.remove();
   };
-  return { reveal, dispose };
+  return {
+    search() {
+      if (signal.aborted) return;
+      navigation++;
+      filter.focus();
+      filter.select();
+    },
+    reveal, dispose,
+  };
 }

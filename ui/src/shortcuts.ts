@@ -11,7 +11,7 @@ type Actions = {
   select: (chat?: Chat) => void;
   turn: () => { approval: Chat | undefined; stop: (() => void) | undefined } | undefined;
   find: Pick<ReturnType<typeof findInView>, "open" | "close" | "isOpen">;
-  viewer: Pick<ReturnType<typeof fileViewer>, "searchTarget" | "reopen" | "toggle">;
+  viewer: Pick<ReturnType<typeof fileViewer>, "searchTarget" | "reopen" | "toggle" | "fullView" | "search">;
   moveMessage: (next: boolean) => boolean;
   copyLastCode: () => Promise<void>;
   models: { recent: () => void; choose: () => void };
@@ -56,6 +56,8 @@ export function desktopShortcuts(
     { id: "search", title: "Search chats", keys: "Ctrl+K", run: search },
     { id: "find", title: "Find in current view", keys: "Ctrl+F", run: openFind },
     { id: "files", title: "Toggle Files", keys: "Ctrl+Alt+B", run: () => { viewer.toggle(); } },
+    { id: "file-search", title: "Search project files", keys: "Ctrl+P", run: viewer.search },
+    { id: "files-full", title: "Toggle Files full view", keys: "Ctrl+Shift+F", run: viewer.fullView },
     { id: "activity", title: "Activity", keys: "Ctrl+Alt+U", run: actions.activity.toggle },
     { id: "settings", title: "Settings", keys: "Ctrl+,", run: actions.settings },
     { id: "model", title: "Choose model", keys: "Ctrl+Shift+M", run: chooseModel.disabled ? undefined : actions.models.choose },
@@ -70,7 +72,7 @@ export function desktopShortcuts(
     {
       ...actions.editor,
       chatId: () => workspace.active?.id,
-      create, search, find: openFind,
+      create, search, find: openFind, searchFiles: viewer.search,
       openFolder: sidebar.openFolder,
       sidebar: sidebar.toggleSidebar,
       toggleTheme: sidebar.toggleTheme,
@@ -158,6 +160,9 @@ export function desktopShortcuts(
     if (!primary) return;
     if (event.shiftKey) {
       switch (event.code) {
+        case "KeyF":
+          once(viewer.fullView);
+          break;
         case "KeyP":
           once(commands);
           break;
@@ -186,7 +191,8 @@ export function desktopShortcuts(
     else if (event.code === "KeyF") {
       event.preventDefault();
       openFind();
-    } else if (event.code === "KeyO") once(sidebar.openFolder);
+    } else if (event.code === "KeyP") once(viewer.search);
+    else if (event.code === "KeyO") once(sidebar.openFolder);
     else if (event.code === "KeyK") {
       event.preventDefault();
       search();

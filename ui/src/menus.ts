@@ -85,6 +85,7 @@ export function desktopMenus(
     openFolder: () => void;
     create: () => void;
     search: () => void;
+    searchFiles: () => void;
     find: () => void;
     sidebar: () => void;
     toggleTheme: () => void;
@@ -98,6 +99,7 @@ export function desktopMenus(
   const sections: Section[] = [
     { label: "File", items: () => [
       { label: "New chat", keys: "Ctrl+N", run: actions.create },
+      { label: "Search project files", keys: "Ctrl+P", run: actions.searchFiles },
       { label: "Open Folder…", keys: "Ctrl+O", run: actions.openFolder },
       { label: "Settings…", keys: "Ctrl+,", run: actions.settings },
     ] },
