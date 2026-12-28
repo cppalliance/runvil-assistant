@@ -296,19 +296,21 @@ async fn session(
             continue;
         }
         if let Command::RenameProject { id, name } = next {
-            // Do not change which name identifies a project mid-approval.
-            let project = chats
-                .try_lock()
-                .ok()
-                .filter(|threads| !threads.busy())
-                .and_then(|_guard| inbox.updates.rename_project(&id, &name));
+            // Serialize the project check and mutation with turn admission.
+            let project = {
+                let threads = chats.lock().await;
+                (!threads.project_busy(&id))
+                    .then(|| inbox.updates.rename_project(&id, &name))
+                    .flatten()
+            };
             send(socket, &Event::ProjectRenamed { project }).await?;
             continue;
         }
         if let Command::RemoveProject { id } = next {
-            let removed = chats
-                .try_lock()
-                .is_ok_and(|threads| !threads.busy() && inbox.updates.remove_project(&id));
+            let removed = {
+                let threads = chats.lock().await;
+                !threads.project_busy(&id) && inbox.updates.remove_project(&id)
+            };
             send(socket, &Event::ProjectRemoved { id, removed }).await?;
             continue;
         }
@@ -566,7 +568,7 @@ mod tests {
             .unwrap();
         // No yield on this single-thread runtime until after the retry. The
         // new turn is busy, then its empty question fails without a provider.
-        assert!(chats.try_lock().unwrap().busy());
+        assert_eq!(chats.try_lock().unwrap().active().len(), 1);
         assert!(delete(&inbox.updates).await);
         let expected = {
             // A full draft save can progress even while admission is locked.
@@ -634,7 +636,7 @@ mod tests {
             Some("Project unavailable. Reopen the folder and try again.")
         );
         let threads = chats.try_lock().unwrap();
-        assert!(!threads.busy());
+        assert_eq!(threads.active(), []);
         assert!(threads.resume(&key, 0).is_none());
     }
 }

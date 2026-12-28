@@ -116,3 +116,98 @@ test("rename a local project while keeping the same folder, chats and approvals"
   assert.equal(await readFile(join(projects[0].path, "note.txt"), "utf8"), "same folder");
   await second.close(true);
 });
+
+test("a pending project approval only blocks changes to its own project", {
+  skip: process.platform !== "win32", timeout: 45000,
+}, async t => {
+  const { profile, fixture, launch } = await session(t);
+  const projects = ["Working", "Idle"].map(name => ({ id: name, name, path: toNamespacedPath(join(profile, name)) }));
+  for (const project of projects) {
+    await mkdir(project.path);
+    await writeFile(join(project.path, "note.txt"), project.name + " folder contents");
+  }
+  const state = join(profile, "state");
+  await mkdir(state);
+  await writeFile(join(state, "drafts.json"), JSON.stringify({
+    items: [{ text: "Keep idle draft", project: "Idle", model: "" }], selected: 0, projects,
+  }));
+  const desktop = await launch();
+  const { page } = desktop;
+  await page.setViewportSize({ width: 1121, height: 758 });
+  const permissions = [];
+  const decisions = [];
+  await page.routeWebSocket("**/socket", socket => {
+    const server = socket.connectToServer();
+    socket.onMessage(frame => {
+      const command = JSON.parse(frame);
+      if (command.kind === "decide") decisions.push(command);
+      server.send(frame);
+    });
+    server.onMessage(frame => {
+      const event = JSON.parse(frame);
+      if (event.kind === "turn" && event.event.kind === "permission") permissions.push(event);
+      socket.send(frame);
+    });
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Start new chat in Working" }).click();
+  await chooseModel(page);
+  fixture.requestCommands({ path: "/project/note.txt" });
+  const prompt = page.getByRole("textbox", { name: "Message" });
+  await prompt.fill("Read the working note");
+  await prompt.press("Enter");
+  const approval = page.getByRole("region", { name: "Permission requested · Read" });
+  await approval.getByText("/project/note.txt", { exact: true }).waitFor();
+  assert.equal(permissions.length, 1);
+  const original = permissions[0];
+
+  const preview = page.getByRole("dialog", { name: "Project preview" });
+  const rename = async (name, value) => {
+    await page.getByRole("button", { name: "Collapse folder " + name }).hover();
+    await preview.getByRole("button", { name, exact: true }).click();
+    const field = preview.getByRole("textbox", { name: "Project name" });
+    await field.fill(value);
+    await field.press("Enter");
+  };
+  const remove = async name => {
+    await page.getByRole("button", { name: "Collapse folder " + name }).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Remove project" }).click();
+    const dialog = page.getByRole("dialog", { name: "Remove " + name + "?" });
+    await dialog.getByRole("button", { name: "Remove", exact: true }).click();
+    return dialog;
+  };
+  await rename("Idle", "Renamed idle");
+  await page.getByRole("button", { name: "Collapse folder Renamed idle" }).waitFor();
+  const removed = await remove("Renamed idle");
+  await removed.waitFor({ state: "hidden" });
+  assert.equal(await page.getByRole("button", { name: "Collapse folder Renamed idle" }).count(), 0);
+  await page.locator("#chats").getByText("Keep idle draft", { exact: true }).waitFor();
+  assert.equal(await readFile(join(projects[1].path, "note.txt"), "utf8"), "Idle folder contents");
+
+  await rename("Working", "Unsafe timing");
+  await page.getByText(/Finish or stop.*renaming/).waitFor();
+  await page.getByRole("button", { name: "Collapse folder Working" }).waitFor();
+  const blocked = await remove("Working");
+  await blocked.getByText(/Finish or stop.*removing/).waitFor();
+  await blocked.getByRole("button", { name: "Cancel" }).click();
+  assert.equal(permissions.length, 1);
+  assert.equal(decisions.length, 0);
+  assert.equal(fixture.exchanges.length, 1);
+  await approval.getByText("/project/note.txt", { exact: true }).waitFor();
+  await approval.getByRole("button", { name: "Allow once" }).click();
+  await page.locator(".answer").getByText("Hello", { exact: true }).waitFor();
+  assert.deepEqual(decisions, [{
+    kind: "decide", key: original.key, step: original.event.step,
+    request: original.event.request, decision: "once",
+  }]);
+  assert.equal(fixture.exchanges.length, 2);
+  assert.match(JSON.stringify(fixture.exchanges[1].messages.at(-1)), /Working folder contents/);
+  assert.doesNotMatch(JSON.stringify(fixture.exchanges[1].messages.at(-1)), /Idle folder contents/);
+  fixture.finish(" checked");
+  await page.locator("article").last().locator(".answer-actions").waitFor();
+  assert.equal(await readFile(join(projects[0].path, "note.txt"), "utf8"), "Working folder contents");
+  await desktop.close(true);
+  const saved = JSON.parse(await readFile(join(state, "drafts.json"), "utf8"));
+  assert.deepEqual(saved.projects, [projects[0]]);
+  assert.ok(saved.items.some(item => item.text === "Keep idle draft" && !item.project));
+});

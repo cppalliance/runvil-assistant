@@ -48,7 +48,7 @@ function remember(): void {
 
 const list = chatList(workspace, {
   select, refresh, remember, transmit,
-  pending: thread => controller.all.some(turn => thread === undefined || turn.chat.id === thread),
+  pending: thread => controller.all.some(turn => turn.chat.id === thread),
   copyMarkdown: clipboard.markdown,
   dismissReferences() {
     files.dismissMentions();

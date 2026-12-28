@@ -6,7 +6,7 @@ Read [api-design-rulebook.md](../tools-public/rulebooks/api-design-rulebook.md),
 
 ## Active story
 
-The requested removal-focused Runvil cleanup is verified. Finish committing, pushing and synchronizing its tested handoff, then move to the next visible UI story. Keep one independent journal per conversation. Never use `runvil-engine` or `runvil-harness`, directly or transitively; `runvil-engine-types` is a separate allowed package. Do not use `runvil-harness-journal`, which retains the prohibited harness dependency.
+The requested journal/MCP cleanup and final project-scope alignment are verified. Finish landing the tested handoff and keep all three worktrees synchronized; Activity and Settings are the next visible UI pair. Keep one independent journal per conversation. Never use `runvil-engine` or `runvil-harness`, directly or transitively; `runvil-engine-types` is a separate allowed package. Do not use `runvil-harness-journal`, which retains the prohibited harness dependency.
 
 ### Delivered cleanup
 
@@ -15,6 +15,7 @@ The requested removal-focused Runvil cleanup is verified. Finish committing, pus
 - Admission reserves a durable turn identity. Invocation intent, decisions, results and model checkpoints are acknowledged only after recording. Lost acknowledgments reconcile through journal receipts. Hot history reconciliation preserves the chat's plugin resources. Cold recovery records interruption and uncertainty without replaying tools, queues or approvals.
 - Saved conversations reopen without browser recovery keys. History is inert; live turns retain their exact keys and pending questions. Stale keys cannot hide older history or clear newer recovery. Deletion releases journal readers and supports retry; failed storage initialization stops before the window opens.
 - Private model history is validated with Runvil and bound to model ID, endpoint URL and wire dialect. No provider replay data enters the UI. Approval mode and grants remain process-local and reset at launch.
+- Project rename/removal now checks only the affected project's running chats in both Rust and the UI. Removed the obsolete global busy query. Mutation remains serialized with admission; an unrelated project's approval stays intact while an idle project is renamed or removed.
 
 ### Verification and handoff
 
@@ -22,13 +23,14 @@ Combined work passed workspace tests, all-target/all-feature Clippy, formatting,
 
 The requested design refresher confirmed current ownership boundaries against `design/` without reading `design/reserve/`. Updated stale architecture descriptions, MCP freshness ownership and broken source-note links. Future search/filter proposals are explicitly subordinate to plugin ownership and broad visible UI delivery; reference inventories are not requirements to implement every feature.
 
-All three workers have frozen their handoffs. Worktree 1 supplied journal/Threads/server/protocol/startup and canonical manifests; worktree 2 supplied persistence regressions; worktree 3 supplied chat checkpoints/replay guard, UI/history/native scenarios and design/README corrections. Combined verification ran in worktree 3. Only main commits and synchronizes the reviewed files. Do not repeat successful checks unless changes or failures warrant it.
+The project-scope follow-up also passed combined Rust/Clippy/formatting, UI checks/units, relevant local desktop suites and both real-model consent turns. Its regression holds project A's original approval while renaming/removing B, verifies A remains protected and preserves both file contents and B's draft. Existing admission/removal race coverage still passes.
+
+All three workers have completed their handoffs. Worktree 1 supplied Threads/server production, worktree 2 supplied regressions, and worktree 3 supplied chat/UI/native/design changes. Main combined and verified in worktree 3 and owns commits and synchronization. Do not repeat unrelated successful checks unless changes or failures warrant it.
 
 ## Next work
 
 1. Visible Activity overview: running chats, pending approvals, unread completions and failures, with navigation to the exact chat. Derive status from existing typed lifetimes; do not add a scheduler or history index.
 2. Small Settings panel: send-key preference and Light/Dark/System appearance, reusing preference persistence. No accounts framework or saved approval choices.
-3. Project rename/removal still conservatively checks process-wide busy state. Scope that guard to the affected project when addressing those interactions, retaining serialization with admission. Running project A should not block idle project B.
 
 Feature cadence remains two substantial UI outcomes per agent-loop outcome after architectural prerequisites. Files, PNG/JPEG previews and independent chats established the prior pair; Activity and Settings are the next UI pair after this cleanup. Terminal is a later plugin-owned capability requiring helper packaging and native verification. Do not reintroduce RAG/Bashkit without a concrete user outcome.
 

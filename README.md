@@ -73,8 +73,9 @@ position. Project pins survive relaunch and leave individual chat pins alone.
 Click the project name in the preview to rename it. From the keyboard,
 focus the folder, press **Right** and then **Enter**. Press Enter again
 or click away to save. Escape cancels the edit. Choose a unique name
-of up to 1,024 UTF-8 bytes. Finish or stop the current turn first so
-that the project name on any approval stays consistent. Renaming only
+of up to 1,024 UTF-8 bytes. Finish or stop this project's running turns first so
+that the project name on any approval stays consistent. Work in other projects
+does not block renaming an idle project. Renaming only
 changes the local label. The folder and its files stay where they are.
 
 **New chat** starts outside the project. The app keeps folder paths in
@@ -171,7 +172,8 @@ Only the link in your draft goes to the model when you send the
 message. To share file contents, review the model's **Read** request.
 
 To remove a project, right-click the folder or open its **•••** menu and
-choose **Remove project**. Finish any running turn first. **Remove** moves
+choose **Remove project**. Finish this project's running turns first; work in
+other projects can continue. **Remove** moves
 unpinned chats to **Recents**, keeps pins and ends access to the folder.
 Files stay on disk. A message still waiting to start in a removed project
 is rejected before inference. Reopen the folder to send it there.

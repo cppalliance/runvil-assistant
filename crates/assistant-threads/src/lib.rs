@@ -126,10 +126,17 @@ impl Threads {
         self.approval_mode.subscribe()
     }
 
-    /// A project cannot be renamed or detached during a review or execution.
+    /// Whether this project's turns are still reviewing or executing.
+    /// Other projects and turns without a project do not block its mutation.
     #[must_use]
-    pub fn busy(&self) -> bool {
-        self.entries.values().any(Thread::busy)
+    pub fn project_busy(&self, project: &str) -> bool {
+        self.entries.values().any(|thread| {
+            thread.busy()
+                && thread
+                    .latest
+                    .as_ref()
+                    .is_some_and(|turn| turn.input.project.as_deref() == Some(project))
+        })
     }
 
     /// Start one turn and retain its input and remaining drafts for a window reload.

@@ -251,6 +251,62 @@ fn approval(step: u32) -> ApprovalKey {
 }
 
 #[tokio::test]
+async fn project_mutations_wait_only_for_that_projects_live_chats() {
+    let (mut threads, _standalone, _) = running().await;
+    for project in ["project-a", "project-b", "project-A", ""] {
+        assert!(!threads.project_busy(project));
+    }
+
+    let mut project_a = Vec::new();
+    for chat in ["first", "second"] {
+        let (tx, _) = scripted_turn(
+            &mut threads,
+            TurnInput {
+                thread: chat.into(),
+                id: "turn".into(),
+                project: Some("project-a".into()),
+                ..TurnInput::default()
+            },
+            |_| pending(),
+        )
+        .await;
+        project_a.push(tx);
+    }
+    assert!(threads.project_busy("project-a"));
+    assert!(!threads.project_busy("project-A"));
+    assert!(!threads.project_busy("project-b"));
+
+    let turn = key("first", "turn");
+    let mut first = threads.resume(&turn, 0).unwrap();
+    let decision = review(&project_a[0], 1);
+    assert!(matches!(
+        &*first.next().await.unwrap(),
+        TurnEvent::Permission { .. }
+    ));
+    assert!(threads.project_busy("project-a"));
+    assert!(!threads.project_busy("project-b"));
+    first.decide(&turn, approval(1), Decision::Deny).await;
+    assert!(!decision.await.unwrap());
+    resolved(&mut first, approval(1), false).await;
+    // Resolving a permission does not end the turn or release its project.
+    assert!(threads.project_busy("project-a"));
+    first.stop(&turn).await;
+    assert!(first.next().await.unwrap().is_terminal());
+    assert!(threads.project_busy("project-a"));
+
+    let turn = key("second", "turn");
+    let mut second = threads.resume(&turn, 0).unwrap();
+    second.stop(&turn).await;
+    assert!(second.next().await.unwrap().is_terminal());
+    assert!(!threads.project_busy("project-a"));
+    assert!(!threads.project_busy("project-b"));
+    // Completed project chats remain available, while the unrelated chat runs.
+    assert!(threads.resume(&key("first", "turn"), 0).is_some());
+    assert_eq!(threads.active(), [key("chat", "turn")]);
+    threads.shutdown().await;
+}
+
+#[tokio::test]
 async fn admission_is_per_chat_and_a_rejected_start_keeps_its_replay() {
     let mut threads = Threads::memory();
     let a = key("A", "same-id");
@@ -269,7 +325,7 @@ async fn admission_is_per_chat_and_a_rejected_start_keeps_its_replay() {
     }
     let mut first = threads.resume(&a, 0).unwrap();
     let mut second = threads.resume(&b, 0).unwrap();
-    assert!(threads.busy());
+    assert_ne!(threads.active(), []);
     assert!(start(&mut threads, key("A", "next")).await.is_err());
     assert!(threads.resume(&a, 0).is_some());
     assert!(threads.resume(&b, 0).is_some());
@@ -394,7 +450,7 @@ async fn simultaneous_chats_keep_reviews_steering_and_stop_independent() {
             &*first.next().await.unwrap(),
             TurnEvent::Stopped { .. }
         ));
-        assert!(threads.busy());
+        assert_ne!(threads.active(), []);
         assert!(threads.forget("chat").await);
         assert!(threads.resume(&a, 0).is_none());
         assert_eq!(second.status().approval, Some(approval(1)));
@@ -468,7 +524,7 @@ async fn shutting_down_or_dropping_the_registry_cleans_up_every_chat() {
             timeout(Duration::from_secs(2), threads.shutdown())
                 .await
                 .unwrap();
-            assert!(!threads.busy());
+            assert_eq!(threads.active(), []);
             assert!(threads.resume(&key("chat", "turn"), 0).is_none());
             assert!(threads.resume(&key("other", "turn"), 0).is_none());
         }
@@ -827,7 +883,7 @@ async fn losing_the_task_cannot_strand_a_window_on_an_unanswerable_review() {
     timeout(Duration::from_secs(2), tx.closed()).await.unwrap();
     assert!(decision.await.is_err());
     assert!(window.next().await.is_none());
-    assert!(!threads.busy());
+    assert_eq!(threads.active(), []);
     assert!(threads.resume(&turn, 1).is_none());
 }
 

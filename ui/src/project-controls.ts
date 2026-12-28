@@ -11,7 +11,7 @@ export type ProjectEvent = Extract<ServerEvent, { kind: "projectPicked" | "proje
 
 export type ProjectActions = {
   select: (chat?: Chat, project?: string | null) => void;
-  pending: (thread?: string) => boolean;
+  pending: (thread: string) => boolean;
   transmit: (command: Command) => boolean;
   dismissReferences: () => void;
   refresh: () => void;
@@ -39,15 +39,19 @@ export function projectControls(
   let picking = false;
   let pickerFailed = false;
 
+  function projectBusy(id: string) {
+    return workspace.chats.some(chat => chat.project === id && actions.pending(chat.id));
+  }
+
   function renameProject(id: string, name: string) {
-    const busy = actions.pending();
+    const busy = projectBusy(id);
     if (!busy && workspace.online && actions.transmit({ kind: "renameProject", id, name })) {
       warning.hidden = true;
       return;
     }
     warning.hidden = false;
     warning.textContent = busy
-      ? "Finish or stop the running request before renaming a project."
+      ? "Finish or stop this project's running request before renaming it."
       : "Reconnect to rename this project.";
   }
 
@@ -93,7 +97,7 @@ export function projectControls(
   }
 
   const removal = removalDialog(element("remove-project", HTMLDialogElement), id => {
-    if (actions.pending()) return "Finish or stop the running request before removing a project.";
+    if (projectBusy(id)) return "Finish or stop this project's running request before removing it.";
     if (!workspace.online || !actions.transmit({ kind: "removeProject", id })) return "Reconnect and try again.";
     return null;
   }, id => {
