@@ -22,7 +22,10 @@ async fn run(
 #[tokio::test]
 async fn unreviewed_reads_are_denied_and_leave_the_attachment_intact() {
     let files = Snapshot::new(vec![("note.txt".into(), "selected".into())]).unwrap();
-    let tools = ThreadPlugins::default().turn(&files, None).await.unwrap();
+    let tools = ThreadPlugins::default()
+        .turn(&files, None, None)
+        .await
+        .unwrap();
     let call = ToolCall::from_parts("read", "Read", json!({"path":"/note.txt"})).unwrap();
     assert!(tools.run(&call).await.is_err());
     assert!(
@@ -47,7 +50,7 @@ async fn temporary_reads_keep_attachments_separate_from_project_files() {
     ])
     .unwrap();
     let tools = ThreadPlugins::default()
-        .turn(&files, Some(project))
+        .turn(&files, Some(project), None)
         .await
         .unwrap();
     let read = |path: &str| ToolCall::from_parts("read", "Read", json!({"path":path})).unwrap();
@@ -84,7 +87,7 @@ async fn plugin_read_diagnostics_are_preserved_without_host_text_interpretation(
     std::fs::write(&file, bytes).unwrap();
     let project = Project::new("Sample".into(), root);
     let tools = ThreadPlugins::default()
-        .turn(&Snapshot::default(), Some(project))
+        .turn(&Snapshot::default(), Some(project), None)
         .await
         .unwrap();
     let path = "/project/large.log";
@@ -123,7 +126,7 @@ async fn a_pdf_must_fit_in_full_even_when_asking_for_one_line() {
         .unwrap();
     let project = Project::new("Sample".into(), root);
     let tools = ThreadPlugins::default()
-        .turn(&Snapshot::default(), Some(project))
+        .turn(&Snapshot::default(), Some(project), None)
         .await
         .unwrap();
     let path = "/project/large.PdF";
@@ -147,7 +150,10 @@ async fn explicit_ranges_can_fill_a_complete_scan_block() {
     let middle = "x".repeat(1024 * 1024 - "first\n\nlast".len());
     let text = format!("first\n{middle}\nlast");
     let files = Snapshot::new(vec![(".pdf".into(), text)]).unwrap();
-    let tools = ThreadPlugins::default().turn(&files, None).await.unwrap();
+    let tools = ThreadPlugins::default()
+        .turn(&files, None, None)
+        .await
+        .unwrap();
     for (id, args, expected) in [
         (
             "head",

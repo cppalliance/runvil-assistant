@@ -533,6 +533,7 @@ mod tests {
                 selected: Some(0),
                 appearance: Appearance::default(),
                 items: vec![Draft {
+                    plugins: None,
                     id: uuid::Uuid::new_v4().to_string(),
                     text: text.into(),
                     model: "one".into(),
@@ -578,6 +579,7 @@ mod tests {
             selected: Some(0),
             appearance: Appearance::default(),
             items: vec![Draft {
+                plugins: None,
                 id: uuid::Uuid::new_v4().to_string(),
                 text: "Keep me".into(),
                 model: "one".into(),
@@ -610,6 +612,7 @@ mod tests {
         let old = updates.register(path.clone()).unwrap().id;
         let live = updates.register(dir.path().join("B")).unwrap().id;
         let row = |project: &str| Draft {
+            plugins: None,
             id: uuid::Uuid::new_v4().to_string(),
             project: Some(project.to_owned()),
             text: "Original".into(),
@@ -767,6 +770,7 @@ mod tests {
                 ..Appearance::default()
             },
             items: vec![Draft {
+                plugins: None,
                 id: uuid::Uuid::new_v4().to_string(),
                 text: "latest".into(),
                 model: "local".into(),

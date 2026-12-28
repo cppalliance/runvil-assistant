@@ -1,12 +1,10 @@
 import type { Chat, Workspace } from "./chat";
-import { reportedUsage } from "./context";
+import { reportedUsage, type Usage } from "./context";
 import { resumeTurn, retryStop } from "./turn-replay";
 import { MAX_RECOVERED_CHATS } from "./protocol";
-import type { Usage } from "./context";
 import { sendTurn } from "./follow-up-sync";
-import type { Outgoing, QueuedMessage, StartResult, Submission } from "./follow-ups";
-import { displayTurn, rebuildTurn, showReply } from "./pending-turn";
-import type { Pending } from "./pending-turn";
+import { samePlugins, type Outgoing, type QueuedMessage, type StartResult, type Submission } from "./follow-ups";
+import { displayTurn, rebuildTurn, showReply, type Pending } from "./pending-turn";
 import type { Command, Draft, Hello, Recovery, ServerEvent, TurnInput, TurnKey, TurnNotification } from "./protocol";
 import { markUnread } from "./sidebar";
 import { forgetTurn, interruptedTurns, rememberStop, rememberTurn } from "./turn-recovery";
@@ -77,6 +75,7 @@ export function turnController(workspace: Workspace, host: Host): TurnController
   function steerQueued(message: QueuedMessage) {
     const pending = selected();
     if (!pending || !workspace.active || pending.chat !== workspace.active || pending.stopping || !workspace.online) return;
+    if (!samePlugins(message.plugins, pending.plugins)) return;
     const { key } = pending;
     workspace.active.queue.steer(message, (request, text) => transmit({ kind: "steer", key, request, text }));
     refresh();
@@ -100,6 +99,7 @@ export function turnController(workspace: Workspace, host: Host): TurnController
       thread: chat.id, project: chat.project, id, model, effort: chat.effort,
       mcp: fromQueue ? null : chat.mcp ?? null, instructions: fromQueue ? null : chat.instructions ?? null,
       prompt: text, quotes, files: files.map(file => file.payload),
+      plugins: message.plugins ? [...message.plugins] : null,
     };
     const result = sendTurn(input, submission, transmit);
     if (result !== "sent") return result;

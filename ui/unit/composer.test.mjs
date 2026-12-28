@@ -4,13 +4,51 @@ import { loadSource } from "./load-source.mjs";
 
 const { composerActions } = await loadSource("composer-actions.ts");
 const { draftSnapshot } = await loadSource("draft-storage.ts");
+const { FollowUps } = await loadSource("follow-ups.ts");
+const { composer } = await loadSource("composer.ts", {
+  "./element": "./plain-composer.mjs", "./queue-view": "./plain-composer.mjs",
+});
 
 function draft(id, text) {
-  return { id, text, model: "model", project: null, pinned: false, title: null, effort: null };
+  return { id, text, model: "model", project: null, pinned: false, title: null, effort: null, plugins: null };
 }
 function chat(id, text) {
   return { ...draft(id, text), hasTurns: false, queue: { editing: false, paused: "" }, quotes: [] };
 }
+
+test("retry restoration preserves newer plugin choices and retracts only its own complete draft", t => {
+  for (const name of ["HTMLButtonElement", "HTMLTemplateElement", "HTMLElement"]) {
+    const before = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { configurable: true, value: class {} });
+    t.after(() => { if (before) Object.defineProperty(globalThis, name, before); else delete globalThis[name]; });
+  }
+  const active = { ...chat("a", ""), queue: new FollowUps(), plugins: [] };
+  const prompt = { value: "" };
+  const ui = composer({ active }, prompt, {}, {});
+  const turn = { chat: active, prompt: "Submitted", quotes: [], files: [], plugins: null };
+  assert.equal(ui.restorePrompt(turn), false);
+  assert.equal(active.text, "");
+  assert.deepEqual(active.plugins, []);
+  active.plugins = null;
+  assert.equal(ui.restorePrompt(turn), true);
+  turn.retryDraft = true;
+  ui.retractRetryDraft(turn);
+  assert.equal(active.text, "");
+  assert.equal(prompt.value, "");
+  assert.equal(turn.retryDraft, undefined);
+  turn.plugins = ["tool"];
+  active.plugins = ["tool"];
+  assert.equal(ui.restorePrompt(turn), true);
+  assert.notEqual(active.plugins, turn.plugins);
+  active.plugins = [];
+  turn.retryDraft = true;
+  ui.retractRetryDraft(turn);
+  assert.equal(active.text, "Submitted");
+  assert.deepEqual(active.plugins, []);
+  active.text = "New draft";
+  assert.equal(ui.restorePrompt(turn), false);
+  assert.equal(active.text, "New draft");
+});
 
 test("draft persistence follows chat state and omits all private or already-sent input", () => {
   const first = chat("a", "One");

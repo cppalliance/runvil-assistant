@@ -179,7 +179,7 @@ impl Conversation {
         let model = settings.open().await?;
         let mut tools = self
             .plugins
-            .turn(&input.snapshot, input.project)
+            .turn(&input.snapshot, input.project, input.plugins.as_deref())
             .await?
             .for_model(model.model.model_info())
             .await?;
@@ -343,7 +343,11 @@ mod tests {
         reply: Message,
         requests: &mut Vec<Vec<Message>>,
     ) -> Result<Answer, &'static str> {
-        let tools = chat.plugins.turn(&test_snapshot(), None).await.unwrap();
+        let tools = chat
+            .plugins
+            .turn(&test_snapshot(), None, None)
+            .await
+            .unwrap();
         let question = Message::user("What can you access now?");
         let prompt = chat.prompt(target, question, None, &tools)?;
         let response =
@@ -476,7 +480,11 @@ mod tests {
             ..Conversation::default()
         };
         let previous = chat.checkpoint().unwrap();
-        let tools = chat.plugins.turn(&test_snapshot(), None).await.unwrap();
+        let tools = chat
+            .plugins
+            .turn(&test_snapshot(), None, None)
+            .await
+            .unwrap();
         let prompt = chat
             .prompt(&test_model(), Message::user("Second"), None, &tools)
             .unwrap();
@@ -506,7 +514,7 @@ mod tests {
     #[tokio::test]
     async fn an_unsaved_tool_result_cannot_start_another_model_request() {
         let tools = ThreadPlugins::default()
-            .turn(&test_snapshot(), None)
+            .turn(&test_snapshot(), None, None)
             .await
             .unwrap();
         let mut requests = Vec::new();
@@ -642,7 +650,7 @@ mod tests {
             .unwrap();
         let tools = chat
             .plugins
-            .turn(&input.snapshot, input.project)
+            .turn(&input.snapshot, input.project, input.plugins.as_deref())
             .await
             .unwrap();
         let mut requests = Vec::new();
@@ -680,7 +688,7 @@ mod tests {
             .unwrap();
         let tools = chat
             .plugins
-            .turn(&input.snapshot, input.project)
+            .turn(&input.snapshot, input.project, input.plugins.as_deref())
             .await
             .unwrap();
         let mut requests = Vec::new();
@@ -765,7 +773,7 @@ mod tests {
             let input = question.prepare().unwrap();
             let tools = chat
                 .plugins
-                .turn(&input.snapshot, input.project)
+                .turn(&input.snapshot, input.project, input.plugins.as_deref())
                 .await
                 .unwrap();
             let model = Script(
@@ -799,7 +807,11 @@ mod tests {
             history: previous.clone(),
             ..Conversation::default()
         };
-        let tools = chat.plugins.turn(&test_snapshot(), None).await.unwrap();
+        let tools = chat
+            .plugins
+            .turn(&test_snapshot(), None, None)
+            .await
+            .unwrap();
         let (tx, mut rx) = mpsc::channel(2);
         let (steer, pending) = mpsc::channel(1);
         steer
@@ -824,7 +836,11 @@ mod tests {
             history: previous.clone(),
             ..Conversation::default()
         };
-        let tools = chat.plugins.turn(&test_snapshot(), None).await.unwrap();
+        let tools = chat
+            .plugins
+            .turn(&test_snapshot(), None, None)
+            .await
+            .unwrap();
         let mut requests = Vec::new();
         // The short prompt and result fit by estimate. The provider measured
         // the entire input allowance before the tool result was appended.
@@ -861,7 +877,11 @@ mod tests {
     #[tokio::test]
     async fn rejected_steering_stays_in_the_queue_without_an_acknowledgment() {
         let mut chat = Conversation::default();
-        let tools = chat.plugins.turn(&test_snapshot(), None).await.unwrap();
+        let tools = chat
+            .plugins
+            .turn(&test_snapshot(), None, None)
+            .await
+            .unwrap();
         let mut requests = Vec::new();
         let response = InferenceResponse::text("test", "First").unwrap();
         let model = Capture(&mut requests, Script([response].into()));
@@ -890,7 +910,11 @@ mod tests {
             InferenceStopReason::Length,
         )
         .unwrap();
-        let tools = chat.plugins.turn(&test_snapshot(), None).await.unwrap();
+        let tools = chat
+            .plugins
+            .turn(&test_snapshot(), None, None)
+            .await
+            .unwrap();
         let answer = chat
             .run(
                 Message::user("First"),
@@ -905,7 +929,11 @@ mod tests {
         assert!(answer.partial);
         assert_eq!(answer.window, Some(8192));
 
-        let tools = chat.plugins.turn(&test_snapshot(), None).await.unwrap();
+        let tools = chat
+            .plugins
+            .turn(&test_snapshot(), None, None)
+            .await
+            .unwrap();
         let (tx, mut rx) = mpsc::channel(1);
         let turn = chat.run(
             Message::user("Second"),
@@ -937,7 +965,11 @@ mod tests {
     #[tokio::test]
     async fn steering_turns_a_final_reply_into_an_update_and_uses_the_last_usage() {
         let mut chat = Conversation::default();
-        let tools = chat.plugins.turn(&test_snapshot(), None).await.unwrap();
+        let tools = chat
+            .plugins
+            .turn(&test_snapshot(), None, None)
+            .await
+            .unwrap();
         let (tx, mut rx) = mpsc::channel(4);
         let (steer, pending) = mpsc::channel(2);
         steer.try_send(instruction("one", "Shorter")).unwrap();
@@ -980,7 +1012,11 @@ mod tests {
     #[tokio::test]
     async fn steering_waits_for_the_tool_reply_and_preserves_the_next_review() {
         let mut chat = Conversation::default();
-        let tools = chat.plugins.turn(&test_snapshot(), None).await.unwrap();
+        let tools = chat
+            .plugins
+            .turn(&test_snapshot(), None, None)
+            .await
+            .unwrap();
         let (tx, mut rx) = mpsc::channel(1);
         let (steer, pending) = mpsc::channel(1);
         let model = Script(
@@ -1070,7 +1106,11 @@ mod tests {
         }
 
         let mut chat = Conversation::default();
-        let tools = chat.plugins.turn(&test_snapshot(), None).await.unwrap();
+        let tools = chat
+            .plugins
+            .turn(&test_snapshot(), None, None)
+            .await
+            .unwrap();
         let (tx, mut rx) = mpsc::channel(4);
         let (steer, pending) = mpsc::channel(1);
         let turn = chat.run(
@@ -1105,7 +1145,11 @@ mod tests {
     #[tokio::test]
     async fn excess_steering_is_neither_acknowledged_nor_carried_into_another_round() {
         let mut chat = Conversation::default();
-        let tools = chat.plugins.turn(&test_snapshot(), None).await.unwrap();
+        let tools = chat
+            .plugins
+            .turn(&test_snapshot(), None, None)
+            .await
+            .unwrap();
         let (tx, mut rx) = mpsc::channel(Steering::LIMIT + 3);
         let (steer, pending) = mpsc::channel(Steering::LIMIT + 1);
         for i in 0..=Steering::LIMIT {

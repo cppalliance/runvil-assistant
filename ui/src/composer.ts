@@ -1,6 +1,6 @@
 import { element } from "./element";
 import { hasMessage, labelDraft, type Chat, type Workspace } from "./chat";
-import { fitsPrompt, type Outgoing, type QueuedMessage } from "./follow-ups";
+import { fitsPrompt, samePlugins, type Outgoing, type QueuedMessage } from "./follow-ups";
 import { queueView } from "./queue-view";
 import type { Pending } from "./pending-turn";
 import type { TurnController } from "./turn-controller";
@@ -8,7 +8,8 @@ import { submitKey, type ComposerActions } from "./composer-actions";
 import type { SendKey } from "./protocol";
 
 function composerContents(chat: Chat): Outgoing {
-  return { prompt: chat.text, files: chat.selection?.files ?? [], quotes: chat.quotes };
+  return { prompt: chat.text, files: chat.selection?.files ?? [], quotes: chat.quotes,
+    plugins: chat.plugins ? [...chat.plugins] : null };
 }
 
 type Host = {
@@ -38,6 +39,8 @@ export function composer(
       refresh: controller.refreshFollowUps, canEdit: canEditQueued, edit: editQueued,
       steer: controller.steerQueued, resume: controller.resumeQueue,
       writable: () => actions().writable,
+      steerReason: message => controller.current && !samePlugins(message.plugins, controller.current.plugins)
+        ? "Next turn only: this message uses different plugins." : "",
     },
   );
   const effortNotice = element("effort-notice", HTMLElement);
@@ -128,6 +131,7 @@ export function composer(
     chat.history.reset();
     prompt.value = chat.text = message.prompt;
     chat.quotes = message.quotes;
+    chat.plugins = message.plugins ? [...message.plugins] : null;
     if (message.files.length) chat.selection = { kind: "ready", files: message.files };
     else delete chat.selection;
     prompt.setCustomValidity("");
@@ -176,10 +180,12 @@ export function composer(
 
   function restorePrompt(turn: Pending) {
     const { chat } = turn;
-    // A pending server or instruction file belongs to the next manual send.
+    // New plugin choices, a server or an instruction file belong to the next manual send.
     // Never combine it with retry text from a different, queued turn.
-    if (chat.queue.editing || chat.text || chat.selection || chat.quotes.length || chat.mcp || chat.instructions) return false;
+    if (chat.queue.editing || chat.text || chat.selection || chat.quotes.length || chat.mcp || chat.instructions
+      || !samePlugins(chat.plugins, turn.plugins)) return false;
     chat.text = turn.prompt;
+    chat.plugins = turn.plugins ? [...turn.plugins] : null;
     chat.quotes = turn.quotes;
     if (turn.files.length) chat.selection = { kind: "ready", files: turn.files };
     if (chat === workspace.active) {

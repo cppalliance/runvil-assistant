@@ -17,6 +17,14 @@ use runvil_types::{
 };
 use serde_json::Value;
 
+static INSTALLED: LazyLock<Installation> = LazyLock::new(Installation::default);
+
+/// Metadata from the installed plugin, without connecting to a server.
+#[must_use]
+pub fn plugin_info() -> Option<runvil_host::PluginInfo> {
+    INSTALLED.info()
+}
+
 const SETTINGS: &str = "Unable to read the MCP servers in Runvil.";
 const UNAVAILABLE: &str = "Unable to connect to this MCP server. Check its settings in Runvil.";
 const INVALID: &str = "This MCP tool request cannot be reviewed.";
@@ -99,7 +107,6 @@ impl ThreadPlugins {
         server: String,
         model: &ModelDescriptor,
     ) -> Result<Client, &'static str> {
-        static INSTALLED: LazyLock<Installation> = LazyLock::new(Installation::default);
         self.open(&INSTALLED, server, model, KeyStore::open_default)
             .await
     }

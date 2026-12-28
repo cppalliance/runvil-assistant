@@ -93,6 +93,7 @@ export function queueView(
     canEdit: () => boolean;
     edit: (message: QueuedMessage) => void;
     steer: (message: QueuedMessage) => void;
+    steerReason: (message: QueuedMessage) => string;
   },
 ): (queue: FollowUps | undefined, idle: boolean, canSteer: boolean) => void {
   const { resume, refresh, writable, canEdit, edit, steer } = actions;
@@ -153,18 +154,21 @@ export function queueView(
       });
       const sync = (enabled: boolean, readOnly: boolean) => {
         const pending = queue.steering === message;
+        const reason = enabled ? actions.steerReason(message) : "";
         row.ariaBusy = pending ? "true" : null;
-        sending.hidden = !pending;
+        sending.hidden = !pending && !reason;
+        sending.textContent = pending ? "Applying…" : reason;
         send.hidden = !enabled || context.length > 0 || pending;
         grip.disabled = readOnly;
-        send.disabled = readOnly || !!queue.steering;
+        send.disabled = readOnly || !!queue.steering || !!reason;
+        send.title = reason || "Steer";
         remove.disabled = readOnly || pending;
         syncEdit(readOnly);
       };
       controls.push(sync);
       sync(canSteer, locked);
       send.onclick = () => {
-        if (!row.isConnected || !current() || send.hidden || queue.steering) return;
+        if (!row.isConnected || !current() || send.hidden || send.disabled || queue.steering) return;
         steer(message);
         editor.focus({ preventScroll: true });
       };

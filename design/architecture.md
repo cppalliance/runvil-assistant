@@ -44,8 +44,21 @@ The [current registration](../crates/assistant-plugins/src/plugins.rs) uses STD 
 
 ### Plugin lifetimes
 
+The composer plugin chooser uses names and versions from the existing local and
+MCP installations. Drafts retain the user's nullable selection; sent and queued
+inputs capture it independently. As with model/effort, only unsent chats enter
+draft storage; used chats restore their submitted choice from history. Later
+unsent changes on those chats remain window-local until the next submission.
+Absent/null selects all installed plugins,
+while an empty list suppresses all model tools and MCP discovery. Unknown names
+reject the selection without broadening it. Keep local file browsing separate.
+This configuration does not grant permission or terminate already-running work.
+Steering stays within the active turn's selection; a queued message with a
+different selection waits for a new turn. Retry restoration preserves newer
+composer choices instead of combining old content with different tools.
+
 - **Process:** register linked entries with `PluginSet::builder().with_plugin(entry::<T>).build()` and attach the set. Keep the MCP installation separate from local plugins. A process-wide installation does not imply process-wide authority.
-- **Conversation:** create a `PluginRun` with `begin_run(HostResources::new())` on the attached installation. Await `run.pack(name)` readiness and retain the ready packs with the conversation across turns, Stop and reconnect. Keep composer Glob separate from model execution. Release packs and runs when the conversation closes for good.
+- **Conversation:** create a `PluginRun` with `begin_run(HostResources::new())` on the attached installation. Await `run.pack(name)` readiness and retain ready local packs across turns with the same selection, Stop and reconnect. Use the existing `PluginSet::attach_selected` to prepare a changed local selection for a new turn; replace the current run only after preparation succeeds. Outstanding turns retain their captured packs. MCP stays conversation-owned, so changing selection gates future discovery and calls without resetting its existing connection lifetime. Keep composer Glob separate from model execution. Release packs and runs when their last conversation/turn owner drops.
 - **Turn:** select the offered tools, MCP server, VFS resources and grants afresh. The current [MCP adapter](../crates/assistant-mcp/src/plugin.rs) resolves the selected server, provides `runvil/mcp` through `HostResources::provide` and prepares it with `pack_with`. Supply resources again to the render and call contexts. Check that the exact selected server configuration is unchanged before invoking the plugin. The MCP plugin owns catalog epochs and freshness checks; do not recreate its revision machinery in the Host. A changed endpoint invalidates the old selection. Keep credentials out of local packs and public events.
 - **Operation:** resolve the offered identity to its Pack, supply the call resources and generic consent/progress callbacks, and invoke the plugin. The plugin interprets arguments, decides which actions need permission, describes those actions, and enforces the response. The Host renders the supplied action, target, and details without deriving authority from display text. Scope dispatch synchronization to its actual resource lifetime and keep registry locks out of consent waits.
 

@@ -40,6 +40,7 @@ pub struct Question {
     project: Option<crate::Project>,
     instructions: Option<(String, String)>,
     mcp_server: Option<String>,
+    plugins: Option<Vec<String>>,
     files: Vec<(String, String)>,
     on_request: HashSet<String>,
     images: Vec<String>,
@@ -51,6 +52,7 @@ pub(super) struct Prepared {
     pub snapshot: Snapshot,
     pub project: Option<crate::Project>,
     pub mcp_server: Option<String>,
+    pub plugins: Option<Vec<String>>,
 }
 
 impl Question {
@@ -63,6 +65,7 @@ impl Question {
             project: None,
             instructions: None,
             mcp_server: None,
+            plugins: None,
             files: Vec::new(),
             on_request: HashSet::new(),
             images: Vec::new(),
@@ -93,6 +96,15 @@ impl Question {
     #[must_use]
     pub fn with_mcp_server(mut self, server: String) -> Self {
         self.mcp_server = Some(server);
+        self
+    }
+
+    /// Restrict this turn to exact installed plugin names. Empty disables all
+    /// model tools, including MCP discovery. Omitting this choice enables all
+    /// installed plugins; MCP still needs an explicit server selection.
+    #[must_use]
+    pub fn with_plugins(mut self, plugins: Vec<String>) -> Self {
+        self.plugins = Some(plugins);
         self
     }
 
@@ -195,6 +207,7 @@ impl Question {
             snapshot,
             project: self.project,
             mcp_server: self.mcp_server,
+            plugins: self.plugins,
         })
     }
 }
@@ -258,10 +271,16 @@ mod tests {
     }
 
     #[test]
-    fn mcp_selection_is_turn_configuration_and_stays_out_of_prompt_and_files() {
+    fn plugin_and_server_selection_stay_out_of_prompt_and_files() {
         let question = Question::new("Look up this item".into());
         assert!(question.mcp_server.is_none());
-        let input = question.with_mcp_server("chosen".into()).prepare().unwrap();
+        assert_eq!(question.plugins, None);
+        let input = question
+            .with_plugins(vec![])
+            .with_mcp_server("chosen".into())
+            .prepare()
+            .unwrap();
+        assert_eq!(input.plugins, Some(vec![]));
         assert_eq!(input.mcp_server.as_deref(), Some("chosen"));
         assert_eq!(input.message.visible_text(), "Look up this item");
         assert_eq!(input.snapshot.files().count(), 0);

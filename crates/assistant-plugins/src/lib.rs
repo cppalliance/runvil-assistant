@@ -17,7 +17,7 @@ mod project;
 pub use assistant_mcp::servers as mcp_servers;
 pub use listing::FolderEntry;
 pub use output::Execution;
-pub use plugins::ThreadPlugins;
+pub use plugins::{ThreadPlugins, installed_plugins};
 pub use preview::Preview;
 pub use project::Project;
 fn visible(value: &str) -> bool {
@@ -173,15 +173,19 @@ pub struct Tools {
     project: Option<Project>,
     attachments: Vec<String>,
     mcp: Option<assistant_mcp::Client>,
+    mcp_run: Option<Arc<assistant_mcp::ThreadPlugins>>,
 }
 impl ThreadPlugins {
     /// Create a fresh attachment workspace while reusing this chat's packs.
     /// # Errors
-    /// Reports unavailable plugins or attachment copy failures.
+    /// Reports unknown selections, unavailable plugins or attachment copy failures.
+    /// None selects all installed plugins; an empty slice selects none.
+    /// A failed selection leaves the previous packs usable.
     pub async fn turn(
         &self,
         snapshot: &Snapshot,
         project: Option<Project>,
+        plugins: Option<&[String]>,
     ) -> Result<Tools, &'static str> {
         let vfs = VfsRef::new(MemoryBackend::new());
         let mut attachments = Vec::new();
@@ -197,7 +201,7 @@ impl ThreadPlugins {
                 .map_err(|_| "Could not copy the attachment into the workspace.")?;
             attachments.push(path);
         }
-        let run = self.run().await?;
+        let (run, mcp_enabled) = self.run(plugins).await?;
         let handlers = run.handlers.to_vec();
         let offers = handlers
             .iter()
@@ -211,11 +215,12 @@ impl ThreadPlugins {
             project,
             attachments,
             mcp: None,
+            mcp_run: mcp_enabled.then(|| Arc::clone(&self.mcp)),
         })
     }
 }
 impl Tools {
-    /// Render every installed pack's offers for the selected model.
+    /// Render every selected pack's offers for the selected model.
     /// # Errors
     /// Rejects an invalid or ambiguous catalog.
     pub async fn for_model(mut self, model: &ModelDescriptor) -> Result<Self, &'static str> {
@@ -242,7 +247,8 @@ impl Tools {
             .map_err(|_| "Plugin catalog contains conflicting tools.")?;
         Ok(self)
     }
-    /// Add the explicitly selected MCP server to this turn's catalog.
+    /// Add the explicitly selected MCP server if its plugin is enabled.
+    /// A disabled plugin skips discovery, even when a server was configured.
     /// # Errors
     /// Reports unavailable servers or conflicting tool names.
     pub async fn with_mcp_server(
@@ -250,10 +256,13 @@ impl Tools {
         server: String,
         model: &ModelDescriptor,
     ) -> Result<Self, &'static str> {
+        let Some(run) = &self.mcp_run else {
+            return Ok(self);
+        };
         if self.mcp.is_some() {
             return Err("Choose one MCP server for this turn.");
         }
-        let client = self.run.mcp.connect(server, model).await?;
+        let client = run.connect(server, model).await?;
         self.offers.extend_from_slice(client.offers());
         validate_tool_offers(&self.offers)
             .map_err(|_| "Plugin catalog contains conflicting tools.")?;

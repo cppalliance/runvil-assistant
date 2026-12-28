@@ -80,20 +80,85 @@ pub(super) async fn mention_handler() -> Result<&'static Handler, &'static str> 
     })
     .await
 }
-/// One conversation's reusable plugin packs. No plugin starts until needed.
+/// Metadata from the existing local and MCP installations. No server discovery.
+/// The first call loads installed plugin code synchronously.
+#[must_use]
+pub fn installed_plugins() -> Vec<runvil_host::PluginInfo> {
+    LOCAL
+        .plugin_set()
+        .plugins()
+        .iter()
+        .map(|plugin| plugin.info())
+        .chain(assistant_mcp::plugin_info())
+        .collect()
+}
+
+struct Selection {
+    local: Vec<String>,
+    pub mcp: bool,
+}
+impl Selection {
+    fn resolve(names: Option<&[String]>) -> Result<Self, &'static str> {
+        let installed = installed_plugins();
+        if let Some(names) = names
+            && names
+                .iter()
+                .any(|name| installed.iter().filter(|info| info.name() == name).count() != 1)
+        {
+            return Err("Selected plugin unavailable. Choose installed plugins and send again.");
+        }
+        let selected = |name: &str| names.is_none_or(|names| names.iter().any(|item| item == name));
+        Ok(Self {
+            local: LOCAL
+                .plugin_set()
+                .plugins()
+                .iter()
+                .filter(|plugin| selected(plugin.name()))
+                .map(|plugin| plugin.name().to_owned())
+                .collect(),
+            mcp: assistant_mcp::plugin_info().is_some_and(|plugin| selected(plugin.name())),
+        })
+    }
+}
+struct SelectedRun {
+    names: Vec<String>,
+    run: Arc<Run>,
+}
+/// One conversation's reusable plugin packs. Selection changes affect new turns only.
 #[derive(Default)]
 pub struct ThreadPlugins {
-    local: Arc<OnceCell<Arc<Run>>>,
+    local: Arc<Mutex<Option<SelectedRun>>>,
+    pub(super) mcp: Arc<assistant_mcp::ThreadPlugins>,
 }
 impl ThreadPlugins {
-    pub(super) async fn run(&self) -> Result<Arc<Run>, &'static str> {
-        if let Some(run) = self.local.get() {
-            return Ok(Arc::clone(run));
-        }
+    pub(super) async fn run(
+        &self,
+        names: Option<&[String]>,
+    ) -> Result<(Arc<Run>, bool), &'static str> {
         let local = Arc::clone(&self.local);
+        let names = names.map(<[String]>::to_vec);
         tokio::task::spawn_blocking(move || {
-            tokio::runtime::Handle::current()
-                .block_on(async { local.get_or_try_init(Run::begin).await.cloned() })
+            // Loading and attachment may call synchronous plugin code.
+            let selection = Selection::resolve(names.as_deref())?;
+            tokio::runtime::Handle::current().block_on(async {
+                let mut current = local.lock().await;
+                if let Some(current) = current
+                    .as_ref()
+                    .filter(|current| current.names == selection.local)
+                {
+                    return Ok((Arc::clone(&current.run), selection.mcp));
+                }
+                let attached = LOCAL
+                    .plugin_set()
+                    .attach_selected(&selection.local, &HostResources::new())
+                    .map_err(|_| UNAVAILABLE)?;
+                let run = Run::begin_at(&attached).await?;
+                *current = Some(SelectedRun {
+                    names: selection.local,
+                    run: Arc::clone(&run),
+                });
+                Ok((run, selection.mcp))
+            })
         })
         .await
         .map_err(|_| UNAVAILABLE)?
@@ -103,12 +168,8 @@ pub(super) struct Run {
     pub handlers: Arc<[Handler]>,
     pub packs: Vec<InstalledPack>,
     pub calls: Arc<Mutex<()>>,
-    pub mcp: assistant_mcp::ThreadPlugins,
 }
 impl Run {
-    async fn begin() -> Result<Arc<Self>, &'static str> {
-        Self::begin_at(&LOCAL).await
-    }
     async fn begin_at(installed: &AttachedPlugins) -> Result<Arc<Self>, &'static str> {
         let mut run = installed.begin_run(HostResources::new());
         let mut tools = Vec::new();
@@ -126,7 +187,6 @@ impl Run {
             handlers: tools.into(),
             packs,
             calls: Arc::new(Mutex::new(())),
-            mcp: assistant_mcp::ThreadPlugins::default(),
         }))
     }
 }
@@ -142,9 +202,9 @@ mod tests {
     #[tokio::test]
     async fn turns_reuse_packs_and_chat_deletion_releases_them() {
         let chat = ThreadPlugins::default();
-        let (a, b) = tokio::join!(chat.run(), chat.run());
-        let first = a.unwrap();
-        let second = b.unwrap();
+        let (a, b) = tokio::join!(chat.run(None), chat.run(None));
+        let first = a.unwrap().0;
+        let second = b.unwrap().0;
         assert!(Arc::ptr_eq(&first, &second));
         let packs = first
             .handlers
@@ -153,8 +213,8 @@ mod tests {
             .collect::<Vec<_>>();
         drop((first, second));
 
-        let other = ThreadPlugins::default().run().await.unwrap();
-        let turn = chat.turn(&Snapshot::default(), None).await.unwrap();
+        let other = ThreadPlugins::default().run(None).await.unwrap().0;
+        let turn = chat.turn(&Snapshot::default(), None, None).await.unwrap();
         for ((pack, handler), peer) in packs
             .iter()
             .zip(turn.run.handlers.iter())
@@ -166,6 +226,130 @@ mod tests {
         }
         drop((turn, chat));
         assert!(packs.iter().all(|pack| pack.upgrade().is_none()));
+    }
+
+    #[tokio::test]
+    async fn selected_packs_preserve_active_turns_and_reject_unknown_names_without_replacement() {
+        let chat = ThreadPlugins::default();
+        let files = Snapshot::new(vec![("note.txt".into(), "captured".into())]).unwrap();
+        let first = chat.turn(&files, None, None).await.unwrap();
+        let names: Vec<_> = installed_plugins()
+            .iter()
+            .map(|plugin| plugin.name().to_owned())
+            .collect();
+        let same = chat.turn(&files, None, Some(&names)).await.unwrap();
+        assert!(Arc::ptr_eq(&first.run, &same.run));
+        assert!(
+            chat.turn(&files, None, Some(&["missing-plugin".into()]))
+                .await
+                .is_err()
+        );
+        let unchanged = chat.turn(&files, None, None).await.unwrap();
+        assert!(Arc::ptr_eq(&first.run, &unchanged.run));
+        let empty = chat.turn(&files, None, Some(&[])).await.unwrap();
+        assert_eq!(empty.offers().len(), 0);
+        assert!(!Arc::ptr_eq(&first.run, &empty.run));
+        let call = runvil_types::ToolCall::from_parts(
+            "read",
+            "Read",
+            serde_json::json!({"path":"/note.txt"}),
+        )
+        .unwrap();
+        assert!(empty.run(&call).await.is_err());
+        let result = first
+            .run_with(
+                &call,
+                crate::Callbacks::new(
+                    |_| Box::pin(async { runvil_host::plugin::Approval::AllowOnce }),
+                    |_| {},
+                ),
+            )
+            .await
+            .unwrap();
+        assert_eq!(result.output, "captured");
+        let previous = Arc::downgrade(&first.run);
+        drop((first, same, unchanged));
+        assert!(previous.upgrade().is_none());
+        let restored = chat.turn(&files, None, None).await.unwrap();
+        assert_ne!(restored.offers().len(), 0);
+        assert!(!Arc::ptr_eq(
+            &empty.run,
+            &chat.turn(&files, None, Some(&[])).await.unwrap().run
+        ));
+    }
+
+    #[tokio::test]
+    async fn one_selected_plugin_uses_its_actual_metadata_and_pack_catalog() {
+        let chat = ThreadPlugins::default();
+        for plugin in LOCAL.plugin_set().plugins() {
+            let chosen = vec![plugin.name().to_owned()];
+            let turn = chat
+                .turn(&Snapshot::default(), None, Some(&chosen))
+                .await
+                .unwrap();
+            assert_eq!(turn.run.packs.len(), plugin.packs().len());
+            assert!(turn.mcp_run.is_none());
+        }
+    }
+
+    #[tokio::test]
+    async fn no_plugins_skips_mcp_and_hallucinated_calls_but_keeps_local_files() {
+        use runvil_types::{ModelDescriptor, ModelId, ToolCall};
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("note.txt"), "local preview").unwrap();
+        let project = crate::Project::new("Project".into(), dir.path().canonicalize().unwrap());
+        let model = ModelDescriptor::new(
+            ModelId::new("fixture", "model").unwrap(),
+            "Fixture",
+            None,
+            None,
+        );
+        let chat = ThreadPlugins::default();
+        let tools = chat
+            .turn(&Snapshot::default(), Some(project), Some(&[]))
+            .await
+            .unwrap()
+            .for_model(&model)
+            .await
+            .unwrap()
+            // This invalid server would fail immediately if discovery were attempted.
+            .with_mcp_server(String::new(), &model)
+            .await
+            .unwrap();
+        assert_eq!(tools.offers().len(), 0);
+        for name in ["Read", "Write", "mcp_remote"] {
+            let call = ToolCall::from_parts(
+                "invented",
+                name,
+                serde_json::json!({"path":"/project/note.txt"}),
+            )
+            .unwrap();
+            assert!(
+                tools
+                    .run_with(
+                        &call,
+                        crate::Callbacks::new(
+                            |_| panic!("disabled plugin must not request consent"),
+                            |_| panic!("disabled plugin must not run")
+                        )
+                    )
+                    .await
+                    .is_err()
+            );
+        }
+        let entries = tools
+            .project
+            .as_ref()
+            .unwrap()
+            .list_folder("/project")
+            .await
+            .unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].name, "note.txt");
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("note.txt")).unwrap(),
+            "local preview"
+        );
     }
 
     thread_local! {
@@ -260,24 +444,18 @@ mod tests {
             .with_plugin(sdk::entry::<Archive>)
             .build();
         let chat = ThreadPlugins::default();
-        assert!(
-            chat.local
-                .set(Run::begin_at(&set.attach()).await.unwrap())
-                .is_ok()
-        );
         let model = ModelDescriptor::new(
             ModelId::new("fixture", "model").unwrap(),
             "Fixture",
             None,
             None,
         );
-        let tools = chat
-            .turn(&Snapshot::default(), None)
-            .await
-            .unwrap()
-            .for_model(&model)
+        let mut tools = chat
+            .turn(&Snapshot::default(), None, Some(&[]))
             .await
             .unwrap();
+        tools.run = Run::begin_at(&set.attach()).await.unwrap();
+        let tools = tools.for_model(&model).await.unwrap();
         (tools, effects)
     }
     #[tokio::test]

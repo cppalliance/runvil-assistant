@@ -23,7 +23,7 @@ async fn run(
 async fn grep_distinguishes_a_rejected_pattern_from_a_missing_file() {
     let snapshot = Snapshot::new(vec![("log.txt".into(), "[WARN] orchard\nother".into())]).unwrap();
     let tools = ThreadPlugins::default()
-        .turn(&snapshot, None)
+        .turn(&snapshot, None, None)
         .await
         .unwrap();
     let grep = |literal| {
@@ -70,7 +70,7 @@ async fn grep_preserves_a_named_file_size_skip_and_rejects_a_bad_pattern() {
     std::fs::write(root.join("small.log"), "abc\n").unwrap();
     let project = Project::new("Sample".into(), root);
     let tools = ThreadPlugins::default()
-        .turn(&Snapshot::default(), Some(project))
+        .turn(&Snapshot::default(), Some(project), None)
         .await
         .unwrap();
     let grep = |id: &str, path: &str, pattern: &str| {

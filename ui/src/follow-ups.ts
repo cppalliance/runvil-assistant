@@ -3,11 +3,17 @@ import type { PendingMessages, QueuedText } from "./protocol";
 
 // Capture the contents of the composer at the time the user queued it.
 // The next draft can change independently, including its attachments.
-export type Outgoing = { prompt: string; files: Picked[]; quotes: string[] };
+export type Outgoing = { prompt: string; files: Picked[]; quotes: string[]; plugins: string[] | null };
 export type QueuedMessage = Outgoing & { id: string };
 export type Submission = { message: Outgoing; fromQueue: boolean; remaining: PendingMessages };
 export type StartResult = "sent" | "unavailable" | "tooLarge";
 type Start = (submission: Submission) => StartResult;
+
+export function samePlugins(a: readonly string[] | null | undefined, b: readonly string[] | null | undefined): boolean {
+  if (a == null || b == null) return a == null && b == null;
+  const names = new Set(a);
+  return names.size === new Set(b).size && b.every(name => names.has(name));
+}
 
 type Draft = Outgoing & { start: number; end: number; direction: "forward" | "backward" | "none" };
 type Edit = {
@@ -41,7 +47,7 @@ export class FollowUps {
   restore(rows: QueuedText[], steering: string | null): void {
     this.edit = undefined;
     this.reason = "";
-    this.rows = rows.map(({ id, text }) => ({ id, prompt: text, files: [], quotes: [] }));
+    this.rows = rows.map(({ id, text, plugins }) => ({ id, prompt: text, files: [], quotes: [], plugins: plugins ? [...plugins] : null }));
     this.inFlight = this.rows.find(message => message.id === steering);
     this.pause(false);
   }
@@ -53,13 +59,13 @@ export class FollowUps {
     const rows = this.edit ? this.withEdit(this.edit) : this.rows;
     return {
       text: fitsPrompt(text) ? text : "",
-      queue: rows.filter(plainText).map(({ id, prompt }) => ({ id, text: prompt })),
+      queue: rows.filter(plainText).map(({ id, prompt, plugins }) => ({ id, text: prompt, plugins: plugins ? [...plugins] : null })),
     };
   }
 
   add(message: Outgoing): boolean {
     if (this.rows.length >= 8 || this.reason || this.edit) return false;
-    this.rows = [...this.rows, { ...message, id: crypto.randomUUID() }];
+    this.rows = [...this.rows, { ...message, plugins: message.plugins ? [...message.plugins] : null, id: crypto.randomUUID() }];
     return true;
   }
 
@@ -125,7 +131,8 @@ export class FollowUps {
   private withEdit({ previous, next, original, consumed }: Edit, replacement?: Outgoing): QueuedMessage[] {
     const messages = [...this.rows];
     // Steering request IDs cannot be reused for a changed instruction.
-    const unchanged = !replacement || (plainText(original) && plainText(replacement) && replacement.prompt === original.prompt);
+    const unchanged = !replacement || (plainText(original) && plainText(replacement)
+      && replacement.prompt === original.prompt && samePlugins(original.plugins, replacement.plugins));
     if (consumed && unchanged) return messages;
     const after = previous ? messages.indexOf(previous) : -1;
     const before = next ? messages.indexOf(next) : -1;
@@ -148,10 +155,11 @@ export class FollowUps {
   // During an edit that retry is in the saved composer behind the editor.
   retractRetry(retry: Outgoing, composer: Outgoing | undefined): "keep" | "hidden" | "clear" {
     const current = this.edit?.draft ?? composer;
-    if (!current || current.prompt !== retry.prompt || current.quotes !== retry.quotes) return "keep";
+    if (!current || current.prompt !== retry.prompt || current.quotes !== retry.quotes
+      || !samePlugins(current.plugins, retry.plugins)) return "keep";
     if (retry.files.length ? current.files !== retry.files : current.files.length > 0) return "keep";
     if (!this.edit) return "clear";
-    this.edit.draft = { prompt: "", files: [], quotes: [], start: 0, end: 0, direction: "none" };
+    this.edit.draft = { prompt: "", files: [], quotes: [], plugins: current.plugins, start: 0, end: 0, direction: "none" };
     return "hidden";
   }
 

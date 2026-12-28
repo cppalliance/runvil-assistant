@@ -19,6 +19,7 @@ fn key(thread: &str, id: &str) -> TurnKey {
 
 fn queued(id: &str, text: &str) -> QueuedText {
     QueuedText {
+        plugins: None,
         id: id.into(),
         text: text.into(),
     }
@@ -1206,5 +1207,88 @@ async fn a_socket_writer_does_not_keep_a_deleted_turn_or_follow_a_reused_key() {
     let next = start(&mut threads, turn.clone()).await.unwrap();
     old.remember(&turn, "stale edit".into(), None);
     assert_eq!(next.restore().follow_up, "");
+    threads.shutdown().await;
+}
+
+#[tokio::test]
+async fn queued_plugin_choice_survives_recovery_and_cannot_steer_another_selection() {
+    let (mut threads, _activity, mut instructions) = running().await;
+    let turn = key("chat", "turn");
+    let window = threads.resume(&turn, 0).unwrap();
+    let mut different = queued("next", "Without tools");
+    different.plugins = Some(vec![]);
+    window
+        .follow_up_writer()
+        .remember(&turn, "draft".into(), Some(vec![different.clone()]));
+    assert!(
+        window
+            .steer(&turn, different.id.clone(), different.text.clone())
+            .await
+            .is_err()
+    );
+    assert!(instructions.try_recv().is_err());
+    drop(window);
+    let restored = threads.resume(&turn, 0).unwrap();
+    assert_eq!(restored.restore().queue, vec![different]);
+    let same = queued("same", "Current tools");
+    restored
+        .follow_up_writer()
+        .remember(&turn, "draft".into(), Some(vec![same.clone()]));
+    restored
+        .steer(&turn, same.id.clone(), same.text.clone())
+        .await
+        .unwrap();
+    assert_eq!(instructions.recv().await.unwrap().text, same.text);
+    assert_eq!(restored.restore().steering.as_deref(), Some("same"));
+    threads.shutdown().await;
+}
+
+#[tokio::test]
+async fn steering_selection_ignores_order_and_duplicates_but_recovers_the_exact_queued_row() {
+    let mut threads = Threads::memory();
+    let (_, mut instructions) = scripted_turn(
+        &mut threads,
+        TurnInput {
+            thread: "chat".into(),
+            id: "turn".into(),
+            plugins: Some(vec!["one".into(), "two".into()]),
+            ..TurnInput::default()
+        },
+        |_| pending(),
+    )
+    .await;
+    let turn = key("chat", "turn");
+    let window = threads.resume(&turn, 0).unwrap();
+    let mut equivalent = queued("same", "Current selection");
+    equivalent.plugins = Some(vec!["two".into(), "one".into(), "two".into()]);
+    window
+        .follow_up_writer()
+        .remember(&turn, String::new(), Some(vec![equivalent.clone()]));
+    window
+        .steer(&turn, equivalent.id.clone(), equivalent.text.clone())
+        .await
+        .unwrap();
+    assert_eq!(instructions.recv().await.unwrap().text, equivalent.text);
+    drop(window);
+    let restored = threads.resume(&turn, 0).unwrap();
+    assert_eq!(restored.restore().steering.as_deref(), Some("same"));
+    assert_eq!(restored.restore().queue, vec![equivalent]);
+    assert_eq!(
+        restored.restore().input.plugins,
+        Some(vec!["one".into(), "two".into()])
+    );
+    let mut different = queued("different", "Only one");
+    different.plugins = Some(vec!["one".into()]);
+    restored
+        .follow_up_writer()
+        .remember(&turn, String::new(), Some(vec![different.clone()]));
+    assert!(
+        restored
+            .steer(&turn, different.id.clone(), different.text.clone())
+            .await
+            .is_err()
+    );
+    assert!(instructions.try_recv().is_err());
+    assert_eq!(restored.restore().queue, vec![different]);
     threads.shutdown().await;
 }

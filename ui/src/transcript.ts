@@ -39,7 +39,7 @@ export function turn(
   };
 }
 
-function userMessage({ prompt, files, quotes }: Outgoing, inProject: boolean, instructions?: Instructions | null) {
+function userMessage({ prompt, files, quotes }: Pick<Outgoing, "prompt" | "files" | "quotes">, inProject: boolean, instructions?: Instructions | null) {
   const question = document.createElement("p");
   question.className = "question";
   if (instructions) {

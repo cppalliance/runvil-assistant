@@ -88,6 +88,15 @@ async fn ready(
     })
     .await
     .unwrap_or_default();
+    let plugins = tokio::task::spawn_blocking(assistant_chat::installed_plugins)
+        .await
+        .ok()?
+        .into_iter()
+        .map(|plugin| assistant_protocol::InstalledPlugin {
+            name: plugin.name().to_owned(),
+            version: plugin.version().to_owned(),
+        })
+        .collect();
     let (drafts, projects) = updates.initial();
     let unsaved = *updates.failure.borrow_and_update();
     let approvals_disabled = *approval_mode.borrow_and_update();
@@ -98,6 +107,7 @@ async fn ready(
             approvals_disabled,
             models,
             providers,
+            plugins,
             drafts,
             projects,
             unsaved,
@@ -135,6 +145,9 @@ async fn admit(
         .catalog
         .settings(input.model.clone(), input.effort.clone());
     let mut question = Question::new(input.prompt.clone());
+    if let Some(plugins) = &input.plugins {
+        question = question.with_plugins(plugins.clone());
+    }
     if let Some(file) = &input.instructions {
         question = question.with_project_instructions(file.path.clone(), file.text.clone());
     }
@@ -482,6 +495,24 @@ mod tests {
     use super::*;
     use crate::drafts::{self, Storage};
     use std::task::{Context, Waker};
+
+    #[test]
+    fn legacy_inputs_default_to_all_plugins_but_empty_selection_remains_empty() {
+        use assistant_protocol::{Draft, QueuedText};
+        let mut value =
+            serde_json::json!({"thread":"chat","id":"turn","model":"model","prompt":"hello"});
+        let legacy: TurnInput = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(legacy.plugins, None);
+        value["plugins"] = serde_json::json!([]);
+        let disabled: TurnInput = serde_json::from_value(value).unwrap();
+        assert_eq!(disabled.plugins, Some(vec![]));
+        let draft: Draft =
+            serde_json::from_value(serde_json::json!({"text":"draft","model":"model"})).unwrap();
+        assert_eq!(draft.plugins, None);
+        let queued: QueuedText =
+            serde_json::from_value(serde_json::json!({"id":"row","text":"next"})).unwrap();
+        assert_eq!(queued.plugins, None);
+    }
 
     #[test]
     fn queued_submissions_keep_recovery_data_out_of_the_input() {

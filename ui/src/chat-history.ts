@@ -3,6 +3,7 @@ import type { Chat, Workspace } from "./chat";
 import { displayTurn, showReply } from "./pending-turn";
 import type { Draft, HistoricalTurn } from "./protocol";
 import { selectedChat } from "./turn-recovery";
+import { samePlugins } from "./follow-ups";
 
 // Cold history is display only. It must never enter the active-turn controller,
 // restore a queue, expose a decision callback, or resubmit an old attachment.
@@ -13,7 +14,7 @@ export function chatHistory(
   let complete = false;
   let error: string | undefined;
   const shown = new Set<string>();
-  const choices = new Map<string, Pick<Chat, "model" | "effort">>();
+  const choices = new Map<string, Pick<Chat, "model" | "effort" | "plugins">>();
   return {
     get complete() { return complete; },
     get error() { return error; },
@@ -24,16 +25,17 @@ export function chatHistory(
       const existing = workspace.chats.find(chat => chat.id === input.thread);
       const chat = existing ?? add({
         id: input.thread, project: input.project, text: input.prompt,
-        model: input.model, effort: input.effort, title: null, pinned: false,
+        model: input.model, effort: input.effort, plugins: input.plugins, title: null, pinned: false,
       });
       if (!existing) chat.text = "";
       const previous = choices.get(chat.id);
-      const unchanged = !existing || (previous?.model === chat.model && previous.effort === chat.effort);
-      const choice = unchanged ? { model: input.model, effort: input.effort }
-        : { model: chat.model, effort: chat.effort };
+      const unchanged = !existing || (previous?.model === chat.model && previous.effort === chat.effort
+        && samePlugins(previous.plugins, chat.plugins));
+      const choice = unchanged ? { model: input.model, effort: input.effort, plugins: input.plugins }
+        : { model: chat.model, effort: chat.effort, plugins: chat.plugins };
       if (unchanged) choices.set(chat.id, choice);
       else choices.delete(chat.id);
-      const message = { prompt: input.prompt, quotes: input.quotes, files: input.files.map(restoredFile) };
+      const message = { prompt: input.prompt, quotes: input.quotes, files: input.files.map(restoredFile), plugins: input.plugins };
       const pending = displayTurn(chat, message, input, { text: "", queue: [] }, {
         input, followUp: "", queue: [], steering: null, elapsedMs,
       });

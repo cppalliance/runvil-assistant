@@ -44,6 +44,7 @@ const schema = z.discriminatedUnion("kind", [
     unsaved: z.boolean(),
     approvalsDisabled: z.boolean(),
     providers: z.array(z.string()),
+    plugins: z.array(z.object({ name: z.string(), version: z.string() })).default([]),
     models: z.record(z.string(), z.string()),
     drafts: z.object({
       appearance: z.object({
@@ -54,6 +55,7 @@ const schema = z.discriminatedUnion("kind", [
       items: z.array(z.object({
         id: z.uuid(), project: z.string().nullable(), pinned: z.boolean(), text: z.string(),
         model: z.string(), title: z.string().nullable(), effort: z.string().nullable(),
+        plugins: z.array(z.string()).nullable().default(null),
       })),
       selected: z.int().nonnegative().nullable(),
     }).nullable(),

@@ -1,0 +1,58 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { loadSource } from "./load-source.mjs";
+
+const { FollowUps, samePlugins } = await loadSource("follow-ups.ts");
+const { FollowUpSync } = await loadSource("follow-up-sync.ts");
+const { message } = await loadSource("socket-events.ts");
+const input = plugins => ({ prompt: "Read later", files: [], quotes: [], plugins });
+
+test("queued input captures plugins independently of later edits and keeps them through reload", () => {
+  const queue = new FollowUps();
+  const selection = ["installed-plugin"];
+  queue.add(input(selection));
+  selection.push("later-plugin");
+  assert.deepEqual(queue.messages[0].plugins, ["installed-plugin"]);
+  const saved = queue.snapshot("Keep draft");
+  const restored = new FollowUps();
+  restored.restore(saved.queue, null);
+  let sent;
+  restored.advance("Changed draft", true, submission => { sent = submission; return "sent"; });
+  assert.deepEqual(sent.message.plugins, ["installed-plugin"]);
+  assert.equal(sent.message.prompt, "Read later");
+  assert.equal(restored.messages.length, 0);
+});
+
+test("plugin-only queue edits get a new identity and selection changes are sent to recovery", () => {
+  const queue = new FollowUps();
+  queue.add(input(null));
+  const original = queue.messages[0];
+  const draft = { ...input(["draft-plugin"]), start: 1, end: 4, direction: "forward" };
+  queue.beginEdit(original, draft);
+  assert.equal(queue.finishEdit(true, input([])), draft);
+  assert.notEqual(queue.messages[0].id, original.id);
+  assert.deepEqual(queue.messages[0].plugins, []);
+  const key = { thread: "chat", id: "turn" };
+  const initial = { text: "", queue: [{ id: "row", text: "Same", plugins: null }] };
+  const sync = new FollowUpSync(key, initial), commands = [];
+  sync.remember({ ...initial, queue: [{ ...initial.queue[0], plugins: [] }] }, command => { commands.push(command); return true; });
+  assert.deepEqual(commands[0].queue[0].plugins, []);
+  assert.equal(samePlugins(undefined, null), true);
+  assert.equal(samePlugins(null, []), false);
+  assert.equal(samePlugins(null, ["installed-plugin"]), false);
+  assert.equal(samePlugins(["a", "b"], ["b", "a"]), true);
+  assert.equal(samePlugins(["a", "a"], ["a", "b"]), false);
+  assert.equal(samePlugins(["a", "a"], ["a"]), true);
+});
+
+test("legacy draft choices default to all while explicit none and unavailable names survive decoding", () => {
+  const draft = { id: crypto.randomUUID(), text: "Keep", model: "test", title: null,
+    effort: null, project: null, pinned: false };
+  const ready = { kind: "ready", active: [], projects: [], unsaved: false, approvalsDisabled: false,
+    providers: [], models: {}, plugins: [{ name: "installed-plugin", version: "1" }],
+    drafts: { appearance: { light: false, hidePinned: false, hideProjects: false, pinnedProjects: [] },
+      selected: 0, items: [draft, { ...draft, plugins: [] }, { ...draft, plugins: ["missing-plugin"] }] } };
+  const parsed = message.parse(ready);
+  assert.deepEqual(parsed.drafts.items.map(item => item.plugins), [null, [], ["missing-plugin"]]);
+  assert.deepEqual(parsed.plugins, [{ name: "installed-plugin", version: "1" }]);
+});

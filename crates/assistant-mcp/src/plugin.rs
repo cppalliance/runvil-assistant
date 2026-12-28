@@ -73,6 +73,16 @@ pub(super) struct Installation {
     attached: AttachedPlugins,
 }
 
+impl Installation {
+    pub(super) fn info(&self) -> Option<runvil_host::PluginInfo> {
+        self.attached
+            .plugin_set()
+            .plugins()
+            .first()
+            .map(|plugin| plugin.info())
+    }
+}
+
 impl Default for Installation {
     fn default() -> Self {
         let (set, _) = PluginSet::builder()

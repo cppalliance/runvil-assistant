@@ -66,6 +66,17 @@ pub struct Reply {
     pub window: Option<u32>,
 }
 
+/// Actual metadata of an installed Runvil plugin, without server discovery.
+#[derive(Clone, Deserialize, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub struct InstalledPlugin {
+    /// Exact identity used in plugin selection.
+    pub name: String,
+    /// Version reported by the installed plugin.
+    pub version: String,
+}
+
 /// Unsent text and its composer settings.
 #[derive(Clone, Deserialize, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -82,6 +93,9 @@ pub struct Draft {
     pub title: Option<String>,
     /// Requested reasoning level.
     pub effort: Option<String>,
+    /// Exact installed plugin names. None enables all; an empty list enables none.
+    #[serde(default)]
+    pub plugins: Option<Vec<String>>,
     /// Registered project identifier, if any.
     pub project: Option<String>,
     #[serde(default)]
@@ -232,6 +246,9 @@ pub struct TurnInput {
     pub model: String,
     /// Requested reasoning level.
     pub effort: Option<String>,
+    /// Exact installed plugin names. None enables all; an empty list enables none.
+    #[serde(default)]
+    pub plugins: Option<Vec<String>>,
     /// Enabled Runvil MCP server chosen explicitly for this turn.
     pub mcp: Option<String>,
     /// Explicit context for this turn only.
@@ -255,6 +272,9 @@ pub struct QueuedText {
     pub id: String,
     /// Committed message without attachments or quoted passages.
     pub text: String,
+    /// Selection captured when this message was queued, not when it starts.
+    #[serde(default)]
+    pub plugins: Option<Vec<String>>,
 }
 
 /// Unsent text that stays with the window, separate from the model request.
@@ -555,6 +575,8 @@ pub enum ServerEvent {
         drafts: Option<Drafts>,
         /// Whether the latest save failed.
         unsaved: bool,
+        /// Actual installed plugin identities, without connecting MCP servers.
+        plugins: Vec<InstalledPlugin>,
         /// Configured Runvil providers.
         providers: Vec<String>,
         /// Model settings reported for this request.
@@ -808,6 +830,7 @@ mod tests {
             Theme::decl(),
             SendKey::decl(),
             Appearance::decl(),
+            InstalledPlugin::decl(),
             Draft::decl(),
             Drafts::decl(),
             Attachment::decl(),

@@ -304,6 +304,7 @@ mod tests {
             .turn(
                 &Snapshot::new(vec![("note".into(), "private result".into())]).unwrap(),
                 None,
+                None,
             )
             .await
             .unwrap();
@@ -364,7 +365,7 @@ mod tests {
     async fn invocation_waits_for_durable_intent_and_stops_if_it_cannot_be_saved() {
         use assistant_plugins::{Snapshot, ThreadPlugins};
         let tools = ThreadPlugins::default()
-            .turn(&Snapshot::new(Vec::new()).unwrap(), None)
+            .turn(&Snapshot::new(Vec::new()).unwrap(), None, None)
             .await
             .unwrap();
         let call = ToolCall::from_parts("id", "Read", serde_json::json!({"path":"/note"})).unwrap();

@@ -27,7 +27,7 @@ fn project() -> (tempfile::TempDir, Project) {
 async fn tools() -> (tempfile::TempDir, Tools) {
     let (dir, project) = project();
     let tools = ThreadPlugins::default()
-        .turn(&Snapshot::default(), Some(project))
+        .turn(&Snapshot::default(), Some(project), None)
         .await
         .unwrap();
     (dir, tools)
@@ -91,7 +91,7 @@ async fn blank_components_stay_hidden_even_when_requested_by_exact_path() {
     }
 
     let tools = ThreadPlugins::default()
-        .turn(&Snapshot::default(), Some(project))
+        .turn(&Snapshot::default(), Some(project), None)
         .await
         .unwrap();
     let call = |name, args| ToolCall::from_parts("file", name, args).unwrap();

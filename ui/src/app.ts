@@ -63,7 +63,7 @@ const history = chatHistory(workspace, list.add, select);
 const models = modelControls(workspace, prompt, {
   ensureChat, transmit, refresh, remember, available: () => actions().canChoose,
 });
-const files = composerFiles(workspace, prompt, transcript, find, { actions, ensureChat, transmit, refresh });
+const files = composerFiles(workspace, prompt, transcript, find, { actions, ensureChat, transmit, refresh, remember });
 const controller = turnController(workspace, {
   transmit, refresh, transcript, messages, prompt,
   addChat: draft => workspace.chats.find(chat => chat.id === draft.id) ?? list.add(draft),
@@ -200,6 +200,7 @@ function receive(event: Event) {
     models.configure(event);
     list.reconcile(event.projects);
     list.reconnect();
+    files.configure(event.plugins);
     drafts.restore(event.drafts, event.unsaved);
     controller.ready(event.active);
     refresh();

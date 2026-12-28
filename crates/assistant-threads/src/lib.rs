@@ -88,6 +88,7 @@ enum Control {
     },
     Steer {
         input: Steering,
+        plugins: Option<Vec<String>>,
         admitted: oneshot::Sender<Result<(), &'static str>>,
     },
 }
@@ -537,10 +538,34 @@ impl Subscription {
             return Err(TURN_ENDED);
         }
         validate_message(&request, &text)?;
+        // Steering belongs to the current turn's captured tools. A queued
+        // message with another selection must remain for its own next turn.
+        let plugins = if let Some(row) = self
+            .follow_up
+            .borrow()
+            .queue
+            .iter()
+            .find(|row| row.id == request)
+        {
+            let same = match (&row.plugins, &self.input.plugins) {
+                (None, None) => true,
+                (Some(a), Some(b)) => {
+                    a.iter().all(|name| b.contains(name)) && b.iter().all(|name| a.contains(name))
+                }
+                _ => false,
+            };
+            if !same {
+                return Err("This queued message has different plugins. Send it as the next turn.");
+            }
+            row.plugins.clone()
+        } else {
+            self.input.plugins.clone()
+        };
         let (admitted, result) = oneshot::channel();
         self.control
             .send(Control::Steer {
                 input: Steering { request, text },
+                plugins,
                 admitted,
             })
             .await
@@ -568,6 +593,7 @@ fn enqueue(
     steering: &mpsc::Sender<Steering>,
     submitted: &mut HashSet<String>,
     input: Steering,
+    plugins: Option<Vec<String>>,
     publish: &watch::Sender<Timeline>,
 ) -> Result<(), &'static str> {
     if submitted.len() >= Steering::LIMIT {
@@ -581,6 +607,7 @@ fn enqueue(
     // request independently until the next admission or terminal event.
     publish.send_modify(|state| {
         state.steering = Some(QueuedText {
+            plugins,
             id: input.request.clone(),
             text: input.text.clone(),
         });
@@ -618,8 +645,8 @@ async fn run_turn(
                 biased;
                 control = commands.recv() => match control {
                     None | Some(Control::Stop) => break None,
-                    Some(Control::Steer { input, admitted }) => {
-                        let _ = admitted.send(enqueue(&steering, &mut submitted, input, &publish));
+                    Some(Control::Steer { input, plugins, admitted }) => {
+                        let _ = admitted.send(enqueue(&steering, &mut submitted, input, plugins, &publish));
                     }
                     Some(Control::Decide { key, decision }) => {
                         if let Err(error) = reviews.decide(&id, key, decision, &publish, &approval_mode, &mut recording).await { break Some(Err(error)); }

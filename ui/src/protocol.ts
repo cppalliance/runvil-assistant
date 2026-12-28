@@ -124,6 +124,15 @@ hideProjects: boolean,
  * Project identifiers in sidebar order.
  */
 pinnedProjects: Array<string>, };
+export type InstalledPlugin = {
+/**
+ * Exact identity used in plugin selection.
+ */
+name: string,
+/**
+ * Version reported by the installed plugin.
+ */
+version: string, };
 export type Draft = {
 /**
  * Chat identity. Old saved drafts are assigned one at load.
@@ -145,6 +154,10 @@ title: string | null,
  * Requested reasoning level.
  */
 effort: string | null,
+/**
+ * Exact installed plugin names. None enables all; an empty list enables none.
+ */
+plugins: Array<string> | null,
 /**
  * Registered project identifier, if any.
  */
@@ -218,6 +231,10 @@ model: string,
  */
 effort: string | null,
 /**
+ * Exact installed plugin names. None enables all; an empty list enables none.
+ */
+plugins: Array<string> | null,
+/**
  * Enabled Runvil MCP server chosen explicitly for this turn.
  */
 mcp: string | null,
@@ -245,7 +262,11 @@ id: string,
 /**
  * Committed message without attachments or quoted passages.
  */
-text: string, };
+text: string,
+/**
+ * Selection captured when this message was queued, not when it starts.
+ */
+plugins: Array<string> | null, };
 export type PendingMessages = {
 /**
  * Unsent composer text.
@@ -539,6 +560,10 @@ drafts: Drafts | null,
  * Whether the latest save failed.
  */
 unsaved: boolean,
+/**
+ * Actual installed plugin identities, without connecting MCP servers.
+ */
+plugins: Array<InstalledPlugin>,
 /**
  * Configured Runvil providers.
  */

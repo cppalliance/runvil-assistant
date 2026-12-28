@@ -8,7 +8,7 @@ const resume = { id: key.id, through: 1, approval: null, steering: null };
 const ready = {
   active: [],
   kind: "ready", approvalsDisabled: false, projects: [], unsaved: false,
-  providers: [], models: {}, drafts: null,
+  providers: [], plugins: [], models: {}, drafts: null,
 };
 
 function session(t, jitter = [], history = false) {

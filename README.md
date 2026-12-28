@@ -685,6 +685,26 @@ The same check runs before a follow-up with tool results or steering.
 If it fails, check the activity before retrying. Tools may already
 have run. Unsent steering stays in the paused queue.
 
+## Choose plugins for a chat
+
+Click **Plugins** beside the composer to choose the installed plugins offered
+to the model. **All installed** is the default; **None** disables model tools,
+including MCP discovery. An MCP plugin still needs a server selected through
+the existing MCP control. Files browsing and previews remain available.
+
+Saved unsent drafts retain their choice across restart. Submitted turns restore
+their captured choice from history; a later unsent change on an already-used
+chat stays in this window until the next send, like its model choice.
+Each sent or queued message captures its choice; changing it leaves running
+work and pending approvals intact.
+A queued message with a different choice waits for its own turn instead of
+being steered into the current one. Editing that queued message shows its
+captured choice and restores the previous draft when the edit ends.
+
+If a saved plugin is no longer installed, the chooser shows it so you can
+uncheck it or explicitly choose All installed. Selecting plugins does not
+approve their actions; the approval controls below still apply.
+
 ## Inspect a tool call
 
 Plugins provide their own tool descriptions and permission requests. When a
@@ -724,8 +744,13 @@ local application interactions independent of a model tool call.
 ## Plugin lifetime
 
 Runvil Host owns plugin installations and attachments. Each conversation keeps
-its reusable packs across turns, Stop, and reconnect. Runvil retains each pack’s underlying execution scope. Each turn
-supplies its selected workspace resources and tool offers. Individual calls
+its reusable local packs across turns with the same plugin selection, Stop,
+and reconnect. A successful selection change prepares the next turn's packs;
+existing turns retain their captured resources. A failed selection leaves the
+previous packs usable. MCP resources remain conversation-owned; deselecting
+that plugin suppresses new discovery, offers and calls, without promising to
+terminate an existing connection. Runvil retains each pack's underlying
+execution scope. Each turn supplies workspace resources and tool offers. Individual calls
 borrow their resources and generic consent/progress callbacks. Dropping the
 last live reference releases the underlying plugin resources.
 

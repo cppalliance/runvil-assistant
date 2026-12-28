@@ -98,10 +98,11 @@ export const restoredTurn = z.object({
   input: key.extend({
     project: z.string().nullable(), model: z.string(), effort: z.string().nullable(),
     mcp: z.string().nullable(), instructions: z.object({ path: z.string(), text: z.string() }).nullable(),
+    plugins: z.array(z.string()).nullable().default(null),
     prompt: z.string(), quotes: z.array(z.string()), files: z.array(attachment),
   }),
   followUp: z.string(),
-  queue: z.array(z.object({ id: z.string(), text: z.string() })).max(8),
+  queue: z.array(z.object({ id: z.string(), text: z.string(), plugins: z.array(z.string()).nullable().default(null) })).max(8),
   steering: z.string().nullable(),
   elapsedMs: z.uint32(),
 }) satisfies z.ZodType<RestoredTurn>;

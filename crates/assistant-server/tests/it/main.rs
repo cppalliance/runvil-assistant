@@ -3,6 +3,7 @@
 mod images;
 mod independent;
 mod persistence;
+mod plugins;
 
 use std::time::Duration;
 
@@ -206,7 +207,7 @@ async fn queued_submission_alone_preserves_the_remaining_draft_and_order() {
         let mut socket = authenticated_window(address, &origin, &token).await;
         let key = json!({"thread":"chat","id":"queued"});
         let input = json!({"thread":"chat","id":"queued","prompt":"Repeat","model":" "});
-        let queue = json!([{"id":"second","text":"Repeat"},{"id":"third","text":"  Last\n"}]);
+        let queue = json!([{"id":"second","text":"Repeat","plugins":null},{"id":"third","text":"  Last\n","plugins":null}]);
         let mut ask = json!({"kind":"askQueued","input":input,
             "remaining":{"text":"  Unsent\n","queue":queue}});
 
@@ -274,7 +275,7 @@ async fn browsing_project_files_is_local_and_preserves_the_last_turn() {
         // A blank selector fails locally before any provider or MCP connection.
         let input = json!({
             "thread":"chat", "id":"before", "project":project, "model":" ",
-            "effort":"low", "mcp":"example", "prompt":"Private prompt",
+            "effort":"low", "mcp":"example", "prompt":"Private prompt", "plugins":null,
             "instructions":{"path":"/project/AGENTS.md", "text":"Reviewed copy\n"},
             "quotes":["Quoted passage"],
             "files":[
@@ -613,7 +614,7 @@ async fn a_late_socket_cannot_overwrite_a_reloaded_draft_after_the_terminal() {
         let result = round_trip(&mut first, ask).await;
         assert_eq!(result["kind"], "turn");
         assert_eq!(result["event"]["kind"], "failed");
-        let queued = json!([{"id":"one","text":"Remove me"}]);
+        let queued = json!([{"id":"one","text":"Remove me","plugins":null}]);
         edit(&mut first, &key, "draft", queued.clone()).await;
         let hello = json!({"token":token,"recover":[{"key":key,"seen":0,"restore":true}]});
         let (mut current, _) = rejoin(address, &origin, hello.clone()).await;
@@ -657,7 +658,7 @@ async fn deleted_first_draft_must_not_reappear_after_a_late_remember() {
         let (mut old, _) = rejoin(address, &origin, hello.clone()).await;
         let draft = |id, text| {
             json!({
-                "id":id,"model":" ","title":null,"text":text,"project":null,"effort":null,"pinned":false
+                "id":id,"model":" ","title":null,"text":text,"project":null,"effort":null,"pinned":false,"plugins":null
             })
         };
         let id = uuid::Uuid::new_v4().to_string();

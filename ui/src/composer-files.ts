@@ -5,26 +5,29 @@ import { projectFiles } from "./project-files";
 import { fileSearch } from "./file-search";
 import { projectInstructions } from "./project-instructions";
 import { mcpPicker } from "./mcp";
+import { pluginPicker } from "./plugin-picker";
 import { fileMentions, insertProjectMention } from "./file-mentions";
 import { quoteSelection, quoteList } from "./quotes";
 import { element } from "./element";
 import type { Chat, Workspace } from "./chat";
 import type { findInView } from "./find";
 import type { ComposerActions } from "./composer-actions";
-import type { Command, Event } from "./protocol";
+import type { Command, Event, InstalledPlugin } from "./protocol";
 
 type FileEvent = Extract<Event, { kind: "mcpServers" | "fileMatches" | "folder" | "filePreview" }>;
 
 export function composerFiles(
   state: Workspace, prompt: HTMLTextAreaElement, transcript: HTMLElement, find: ReturnType<typeof findInView>,
-  { actions, ensureChat, transmit, refresh }: {
+  { actions, ensureChat, transmit, refresh, remember }: {
     actions: () => ComposerActions;
     ensureChat: () => Chat;
     transmit: (command: Command) => boolean;
     refresh: () => void;
+    remember: () => void;
   },
 ): {
   viewer: ReturnType<typeof fileViewer>;
+  configure: (plugins: InstalledPlugin[]) => void;
   attachPaste: (text: string) => boolean;
   dismissMentions: () => void;
   sync: (available: ComposerActions) => void;
@@ -102,6 +105,12 @@ export function composerFiles(
     } else if (state.active) delete state.active.mcp;
     refresh();
   }, id => transmit({ kind: "listMcpServers", id }));
+  const plugins = pluginPicker(selection => {
+    if (!state.online || !actions().writable) return;
+    ensureChat().plugins = selection;
+    refresh();
+    remember();
+  });
 
   attach.onclick = () => { fileInput.click(); };
   fileInput.onchange = () => {
@@ -141,7 +150,7 @@ export function composerFiles(
     () => state.project ? filenames.inProject(state.project) : undefined,
   );
   return {
-    viewer, attachPaste, dismissMentions: mentions.dismiss,
+    viewer, configure: plugins.configure, attachPaste, dismissMentions: mentions.dismiss,
     sync(available) {
       const { active, online } = state;
       if (!available.writable) clearSelection();
@@ -151,10 +160,12 @@ export function composerFiles(
       attach.disabled = !available.canAttach;
       const editing = active?.queue.editing;
       mcp.sync(editing ? null : active?.mcp ?? null, online && available.canShare);
+      plugins.sync(active?.plugins ?? null, online && available.writable);
       showInstructions(editing ? null : active?.instructions?.path ?? null);
     },
     leave(changed) {
       mcp.close();
+      plugins.close();
       if (changed) viewer.leaveProject();
       mentions.dismiss();
       clearImageCopy();
@@ -168,6 +179,7 @@ export function composerFiles(
     disconnected() {
       filesPanel.cancel();
       mcp.close();
+      plugins.close();
       mentions.dismiss();
       filenames.interrupt();
     },

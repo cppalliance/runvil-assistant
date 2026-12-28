@@ -87,3 +87,21 @@ test("history failure stays visible and blocks completion until a successful rel
   assert.equal(history.error, undefined);
   assert.equal(history.complete, true);
 });
+
+test("cold history restores the last plugin choice without erasing edits or unavailable names", () => {
+  const { history, workspace } = open();
+  const append = plugins => {
+    const id = crypto.randomUUID();
+    history.append({ input: { ...input, id, plugins }, elapsedMs: 10, events: [{ kind: "stopped", id }] });
+  };
+  append(null);
+  append([]);
+  const chat = workspace.chats[0];
+  assert.deepEqual(chat.plugins, []);
+  append(["not-installed-now"]);
+  assert.deepEqual(chat.plugins, ["not-installed-now"]);
+  chat.plugins = ["new-choice"];
+  append(null);
+  append([]);
+  assert.deepEqual(chat.plugins, ["new-choice"]);
+});

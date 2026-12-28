@@ -1,4 +1,4 @@
-import type { StartResult, Submission } from "./follow-ups";
+import { samePlugins, type StartResult, type Submission } from "./follow-ups";
 import type { Command, PendingMessages, TurnInput, TurnKey } from "./protocol";
 
 type Send = (command: Command) => boolean;
@@ -36,7 +36,8 @@ export class FollowUpSync {
     const { queue } = current;
     const previous = this.previous?.queue;
     const changed = queue.length !== previous?.length
-      || queue.some((row, i) => row.id !== previous[i]?.id || row.text !== previous[i].text);
+      || queue.some((row, i) => row.id !== previous[i]?.id || row.text !== previous[i].text
+        || !samePlugins(row.plugins, previous[i].plugins));
     if (!changed && text === this.previous?.text) return;
     if (transmit({ kind: "rememberFollowUp", key: this.key, text, queue: changed ? queue : null })) {
       this.previous = { text, queue };

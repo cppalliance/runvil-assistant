@@ -52,7 +52,7 @@ test("reload keeps only committed plain text and replay never resurrects a consu
   queue.reconcileSteering(null);
   assert.ok(queue.beginEdit(original, draft));
   queue.advance("Incomplete edit", false, ({ remaining }) => {
-    assert.deepEqual(remaining, { text: draft.prompt, queue: [{ id: original.id, text: original.prompt }] });
+    assert.deepEqual(remaining, { text: draft.prompt, queue: [{ id: original.id, text: original.prompt, plugins: null }] });
     return "sent";
   });
   queue.consume(original.id, original.prompt);

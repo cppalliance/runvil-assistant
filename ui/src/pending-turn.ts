@@ -51,11 +51,11 @@ export function displayTurn(
 export function rebuildTurn(recovery: RestoredTurn, addChat: (draft: Draft) => Chat): Pending {
   const { input, followUp, queue, steering } = recovery;
   const { thread, prompt, quotes, model, effort, project } = input;
-  const chat = addChat({ id: thread, text: prompt, model, effort, project, pinned: false, title: null });
+  const chat = addChat({ id: thread, text: prompt, model, effort, project, plugins: input.plugins, pinned: false, title: null });
   chat.text = followUp;
   chat.effort = effort;
   chat.queue.restore(queue, steering);
-  const message = { prompt, quotes, files: input.files.map(restoredFile) };
+  const message = { prompt, quotes, files: input.files.map(restoredFile), plugins: input.plugins };
   return displayTurn(chat, message, input, { text: followUp, queue }, recovery);
 }
 

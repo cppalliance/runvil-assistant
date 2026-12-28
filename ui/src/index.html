@@ -271,6 +271,7 @@
             <button type="button" class="icon" id="attach" aria-label="Attach files" title="Attach files and images">
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v14M3 10h14"/></svg>
             </button>
+            <button type="button" id="plugins" aria-label="Plugins" title="Plugins for this chat" aria-haspopup="dialog" popovertarget="plugin-menu" disabled>Plugins</button>
             <button type="button" id="mcp" aria-label="MCP servers" title="MCP servers" aria-haspopup="menu" popovertarget="mcp-menu" disabled>MCP</button>
             <button type="button" id="choose" aria-haspopup="dialog" aria-keyshortcuts="Control+Shift+M" title="Select model">
               <span id="model-name">Choose model</span>
@@ -397,6 +398,13 @@
         <small></small>
       </button>
     </template>
+    <div id="plugin-menu" role="dialog" aria-label="Plugins for this chat" aria-describedby="plugin-explanation" popover tabindex="-1">
+      <h2>Plugins</h2>
+      <p id="plugin-explanation">Choose tools offered to the model for future turns. Selection does not approve plugin actions. Configured services still require their plugin to be enabled.</p>
+      <div class="plugin-actions"><button type="button" id="plugins-default">All installed</button><button type="button" id="plugins-none">None</button></div>
+      <div id="plugin-list"></div>
+      <p id="plugin-status" role="status"></p>
+    </div>
     <div id="mcp-menu" class="chat-menu" role="menu" aria-label="MCP servers" aria-describedby="mcp-explanation" popover tabindex="-1" autofocus>
       <h2>MCP server for the next message</h2>
       <p id="mcp-explanation">When you send your next message, Runvil will contact the selected server and may start its configured local process. Runvil will share tool descriptions with the model. Plugins decide which operations need permission. You can approve or deny each request.</p>
