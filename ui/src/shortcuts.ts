@@ -4,7 +4,7 @@ import { element } from "./element";
 import type { fileViewer } from "./file-viewer";
 import type { findInView } from "./find";
 import { desktopMenus } from "./menus";
-import { chatSearch } from "./search";
+import { chatSearch } from "./chat-search";
 import { commandPalette } from "./command-palette";
 
 type Actions = {
@@ -37,8 +37,12 @@ export function desktopShortcuts(
     element("no-results", HTMLElement),
     () => workspace.chats.slice().reverse().map(chat => ({
       title: chat.button.textContent || "New chat",
-      detail: chat.text,
-      choose: () => { select(chat); },
+      draft: chat.text, body: chat.body,
+      choose(row) {
+        if (!workspace.chats.includes(chat)) return;
+        select(chat);
+        row?.scrollIntoView({ block: "start" });
+      },
     })),
   );
   function openFind() {

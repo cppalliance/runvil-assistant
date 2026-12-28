@@ -5,7 +5,7 @@ import type { ToolDescription } from "./tool-description";
 // Bind the original public text to each transcript row. A detached chat
 // remains copyable, and deleting a chat releases its records with its DOM.
 type TurnText = {
-  segments: { question: string; updates: string[] }[];
+  segments: { question: string; context: string[]; updates: string[] }[];
   result: string;
 };
 const records = new WeakMap<Element, TurnText>();
@@ -39,7 +39,7 @@ export type TurnSource = {
 export function turnSource(
   row: HTMLElement, prompt: string, files: Picked[], quotes: string[], instructions?: string,
 ): TurnSource {
-  const parts = [clean(prompt)];
+  const parts: string[] = [];
   if (instructions) parts.push("Project instructions " + code(instructions));
   for (const quote of quotes) parts.push(clean(quote).replace(/^/gmu, "> "));
   if (files.length) {
@@ -47,12 +47,12 @@ export function turnSource(
     parts.push("User context", "Attachments:\n" + names.join("\n"));
   }
   let updates: string[] = [];
-  const record: TurnText = { segments: [{ question: parts.join("\n\n"), updates }], result: "" };
+  const record: TurnText = { segments: [{ question: clean(prompt), context: parts, updates }], result: "" };
   records.set(row, record);
   return {
     instruction(text) {
       updates = [];
-      record.segments.push({ question: clean(text), updates });
+      record.segments.push({ question: clean(text), context: [], updates });
     },
     progress(text) { updates.push(insideDetails(clean(text))); },
     tool({ tool, permissions }, outcome, exit) {
@@ -68,21 +68,48 @@ export function turnSource(
   };
 }
 
+// Copy one recorded turn, without a heading. Unknown rows have no public source.
+export function turnMarkdown(row: Element): string {
+  const entry = records.get(row);
+  if (!entry) return "";
+  const parts: string[] = [];
+  for (const { question, context, updates } of entry.segments) {
+    parts.push([question, ...context].join("\n\n"));
+    const count = updates.length;
+    if (count) {
+      const summary = count.toString() + (count === 1 ? " previous message" : " previous messages");
+      parts.push("<details><summary>" + summary + "</summary>\n\n" + updates.join("\n\n") + "\n</details>");
+    }
+  }
+  if (entry.result) parts.push(entry.result);
+  return parts.join("\n\n").trimEnd() + "\n";
+}
+
+// Search only submitted words and finished replies in currently loaded rows.
+// Progress, tool summaries and attachment contents are not message matches.
+export function conversationMatch(body: HTMLElement, query: string): { row: Element; excerpt: string } | undefined {
+  const needle = query.trim().replace(/\s+/gu, " ").toLocaleLowerCase();
+  if (!needle) return;
+  for (const row of body.children) {
+    const entry = records.get(row);
+    if (!entry) continue;
+    for (const message of [...entry.segments.map(segment => segment.question), entry.result]) {
+      const text = message.replace(/\s+/gu, " ");
+      const index = text.toLocaleLowerCase().indexOf(needle);
+      if (index < 0) continue;
+      const start = Math.max(0, index - 48);
+      const end = Math.min(text.length, start + 200);
+      return { row, excerpt: (start ? "…" : "") + text.slice(start, end) + (end < text.length ? "…" : "") };
+    }
+  }
+}
+
 export function conversationMarkdown(title: string, body: HTMLElement): string {
   const heading = title.replace(/\s+/gu, " ").trim().replaceAll("#", "\\#");
   const parts = ["# " + (heading || "Conversation")];
   for (const row of body.children) {
-    const entry = records.get(row);
-    if (!entry) continue;
-    for (const { question, updates } of entry.segments) {
-      parts.push(question);
-      const count = updates.length;
-      if (count) {
-        const summary = count.toString() + (count === 1 ? " previous message" : " previous messages");
-        parts.push("<details><summary>" + summary + "</summary>\n\n" + updates.join("\n\n") + "\n</details>");
-      }
-    }
-    if (entry.result) parts.push(entry.result);
+    const text = turnMarkdown(row);
+    if (text) parts.push(text.trimEnd());
   }
   return parts.join("\n\n").trimEnd() + "\n";
 }

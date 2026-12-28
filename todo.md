@@ -6,7 +6,7 @@ Read [api-design-rulebook.md](../tools-public/rulebooks/api-design-rulebook.md),
 
 ## Active story and immediate handoff
 
-The palette and plugin chooser pair is verified. The palette is committed, pushed and CI passed. The chooser and Runvil-backed selection are integrated for their commit; preserve worker 1's next-story search edits when synchronizing. After landing, continue the next visible pair: find a chat by something said in it, and copy one completed turn as Markdown. Reuse existing public transcript records and clipboard behavior; no search index, storage service or exporter framework.
+The palette and plugin chooser pair is committed, pushed and CI passed; all worktrees are synchronized with search WIP preserved. Continue the next visible pair: find a chat by something said in it, and copy one completed turn as Markdown. Reuse existing public transcript records and clipboard behavior; no search index, storage service or exporter framework.
 
 Search chats through Ctrl+K, type a phrase from a submitted prompt or completed reply, see its excerpt and open the matching turn. Keep title/draft matching, blank-query recent chats, Ctrl+F and command-palette behavior. Search only loaded/restored public conversations. Exclude private and provisional output and tool-progress summaries. Return one result per chat and a bounded excerpt containing the match.
 
@@ -14,9 +14,9 @@ Copy turn as Markdown belongs beside the existing answer-only Copy action. It co
 
 ## Exclusive workers
 
-- Worktree 1: expanded chat search. Owns conversation-copy.ts, the narrow public search accessor and turnMarkdown(row), search.ts or new chat-search.ts, shortcuts.ts, dedicated search/source tests. The previous four plugin wiring paths (app.ts, index.html, app.css, chat-list.ts) stay frozen until sync. Generic palette filtering stays unchanged. Additional shared markup/styles need declared ownership.
-- Worktree 2: plugin backend handoff and actual-model checks complete. After plugin commit/sync, implement Copy turn UI in clipboard.ts and pending-turn.ts, dedicated tests and narrowly needed style path agreed with main. Worker 1 alone edits conversation-copy.ts. No further backend edits unless verification identifies a defect.
-- Worktree 3: plugin UI handoff frozen; after sync own independent native/harness regression verification for the next pair. Agree dedicated test paths before authoring; do not overlap UI worker tests. Use existing fixtures and public events, no new harness framework.
+- Worktree 1: expanded chat search. Owns conversation-copy.ts, the narrow public search accessor and turnMarkdown(row), search.ts or new chat-search.ts, shortcuts.ts, dedicated search/source tests. Also owns chat-search.css and index.html's search label/placeholder only. Search is frozen and copied into worktree 3. Title/excerpt styling is fixed. The restart test now uses a real click before Ctrl+K after instrumentation confirmed no key events from programmatic focus; application shortcut behavior was unchanged. Preserve generic palette filtering.
+- Worktree 2: plugin backend handoff and actual-model checks complete. Copy turn UI is frozen in clipboard.ts, pending-turn.ts, copy-turn.css, app.css (copy/search imports), and dedicated copy-turn unit/native tests. Worker 1 alone edits conversation-copy.ts. No further backend edits unless verification identifies a defect.
+- Worktree 3: Owns only new ui/test/transcript-actions.test.mjs plus independent combined native verification. Final sources are combined and built in worktree 3; all native checks and captures passed, and the native slot is released. Use existing fixtures and public events, no new harness framework.
 - Main: shared docs/tracker, review, combined checks, commit/push/CI, safe synchronization. Only copy frozen reviewed handoffs. Preserve in-flight search changes while advancing detached heads. Never create merge commits or branches.
 
 ## Verified handoff
@@ -29,7 +29,7 @@ Combined Rust format, all-target/all-feature Clippy, workspace tests, protocol d
 
 ## Acceptance and next action
 
-Land and push the verified plugin snapshot, synchronize workers preserving search WIP, then activate Copy turn and independent verification. Test search against identical chat titles and a phrase found only in one reply, exact-row navigation after cold restart, draft/Files preservation and no network action from search. Test middle-turn copying, public summary boundaries and clipboard failure. Run UI type/lint/unit checks and relevant local native interactions, plus required integrated Rust/build checks. No dependency or inference change is planned for this pair.
+Combined Rust format/Clippy/workspace tests/build, UI checks and all unit tests pass for the new pair. All new native suites plus smoke, palette, Markdown and steering regressions pass. Inspected desktop/narrow dark/light captures fit correctly. Independent checks preserve pending approvals and drafts, issue no consequential commands, exclude provisional/private content, and restore identical copied Markdown after restart. Land, push and synchronize, then continue the Files controls pair. Test search against identical chat titles and a phrase found only in one reply, exact-row navigation after cold restart, draft/Files preservation and no network action from search. Test middle-turn copying, public summary boundaries and clipboard failure. Run UI type/lint/unit checks and relevant local native interactions, plus required integrated Rust/build checks. No dependency or inference change is planned for this pair. Read-only prep found full-width Files and Quick open project files can reuse existing UI owners; review caller contracts before starting. Terminal canonical APIs are unchanged and the existing gaps remain; no workaround or dependency update.
 
 ## Boundaries and backlog
 

@@ -149,6 +149,15 @@ Record the effective mode, query, outcome and validated source links against the
 
 ### Commands, slash actions and preferences
 
+Search chats reads submitted prompts and completed replies from the existing
+public transcript records, including records rebuilt by cold history. It adds
+no search index or persistence layer. Each matching chat supplies an excerpt
+and its first matching turn; title/draft search and Ctrl+F keep their roles.
+The same record supplies single-turn Markdown for the completed-answer action,
+while whole-chat Markdown reuses that formatter. Attachment names and public
+activity summaries remain copyable; attachment bytes and provisional/private
+state never become export or message-search sources.
+
 The implemented command palette is a small picker over existing action callbacks,
 opened through View or Ctrl+Shift+P. It reuses search filtering and keyboard
 navigation, rechecks availability at dispatch, and closes before handing focus

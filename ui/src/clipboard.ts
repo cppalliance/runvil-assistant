@@ -99,9 +99,18 @@ export function copyButton(value: string, label: string): HTMLButtonElement {
   return button;
 }
 
-export function answerActions(source: string): HTMLElement {
+export function answerActions(source: string, markdown: string): HTMLElement {
   const controls = document.createElement("div");
   controls.className = "answer-actions";
   controls.append(copyButton(source, "Copy"));
+  if (markdown) {
+    const label = "Copy turn as Markdown";
+    const copy = copyButton(markdown, label);
+    copy.classList.add("copy-turn");
+    const text = document.createElement("span");
+    text.textContent = label;
+    copy.insertBefore(text, copy.lastChild);
+    controls.append(copy);
+  }
   return controls;
 }

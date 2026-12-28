@@ -1,0 +1,10 @@
+@layer chat {
+  [id="results"] small {
+    display: block;
+    overflow: hidden;
+    margin-block-start: 3px;
+    color: var(--secondary);
+    font-size: 13px;
+    text-overflow: ellipsis;
+  }
+}

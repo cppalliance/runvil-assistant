@@ -2,6 +2,7 @@ import { restoredFile } from "./attachment";
 import type { Chat } from "./chat";
 import { answerActions } from "./clipboard";
 import { reportedUsage } from "./context";
+import { turnMarkdown } from "./conversation-copy";
 import type { Usage } from "./context";
 import { FollowUpSync } from "./follow-up-sync";
 import type { Outgoing } from "./follow-ups";
@@ -65,7 +66,7 @@ export function showReply(pending: Pending, event: Reply, active: Chat | undefin
   chat.usage = reportedUsage(pending.model, event);
   renderMarkdown(view.answer, event.text);
   view.finish(event.text);
-  view.row.append(answerActions(event.text));
+  view.row.append(answerActions(event.text, turnMarkdown(view.row)));
   view.activity.end(
     "Worked for " + duration(event.elapsedMs) + (event.partial ? " · Incomplete" : ""),
     event.partial ? "This reply ended early. It’s included in follow-ups, so you can ask the model to continue." : undefined,

@@ -5,34 +5,14 @@ type Entry = {
   choose: () => void;
 };
 
-export function chatSearch(
-  dialog: HTMLDialogElement,
+export function searchResults<T extends Entry = Entry>(
   input: HTMLInputElement,
   results: HTMLElement,
   empty: HTMLElement,
-  entries: () => Entry[],
-): () => void {
-  const populate = searchResults(input, results, empty);
-  dialog.onclose = () => {
-    if (!dialog.open) populate([]);
-  };
-  return () => {
-    if (dialog.open) return;
-    dialog.showModal();
-    input.focus();
-    populate(entries().map(entry => ({
-      ...entry,
-      choose: () => { dialog.close(); entry.choose(); },
-    })));
-  };
-}
-
-export function searchResults(
-  input: HTMLInputElement,
-  results: HTMLElement,
-  empty: HTMLElement,
-): (entries: Entry[]) => void {
-  let items: Entry[] = [];
+  match: (entry: T, query: string) => Entry | undefined = (entry, query) =>
+    entry.title.toLocaleLowerCase().includes(query) || entry.detail?.toLocaleLowerCase().includes(query) ? entry : undefined,
+): (entries: T[]) => void {
+  let items: T[] = [];
   let matches: Entry[] = [];
   let current = -1;
 
@@ -57,9 +37,7 @@ export function searchResults(
 
   function filter() {
     const query = input.value.trim().toLocaleLowerCase();
-    matches = items.filter(item =>
-      item.title.toLocaleLowerCase().includes(query) ||
-      item.detail?.toLocaleLowerCase().includes(query));
+    matches = items.flatMap(item => { const found = match(item, query); return found ? [found] : []; });
     current = -1;
     results.replaceChildren();
     empty.hidden = matches.length !== 0;

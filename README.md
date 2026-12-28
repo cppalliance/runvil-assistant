@@ -13,8 +13,11 @@ modifiers with **[** and **]**. The shortcuts work with the sidebar closed.
 Hold **Alt** for half a second to see numbers on the first nine chats.
 Press **Alt+1** through **Alt+9** to jump directly to a chat in sidebar
 order. Collapsed groups and chats hidden by **Show more** are skipped.
-Click **Search** or press **Ctrl+K** to find a title or draft in this window.
-Use the arrow keys and Enter to switch, or Escape to return to the editor.
+Click **Search** or press **Ctrl+K** to find a title, draft, submitted prompt
+or completed reply in the chats loaded in this window. Message matches show
+an excerpt and open the matching turn. Use the arrow keys and Enter to switch,
+or Escape to return to the editor. Restored conversations are searchable too;
+provisional output, tool summaries and attachment bodies are excluded.
 
 Open **View → Command palette…** or press **Ctrl+Shift+P** to find existing
 actions such as Files, Activity, Settings, model selection and opening a
@@ -578,6 +581,11 @@ including line breaks. Attached files are excluded.
 Completed answers support Markdown, including tables and fenced code.
 Hover over an answer or focus its actions with Tab. **Copy** preserves
 the whole answer's Markdown. **Copy code** takes just one code block.
+**Copy turn as Markdown** copies that completed or incomplete exchange: its
+prompt, steering, public activity summaries and answer, including quoted
+passages and attachment names. It excludes neighboring turns, unsent drafts,
+attachment bodies and provisional output. Clipboard failures remain visible
+so you can retry without re-running the turn.
 Press **Ctrl+Shift+;** to copy the last code block from a finished reply
 in the current chat, even if a later reply contains only prose. The
 shortcut preserves your draft selection. It leaves the clipboard alone
