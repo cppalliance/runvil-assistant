@@ -30,15 +30,19 @@ function key(name, options = {}) {
 function fixture(t) {
   const host = new Control(), editor = new Control(), origin = new Control(), calls = [], listeners = [];
   let folderAvailable = true, changed;
+  const search = new Control(), empty = new Control();
+  search.addEventListener = () => {};
+  const help = { showModal() {}, addEventListener() {}, querySelectorAll: () => [],
+    querySelector: selector => selector === "input" ? search : empty };
   const zoom = { percent: 100, canIncrease: true, canDecrease: true,
     step: value => calls.push(value), reset() {}, onChange(callback) { changed = callback; } };
-  globalThis.HTMLElement = Control; globalThis.innerWidth = 1000;
+  globalThis.HTMLElement = Control; globalThis.HTMLInputElement = Control; globalThis.HTMLTextAreaElement = Control; globalThis.innerWidth = 1000;
   globalThis.document = { activeElement: origin, documentElement: { dataset: {} },
     createElement: () => new Control(), querySelector: () => null,
     addEventListener(type, run, capture) { listeners.push({ type, run, capture }); } };
-  t.after(() => { delete globalThis.document; delete globalThis.HTMLElement; delete globalThis.innerWidth; });
+  t.after(() => { delete globalThis.document; delete globalThis.HTMLElement; delete globalThis.HTMLInputElement; delete globalThis.HTMLTextAreaElement; delete globalThis.innerWidth; });
   const noop = () => {};
-  desktopMenus(host, editor, { showModal() {} }, new Control(), {
+  desktopMenus(host, editor, help, new Control(), {
     chatId: () => "chat", attachPaste: () => false, undoQueuedEdit: () => false,
     canOpenFolder: () => folderAvailable, openFolder: () => calls.push("folder"),
     settings: () => calls.push({ focus: document.activeElement, open: host.next.open }),

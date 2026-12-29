@@ -296,6 +296,9 @@ Pin or Unpin, and Delete menu. A small spinner marks the chat currently in progr
 Choose **View** to switch between the dark and light themes. The local
 profile keeps your theme and sidebar section choices even if you have
 no drafts. **Help → Keyboard Shortcuts** or **Ctrl+/** lists common actions.
+Search by action name or displayed keys, such as `zoom` or `Ctrl+=`.
+Clearing the search restores the list. Escape closes help and returns focus
+without changing your draft or stopping a reply.
 Press Alt with F, E, V or H to open a menu and use the arrows to navigate.
 Home and End select the first and last available commands; Escape returns
 focus without stopping a reply. View also provides Files, Files full view

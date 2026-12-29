@@ -474,9 +474,12 @@
       <p id="settings-status" role="status" hidden></p>
       <button type="button" id="retry-settings" hidden>Retry saving</button>
     </dialog>
-    <dialog id="keyboard" aria-labelledby="keyboard-title">
+    <dialog id="keyboard" class="keyboard-help" aria-labelledby="keyboard-title">
       <form method="dialog">
         <h2 id="keyboard-title">Keyboard Shortcuts</h2>
+        <label for="keyboard-search">Search shortcuts</label>
+        <input type="search" id="keyboard-search" autocomplete="off" spellcheck="false" autofocus>
+        <p id="keyboard-no-results" role="status" hidden>No shortcuts found</p>
         <dl>
           <dt>New chat</dt><dd><kbd>Ctrl+N</kbd></dd>
           <dt>Open Folder…</dt><dd><kbd>Ctrl+O</kbd></dd>
@@ -516,7 +519,7 @@
           <dt>Queue follow-up</dt><dd><kbd>Ctrl+Enter</kbd></dd>
           <dt>Insert line break</dt><dd><kbd>Shift+Enter</kbd></dd>
         </dl>
-        <div class="dialog-actions"><button type="submit" autofocus>Done</button></div>
+        <div class="dialog-actions"><button type="submit">Done</button></div>
       </form>
     </dialog>
     <dialog id="image-preview" aria-label="Image preview">

@@ -1,4 +1,5 @@
 import { editMenu } from "./edit-menu";
+import { keyboardHelp } from "./keyboard-help";
 import type { WindowFullscreen } from "./window-fullscreen";
 import type { WindowZoom } from "./window-zoom";
 
@@ -57,7 +58,7 @@ export function desktopMenus(
   },
 ): void {
   const root = document.documentElement;
-  const shortcuts = () => { help.showModal(); };
+  const shortcuts = keyboardHelp(help);
   const editItems = editMenu(editor, notice, actions, () => origin);
   const sections: Section[] = [
     { label: "File", items: () => [

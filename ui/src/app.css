@@ -151,13 +151,14 @@
     font-size: 13px;
   }
 
-  #keyboard dl {
+  .keyboard-help dl {
     display: grid;
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 10px;
+    overflow-wrap: anywhere;
   }
 
-  #keyboard dd {
+  .keyboard-help dd {
     margin: 0;
     text-align: end;
   }
