@@ -25,6 +25,9 @@ async fn unreviewed_reads_are_denied_and_leave_the_attachment_intact() {
     let tools = ThreadPlugins::default()
         .turn(&files, None, None)
         .await
+        .unwrap()
+        .for_model(&fixture_model(), None)
+        .await
         .unwrap();
     let call = ToolCall::from_parts("read", "Read", json!({"path":"/note.txt"})).unwrap();
     assert!(tools.run(&call).await.is_err());
@@ -51,6 +54,9 @@ async fn temporary_reads_keep_attachments_separate_from_project_files() {
     .unwrap();
     let tools = ThreadPlugins::default()
         .turn(&files, Some(project), None)
+        .await
+        .unwrap()
+        .for_model(&fixture_model(), None)
         .await
         .unwrap();
     let read = |path: &str| ToolCall::from_parts("read", "Read", json!({"path":path})).unwrap();
@@ -88,6 +94,9 @@ async fn plugin_read_diagnostics_are_preserved_without_host_text_interpretation(
     let project = Project::new("Sample".into(), root);
     let tools = ThreadPlugins::default()
         .turn(&Snapshot::default(), Some(project), None)
+        .await
+        .unwrap()
+        .for_model(&fixture_model(), None)
         .await
         .unwrap();
     let path = "/project/large.log";
@@ -128,6 +137,9 @@ async fn a_pdf_must_fit_in_full_even_when_asking_for_one_line() {
     let tools = ThreadPlugins::default()
         .turn(&Snapshot::default(), Some(project), None)
         .await
+        .unwrap()
+        .for_model(&fixture_model(), None)
+        .await
         .unwrap();
     let path = "/project/large.PdF";
     for (id, args) in [
@@ -153,6 +165,9 @@ async fn explicit_ranges_can_fill_a_complete_scan_block() {
     let tools = ThreadPlugins::default()
         .turn(&files, None, None)
         .await
+        .unwrap()
+        .for_model(&fixture_model(), None)
+        .await
         .unwrap();
     for (id, args, expected) in [
         (
@@ -171,4 +186,13 @@ async fn explicit_ranges_can_fill_a_complete_scan_block() {
         assert_eq!(result.output, expected);
         assert_eq!(result.reply(1024), ToolReply::text(&call, expected));
     }
+}
+
+fn fixture_model() -> runvil_types::ModelDescriptor {
+    runvil_types::ModelDescriptor::new(
+        runvil_types::ModelId::new("fixture", "model").unwrap(),
+        "Fixture",
+        None,
+        None,
+    )
 }

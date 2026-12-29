@@ -4,12 +4,33 @@ use std::sync::{Arc, Mutex};
 
 use axum::{Json, Router, http::HeaderMap, routing::post};
 use runvil_host::keys::{McpEnv, McpKeyValue, McpServerInput, McpTargetInput};
-use runvil_types::{ModelId, ToolOutputTrust};
+use runvil_tools::{OfferMode, Resolution, ToolSet};
+use runvil_types::{ModelId, ToolCall, ToolExecutor, ToolOutputTrust};
+
+const INVALID: &str = "This MCP tool request cannot be reviewed.";
 use serde_json::json;
 use tokio::task::JoinHandle;
 
 // Tests explicitly opt in to each plugin question; production owns the UI.
 impl Client {
+    async fn call_with(
+        &self,
+        call: &ToolCall,
+        review: &(dyn Fn(PermissionRequest) -> BoxFuture<'static, Approval> + Send + Sync),
+        output: &(dyn Fn(&str) + Send + Sync),
+    ) -> Result<ToolOutput, &'static str> {
+        let mut builder = ToolSet::builder();
+        for tool in self.tools() {
+            builder.offer(tool.clone(), OfferMode::Static);
+        }
+        let catalog = builder.build().map_err(|_| INVALID)?;
+        let Resolution::Invoke(invocation) = catalog.resolve(call.clone()).map_err(|_| INVALID)?
+        else {
+            return Err(INVALID);
+        };
+        self.invoke(&invocation, review, output).await
+    }
+
     async fn call(&self, call: &ToolCall) -> Result<ToolOutput, &'static str> {
         self.call_with(call, &|_| Box::pin(async { Approval::AllowOnce }), &|_| {})
             .await
@@ -159,7 +180,7 @@ async fn selections_refresh_catalogs_and_share_transport_across_independent_chat
         .select(&fixture.thread, "demo", "another")
         .await
         .unwrap();
-    assert_eq!(next.offers()[0].name, "mcp_demo__greet");
+    assert_eq!(next.tools()[0].effective_wire_name(), "mcp_demo__greet");
     assert_eq!(fixture.requests.lock().unwrap().len(), 3);
 
     let thread = ThreadPlugins::default();
@@ -178,7 +199,7 @@ async fn selections_refresh_catalogs_and_share_transport_across_independent_chat
         1
     );
     let changed = fixture.connect("other").await.unwrap();
-    assert_eq!(changed.offers()[0].name, "mcp_other__greet");
+    assert_eq!(changed.tools()[0].effective_wire_name(), "mcp_other__greet");
     // Changing one chat's selection does not replace the other chat's run.
     assert_eq!(other.call(&call).await.unwrap().text(), "Hello Ada");
     let requests = fixture.requests.lock().unwrap();
@@ -201,19 +222,19 @@ async fn a_stale_tool_recovers_only_on_the_next_explicit_selection() {
     *fixture.tools.lock().unwrap() = vec![tool("new")];
     let other = ThreadPlugins::default();
     let second = fixture.select(&other, "demo", "chat").await.unwrap();
-    assert_eq!(second.offers()[0].name, "mcp_demo__new");
+    assert_eq!(second.tools()[0].effective_wire_name(), "mcp_demo__new");
     assert_eq!(first.call(&old).await.unwrap_err(), FAILED);
     assert_eq!(fixture.requests.lock().unwrap().len(), 3);
 
     let refreshed = fixture.connect("demo").await.unwrap();
-    assert_eq!(refreshed.offers()[0].name, "mcp_demo__new");
+    assert_eq!(refreshed.tools()[0].effective_wire_name(), "mcp_demo__new");
     assert_eq!(refreshed.call(&old).await.unwrap_err(), INVALID);
     let again = fixture.select(&other, "demo", "chat").await.unwrap();
-    assert_eq!(again.offers()[0].name, "mcp_demo__new");
+    assert_eq!(again.tools()[0].effective_wire_name(), "mcp_demo__new");
     let new = ToolCall::from_parts("next", "mcp_demo__new", json!({"who":"Ada"})).unwrap();
     assert_eq!(refreshed.call(&new).await.unwrap().text(), "Hello Ada");
     let healthy = fixture.connect("demo").await.unwrap();
-    assert_eq!(healthy.offers()[0].name, "mcp_demo__new");
+    assert_eq!(healthy.tools()[0].effective_wire_name(), "mcp_demo__new");
     let requests = fixture.requests.lock().unwrap();
     assert_eq!(requests.len(), 7);
     assert_eq!(requests[3]["method"], "tools/list");
@@ -238,7 +259,7 @@ async fn a_failed_lookup_preserves_existing_calls_and_requires_explicit_reselect
     fixture.keys = keys;
 
     let resumed = fixture.connect("demo").await.unwrap();
-    assert_eq!(resumed.offers()[0].name, "mcp_demo__greet");
+    assert_eq!(resumed.tools()[0].effective_wire_name(), "mcp_demo__greet");
     assert_eq!(fixture.requests.lock().unwrap().len(), before + 1);
     let retry = fixture.select(&other, "demo", "chat").await.unwrap();
     let call = ToolCall::from_parts("id", "mcp_demo__greet", json!({"who":"Ada"})).unwrap();
@@ -293,7 +314,7 @@ async fn stopping_a_settings_recheck_preserves_calls_without_blocking_other_chat
     let other = ThreadPlugins::default();
     let next = fixture.select(&other, "demo", "chat").await.unwrap();
     release.send(()).unwrap();
-    assert_eq!(next.offers()[0].name, "mcp_demo__greet");
+    assert_eq!(next.tools()[0].effective_wire_name(), "mcp_demo__greet");
     assert_eq!(fixture.requests.lock().unwrap().len(), 3);
     let call = ToolCall::from_parts("id", "mcp_demo__greet", json!({"who":"Ada"})).unwrap();
     assert_eq!(first.call(&call).await.unwrap().text(), "Hello Ada");
@@ -430,7 +451,7 @@ async fn changed_or_disabled_settings_cannot_reuse_an_approved_route() {
     let next = fixture.select(&other, "demo", "chat").await.unwrap();
     assert_eq!(fixture.requests.lock().unwrap().len(), 4);
     assert!(
-        !serde_json::to_string(next.offers())
+        !serde_json::to_string(next.tools())
             .unwrap()
             .contains("private-revision")
     );
@@ -571,7 +592,7 @@ fn only_resolution_errors_block_an_enabled_server() {
 async fn helpers_and_unreviewable_calls_never_reach_the_server() {
     let fixture = Fixture::start(vec![tool("greet")]).await;
     let client = fixture.connect("demo").await.unwrap();
-    let wire = serde_json::to_string(client.offers()).unwrap();
+    let wire = serde_json::to_string(client.tools()).unwrap();
     for private in [
         "127.0.0.1",
         "test-only",
@@ -613,7 +634,7 @@ async fn rejected_arguments_are_private_and_correction_is_a_separate_call() {
     assert_eq!(result.trust(), ToolOutputTrust::Untrusted);
     assert_eq!(result.text(), "Hello Ada");
     let again = fixture.connect("demo").await.unwrap();
-    assert_eq!(again.offers()[0].name, "mcp_demo__greet");
+    assert_eq!(again.tools()[0].effective_wire_name(), "mcp_demo__greet");
     let requests = fixture.requests.lock().unwrap();
     assert_eq!(requests.len(), 5);
     assert_eq!(requests[2]["params"]["arguments"], json!({}));
@@ -629,40 +650,58 @@ async fn failures_and_oversized_results_are_private_and_never_retried() {
         assert_eq!(client.call(&call).await.unwrap_err(), FAILED);
     }
     let again = fixture.connect("demo").await.unwrap();
-    assert_eq!(again.offers()[0].name, "mcp_demo__greet");
+    assert_eq!(again.tools()[0].effective_wire_name(), "mcp_demo__greet");
     assert_eq!(fixture.requests.lock().unwrap().len(), 6);
 }
 
 #[tokio::test]
-async fn catalog_limits_apply_to_rendered_tools_before_dispatch() {
-    let tools = |n| (0..n).map(|i| tool(&format!("tool_{i}"))).collect();
-    let fixture = Fixture::start(tools(64)).await;
-    assert_eq!(fixture.connect("demo").await.unwrap().offers().len(), 64);
-
-    // Measure the actual serialized offer so the boundary includes its schema and alias.
-    let mut large = tool("large");
-    large["inputSchema"]["description"] = json!("");
-    let size = |client: Client| serde_json::to_vec(client.offers()).unwrap().len();
-    let fixture = Fixture::start(vec![large.clone()]).await;
-    let padding = 64 * 1024 - size(fixture.connect("demo").await.unwrap());
-    large["inputSchema"]["description"] = json!("x".repeat(padding));
-    let fixture = Fixture::start(vec![large.clone()]).await;
-    assert_eq!(size(fixture.connect("demo").await.unwrap()), 64 * 1024);
-
-    large["inputSchema"]["description"] = json!("x".repeat(padding + 1));
-    for catalog in [tools(65), vec![large]] {
-        let fixture = Fixture::start(catalog).await;
-        assert_eq!(
-            fixture.connect("demo").await.err(),
-            Some(
-                "This MCP catalog exceeds 64 tools or 64 KiB. Discovery may have contacted the server. No tool call or model request was sent. Send again without MCP."
-            )
-        );
-        let requests = fixture.requests.lock().unwrap();
-        assert_eq!(requests.len(), 2);
-        assert_eq!(requests[0]["method"], "server/discover");
-        assert_eq!(requests[1]["method"], "tools/list");
+async fn large_rendered_catalogs_are_available_for_progressive_discovery() {
+    let mut tools: Vec<_> = (0..96).map(|i| tool(&format!("tool_{i}"))).collect();
+    for tool in &mut tools {
+        tool["description"] = json!("x".repeat(1024));
     }
+    let fixture = Fixture::start(tools).await;
+    let client = fixture.connect("demo").await.unwrap();
+    assert_eq!(client.tools().len(), 96);
+    assert!(serde_json::to_vec(client.tools()).unwrap().len() > 64 * 1024);
+    let mut builder = ToolSet::builder();
+    for tool in client.tools() {
+        builder.offer(tool.clone(), OfferMode::Dynamic);
+    }
+    let catalog = builder.build().unwrap();
+    assert_eq!(
+        catalog
+            .offers()
+            .iter()
+            .map(|o| o.name.as_str())
+            .collect::<Vec<_>>(),
+        ["GetDynamicTools", "CallDynamicTool"]
+    );
+    let call = ToolCall::from_parts(
+        "outer",
+        "CallDynamicTool",
+        json!({"toolName":"mcp_demo__tool_95", "arguments":{"who":"Ada"}}),
+    )
+    .unwrap();
+    let Resolution::Invoke(invocation) = catalog.resolve(call).unwrap() else {
+        panic!("resolved tool")
+    };
+    assert_eq!(invocation.call.id, "outer");
+    assert_eq!(
+        client
+            .invoke(
+                &invocation,
+                &|_| Box::pin(async { Approval::AllowOnce }),
+                &|_| {}
+            )
+            .await
+            .unwrap()
+            .text(),
+        "Hello Ada"
+    );
+    let requests = fixture.requests.lock().unwrap();
+    assert_eq!(requests.len(), 3);
+    assert_eq!(requests[2]["params"]["name"], "tool_95");
 }
 
 #[tokio::test]
@@ -692,7 +731,12 @@ async fn plugin_requests_consent_for_opaque_alias_and_keeps_arguments_unchanged(
     let fixture = Fixture::start(vec![tool("notes.greet")]).await;
     let client = fixture.connect("demo").await.unwrap();
     let input = json!({"who":"Ada", "literal":"spaces  and \\ escapes"});
-    let call = ToolCall::from_parts("id", &client.offers()[0].name, input.clone()).unwrap();
+    let call = ToolCall::from_parts(
+        "id",
+        client.tools()[0].effective_wire_name().as_ref(),
+        input.clone(),
+    )
+    .unwrap();
     let questions = Arc::new(Mutex::new(Vec::new()));
     let seen = Arc::clone(&questions);
     assert!(

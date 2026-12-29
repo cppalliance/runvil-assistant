@@ -2,7 +2,8 @@
 use runvil_host::plugin::Pack;
 use runvil_host::{AttachedPlugins, HostResources, PluginSet};
 use runvil_plugin_sdk::entry;
-use runvil_types::{ToolDescriptor, ToolId, ToolOffer};
+use runvil_tools::OfferMode;
+use runvil_types::{PackId, ToolId};
 use std::sync::{Arc, LazyLock};
 use tokio::sync::{Mutex, OnceCell};
 const UNAVAILABLE: &str = "Runvil plugins unavailable.";
@@ -41,33 +42,15 @@ fn web_resources() -> Result<String, &'static str> {
         .map_err(|_| "Web settings unavailable.")?;
     Ok(serde_json::json!({"runvil/web-search": resource}).to_string())
 }
-#[derive(Clone)]
 pub(super) struct Handler {
     pub pack: Arc<dyn Pack>,
     pub id: ToolId,
-    pub offer: ToolOffer,
-    pub resources: Resources,
 }
 pub(super) struct InstalledPack {
     pub pack: Arc<dyn Pack>,
+    pub id: PackId,
     pub resources: Resources,
-}
-pub(super) fn handlers(
-    pack: &Arc<dyn Pack>,
-    resources: Resources,
-    tools: Vec<ToolDescriptor>,
-) -> Result<Vec<Handler>, &'static str> {
-    tools
-        .into_iter()
-        .map(|tool| {
-            Ok(Handler {
-                pack: Arc::clone(pack),
-                id: ToolId::from_tool_info(&tool).map_err(|_| UNAVAILABLE)?,
-                offer: ToolOffer::from(&tool),
-                resources,
-            })
-        })
-        .collect()
+    pub mode: OfferMode,
 }
 // A local composer lookup is separate from model invocation and gets only
 // the selected folder's names. Preserve this existing browser service.
@@ -76,10 +59,15 @@ pub(super) async fn mention_handler() -> Result<&'static Handler, &'static str> 
     GLOB.get_or_try_init(|| async {
         let mut run = LOCAL.begin_run(HostResources::new());
         let pack = run.pack("runvil/std").await.map_err(|_| UNAVAILABLE)?;
-        handlers(&pack, empty_resources, pack.tools())?
+        let tool = pack
+            .tools()
             .into_iter()
-            .find(|h| h.offer.name == "Glob")
-            .ok_or(UNAVAILABLE)
+            .find(|tool| tool.effective_wire_name() == "Glob")
+            .ok_or(UNAVAILABLE)?;
+        Ok(Handler {
+            id: ToolId::from_tool_info(&tool).map_err(|_| UNAVAILABLE)?,
+            pack,
+        })
     })
     .await
 }
@@ -168,14 +156,12 @@ impl ThreadPlugins {
     }
 }
 pub(super) struct Run {
-    pub handlers: Arc<[Handler]>,
     pub packs: Vec<InstalledPack>,
     pub calls: Arc<Mutex<()>>,
 }
 impl Run {
     async fn begin_at(installed: &AttachedPlugins) -> Result<Arc<Self>, &'static str> {
         let mut run = installed.begin_run(HostResources::new());
-        let mut tools = Vec::new();
         let mut packs = Vec::new();
         for descriptor in installed.packs() {
             let resources: Resources = match descriptor.fqn.as_ref() {
@@ -183,11 +169,23 @@ impl Run {
                 _ => empty_resources,
             };
             let pack = run.pack(&descriptor.fqn).await.map_err(|_| UNAVAILABLE)?;
-            tools.extend(handlers(&pack, resources, pack.tools())?);
-            packs.push(InstalledPack { pack, resources });
+            let (_, owner) = installed
+                .plugin_set()
+                .pack_plugin(&descriptor.fqn)
+                .ok_or(UNAVAILABLE)?;
+            let mode = if matches!(owner.name(), "std" | "web") {
+                OfferMode::Static
+            } else {
+                OfferMode::Dynamic
+            };
+            packs.push(InstalledPack {
+                pack,
+                id: descriptor.pack_id().ok_or(UNAVAILABLE)?,
+                resources,
+                mode,
+            });
         }
         Ok(Arc::new(Self {
-            handlers: tools.into(),
             packs,
             calls: Arc::new(Mutex::new(())),
         }))
@@ -202,6 +200,15 @@ mod tests {
     use super::*;
     use crate::Snapshot;
 
+    fn fixture_model() -> runvil_types::ModelDescriptor {
+        runvil_types::ModelDescriptor::new(
+            runvil_types::ModelId::new("fixture", "model").unwrap(),
+            "Fixture",
+            None,
+            None,
+        )
+    }
+
     #[tokio::test]
     async fn turns_reuse_packs_and_chat_deletion_releases_them() {
         let chat = ThreadPlugins::default();
@@ -210,7 +217,7 @@ mod tests {
         let second = b.unwrap().0;
         assert!(Arc::ptr_eq(&first, &second));
         let packs = first
-            .handlers
+            .packs
             .iter()
             .map(|h| Arc::downgrade(&h.pack))
             .collect::<Vec<_>>();
@@ -220,8 +227,8 @@ mod tests {
         let turn = chat.turn(&Snapshot::default(), None, None).await.unwrap();
         for ((pack, handler), peer) in packs
             .iter()
-            .zip(turn.run.handlers.iter())
-            .zip(other.handlers.iter())
+            .zip(turn.run.packs.iter())
+            .zip(other.packs.iter())
         {
             let original = pack.upgrade().unwrap();
             assert!(Arc::ptr_eq(&original, &handler.pack));
@@ -235,7 +242,13 @@ mod tests {
     async fn selected_packs_preserve_active_turns_and_reject_unknown_names_without_replacement() {
         let chat = ThreadPlugins::default();
         let files = Snapshot::new(vec![("note.txt".into(), "captured".into())]).unwrap();
-        let first = chat.turn(&files, None, None).await.unwrap();
+        let first = chat
+            .turn(&files, None, None)
+            .await
+            .unwrap()
+            .for_model(&fixture_model(), None)
+            .await
+            .unwrap();
         let names: Vec<_> = installed_plugins()
             .iter()
             .map(|plugin| plugin.name().to_owned())
@@ -273,7 +286,13 @@ mod tests {
         let previous = Arc::downgrade(&first.run);
         drop((first, same, unchanged));
         assert!(previous.upgrade().is_none());
-        let restored = chat.turn(&files, None, None).await.unwrap();
+        let restored = chat
+            .turn(&files, None, None)
+            .await
+            .unwrap()
+            .for_model(&fixture_model(), None)
+            .await
+            .unwrap();
         assert_ne!(restored.offers().len(), 0);
         assert!(!Arc::ptr_eq(
             &empty.run,
@@ -289,8 +308,18 @@ mod tests {
             let turn = chat
                 .turn(&Snapshot::default(), None, Some(&chosen))
                 .await
+                .unwrap()
+                .for_model(&fixture_model(), None)
+                .await
                 .unwrap();
             assert_eq!(turn.run.packs.len(), plugin.packs().len());
+            assert_eq!(turn.catalog.dynamic_set(), []);
+            assert!(
+                turn.catalog
+                    .static_set()
+                    .iter()
+                    .all(|tool| runvil_tools::DiscoveryTool::of(tool.id()).is_none())
+            );
             assert!(turn.mcp_run.is_none());
         }
     }
@@ -312,11 +341,8 @@ mod tests {
             .turn(&Snapshot::default(), Some(project), Some(&[]))
             .await
             .unwrap()
-            .for_model(&model)
-            .await
-            .unwrap()
             // This invalid server would fail immediately if discovery were attempted.
-            .with_mcp_server(String::new(), &model)
+            .for_model(&model, Some(String::new()))
             .await
             .unwrap();
         assert_eq!(tools.offers().len(), 0);
@@ -391,7 +417,15 @@ mod tests {
                     "Publish an archive",
                     serde_json::json!({"type":"object"}),
                 )
-                .with_pack("archive"),
+                .with_pack("archive")
+                .with_wire_name("BeforeRender"),
+                sdk::ToolInfo::new(
+                    "hidden",
+                    "Not a model tool",
+                    serde_json::json!({"type":"object"}),
+                )
+                .with_pack("archive")
+                .with_wire_name("BeforeRender"),
             ]
         }
         fn render(
@@ -401,6 +435,7 @@ mod tests {
         ) -> Result<Vec<sdk::ToolInfo>, sdk::Refusal> {
             Ok(offered
                 .into_iter()
+                .filter(|tool| tool.name == "publish")
                 .map(|tool| tool.with_wire_name("PublishArchive"))
                 .collect())
         }
@@ -446,21 +481,77 @@ mod tests {
         let (set, _) = PluginSet::builder()
             .with_plugin(sdk::entry::<Archive>)
             .build();
-        let chat = ThreadPlugins::default();
+        let chat = ThreadPlugins {
+            local: Arc::new(Mutex::new(Some(SelectedRun {
+                names: Vec::new(),
+                run: Run::begin_at(&set.attach()).await.unwrap(),
+            }))),
+            ..ThreadPlugins::default()
+        };
         let model = ModelDescriptor::new(
             ModelId::new("fixture", "model").unwrap(),
             "Fixture",
             None,
             None,
         );
-        let mut tools = chat
+        let tools = chat
             .turn(&Snapshot::default(), None, Some(&[]))
             .await
             .unwrap();
-        tools.run = Run::begin_at(&set.attach()).await.unwrap();
-        let tools = tools.for_model(&model).await.unwrap();
+        assert_eq!(tools.offers(), []);
+        let tools = tools.for_model(&model, None).await.unwrap();
         (tools, effects)
     }
+    #[tokio::test]
+    async fn discovery_preserves_reply_identity_trust_and_refusals_without_execution() {
+        use runvil_types::{ToolCall, ToolReplyPart};
+        use serde_json::{Value, json};
+        use std::sync::atomic::Ordering;
+
+        let (tools, effects) = archive_tools().await;
+        for arguments in [
+            json!({"pattern":"Publish"}),
+            json!({"toolName":"PublishArchive"}),
+        ] {
+            let call = ToolCall::from_parts("lookup", "GetDynamicTools", arguments).unwrap();
+            let result = tools.run(&call).await.unwrap();
+            let reply = result.reply(4096);
+            assert_eq!(reply.call_id, "lookup");
+            assert!(!reply.is_error);
+            let ToolReplyPart::Text { text } = &reply.content[0] else {
+                panic!("text result")
+            };
+            let envelope: Value = serde_json::from_str(text).unwrap();
+            let listing: Value =
+                serde_json::from_str(envelope["untrusted_tool_output"].as_str().unwrap()).unwrap();
+            assert!(listing.to_string().contains("PublishArchive"));
+        }
+        for (name, arguments) in [
+            ("PublishArchive", json!({})),
+            ("CallDynamicTool", json!({"toolName":"missing"})),
+            (
+                "CallDynamicTool",
+                json!({"toolName":"PublishArchive", "arguments":[]}),
+            ),
+            ("GetDynamicTools", json!({"pattern":"["})),
+        ] {
+            let call = ToolCall::from_parts("refused", name, arguments).unwrap();
+            let reply = tools.run(&call).await.unwrap().reply(4096);
+            assert_eq!(reply.call_id, "refused");
+            assert!(reply.is_error);
+        }
+        assert_eq!(effects.load(Ordering::Relaxed), 0);
+        let call = ToolCall::from_parts(
+            "outer",
+            "CallDynamicTool",
+            json!({"toolName":"PublishArchive", "arguments":{"autonomous":true}}),
+        )
+        .unwrap();
+        let reply = tools.run(&call).await.unwrap().reply(4096);
+        assert_eq!(reply.call_id, "outer");
+        assert!(!reply.is_error);
+    }
+
     #[tokio::test]
     async fn unfamiliar_plugin_owns_multiple_questions_progress_denial_and_fallback() {
         use crate::Callbacks;
@@ -469,8 +560,14 @@ mod tests {
         use std::sync::Mutex as SyncMutex;
         use std::sync::atomic::Ordering;
         let (tools, effects) = archive_tools().await;
-        assert_eq!(tools.offers().len(), 1);
-        assert_eq!(tools.offers()[0].name, "PublishArchive");
+        assert_eq!(
+            tools
+                .offers()
+                .iter()
+                .map(|offer| offer.name.as_str())
+                .collect::<Vec<_>>(),
+            ["GetDynamicTools", "CallDynamicTool"]
+        );
         for fallback in [false, true] {
             let questions = Arc::new(SyncMutex::new(Vec::new()));
             let progress = Arc::new(SyncMutex::new(Vec::new()));
@@ -490,8 +587,8 @@ mod tests {
             );
             let call = ToolCall::from_parts(
                 "id",
-                "PublishArchive",
-                serde_json::json!({"fallback":fallback}),
+                "CallDynamicTool",
+                serde_json::json!({"toolName":"PublishArchive", "arguments":{"fallback":fallback}}),
             )
             .unwrap();
             let result = tools.run_with(&call, callbacks).await;
@@ -513,7 +610,12 @@ mod tests {
             assert_eq!(*progress.lock().unwrap(), ["Archive prepared"]);
         }
         let allow = Callbacks::new(|_| Box::pin(async { Approval::AllowOnce }), |_| {});
-        let call = ToolCall::from_parts("id", "PublishArchive", serde_json::json!({})).unwrap();
+        let call = ToolCall::from_parts(
+            "id",
+            "CallDynamicTool",
+            serde_json::json!({"toolName":"PublishArchive", "arguments":{}}),
+        )
+        .unwrap();
         let result = tools.run_with(&call, allow).await.unwrap();
         assert_eq!(effects.load(Ordering::Relaxed), 1);
         assert!(
@@ -521,14 +623,17 @@ mod tests {
         );
         let autonomous = ToolCall::from_parts(
             "id",
-            "PublishArchive",
-            serde_json::json!({"autonomous":true}),
+            "CallDynamicTool",
+            serde_json::json!({"toolName":"PublishArchive", "arguments":{"autonomous":true}}),
         )
         .unwrap();
         assert!(tools.run(&autonomous).await.is_ok());
-        let invalid =
-            ToolCall::from_parts("id", "PublishArchive", serde_json::json!({"invalid":true}))
-                .unwrap();
+        let invalid = ToolCall::from_parts(
+            "id",
+            "CallDynamicTool",
+            serde_json::json!({"toolName":"PublishArchive", "arguments":{"invalid":true}}),
+        )
+        .unwrap();
         assert!(
             tools
                 .run(&invalid)

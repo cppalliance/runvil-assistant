@@ -29,6 +29,9 @@ async fn tools() -> (tempfile::TempDir, Tools) {
     let tools = ThreadPlugins::default()
         .turn(&Snapshot::default(), Some(project), None)
         .await
+        .unwrap()
+        .for_model(&fixture_model(), None)
+        .await
         .unwrap();
     (dir, tools)
 }
@@ -93,6 +96,9 @@ async fn blank_components_stay_hidden_even_when_requested_by_exact_path() {
     let tools = ThreadPlugins::default()
         .turn(&Snapshot::default(), Some(project), None)
         .await
+        .unwrap()
+        .for_model(&fixture_model(), None)
+        .await
         .unwrap();
     let call = |name, args| ToolCall::from_parts("file", name, args).unwrap();
     for path in paths {
@@ -149,4 +155,13 @@ async fn grep_reports_only_searchable_entries() {
         text,
         "/project/src/.github/note.rs\n/project/src/.gitignore\n/project/src/Résumé [draft].rs"
     );
+}
+
+fn fixture_model() -> runvil_types::ModelDescriptor {
+    runvil_types::ModelDescriptor::new(
+        runvil_types::ModelId::new("fixture", "model").unwrap(),
+        "Fixture",
+        None,
+        None,
+    )
 }

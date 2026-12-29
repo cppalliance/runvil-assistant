@@ -183,11 +183,9 @@ impl Conversation {
             .as_deref()
             .is_none_or(|plugins| chat_has_tools(&self.history, plugins));
         let model = settings.open(has_tools).await?;
-        let mut tools = self
+        let tools = self
             .plugins
             .turn(&input.snapshot, input.project, input.plugins.as_deref())
-            .await?
-            .for_model(model.model.model_info())
             .await?;
         let prompt = self.prompt(
             &ReplayTarget::from_model(&model.model),
@@ -195,14 +193,11 @@ impl Conversation {
             input.instructions,
             &tools,
         )?;
-        if let Some(server) = input.mcp_server {
-            // Discovery can launch a process or contact a server. Reject an
-            // oversized prompt first, before touching the selected server.
-            turn::check_initial(model.input_limit(), &prompt.messages)?;
-            tools = tools
-                .with_mcp_server(server, model.model.model_info())
-                .await?;
-        }
+        // Rendering and MCP discovery may contact a server; reject the prompt first.
+        turn::check_initial(model.input_limit(), &prompt.messages)?;
+        let tools = tools
+            .for_model(model.model.model_info(), input.mcp_server)
+            .await?;
         self.execute(prompt, model, tools, progress, steering).await
     }
 
@@ -275,6 +270,17 @@ impl Conversation {
 }
 
 #[cfg(test)]
+pub(super) async fn render_tools(tools: Tools) -> Tools {
+    let model = runvil_types::ModelDescriptor::new(
+        ModelId::new("fixture", "model").unwrap(),
+        "Fixture",
+        None,
+        None,
+    );
+    tools.for_model(&model, None).await.unwrap()
+}
+
+#[cfg(test)]
 mod tests {
     use assistant_plugins::Snapshot;
     use runvil_types::{
@@ -325,6 +331,7 @@ mod tests {
             progress: mpsc::Sender<Activity>,
             steering: mpsc::Receiver<Steering>,
         ) -> Result<Answer, &'static str> {
+            let tools = render_tools(tools).await;
             let prompt = self.prompt(&test_model(), message, instructions, &tools)?;
             let (tx, rx) = mpsc::channel(1);
             let (result, ()) = tokio::join!(
@@ -355,6 +362,7 @@ mod tests {
             .await
             .unwrap();
         let question = Message::user("What can you access now?");
+        let tools = render_tools(tools).await;
         let prompt = chat.prompt(target, question, None, &tools)?;
         let response =
             InferenceResponse::new("fixture", vec![reply], InferenceStopReason::Stop).unwrap();
@@ -491,6 +499,7 @@ mod tests {
             .turn(&test_snapshot(), None, None)
             .await
             .unwrap();
+        let tools = render_tools(tools).await;
         let prompt = chat
             .prompt(&test_model(), Message::user("Second"), None, &tools)
             .unwrap();
@@ -523,6 +532,7 @@ mod tests {
             .turn(&test_snapshot(), None, None)
             .await
             .unwrap();
+        let tools = render_tools(tools).await;
         let mut requests = Vec::new();
         let model = Capture(
             &mut requests,

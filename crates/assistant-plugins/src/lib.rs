@@ -1,10 +1,8 @@
 //! Plugin integration and turn-scoped files; plugins own permission policy.
 use runvil_host::plugin::{Approval, PermissionRequest, RenderContext, ToolContext, ToolFiles};
 use runvil_host::vfs::{Access, MemoryBackend, Origin, VfsError, VfsOp, VfsOutcome, VfsRef};
-use runvil_types::{
-    BoxFuture, ModelDescriptor, ToolCall, ToolCallOrigin, ToolCaller, ToolExecutor, ToolOffer,
-    validate_tool_offers,
-};
+use runvil_tools::{OfferMode, Resolution, ToolSet};
+use runvil_types::{BoxFuture, ModelDescriptor, ToolCall, ToolCallOrigin, ToolCaller, ToolOffer};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{oneshot, watch};
@@ -170,8 +168,7 @@ impl Snapshot {
 
 /// One turn's rendered tool catalog and fresh temporary files.
 pub struct Tools {
-    offers: Vec<ToolOffer>,
-    handlers: Vec<plugins::Handler>,
+    catalog: ToolSet,
     run: Arc<plugins::Run>,
     vfs: VfsRef,
     project: Option<Project>,
@@ -181,6 +178,7 @@ pub struct Tools {
 }
 impl ThreadPlugins {
     /// Create a fresh attachment workspace while reusing this chat's packs.
+    /// Call [`Tools::for_model`] to render and enable tools for the turn.
     /// # Errors
     /// Reports unknown selections, unavailable plugins or attachment copy failures.
     /// None selects all installed plugins; an empty slice selects none.
@@ -206,14 +204,8 @@ impl ThreadPlugins {
             attachments.push(path);
         }
         let (run, mcp_enabled) = self.run(plugins).await?;
-        let handlers = run.handlers.to_vec();
-        let offers = handlers
-            .iter()
-            .map(|handler| handler.offer.clone())
-            .collect();
         Ok(Tools {
-            offers,
-            handlers,
+            catalog: ToolSet::default(),
             run,
             vfs,
             project,
@@ -224,11 +216,17 @@ impl ThreadPlugins {
     }
 }
 impl Tools {
-    /// Render every selected pack's offers for the selected model.
+    /// Render selected packs and the optional MCP server into one tool set.
+    /// STD and Web tools are static; other plugins use progressive discovery.
+    /// A disabled MCP plugin skips connection even when a server is selected.
     /// # Errors
-    /// Rejects an invalid or ambiguous catalog.
-    pub async fn for_model(mut self, model: &ModelDescriptor) -> Result<Self, &'static str> {
-        self.handlers.clear();
+    /// Rejects unavailable servers and invalid or ambiguous catalogs.
+    pub async fn for_model(
+        mut self,
+        model: &ModelDescriptor,
+        server: Option<String>,
+    ) -> Result<Self, &'static str> {
+        let mut builder = ToolSet::builder();
         for pack in &self.run.packs {
             let resources = (pack.resources)()?;
             let context = RenderContext::new("chat", model)
@@ -239,44 +237,28 @@ impl Tools {
                 .render(context, pack.pack.tools())
                 .await
                 .map_err(|_| "Plugin catalog unavailable.")?;
-            self.handlers
-                .extend(plugins::handlers(&pack.pack, pack.resources, tools)?);
+            for tool in tools {
+                builder.offer(tool, pack.mode);
+            }
         }
-        self.offers = self
-            .handlers
-            .iter()
-            .map(|handler| handler.offer.clone())
-            .collect();
-        validate_tool_offers(&self.offers)
-            .map_err(|_| "Plugin catalog contains conflicting tools.")?;
-        Ok(self)
-    }
-    /// Add the explicitly selected MCP server if its plugin is enabled.
-    /// A disabled plugin skips discovery, even when a server was configured.
-    /// # Errors
-    /// Reports unavailable servers or conflicting tool names.
-    pub async fn with_mcp_server(
-        mut self,
-        server: String,
-        model: &ModelDescriptor,
-    ) -> Result<Self, &'static str> {
-        let Some(run) = &self.mcp_run else {
-            return Ok(self);
+        self.mcp = if let (Some(run), Some(server)) = (&self.mcp_run, server) {
+            let client = run.connect(server, model).await?;
+            for tool in client.tools() {
+                builder.offer(tool.clone(), OfferMode::Dynamic);
+            }
+            Some(client)
+        } else {
+            None
         };
-        if self.mcp.is_some() {
-            return Err("Choose one MCP server for this turn.");
-        }
-        let client = run.connect(server, model).await?;
-        self.offers.extend_from_slice(client.offers());
-        validate_tool_offers(&self.offers)
+        self.catalog = builder
+            .build()
             .map_err(|_| "Plugin catalog contains conflicting tools.")?;
-        self.mcp = Some(client);
         Ok(self)
     }
     /// Exact schemas to supply to inference.
     #[must_use]
     pub fn offers(&self) -> &[ToolOffer] {
-        &self.offers
+        self.catalog.offers()
     }
     /// Turn-scoped workspace resources, without physical paths or credentials.
     #[must_use]
@@ -311,11 +293,18 @@ impl Tools {
         call: &ToolCall,
         callbacks: Callbacks,
     ) -> Result<Execution, String> {
-        if call.executor != ToolExecutor::Client
-            || !self.offers.iter().any(|offer| offer.name == call.name)
+        let invocation = match self
+            .catalog
+            .resolve(call.clone())
+            .map_err(|e| e.to_string())?
         {
-            return Err("This tool is unavailable. Use a tool offered for this turn.".into());
-        }
+            Resolution::Invoke(invocation) => invocation,
+            Resolution::Reply(reply) => return Ok(Execution::discovery(reply)),
+            Resolution::Unbound(_) => {
+                return Err("This tool is unavailable. Use a tool offered for this turn.".into());
+            }
+        };
+        let call = &invocation.call;
         let (state, waiting) = watch::channel(0usize);
         let review = move |request| -> BoxFuture<'static, Approval> {
             let guard = Reviewing::new(&state);
@@ -327,11 +316,14 @@ impl Tools {
         };
         let output = callbacks.output;
         if let Some(handler) = self
-            .handlers
+            .run
+            .packs
             .iter()
-            .find(|handler| handler.offer.name == call.name)
-            .cloned()
+            .find(|pack| pack.id == invocation.binding.id().pack())
         {
+            let pack = Arc::clone(&handler.pack);
+            let resources = handler.resources;
+            let id = invocation.binding.id().clone();
             let vfs = self.vfs.clone();
             let project = self
                 .project
@@ -356,17 +348,15 @@ impl Tools {
                                     .acquire(Origin::new("chat"))
                                     .map_err(|_| "Workspace unavailable.")?,
                             );
-                            let resources = (handler.resources)()?;
+                            let resources = resources()?;
                             let origin = ToolCallOrigin::new("chat", ToolCaller::Model);
                             let approve = |request| -> BoxFuture<'_, Approval> { review(request) };
-                            let context = ToolContext::new(&handler.id, &origin, &files)
+                            let context = ToolContext::new(&id, &origin, &files)
                                 .with_resources(&resources)
                                 .map_err(|_| "Plugin resources unavailable.")?
                                 .with_approval(&approve)
                                 .with_output(output.as_ref());
-                            handler
-                                .pack
-                                .call(context, arguments)
+                            pack.call(context, arguments)
                                 .await
                                 .map_err(|error| error.to_string())
                         };
@@ -384,10 +374,13 @@ impl Tools {
                 .map(|value| Execution::new(call, value));
         }
         let client = self.mcp.as_ref().ok_or("This tool is unavailable.")?;
-        bounded(client.call_with(call, &review, output.as_ref()), waiting)
-            .await?
-            .map(|value| Execution::new(call, value))
-            .map_err(str::to_owned)
+        bounded(
+            client.invoke(&invocation, &review, output.as_ref()),
+            waiting,
+        )
+        .await?
+        .map(|value| Execution::new(call, value))
+        .map_err(str::to_owned)
     }
 }
 

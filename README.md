@@ -369,10 +369,11 @@ process-wide **Disable approvals until restart** choice also applies to MCP.
 Runvil Assistant grants the server no
 access to the chat's virtual files. A local server still runs with its own
 permissions. Stop and timeouts cannot undo external actions. Check what
-happened before trying again. The current client accepts up to 64 tools
-and 64 KiB of tool definitions. With a larger catalog, discovery can
-contact the server, but no model request or tool call goes out. Review
-the restored draft and send again without MCP, or choose another server.
+happened before trying again. MCP tools are available through Runvil's
+`GetDynamicTools` and `CallDynamicTool`. The model searches tool names and
+requests individual schemas as needed instead of receiving the whole catalog
+on every request. Assistant no longer rejects catalogs at 64 tools or 64 KiB
+of definitions; the MCP Plugin still owns its catalog and transport limits.
 
 If the server rejects the arguments, you and the model see guidance to
 check the parameters and the previous outcome. The server's private error
@@ -810,6 +811,12 @@ MCP for the selected server. Available tools come from each plugin's rendered
 catalog. Ask for the file or web operation you need, then review any permission
 request the plugin supplies. File browsing and previews in the Files panel are
 local application interactions independent of a model tool call.
+
+Enabled STD and Web tools are advertised directly. Other enabled Plugins use
+Runvil's dynamic discovery tools. Discovery never grants permission, and both
+discovery and execution count toward the turn's tool-call budget. Activity
+names the model's `CallDynamicTool` request; permission cards describe the
+actual operation and arguments supplied by the target Plugin.
 
 ## Plugin lifetime
 

@@ -37,7 +37,7 @@ test("keep successful calls, stop after twelve tool errors and restore tools nex
   await prompt.fill("Summarize the checks");
   await prompt.press("Enter");
   await card.getByText("/", { exact: true }).waitFor();
-  assert.equal(await page.getByText("Tool request blocked", { exact: true }).count(), 11);
+  assert.equal(await page.getByText("Failed · Unavailable", { exact: true }).count(), 11);
   await allow.click();
   await card.getByRole("button", { name: "Allow once" }).waitFor();
   await allow.click();
@@ -46,13 +46,14 @@ test("keep successful calls, stop after twelve tool errors and restore tools nex
   assert.deepEqual(steps.filter(([kind]) => kind !== "toolProgress"), [
     ...["toolStarted", "permission", "permissionResolved", "started", "output"].map(kind => [kind, 12]),
     ...["toolStarted", "permission", "permissionResolved", "started", "output"].map(kind => [kind, 13]),
-    ["blocked", 14], ["blocked", 15],
+    ["toolStarted", 14], ["output", 14], ["blocked", 15],
   ]);
   assert.equal(await page.locator(".approval").count(), 0);
   const log = page.getByRole("log");
   assert.doesNotMatch(await log.textContent(), /skipped-file|skipped-folder/);
   const notices = log.getByText("Tool request blocked", { exact: true });
-  assert.equal(await notices.count(), 13);
+  assert.equal(await notices.count(), 1);
+  assert.equal(await log.getByText("Failed · Unavailable", { exact: true }).count(), 12);
   await notices.last().click();
   const skipped = "Tool limit reached. The remaining requests in this batch were skipped.";
   await log.getByText(skipped, { exact: true }).waitFor();

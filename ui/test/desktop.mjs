@@ -99,7 +99,7 @@ async function provider(t) {
         function: command.name
           ? { name: command.name, arguments: JSON.stringify(command.args) }
           : command.mcpTool
-          ? { name: command.mcpTool, arguments: JSON.stringify(command.args) }
+          ? { name: "CallDynamicTool", arguments: JSON.stringify({ toolName: command.mcpTool, arguments: command.args }) }
           : { name: "pattern" in command ? "Grep" : "glob_pattern" in command ? "Glob" : "target_directory" in command ? "ListDir" : "Read",
               arguments: JSON.stringify(command) },
       }));

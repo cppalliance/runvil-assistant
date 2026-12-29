@@ -25,6 +25,9 @@ async fn grep_distinguishes_a_rejected_pattern_from_a_missing_file() {
     let tools = ThreadPlugins::default()
         .turn(&snapshot, None, None)
         .await
+        .unwrap()
+        .for_model(&fixture_model(), None)
+        .await
         .unwrap();
     let grep = |literal| {
         ToolCall::from_parts(
@@ -71,6 +74,9 @@ async fn grep_preserves_a_named_file_size_skip_and_rejects_a_bad_pattern() {
     let project = Project::new("Sample".into(), root);
     let tools = ThreadPlugins::default()
         .turn(&Snapshot::default(), Some(project), None)
+        .await
+        .unwrap()
+        .for_model(&fixture_model(), None)
         .await
         .unwrap();
     let grep = |id: &str, path: &str, pattern: &str| {
@@ -122,4 +128,13 @@ async fn grep_preserves_a_named_file_size_skip_and_rejects_a_bad_pattern() {
     filtered.arguments.insert("glob".into(), json!("*.txt"));
     // Filter behavior belongs to the plugin; the host forwards it unchanged.
     let _ = run(&tools, &filtered).await;
+}
+
+fn fixture_model() -> runvil_types::ModelDescriptor {
+    runvil_types::ModelDescriptor::new(
+        runvil_types::ModelId::new("fixture", "model").unwrap(),
+        "Fixture",
+        None,
+        None,
+    )
 }

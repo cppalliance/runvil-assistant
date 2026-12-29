@@ -4,7 +4,6 @@ mod plugin;
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeMap;
 use std::sync::LazyLock;
 use std::time::Duration;
 
@@ -12,9 +11,7 @@ use plugin::Installation;
 pub use plugin::ThreadPlugins;
 use runvil_host::keys::{KeyStore, McpServer, McpServerStatus};
 use runvil_host::plugin::{Approval, PermissionRequest};
-use runvil_types::{
-    BoxFuture, ModelDescriptor, ToolCall, ToolExecutor, ToolId, ToolOffer, ToolOutput,
-};
+use runvil_types::{BoxFuture, ModelDescriptor, ToolDescriptor, ToolOutput};
 use serde_json::Value;
 
 static INSTALLED: LazyLock<Installation> = LazyLock::new(Installation::default);
@@ -34,7 +31,6 @@ pub fn plugin_set() -> &'static runvil_host::PluginSet {
 
 const SETTINGS: &str = "Unable to read the MCP servers in Runvil.";
 const UNAVAILABLE: &str = "Unable to connect to this MCP server. Check its settings in Runvil.";
-const INVALID: &str = "This MCP tool request cannot be reviewed.";
 const FAILED: &str = "The MCP call failed. Check the server before repeating the operation.";
 
 fn hidden(c: char) -> bool {
@@ -94,8 +90,7 @@ pub async fn servers() -> Result<Vec<Server>, &'static str> {
 /// One explicitly selected turn's tool catalog and connection to the chosen server.
 pub struct Client {
     server: McpServer,
-    offers: Vec<ToolOffer>,
-    routes: BTreeMap<String, ToolId>,
+    tools: Vec<ToolDescriptor>,
     run: plugin::Run,
 }
 
@@ -108,7 +103,7 @@ impl ThreadPlugins {
     ///
     /// # Errors
     /// Fails if the selection is invalid or disabled, discovery fails or times
-    /// out, or the server has no usable catalog within the offer budget.
+    /// out, or the server has no usable catalog.
     pub async fn connect(
         &self,
         server: String,
@@ -120,31 +115,29 @@ impl ThreadPlugins {
 }
 
 impl Client {
-    /// Only rendered remote tools. Script helpers and server instructions stay private.
+    /// Rendered remote descriptors for the caller's tool set. Script helpers
+    /// and server instructions stay private.
     #[must_use]
-    pub fn offers(&self) -> &[ToolOffer] {
-        &self.offers
+    pub fn tools(&self) -> &[ToolDescriptor] {
+        &self.tools
     }
 
-    /// Dispatch with a separate generic decision for each plugin question.
+    /// Execute a tool resolved against the caller's catalog, with a separate
+    /// generic decision for each plugin question.
     /// Cancellation cannot undo a remote effect.
     /// # Errors
-    /// Refuses unavailable routes, changed settings and plugin failures.
-    pub async fn call_with(
+    /// Refuses changed settings and plugin failures.
+    pub async fn invoke(
         &self,
-        call: &ToolCall,
+        invocation: &runvil_tools::Invocation,
         review: &(dyn Fn(PermissionRequest) -> BoxFuture<'static, Approval> + Send + Sync),
         output: &(dyn Fn(&str) + Send + Sync),
     ) -> Result<ToolOutput, &'static str> {
-        if call.executor != ToolExecutor::Client {
-            return Err(INVALID);
-        }
-        let route = self.routes.get(&call.name).ok_or(INVALID)?;
         self.run
             .call(
                 self.server.clone(),
-                route,
-                Value::Object(call.arguments.clone()),
+                invocation.binding.id(),
+                Value::Object(invocation.call.arguments.clone()),
                 review,
                 output,
             )

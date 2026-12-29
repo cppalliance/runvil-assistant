@@ -42,6 +42,29 @@ Link these plugins directly into the Assistant executable as Rust libraries. Reg
 
 The [current registration](../crates/assistant-plugins/src/plugins.rs) uses STD and Web, with a separate MCP installation. Assistant’s loop uses STD for local discovery and Web for online content. Shell execution is a separate future capability decision.
 
+### Model-facing tool exposure
+
+Build one `runvil_tools::ToolSet` from the turn's rendered descriptors. Tools
+owned by enabled STD and Web Plugins use `OfferMode::Static`; all other enabled
+Plugins use `OfferMode::Dynamic`. Disabled Plugins contribute neither. Core
+owns wire names, schema and collision checks, discovery schemas and call
+resolution. Advertise `ToolSet::offers()` and resolve calls against that same
+snapshot. The MCP adapter retains rendered descriptors rather than a second
+offer list and wire-name routing table.
+
+`Resolution::Invoke` supplies the canonical target and inner call arguments;
+dispatch through the existing Pack and generic consent callbacks. Preserve the
+original model call and outer ID in history. `Resolution::Reply` is an immediate
+discovery answer, retaining its error status and output trust. Discovery and
+execution use the same turn budget. Permission cards describe the actual
+target operation; activity retains the model's wrapper call. Core discovery
+does not authorize execution or validate target arguments against JSON Schema.
+
+This follows Codex's separation of exposure from execution registration in
+`core/src/mcp_tool_exposure.rs`, using Core's public resolver instead of a second
+Assistant discovery implementation. Large-catalog, consent and recovery tests
+exercise this through the existing MCP desktop fixture and real listener.
+
 ### Plugin lifetimes
 
 The Installed plugins browser reads static pack catalogs from those same

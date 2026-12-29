@@ -1,7 +1,6 @@
 //! One process-wide MCP Plugin installation, one execution scope per chat,
 //! and explicit per-turn `runvil/mcp` selection through `HostResources`.
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -12,8 +11,8 @@ use runvil_host::plugin::{
 use runvil_host::vfs::{VfsError, VfsOp, VfsOutcome};
 use runvil_host::{AttachedPlugins, HostResources, PluginRun, PluginSet};
 use runvil_types::{
-    BoxFuture, ModelDescriptor, SecretString, ToolCallOrigin, ToolCaller, ToolId, ToolOffer,
-    ToolOutput, ToolOutputTrust, validate_tool_schema,
+    BoxFuture, ModelDescriptor, SecretString, ToolCallOrigin, ToolCaller, ToolId, ToolOutput,
+    ToolOutputTrust,
 };
 use serde_json::{Value, json};
 use tokio::sync::{Mutex, OnceCell};
@@ -21,7 +20,6 @@ use tokio::sync::{Mutex, OnceCell};
 use crate::{Client, FAILED, UNAVAILABLE, valid_name};
 
 const CATALOG: &str = "This MCP server has no usable tools or its catalog is invalid.";
-const LARGE: &str = "This MCP catalog exceeds 64 tools or 64 KiB. Discovery may have contacted the server. No tool call or model request was sent. Send again without MCP.";
 const MAX_RESULT: u64 = 64 * 1024;
 
 struct NoFiles;
@@ -177,29 +175,7 @@ async fn discover(
     if tools.is_empty() {
         return Err(CATALOG);
     }
-    if tools.len() > 64 {
-        return Err(LARGE);
-    }
-    let mut routes = BTreeMap::new();
-    let mut offers = Vec::with_capacity(tools.len());
-    for tool in tools {
-        let offer = ToolOffer::from(&tool);
-        validate_tool_schema(&offer.name, &offer.input_schema).map_err(|_| CATALOG)?;
-        let route = ToolId::from_tool_info(&tool).map_err(|_| CATALOG)?;
-        if routes.insert(offer.name.clone(), route).is_some() {
-            return Err(CATALOG);
-        }
-        offers.push(offer);
-    }
-    if serde_json::to_vec(&offers).map_err(|_| CATALOG)?.len() > 64 * 1024 {
-        return Err(LARGE);
-    }
-    Ok(Client {
-        server,
-        offers,
-        routes,
-        run,
-    })
+    Ok(Client { server, tools, run })
 }
 
 impl Run {

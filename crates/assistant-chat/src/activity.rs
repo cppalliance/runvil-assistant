@@ -153,14 +153,6 @@ pub(super) async fn review(
     if call.executor != ToolExecutor::Client {
         return Err("The model requested an unavailable tool.");
     }
-    if !tools.offers().iter().any(|offer| offer.name == call.name) {
-        let reason = "This tool is unavailable. Use a tool offered for this turn.";
-        progress
-            .send(Activity::Blocked { step, reason })
-            .await
-            .map_err(|_| "Tool result could not be displayed.")?;
-        return Ok((ToolReply::error(call, reason), 0));
-    }
     record_invocation(progress, call, step).await?;
     let denied = Arc::new(AtomicBool::new(false));
     let failure = Arc::new(Mutex::new(None));
@@ -286,6 +278,48 @@ async fn emit_result(
 mod tests {
     use super::*;
     #[tokio::test]
+    async fn an_unbound_call_is_recorded_and_returns_the_catalog_refusal_without_review() {
+        use assistant_plugins::{Snapshot, ThreadPlugins};
+        let tools = ThreadPlugins::default()
+            .turn(&Snapshot::default(), None, Some(&[]))
+            .await
+            .unwrap();
+        let tools = crate::conversation::render_tools(tools).await;
+        let call = ToolCall::from_parts("outer-id", "UnknownTool", serde_json::json!({})).unwrap();
+        let expected = tools.run(&call).await.err().unwrap();
+        let (tx, mut rx) = mpsc::channel(1);
+        let (result, ()) = tokio::join!(review(&tx, &tools, &call, 1, 1024), async {
+            let Some(Activity::ToolStarted {
+                step: 1,
+                name,
+                committed,
+            }) = rx.recv().await
+            else {
+                panic!("expected durable invocation intent");
+            };
+            assert_eq!(name, "UnknownTool");
+            committed.send(()).unwrap();
+            let Some(Activity::Output {
+                step: 1,
+                approved: true,
+                failed: true,
+                text,
+                committed,
+                ..
+            }) = rx.recv().await
+            else {
+                panic!("expected the catalog refusal without a permission question");
+            };
+            assert_eq!(text, expected);
+            committed.send(()).unwrap();
+        });
+        let (reply, bytes) = result.unwrap();
+        assert_eq!(reply, ToolReply::error(&call, &expected));
+        assert_eq!(bytes, expected.len());
+        assert!(rx.try_recv().is_err());
+    }
+
+    #[tokio::test]
     async fn a_ready_but_expired_approval_cannot_start_a_tool() {
         let (tx, mut rx) = mpsc::channel(1);
         let (decision, wait) = oneshot::channel();
@@ -308,6 +342,7 @@ mod tests {
             )
             .await
             .unwrap();
+        let tools = crate::conversation::render_tools(tools).await;
         let call = ToolCall::from_parts("id", "Read", serde_json::json!({"path":"/note"})).unwrap();
         let result = tools
             .run_with(
@@ -368,6 +403,7 @@ mod tests {
             .turn(&Snapshot::new(Vec::new()).unwrap(), None, None)
             .await
             .unwrap();
+        let tools = crate::conversation::render_tools(tools).await;
         let call = ToolCall::from_parts("id", "Read", serde_json::json!({"path":"/note"})).unwrap();
         let (tx, mut rx) = mpsc::channel(1);
         let run = review(&tx, &tools, &call, 1, 1024);

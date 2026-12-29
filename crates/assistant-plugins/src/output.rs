@@ -5,6 +5,7 @@ use serde_json::json;
 pub struct Execution {
     call_id: String,
     untrusted: bool,
+    is_error: bool,
     /// Original plugin text, without host interpretation.
     pub output: String,
     /// Reserved for a future structured plugin status; text is never parsed.
@@ -15,7 +16,17 @@ impl Execution {
         Self {
             call_id: call.id.clone(),
             untrusted: output.trust() != ToolOutputTrust::Trusted,
+            is_error: false,
             output: output.into_text(),
+            exit_code: None,
+        }
+    }
+    pub(super) fn discovery(reply: runvil_tools::DiscoveryReply) -> Self {
+        Self {
+            call_id: reply.call_id,
+            untrusted: reply.output.trust() != ToolOutputTrust::Trusted,
+            is_error: reply.is_error,
+            output: reply.output.into_text(),
             exit_code: None,
         }
     }
@@ -27,7 +38,7 @@ impl Execution {
             content: vec![ToolReplyPart::Text {
                 text: self.bounded_text(max_bytes.max(256)),
             }],
-            is_error: false,
+            is_error: self.is_error,
         }
     }
     fn render(&self, text: &str) -> String {

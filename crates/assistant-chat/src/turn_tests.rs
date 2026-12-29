@@ -64,6 +64,7 @@ async fn at_limit(
         )
         .await
         .unwrap();
+    let tools = crate::conversation::render_tools(tools).await;
     let (tx, mut rx) = mpsc::channel(1);
     let turn = run(&mut messages, model, tools, tx, mpsc::channel(1).1);
     let review = async {
