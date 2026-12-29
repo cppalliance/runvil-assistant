@@ -17,6 +17,7 @@ test("copy one completed turn as Markdown, retry failure and preserve the neighb
   await chooseModel(page);
   const prompt = page.locator("#prompt");
   await page.locator("#source").setInputFiles({ name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("PRIVATE_ATTACHMENT_BODY") });
+  await page.locator("#selected").getByText("note.txt", { exact: true }).waitFor();
   await prompt.fill("Explain **this**");
   await prompt.press("Enter");
   const first = page.locator("article").first();

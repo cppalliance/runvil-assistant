@@ -12,6 +12,7 @@ import { draftStorage } from "./draft-storage";
 import { element } from "./element";
 import { findInView } from "./find";
 import { messageNavigation } from "./message-navigation";
+import { messageDrafts } from "./message-draft";
 import { modelControls } from "./model-controls";
 import { MAX_RECOVERED_CHATS } from "./protocol";
 import type { Command, Event } from "./protocol";
@@ -291,5 +292,9 @@ desktopShortcuts(workspace, list.shortcuts, {
   },
 });
 
+messageDrafts(transcript, text => {
+  select(list.create(text, models.defaultModel));
+  prompt.setSelectionRange(prompt.value.length, prompt.value.length);
+});
 prompt.focus();
 refresh();

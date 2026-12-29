@@ -617,6 +617,13 @@ stay in the window. The provider may reject images on unsupported models.
 Hover over your message or tab to **Copy message** for the original prompt,
 including line breaks. Attached files are excluded.
 
+Choose **Use text in new chat** beside it to open that exact prompt in a new,
+unsent draft. The new chat uses the current project and normal new-chat
+settings. Review or edit the text, then send explicitly. Your original chat,
+follow-up draft, queued messages and pending approvals remain intact.
+This action copies text only; add any needed attachments or context yourself.
+It also works offline, using the same saving and retry behavior as other drafts.
+
 Completed answers support Markdown, including tables and fenced code.
 Hover over an answer or focus its actions with Tab. **Copy** preserves
 the whole answer's Markdown. **Copy code** takes just one code block.
