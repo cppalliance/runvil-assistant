@@ -388,11 +388,12 @@ Other models continue to use their local profiles.
 The **Reasoning effort** selector appears next to the model when Runvil
 confirms a level works with tools. If a catalog lists levels without
 confirming thinking support, the app keeps **Default** and hides those
-choices. **Default** uses the
-provider's setting when it supports tools. If the selected model requires
-thinking off for tools and can switch it off, the app requests that mode
-for the whole turn. It checks compatibility before starting MCP. An explicit
-effort choice is never silently replaced.
+choices. With **Plugins → None** and no tool exchanges in the chat's retained
+history, text-only models are allowed and **Default** preserves the provider's
+thinking setting. Enabled plugins or retained tool history still require
+tool compatibility. If that requires switchable thinking to be off, the app
+requests it for the whole turn. Compatibility is checked before starting
+MCP, and an explicit effort choice is never silently replaced.
 
 Switching back to a model immediately restores
 its known options. After reconnecting or successfully loading a catalog,

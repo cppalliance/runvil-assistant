@@ -79,13 +79,14 @@ impl Catalog {
 fn available(info: &ModelDescriptor) -> Vec<String> {
     // A catalog can list levels without confirming that thinking is usable.
     let mut levels = info.effort_levels.clone();
-    levels.retain(|level| tool_options(info, Some(level.clone())).is_ok());
+    levels.retain(|level| inference_options(info, Some(level.clone()), true).is_ok());
     levels
 }
 
-fn tool_options(
+fn inference_options(
     info: &ModelDescriptor,
     effort: Option<String>,
+    has_tools: bool,
 ) -> Result<InferenceOptions, &'static str> {
     let mut options = InferenceOptions::default();
     if let Some(level) = effort {
@@ -95,7 +96,8 @@ fn tool_options(
             );
         }
         options = options.with_effort(level);
-    } else if info.controls.tools == ModelControlSupport::WithoutThinking
+    } else if has_tools
+        && info.controls.tools == ModelControlSupport::WithoutThinking
         && info.thinking == Some(ThinkingSupport::Switchable)
         && info.controls.default_thinking != Some(false)
     {
@@ -103,8 +105,12 @@ fn tool_options(
     }
     // Check compatibility before opening plugins. Runvil applies transport
     // defaults when it prepares each request, including tool follow-ups.
-    options.resolve_for(info, true).map_err(|_| {
-        "These model settings cannot be used with tools. Choose another model or reasoning level."
+    options.resolve_for(info, has_tools).map_err(|_| {
+        if has_tools {
+            "These model settings cannot be used with tools. Choose another model or reasoning level."
+        } else {
+            "These model settings are unavailable. Choose another model or reasoning level."
+        }
     })?;
     Ok(options)
 }
@@ -144,9 +150,9 @@ impl ModelSettings {
             .unwrap_or_default()
     }
 
-    pub(crate) async fn open(self) -> Result<Runvil, &'static str> {
+    pub(crate) async fn open(self, has_tools: bool) -> Result<Runvil, &'static str> {
         let model = resolve(self.selector, self.profile).await?;
-        let options = tool_options(model.model_info(), self.effort)?;
+        let options = inference_options(model.model_info(), self.effort, has_tools)?;
         Ok(Runvil { model, options })
     }
 }
@@ -232,9 +238,9 @@ mod tests {
         let info = ModelDescriptor::new(id, "Example", None, None)
             .with_effort_levels(vec!["low".into(), "high".into()]);
         assert_eq!(available(&info), Vec::<String>::new());
-        assert!(tool_options(&info, Some("high".into())).is_err());
+        assert!(inference_options(&info, Some("high".into()), true).is_err());
         assert_eq!(
-            tool_options(&info, None).unwrap(),
+            inference_options(&info, None, true).unwrap(),
             InferenceOptions::default()
         );
     }

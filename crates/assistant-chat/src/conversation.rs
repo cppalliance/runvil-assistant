@@ -2,7 +2,7 @@
 
 use assistant_plugins::{ThreadPlugins, Tools};
 use runvil_host::client::{BaseUrl, Dialect, Model};
-use runvil_types::{BlockContent, Message, ModelId, validate_history};
+use runvil_types::{BlockContent, Message, ModelId, chat_has_tools, validate_history};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, oneshot};
 
@@ -176,7 +176,13 @@ impl Conversation {
         steering: mpsc::Receiver<Steering>,
     ) -> Result<Answer, &'static str> {
         let input = question.prepare()?;
-        let model = settings.open().await?;
+        // Only an explicit empty selection with tool-free history can omit
+        // tool compatibility. Disabling new offers does not erase past calls.
+        let has_tools = input
+            .plugins
+            .as_deref()
+            .is_none_or(|plugins| chat_has_tools(&self.history, plugins));
+        let model = settings.open(has_tools).await?;
         let mut tools = self
             .plugins
             .turn(&input.snapshot, input.project, input.plugins.as_deref())
