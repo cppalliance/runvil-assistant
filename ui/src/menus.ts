@@ -1,5 +1,4 @@
 import { editMenu } from "./edit-menu";
-import { keyboardHelp } from "./keyboard-help";
 import type { WindowFullscreen } from "./window-fullscreen";
 import type { WindowZoom } from "./window-zoom";
 
@@ -37,7 +36,7 @@ type PasteTarget = {
 export function desktopMenus(
   host: HTMLElement,
   editor: HTMLTextAreaElement,
-  help: HTMLDialogElement,
+  showKeyboardHelp: () => void,
   notice: HTMLElement,
   actions: PasteTarget & {
     openFolder: () => void;
@@ -58,7 +57,6 @@ export function desktopMenus(
   },
 ): void {
   const root = document.documentElement;
-  const shortcuts = keyboardHelp(help);
   const editItems = editMenu(editor, notice, actions, () => origin);
   const sections: Section[] = [
     { label: "File", items: () => [
@@ -91,7 +89,7 @@ export function desktopMenus(
       },
     ] },
     { label: "Help", items: () => [
-      { label: "Keyboard Shortcuts", keys: "Ctrl+/", run: shortcuts },
+      { label: "Keyboard Shortcuts", keys: "Ctrl+/", run: showKeyboardHelp },
     ] },
   ];
   const popup = document.createElement("div");
@@ -242,7 +240,7 @@ export function desktopMenus(
     } else if (event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && event.code === "Slash") {
       event.preventDefault();
       if (popup.matches(":popover-open")) dismiss();
-      shortcuts();
+      showKeyboardHelp();
     }
   });
 }

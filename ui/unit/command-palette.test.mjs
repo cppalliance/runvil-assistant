@@ -11,6 +11,8 @@ class Node {
   setAttribute(name, value) { this.attributes.set(name, value); }
   removeAttribute(name) { this.attributes.delete(name); }
   checkVisibility() { return !this.hidden; }
+  closest() { return null; }
+  setSelectionRange(start, end, direction) { this.selectionStart = start; this.selectionEnd = end; this.selectionDirection = direction; }
   focus() { document.activeElement = this; }
   scrollIntoView() {}
   addEventListener(type, run) { const list = this.listeners.get(type) ?? []; list.push(run); this.listeners.set(type, list); }
@@ -24,8 +26,9 @@ class Node {
 let current;
 beforeEach(t => {
   globalThis.HTMLElement = Node;
+  globalThis.HTMLInputElement = Node; globalThis.HTMLTextAreaElement = Node;
   globalThis.document = Object.assign(new Node(), { activeElement: null, createElement: () => new Node(), querySelector: () => current?.open ? current : null });
-  t.after(() => { delete globalThis.HTMLElement; delete globalThis.document; current = undefined; });
+  t.after(() => { delete globalThis.HTMLElement; delete globalThis.HTMLInputElement; delete globalThis.HTMLTextAreaElement; delete globalThis.document; current = undefined; });
 });
 function setup(entries) {
   const input = new Node(), results = new Node(), empty = new Node(), close = new Node(), prompt = new Node();
@@ -70,4 +73,37 @@ test("availability is checked at selection and close; cancel preserves draft and
   enabled = true; view.open(); view.input.event("keydown", { key: "Enter" }); enabled = false; view.flush();
   assert.equal(calls, 0); assert.equal(document.activeElement, view.prompt);
   current = { open: true }; view.open(); assert.equal(view.dialog.open, false);
+});
+
+test("selected handoff restores the opening editable selection once before its callback", () => {
+  const selections = [];
+  const view = setup(() => [{ id: "next", title: "Next dialog", run() {
+    selections.push([document.activeElement, view.prompt.selectionStart, view.prompt.selectionEnd]);
+  } }]);
+  view.open(); view.input.event("keydown", { key: "Enter" });
+  // Model native close returning focus but resetting the editable range.
+  view.prompt.focus(); view.prompt.setSelectionRange(0, 0, "none");
+  view.flush();
+  assert.deepEqual(selections, [[view.prompt, 3, 8]]);
+  view.prompt.setSelectionRange(1, 2, "forward"); view.flush();
+  assert.deepEqual([view.prompt.selectionStart, view.prompt.selectionEnd], [1, 2]);
+  assert.equal(selections.length, 1);
+});
+
+test("selected handoff leaves changed, disconnected, unavailable or differently focused fields alone", () => {
+  for (const outcome of ["changed", "disconnected", "inert", "other-focus"]) {
+    let called = 0;
+    const view = setup(() => [{ id: "next", title: "Next dialog", run: () => { called++; } }]);
+    view.open(); view.input.event("keydown", { key: "Enter" });
+    view.prompt.focus(); view.prompt.setSelectionRange(0, 0, "none");
+    if (outcome === "changed") view.prompt.value = "New text";
+    if (outcome === "disconnected") view.prompt.isConnected = false;
+    if (outcome === "inert") view.prompt.closest = () => view.prompt;
+    const elsewhere = new Node();
+    if (outcome === "other-focus") elsewhere.focus();
+    view.flush();
+    assert.deepEqual([view.prompt.selectionStart, view.prompt.selectionEnd], [0, 0], outcome);
+    assert.equal(document.activeElement, outcome === "other-focus" ? elsewhere : view.prompt);
+    assert.equal(called, 1);
+  }
 });

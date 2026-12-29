@@ -30,19 +30,15 @@ function key(name, options = {}) {
 function fixture(t) {
   const host = new Control(), editor = new Control(), origin = new Control(), calls = [], listeners = [];
   let folderAvailable = true, changed;
-  const search = new Control(), empty = new Control();
-  search.addEventListener = () => {};
-  const help = { showModal() {}, addEventListener() {}, querySelectorAll: () => [],
-    querySelector: selector => selector === "input" ? search : empty };
   const zoom = { percent: 100, canIncrease: true, canDecrease: true,
     step: value => calls.push(value), reset() {}, onChange(callback) { changed = callback; } };
-  globalThis.HTMLElement = Control; globalThis.HTMLInputElement = Control; globalThis.HTMLTextAreaElement = Control; globalThis.innerWidth = 1000;
+  globalThis.HTMLElement = Control; globalThis.innerWidth = 1000;
   globalThis.document = { activeElement: origin, documentElement: { dataset: {} },
     createElement: () => new Control(), querySelector: () => null,
     addEventListener(type, run, capture) { listeners.push({ type, run, capture }); } };
-  t.after(() => { delete globalThis.document; delete globalThis.HTMLElement; delete globalThis.HTMLInputElement; delete globalThis.HTMLTextAreaElement; delete globalThis.innerWidth; });
+  t.after(() => { delete globalThis.document; delete globalThis.HTMLElement; delete globalThis.innerWidth; });
   const noop = () => {};
-  desktopMenus(host, editor, help, new Control(), {
+  desktopMenus(host, editor, () => calls.push("help"), new Control(), {
     chatId: () => "chat", attachPaste: () => false, undoQueuedEdit: () => false,
     canOpenFolder: () => folderAvailable, openFolder: () => calls.push("folder"),
     settings: () => calls.push({ focus: document.activeElement, open: host.next.open }),
@@ -55,7 +51,8 @@ function fixture(t) {
     open: label => host.children.find(item => item.textContent === label).click(),
     item: label => host.next.children.find(item => item.getAttribute("aria-label") === label),
     folder: value => { folderAvailable = value; }, changed: () => changed(),
-    capture(event, type = "keydown") { for (const listener of listeners.filter(item => item.capture && item.type === type)) listener.run(event); } };
+    capture(event, type = "keydown") { for (const listener of listeners.filter(item => item.capture && item.type === type)) listener.run(event); },
+    key(event) { for (const listener of listeners.filter(item => !item.capture && item.type === "keydown")) listener.run(event); } };
 }
 
 test("dispatch checks fresh availability and stable identity while zoom changes", t => {
@@ -70,6 +67,15 @@ test("dispatch checks fresh availability and stable identity while zoom changes"
   f.open("View"); const zoom = f.item("Zoom in");
   assert.equal(zoom.children[0].textContent, "Ctrl+=");
   f.zoom.canIncrease = false; zoom.click(); assert.deepEqual(f.calls, ["theme"]);
+});
+
+test("Help menu and Ctrl slash share the supplied help opener", t => {
+  const f = fixture(t);
+  f.open("Help"); f.item("Keyboard Shortcuts").click();
+  assert.equal(document.activeElement, f.origin);
+  assert.equal(f.popup.open, false);
+  f.key(key("/", { code: "Slash", ctrlKey: true }));
+  assert.deepEqual(f.calls, ["help", "help"]);
 });
 
 test("dispatch restores origin before a modal owner and held Enter cannot reach that owner", t => {

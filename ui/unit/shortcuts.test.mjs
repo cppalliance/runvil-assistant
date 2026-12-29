@@ -5,9 +5,10 @@ import { fileURLToPath } from "node:url";
 
 const fixtures = {
   "./element": "export const element = id => globalThis.shortcutFixture.element(id);",
-  "./menus": "export const desktopMenus = (...args) => { globalThis.shortcutFixture.menu = args[4]; };",
+  "./menus": "export const desktopMenus = (...args) => { globalThis.shortcutFixture.menu = args[4]; globalThis.shortcutFixture.help = args[2]; };",
   "./chat-search": "export const chatSearch = () => () => globalThis.shortcutFixture.calls.push('search');",
-  "./command-palette": "export const commandPalette = () => () => globalThis.shortcutFixture.calls.push('commands');",
+  "./command-palette": "export const commandPalette = (_dialog, entries) => { globalThis.shortcutFixture.entries = entries; return () => globalThis.shortcutFixture.calls.push('commands'); };",
+  "./keyboard-help": "export const keyboardHelp = () => { globalThis.shortcutFixture.helpOwners++; return () => globalThis.shortcutFixture.calls.push('help'); };",
 };
 const { outputFiles } = await build({
   entryPoints: [fileURLToPath(new URL("../src/shortcuts.ts", import.meta.url))],
@@ -24,7 +25,7 @@ function fixture(t) {
   class Element { disabled = false; focus() { calls.push("focus"); } closest() { return null; } }
   class Select extends Element {}
   const state = {
-    calls, modal: false, popover: false, activity: false, find: false, overlay: false,
+    calls, modal: false, popover: false, activity: false, find: false, overlay: false, helpOwners: 0,
     element(id) { if (!elements.has(id)) elements.set(id, new Element()); return elements.get(id); },
   };
   const popup = { hidePopover() { state.popover = false; calls.push("hide-menu"); } };
@@ -66,8 +67,9 @@ function fixture(t) {
     models: { recent: record("recent-models"), choose: record("model") },
     editor: { attachPaste: () => false, undoQueuedEdit: () => false },
     activity: { toggle: record("activity"), isOpen: () => state.activity },
-    fullscreen: { handleKey: () => false },
-    zoom: { handleKey(event) {
+    fullscreen: { available: true, toggle: record("fullscreen"), handleKey: () => false },
+    zoom: { canIncrease: true, canDecrease: true, reset: record("zoom-reset"),
+      step: direction => calls.push(direction > 0 ? "zoom-in" : "zoom-out"), handleKey(event) {
       if (!event.ctrlKey || event.altKey || event.metaKey || event.key !== "=") return false;
       event.preventDefault(); calls.push("zoom"); return true;
     } },
@@ -111,6 +113,25 @@ test("advertised desktop gestures reach existing actions and discrete commands i
   key("ArrowLeft", { altKey: true, repeat: true });
   key("ArrowRight", { altKey: true, repeat: true });
   assert.deepEqual(calls, ["previous", "next"]);
+});
+
+test("palette window actions share native availability and one help owner with menus", t => {
+  const { state, calls } = fixture(t);
+  const entry = title => state.entries().find(command => command.title === title);
+  for (const title of ["Zoom in", "Zoom out", "Reset zoom", "Toggle full screen", "Toggle sidebar", "Toggle theme", "Keyboard Shortcuts"]) {
+    entry(title).run();
+  }
+  assert.deepEqual(calls, ["zoom-in", "zoom-out", "zoom-reset", "fullscreen", "sidebar", "theme", "help"]);
+  assert.equal(state.helpOwners, 1);
+  assert.equal(entry("Keyboard Shortcuts").run, state.help);
+  state.menu.zoom.canIncrease = false;
+  state.menu.zoom.canDecrease = false;
+  state.menu.fullscreen.available = false;
+  for (const title of ["Zoom in", "Zoom out", "Toggle full screen"]) assert.equal(entry(title).run, undefined);
+  entry("Reset zoom").run(); assert.equal(calls.at(-1), "zoom-reset");
+  state.menu.zoom.canIncrease = true; state.menu.fullscreen.available = true;
+  assert.equal(typeof entry("Zoom in").run, "function");
+  assert.equal(typeof entry("Toggle full screen").run, "function");
 });
 
 test("nested handling, composition, AltGraph and mixed primary modifiers own their events", t => {

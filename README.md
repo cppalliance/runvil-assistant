@@ -21,7 +21,9 @@ provisional output, tool summaries and attachment bodies are excluded.
 
 Open **View → Command palette…** or press **Ctrl+Shift+P** to find existing
 actions such as Files, Activity, Settings, model selection and opening a
-project. Type to filter, use the arrow keys and Enter to choose, or Escape
+project. It also offers window zoom, full screen, sidebar and theme toggles,
+and Keyboard Shortcuts help. Type an action name to filter, use the arrow
+keys and Enter to choose, or Escape
 to return to your draft. Unavailable actions are omitted. **Ctrl+K** keeps
 opening Search chats.
 

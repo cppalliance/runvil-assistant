@@ -18,6 +18,7 @@ export function commandPalette(
   if (!input || !results || !empty || !close) throw new Error("Missing command palette controls");
   const populate = searchResults(input, results, empty);
   let previous: HTMLElement | undefined;
+  let restoreSelection: (() => void) | undefined;
   let selected: string | undefined;
   let composing = false;
   let handoffEnter = false;
@@ -59,14 +60,30 @@ export function commandPalette(
     if (dialog.open) return;
     const command = selected;
     selected = undefined;
+    const selection = restoreSelection;
+    restoreSelection = undefined;
     populate([]);
     const run = command && entries().find(entry => entry.id === command)?.run;
+    if (!run) restore();
+    selection?.();
     if (run) run();
-    else restore();
   };
   return () => {
     if (document.querySelector("dialog[open]")) return;
     previous = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+    const origin = previous;
+    restoreSelection = undefined;
+    if ((origin instanceof HTMLInputElement || origin instanceof HTMLTextAreaElement)
+      && origin.selectionStart !== null && origin.selectionEnd !== null) {
+      const { value, selectionStart, selectionEnd, selectionDirection } = origin;
+      // Native close can reset selection before the next dialog captures its opener.
+      restoreSelection = () => {
+        if (origin.isConnected && document.activeElement === origin && origin.value === value
+          && !origin.closest("[inert], :disabled")) {
+          origin.setSelectionRange(selectionStart, selectionEnd, selectionDirection ?? undefined);
+        }
+      };
+    }
     selected = undefined;
     composing = false;
     showCommands();

@@ -6,6 +6,7 @@ import type { findInView } from "./find";
 import { desktopMenus } from "./menus";
 import { chatSearch } from "./chat-search";
 import { commandPalette } from "./command-palette";
+import { keyboardHelp } from "./keyboard-help";
 import type { WindowFullscreen } from "./window-fullscreen";
 import type { WindowZoom } from "./window-zoom";
 
@@ -55,6 +56,7 @@ export function desktopShortcuts(
   }
   const chooseModel = element("choose", HTMLButtonElement);
   const openProject = element("add-project", HTMLButtonElement);
+  const showKeyboardHelp = keyboardHelp(element("keyboard", HTMLDialogElement));
   const commands = commandPalette(element("command-palette", HTMLDialogElement), () => [
     { id: "new", title: "New chat", keys: "Ctrl+N", run: create },
     { id: "search", title: "Search chats", keys: "Ctrl+K", run: search },
@@ -66,13 +68,20 @@ export function desktopShortcuts(
     { id: "settings", title: "Settings", keys: "Ctrl+,", run: actions.settings },
     { id: "model", title: "Choose model", keys: "Ctrl+Shift+M", run: chooseModel.disabled ? undefined : actions.models.choose },
     { id: "project", title: "Open project", keys: "Ctrl+O", run: openProject.disabled ? undefined : sidebar.openFolder },
+    { id: "zoom-in", title: "Zoom in", keys: "Ctrl+=", run: actions.zoom.canIncrease ? () => { actions.zoom.step(1); } : undefined },
+    { id: "zoom-out", title: "Zoom out", keys: "Ctrl+-", run: actions.zoom.canDecrease ? () => { actions.zoom.step(-1); } : undefined },
+    { id: "zoom-reset", title: "Reset zoom", keys: "Ctrl+0", run: actions.zoom.reset },
+    { id: "fullscreen", title: "Toggle full screen", keys: "F11", run: actions.fullscreen.available ? actions.fullscreen.toggle : undefined },
+    { id: "sidebar", title: "Toggle sidebar", keys: "Ctrl+B", run: sidebar.toggleSidebar },
+    { id: "theme", title: "Toggle theme", run: sidebar.toggleTheme },
+    { id: "keyboard-help", title: "Keyboard Shortcuts", keys: "Ctrl+/", run: showKeyboardHelp },
   ], prompt);
   element("create", HTMLButtonElement).onclick = create;
   element("search", HTMLButtonElement).onclick = search;
   element("close-search", HTMLButtonElement).onclick = () => { switcher.close(); };
   desktopMenus(
     element("menus", HTMLElement), prompt,
-    element("keyboard", HTMLDialogElement), element("edit-notice", HTMLElement),
+    showKeyboardHelp, element("edit-notice", HTMLElement),
     {
       ...actions.editor,
       chatId: () => workspace.active?.id,
