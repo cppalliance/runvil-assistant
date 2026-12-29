@@ -1,28 +1,39 @@
 use assistant_plugins::{Snapshot, ThreadPlugins};
+use runvil_context::{InferenceResponse, SharedItem, estimate_tokens, validate_history};
 use runvil_types::{
-    BlockContent, InferenceResponse, MessageBlock, MessageRole, ToolExecutor, ToolOffer,
-    validate_history,
+    BlockContent, InferenceMetrics, MessageBlock, MessageRole, TokenUsage, ToolExecutor, ToolOffer,
 };
 
 use super::*;
 
+fn test_model_id() -> ModelId {
+    ModelId::new("local", "fixture").unwrap()
+}
+
 // Every script ends with a request made after tool withdrawal.
-struct Script(std::vec::IntoIter<InferenceResponse>);
+struct Script {
+    id: ModelId,
+    rounds: std::vec::IntoIter<InferenceResponse>,
+}
 
 impl Inference for Script {
+    fn model_id(&self) -> &ModelId {
+        &self.id
+    }
+
     fn window(&self) -> Option<u32> {
         None
     }
 
     fn request(
         &mut self,
-        messages: &[Message],
+        messages: &Projection,
         offers: &[ToolOffer],
         _progress: &mpsc::Sender<Activity>,
     ) -> impl Future<Output = Result<InferenceResponse, &'static str>> {
         validate_history(messages).unwrap();
-        let response = self.0.next().expect("unexpected extra inference");
-        assert_eq!(offers.is_empty(), self.0.as_slice().is_empty());
+        let response = self.rounds.next().expect("unexpected extra inference");
+        assert_eq!(offers.is_empty(), self.rounds.as_slice().is_empty());
         std::future::ready(Ok(response))
     }
 }
@@ -49,9 +60,13 @@ async fn at_limit(
     rounds: Vec<InferenceResponse>,
     approve: impl Fn(u32) -> bool,
     first_skipped: Option<u32>,
-) -> (Result<Answer, &'static str>, Vec<Message>) {
-    let model = Script(rounds.into_iter());
-    let mut messages = vec![Message::user("Save a note")];
+) -> (Result<Answer, &'static str>, Projection) {
+    let model = Script {
+        id: test_model_id(),
+        rounds: rounds.into_iter(),
+    };
+    let mut history = Conversation::default();
+    history.push(Record::user("Save a note")).unwrap();
     let tools = ThreadPlugins::default()
         .turn(
             &Snapshot::new(vec![
@@ -66,7 +81,7 @@ async fn at_limit(
         .unwrap();
     let tools = crate::conversation::render_tools(tools).await;
     let (tx, mut rx) = mpsc::channel(1);
-    let turn = run(&mut messages, model, tools, tx, mpsc::channel(1).1);
+    let turn = run(&mut history, model, tools, tx, mpsc::channel(1).1);
     let review = async {
         let mut skipped = None;
         while let Some(event) = rx.recv().await {
@@ -90,7 +105,79 @@ async fn at_limit(
         assert_eq!(skipped, first_skipped);
     };
     let (answer, ()) = tokio::join!(turn, review);
-    (answer, messages)
+    (answer, history.project().unwrap())
+}
+
+#[test]
+fn allow_an_exact_fit_or_unknown_limit_and_explain_an_oversized_message() {
+    let model = test_model_id();
+    let sent = Projection::from(vec![SharedItem::user("Review this draft")]);
+    let size = u32::try_from(sent.estimate_tokens()).unwrap();
+    assert_eq!(
+        check_input(
+            &sent,
+            &model,
+            TokenBudget::from_input_limit(Some(size)),
+            None,
+            false
+        ),
+        Ok(())
+    );
+    assert_eq!(
+        check_input(
+            &sent,
+            &model,
+            TokenBudget::from_input_limit(None),
+            None,
+            false
+        ),
+        Ok(())
+    );
+    let error = check_input(
+        &sent,
+        &model,
+        TokenBudget::from_input_limit(Some(size - 1)),
+        None,
+        false,
+    )
+    .unwrap_err();
+    assert!(error.starts_with("This message is estimated to exceed"));
+    assert!(error.contains("larger context"));
+}
+
+#[test]
+fn follow_up_uses_reported_usage_only_for_the_exact_served_prefix() {
+    let model = test_model_id();
+    let mut history = Conversation::default();
+    history.push(Record::user("Start")).unwrap();
+    let sent = history.project().unwrap();
+    let response = InferenceResponse::text("test", "Ready")
+        .unwrap()
+        .with_metrics(InferenceMetrics::new().with_usage(Some(TokenUsage::new(80, 20, 100))));
+    let anchor = sent.anchor(&model, &response).unwrap();
+    history.append_exchange(&response, Vec::new()).unwrap();
+    let steering = [SharedItem::user("Continue")];
+    let size = 100 + u32::try_from(estimate_tokens(&steering)).unwrap();
+    history
+        .push(Record::exact(steering[0].clone()).unwrap())
+        .unwrap();
+    let next = history.project().unwrap();
+    let check = |projection: &Projection, limit| {
+        check_input(
+            projection,
+            &model,
+            TokenBudget::from_input_limit(Some(limit)),
+            Some(&anchor),
+            true,
+        )
+    };
+    assert_eq!(check(&next, size), Ok(()));
+    let error = check(&next, size - 1).unwrap_err();
+    assert!(error.contains("next model request"));
+    assert!(error.contains("Check the activity before retrying"));
+    let mut altered = next.to_vec();
+    altered[0] = SharedItem::user("Changed");
+    assert_eq!(check(&Projection::from(altered), size - 1), Ok(()));
 }
 
 #[tokio::test]
@@ -98,7 +185,7 @@ async fn healthy_turns_continue_after_thirteen_and_pair_every_call_beyond_sixty_
     let rounds = vec![batch(1..=13), batch(14..=96), summary()];
     let (answer, messages) = at_limit(rounds, |_| true, Some(65)).await;
     assert_eq!(answer.unwrap().text, "Saved");
-    assert_eq!(messages.last().unwrap(), &Message::assistant("Saved"));
+    assert_eq!(messages.last().unwrap(), &SharedItem::assistant("Saved"));
     validate_history(&messages).unwrap();
     let mut results = messages.iter().filter(|m| m.role() == MessageRole::Tool);
     for step in 1..=96 {
@@ -163,7 +250,7 @@ async fn intermediate_text_and_full_output_count_even_when_the_model_sees_an_exc
     ];
     let response = InferenceResponse::new(
         "test",
-        vec![Message::new(MessageRole::Assistant, blocks)],
+        vec![SharedItem::new(MessageRole::Assistant, blocks)],
         InferenceStopReason::ToolCalls,
     )
     .unwrap();

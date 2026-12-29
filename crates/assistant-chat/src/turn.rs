@@ -1,11 +1,11 @@
 //! Drive one turn through model responses and ordered tool reviews.
 
 use assistant_plugins::Tools;
-use runvil_lua::UsageAnchor;
-use runvil_types::{InferenceStopReason, Message, ToolCall, ToolReply};
+use runvil_context::{Conversation, Projection, Record, TokenBudget, UsageAnchor};
+use runvil_types::{InferenceStopReason, ModelId, ToolCall, ToolReply};
 use tokio::sync::mpsc;
 
-use crate::{Activity, Answer, activity, budget, inference::Inference};
+use crate::{Activity, Answer, activity, inference::Inference};
 
 const TOOL_LIMIT: u32 = 64;
 const ERROR_LIMIT: u32 = 12;
@@ -74,12 +74,30 @@ impl Steering {
 
 // Use the same Runvil admission rule before optional discovery and when
 // the turn's tools are ready. The estimate covers messages, not schemas.
-pub(super) fn check_initial(limit: Option<u32>, messages: &[Message]) -> Result<(), &'static str> {
-    budget::check_input(limit, messages, None, false)
+pub(super) fn check_input(
+    sent: &Projection,
+    model: &ModelId,
+    budget: TokenBudget,
+    anchor: Option<&UsageAnchor>,
+    follow_up: bool,
+) -> Result<(), &'static str> {
+    sent.precheck(model, budget, anchor).map_err(|_| {
+        if follow_up {
+            "The next model request is estimated to exceed the input limit. Tools may already have run. Check the activity before retrying."
+        } else {
+            "This message is estimated to exceed the model’s input limit. Shorten it or choose a model with a larger context window."
+        }
+    })
+}
+
+fn project(history: &Conversation) -> Result<Projection, &'static str> {
+    history
+        .project()
+        .map_err(|_| "The model returned an invalid tool request.")
 }
 
 pub(super) async fn run(
-    messages: &mut Vec<Message>,
+    history: &mut Conversation,
     mut model: impl Inference,
     tools: Tools,
     progress: mpsc::Sender<Activity>,
@@ -87,14 +105,16 @@ pub(super) async fn run(
 ) -> Result<Answer, &'static str> {
     let mut tool_budget = ToolBudget::default();
     let mut remaining = Steering::LIMIT;
-    let limit = model.input_limit();
-    check_initial(limit, messages)?;
+    let budget = model.budget();
+    let model_id = model.model_id().clone();
+    let mut sent = project(history)?;
+    check_input(&sent, &model_id, budget, None, false)?;
     let mut anchor = None;
     loop {
         // Let the model finish with the results it has once the budget is spent.
         let exhausted = tool_budget.exhausted();
         let offers = if exhausted { &[] } else { tools.offers() };
-        let response = model.request(messages, offers, &progress).await?;
+        let response = model.request(&sent, offers, &progress).await?;
         // Requests share the prompt. Summing them would count it repeatedly.
         let tokens = response.usage().map(|usage| usage.total_tokens);
         let window = model.window();
@@ -118,16 +138,13 @@ pub(super) async fn run(
         if follow_up {
             update(&mut tool_budget).await?;
         }
-        let max_bytes = budget::reply_bytes(limit, messages, &response);
+        let max_bytes = budget.tool_reply_bytes(&sent, &response);
         let replies = tool_budget
             .review_batch(calls, &tools, &progress, max_bytes)
             .await?;
-        let sent = messages.len();
-        messages.extend(
-            response
-                .exchange(replies)
-                .map_err(|_| "The model returned an invalid tool request.")?,
-        );
+        history
+            .append_exchange(&response, replies)
+            .map_err(|_| "The model returned an invalid tool request.")?;
         // Keep every call beside its reply. Steering never resolves a review
         // and never resets the tool budget.
         let mut instructions = Vec::new();
@@ -138,7 +155,9 @@ pub(super) async fn run(
                 update(&mut tool_budget).await?;
                 follow_up = true;
             }
-            messages.push(Message::user(input.text.clone()));
+            history
+                .push(Record::user(input.text.clone()))
+                .map_err(|_| "Progress could not be displayed.")?;
             instructions.push(input);
             remaining -= 1;
         }
@@ -159,16 +178,15 @@ pub(super) async fn run(
         // them, let Runvil estimate the smaller request from scratch.
         if tool_budget.exhausted() && !exhausted {
             anchor = None;
-        } else if limit.is_some()
-            && let Some(usage) = response.usage().filter(|usage| usage.prompt_tokens > 0)
+        } else if budget.input_limit().is_some()
+            && response
+                .usage()
+                .is_some_and(|usage| usage.prompt_tokens > 0)
         {
-            anchor = Some(UsageAnchor::new(
-                messages[..sent].to_vec(),
-                response.output(),
-                usage,
-            ));
+            anchor = sent.anchor(&model_id, &response);
         }
-        budget::check_input(limit, messages, anchor.as_ref(), true)?;
+        sent = project(history)?;
+        check_input(&sent, &model_id, budget, anchor.as_ref(), true)?;
         // Until the request fits, the queue still owns each instruction.
         for Steering { request, text } in instructions {
             progress

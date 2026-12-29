@@ -11,6 +11,7 @@ static LOCAL: LazyLock<AttachedPlugins> = LazyLock::new(|| {
     let (set, _) = PluginSet::builder()
         .with_plugin(entry::<plugin_std::Std>)
         .with_plugin(entry::<plugin_web::Web>)
+        .with_plugin(entry::<plugin_terminal::Terminal>)
         .build();
     set.attach()
 });
@@ -40,7 +41,7 @@ fn web_resources() -> Result<String, &'static str> {
     let resource = runvil_host::client::WebSearchResource::brave(key)
         .with_base_url(endpoint.base_url.url())
         .map_err(|_| "Web settings unavailable.")?;
-    Ok(serde_json::json!({"runvil/web-search": resource}).to_string())
+    Ok(serde_json::json!({ runvil_host::client::WEB_SEARCH_RESOURCE: resource }).to_string())
 }
 pub(super) struct Handler {
     pub pack: Arc<dyn Pack>,
@@ -320,13 +321,23 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(turn.run.packs.len(), plugin.packs().len());
-            assert_eq!(turn.catalog.dynamic_set(), []);
-            assert!(
-                turn.catalog
-                    .static_set()
-                    .iter()
-                    .all(|tool| runvil_tools::DiscoveryTool::of(tool.id()).is_none())
-            );
+            if matches!(plugin.name(), "std" | "web") {
+                assert_eq!(turn.catalog.dynamic_set(), []);
+                assert!(
+                    turn.catalog
+                        .static_set()
+                        .iter()
+                        .all(|tool| runvil_tools::DiscoveryTool::of(tool.id()).is_none())
+                );
+            } else {
+                assert_ne!(turn.catalog.dynamic_set(), []);
+                assert!(
+                    turn.catalog
+                        .static_set()
+                        .iter()
+                        .all(|tool| runvil_tools::DiscoveryTool::of(tool.id()).is_some())
+                );
+            }
             assert!(turn.mcp_run.is_none());
         }
     }

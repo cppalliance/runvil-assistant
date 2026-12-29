@@ -4,25 +4,26 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use runvil_context::{InferenceResponse, Projection, TokenBudget};
 use runvil_host::client::Model;
-use runvil_types::{
-    Error, ErrorCode, InferenceOptions, InferenceResponse, Message, StreamDelta, ToolOffer,
-};
+use runvil_types::{Error, ErrorCode, InferenceOptions, ModelId, StreamDelta, ToolOffer};
 use tokio::sync::mpsc;
 
 use crate::Activity;
 
 pub(super) trait Inference {
+    fn model_id(&self) -> &ModelId;
+
     fn window(&self) -> Option<u32>;
 
-    // Input capacity after allowing for the reply, when known.
-    fn input_limit(&self) -> Option<u32> {
-        None
+    // Usable input allowance after reserving output, when known.
+    fn budget(&self) -> TokenBudget {
+        TokenBudget::from_input_limit(None)
     }
 
     async fn request(
         &mut self,
-        messages: &[Message],
+        messages: &Projection,
         offers: &[ToolOffer],
         progress: &mpsc::Sender<Activity>,
     ) -> Result<InferenceResponse, &'static str>;
@@ -34,8 +35,12 @@ pub(super) struct Runvil {
 }
 
 impl Inference for Runvil {
-    fn input_limit(&self) -> Option<u32> {
-        self.model.model_info().input_limit(self.options.max_tokens)
+    fn model_id(&self) -> &ModelId {
+        self.model.model_id()
+    }
+
+    fn budget(&self) -> TokenBudget {
+        TokenBudget::new(self.model.model_info(), self.options.max_tokens)
     }
 
     fn window(&self) -> Option<u32> {
@@ -47,7 +52,7 @@ impl Inference for Runvil {
 
     async fn request(
         &mut self,
-        messages: &[Message],
+        messages: &Projection,
         offers: &[ToolOffer],
         progress: &mpsc::Sender<Activity>,
     ) -> Result<InferenceResponse, &'static str> {

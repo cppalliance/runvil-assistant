@@ -11,6 +11,7 @@ assistant-mcp.workspace = true
 runvil-host.workspace = true
 plugin-web.workspace = true
 plugin-std.workspace = true
+plugin-terminal.workspace = true
 runvil-plugin-sdk.workspace = true
 runvil-types.workspace = true
 runvil-tools.workspace = true

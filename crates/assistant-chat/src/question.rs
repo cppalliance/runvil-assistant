@@ -4,7 +4,8 @@ use std::collections::HashSet;
 
 use assistant_plugins::Snapshot;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use runvil_types::{BlockContent, ImageSource, Message, MessageBlock, MessageRole};
+use runvil_context::SharedItem;
+use runvil_types::{BlockContent, ImageSource, MessageBlock, MessageRole};
 
 const IMAGE_LIMIT: usize = 4 * 1024 * 1024;
 const INVALID_IMAGE: &str = "Choose a readable PNG or JPEG image.";
@@ -47,8 +48,8 @@ pub struct Question {
 }
 
 pub(super) struct Prepared {
-    pub message: Message,
-    pub instructions: Option<Message>,
+    pub message: SharedItem,
+    pub instructions: Option<SharedItem>,
     pub snapshot: Snapshot,
     pub project: Option<crate::Project>,
     pub mcp_server: Option<String>,
@@ -163,7 +164,7 @@ impl Question {
             if text.len() > 32 * 1024 || text.trim().is_empty() || text.contains('\0') {
                 return Err("Choose nonempty project instructions up to 32 KiB.");
             }
-            Some(Message::user(format!(
+            Some(SharedItem::user(format!(
                 "Project instructions from {path} for this turn only. Tools require separate approval.\n\n{text}"
             )))
         } else {
@@ -202,7 +203,7 @@ impl Question {
             blocks.push(MessageBlock::new(BlockContent::Image(ImageSource { url })));
         }
         Ok(Prepared {
-            message: Message::new(MessageRole::User, blocks),
+            message: SharedItem::new(MessageRole::User, blocks),
             instructions,
             snapshot,
             project: self.project,

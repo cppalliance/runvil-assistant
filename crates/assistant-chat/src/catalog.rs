@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use crate::inference::Runvil;
-use runvil_host::client::{Client, Endpoint, Model};
+use runvil_host::client::{BrokerConfig, BrokerPool, Endpoint, Model};
 use runvil_host::keys::{KeyStore, ModelSourceState};
 use runvil_types::{
     InferenceOptions, ModelControlSupport, ModelDescriptor, ModelWorkload, ThinkingRequest,
@@ -29,6 +29,7 @@ pub struct ModelSettings {
     selector: String,
     effort: Option<String>,
     profile: Option<ModelDescriptor>,
+    pool: BrokerPool,
 }
 
 /// A single completed Runvil discovery. Canceled lookups are discarded.
@@ -42,6 +43,7 @@ pub struct ProviderModels {
 #[derive(Clone, Default)]
 pub struct Catalog {
     entries: Arc<Mutex<BTreeMap<String, ModelDescriptor>>>,
+    pool: BrokerPool,
 }
 
 impl Catalog {
@@ -72,7 +74,51 @@ impl Catalog {
             profile: self.entries().get(selector.trim()).cloned(),
             selector,
             effort,
+            pool: self.pool.clone(),
         }
+    }
+
+    /// Request a single configured endpoint's chat models after user selection.
+    /// Pass a completed listing to [`Self::update`] if it is still wanted.
+    ///
+    /// # Errors
+    /// Fails if the endpoint is unavailable or its catalog cannot be loaded.
+    /// A manual selector can still be used independently.
+    pub async fn list_models(&self, provider: String) -> Result<ProviderModels, &'static str> {
+        const UNAVAILABLE: &str = "Models unavailable";
+        let pool = self.pool.clone();
+        let request = async {
+            let (provider, client) = tokio::task::spawn_blocking(move || {
+                let endpoint = ready_endpoints().find(|route| route.id() == provider)?;
+                Some((provider, pool.client(endpoint).ok()?))
+            })
+            .await
+            .ok()
+            .flatten()
+            .ok_or(UNAVAILABLE)?;
+            let entries = client.fetch_models().await.map_err(|_| UNAVAILABLE)?;
+            let mut models = BTreeMap::new();
+            for entry in entries {
+                if entry.kind.is_some_and(|kind| kind != ModelWorkload::Chat) {
+                    continue;
+                }
+                let id = entry.id();
+                let selector = format!("{}/{}", id.server(), id.name());
+                if id.server() == provider && selector.len() <= 256 {
+                    models.insert(selector, entry);
+                }
+            }
+            if models.len() > 4096 {
+                return Err(UNAVAILABLE);
+            }
+            Ok(ProviderModels {
+                provider,
+                entries: models,
+            })
+        };
+        tokio::time::timeout(Duration::from_secs(12), request)
+            .await
+            .map_err(|_| UNAVAILABLE)?
     }
 }
 
@@ -118,6 +164,7 @@ fn inference_options(
 async fn resolve(
     selector: String,
     profile: Option<ModelDescriptor>,
+    pool: BrokerPool,
 ) -> Result<Model, &'static str> {
     if selector.trim().is_empty() {
         return Err("Choose a model first.");
@@ -126,7 +173,12 @@ async fn resolve(
         let endpoints = KeyStore::open_default()
             .endpoints()
             .map_err(|_| "Could not read Runvil settings.")?;
-        let model = Model::resolve(&endpoints, selector.trim())
+        let (endpoint, id) = BrokerConfig::new(endpoints)
+            .resolve_model(selector.trim())
+            .map_err(|_| "Check the model name and provider credentials in Runvil.")?;
+        let model = pool
+            .client(endpoint)
+            .and_then(|client| client.model(id.name()))
             .map_err(|_| "Check the model name and provider credentials in Runvil.")?;
         if let Some(info) = profile {
             model
@@ -144,14 +196,14 @@ impl ModelSettings {
     /// Levels usable alongside tool calls for this verified deployment.
     /// Missing or unrecognized models offer no override.
     pub async fn effort_levels(self) -> Vec<String> {
-        resolve(self.selector, self.profile)
+        resolve(self.selector, self.profile, self.pool)
             .await
             .map(|model| available(model.model_info()))
             .unwrap_or_default()
     }
 
     pub(crate) async fn open(self, has_tools: bool) -> Result<Runvil, &'static str> {
-        let model = resolve(self.selector, self.profile).await?;
+        let model = resolve(self.selector, self.profile, self.pool).await?;
         let options = inference_options(model.model_info(), self.effort, has_tools)?;
         Ok(Runvil { model, options })
     }
@@ -180,48 +232,6 @@ pub async fn providers() -> Vec<String> {
     })
     .await
     .unwrap_or_default()
-}
-
-/// Request a single configured endpoint's chat models after user selection.
-/// Pass a completed listing to [`Catalog::update`] if it is still wanted.
-///
-/// # Errors
-/// Fails if the endpoint is unavailable or its catalog cannot be loaded.
-/// A manual selector can still be used independently.
-pub async fn list_models(provider: String) -> Result<ProviderModels, &'static str> {
-    const UNAVAILABLE: &str = "Models unavailable";
-    let request = async {
-        let (provider, client) = tokio::task::spawn_blocking(move || {
-            let endpoint = ready_endpoints().find(|route| route.id() == provider)?;
-            Some((provider, Client::new(endpoint).ok()?))
-        })
-        .await
-        .ok()
-        .flatten()
-        .ok_or(UNAVAILABLE)?;
-        let entries = client.fetch_models().await.map_err(|_| UNAVAILABLE)?;
-        let mut models = BTreeMap::new();
-        for entry in entries {
-            if entry.kind.is_some_and(|kind| kind != ModelWorkload::Chat) {
-                continue;
-            }
-            let id = entry.id();
-            let selector = format!("{}/{}", id.server(), id.name());
-            if id.server() == provider && selector.len() <= 256 {
-                models.insert(selector, entry);
-            }
-        }
-        if models.len() > 4096 {
-            return Err(UNAVAILABLE);
-        }
-        Ok(ProviderModels {
-            provider,
-            entries: models,
-        })
-    };
-    tokio::time::timeout(Duration::from_secs(12), request)
-        .await
-        .map_err(|_| UNAVAILABLE)?
 }
 
 #[cfg(test)]

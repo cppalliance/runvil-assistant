@@ -201,7 +201,9 @@ impl Tools {
     ) -> Result<Self, &'static str> {
         let mut builder = ToolSet::builder();
         for pack in &self.run.packs {
-            let resources = (pack.resources)()?;
+            let resources = tokio::task::spawn_blocking(pack.resources)
+                .await
+                .map_err(|_| "Plugin resources unavailable.")??;
             let context = RenderContext::new("chat", model)
                 .with_resources(&resources)
                 .map_err(|_| "Plugin resources unavailable.")?;

@@ -1,8 +1,12 @@
 //! Keep returned answers, including partial text. Dropping an unfinished request discards its prompt.
 
 use assistant_plugins::{ThreadPlugins, Tools};
+use runvil_context::{
+    Conversation as ContextConversation, InferenceResponse, Projection, Record, SharedItem,
+    chat_has_tools, validate_history,
+};
 use runvil_host::client::{BaseUrl, Dialect, Model};
-use runvil_types::{BlockContent, Message, ModelId, chat_has_tools, validate_history};
+use runvil_types::{BlockContent, InferenceStopReason, MessageRole, ModelId};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, oneshot};
 
@@ -13,14 +17,15 @@ use crate::{Activity, ModelSettings, Question, Steering, inference::Inference, t
 /// and tool approvals expire at the end of the turn.
 #[derive(Default)]
 pub struct Conversation {
-    history: Vec<Message>,
+    history: ContextConversation,
     replay_model: Option<ReplayTarget>,
     plugins: ThreadPlugins,
 }
 
 struct Prompt {
     model: ReplayTarget,
-    messages: Vec<Message>,
+    working: ContextConversation,
+    persistent: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -41,20 +46,20 @@ impl ReplayTarget {
     }
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Checkpoint {
-    history: Vec<Message>,
+    history: Vec<SharedItem>,
     replay_model: Option<ReplayTarget>,
 }
 
 #[derive(Serialize)]
 struct CheckpointView<'a> {
-    history: &'a [Message],
+    history: &'a Projection,
     replay_model: &'a Option<ReplayTarget>,
 }
 
-fn needs_original_model(message: &Message) -> bool {
+fn needs_original_model(message: &SharedItem) -> bool {
     message.replay.is_some()
         || message.blocks.iter().any(|block| {
             block.replay.is_some()
@@ -63,6 +68,55 @@ fn needs_original_model(message: &Message) -> bool {
                     BlockContent::Reasoning { .. } | BlockContent::Opaque(_)
                 )
         })
+}
+
+fn restore_history(items: Vec<SharedItem>) -> Result<ContextConversation, runvil_types::Error> {
+    validate_history(&items)?;
+    let mut history = ContextConversation::default();
+    let mut iter = items.into_iter().peekable();
+    while let Some(item) = iter.next() {
+        if item.role() != MessageRole::Assistant {
+            history.push(Record::exact(item)?)?;
+            continue;
+        }
+        let mut output = vec![item];
+        while iter
+            .peek()
+            .is_some_and(|next| next.role() == MessageRole::Assistant)
+        {
+            if let Some(next) = iter.next() {
+                output.push(next);
+            }
+        }
+        let mut tool_items = Vec::new();
+        while iter
+            .peek()
+            .is_some_and(|next| next.role() == MessageRole::Tool)
+        {
+            if let Some(next) = iter.next() {
+                tool_items.push(next);
+            }
+        }
+        if tool_items.is_empty() {
+            for item in output {
+                history.push(Record::exact(item)?)?;
+            }
+        } else {
+            let replies = tool_items
+                .iter()
+                .flat_map(|item| &item.blocks)
+                .filter_map(|block| match &block.kind {
+                    BlockContent::ToolReply(reply) => Some(reply.clone()),
+                    _ => None,
+                })
+                .collect();
+            let response =
+                InferenceResponse::new("restored", output, InferenceStopReason::ToolCalls)?;
+            history.append_exchange(&response, replies)?;
+        }
+    }
+    history.project()?;
+    Ok(history)
 }
 
 /// The final visible response, which supersedes any streaming preview.
@@ -91,7 +145,6 @@ impl Conversation {
     pub fn restore_checkpoint(&mut self, saved: &str) -> Result<(), &'static str> {
         let mut state: Checkpoint =
             serde_json::from_str(saved).map_err(|_| "Saved conversation is invalid.")?;
-        validate_history(&state.history).map_err(|_| "Saved conversation is invalid.")?;
         if state.history.iter().any(needs_original_model) && state.replay_model.is_none() {
             return Err("Saved conversation is missing its private model binding.");
         }
@@ -101,7 +154,9 @@ impl Conversation {
                 .url()
                 .clone_into(&mut target.endpoint);
         }
-        self.history = state.history;
+        let history =
+            restore_history(state.history).map_err(|_| "Saved conversation is invalid.")?;
+        self.history = history;
         self.replay_model = state.replay_model;
         Ok(())
     }
@@ -113,8 +168,12 @@ impl Conversation {
     /// # Errors
     /// Returns a fixed diagnosis if the history cannot be serialized.
     pub fn checkpoint(&self) -> Result<String, &'static str> {
+        let history = self
+            .history
+            .project()
+            .map_err(|_| "Conversation could not be saved.")?;
         serde_json::to_string(&CheckpointView {
-            history: &self.history,
+            history: &history,
             replay_model: &self.replay_model,
         })
         .map_err(|_| "Conversation could not be saved.")
@@ -147,12 +206,16 @@ impl Conversation {
         steering: mpsc::Receiver<Steering>,
     ) -> Result<Answer, &'static str> {
         let input = question.prepare()?;
+        let prior = self
+            .history
+            .project()
+            .map_err(|_| "Conversation could not be prepared.")?;
         // Only an explicit empty selection with tool-free history can omit
         // tool compatibility. Disabling new offers does not erase past calls.
         let has_tools = input
             .plugins
             .as_deref()
-            .is_none_or(|plugins| chat_has_tools(&self.history, plugins));
+            .is_none_or(|plugins| chat_has_tools(&prior, plugins));
         let model = settings.open(has_tools).await?;
         let tools = self
             .plugins
@@ -165,7 +228,11 @@ impl Conversation {
             &tools,
         )?;
         // Rendering and MCP discovery may contact a server; reject the prompt first.
-        turn::check_initial(model.input_limit(), &prompt.messages)?;
+        let initial = prompt
+            .working
+            .project()
+            .map_err(|_| "Conversation could not be prepared.")?;
+        turn::check_input(&initial, model.model_id(), model.budget(), None, false)?;
         let tools = tools
             .for_model(model.model.model_info(), input.mcp_server)
             .await?;
@@ -175,8 +242,8 @@ impl Conversation {
     fn prompt(
         &self,
         model: &ReplayTarget,
-        message: Message,
-        instructions: Option<Message>,
+        message: SharedItem,
+        instructions: Option<SharedItem>,
         tools: &Tools,
     ) -> Result<Prompt, &'static str> {
         // Runvil requires provider data to stay intact on its original blocks.
@@ -187,13 +254,26 @@ impl Conversation {
                 "This chat contains private model data. Switch back to the previous model or start a new chat.",
             );
         }
-        let mut messages = self.history.clone();
-        messages.push(Message::user(tools.workspace_context()));
-        messages.extend(instructions);
-        messages.push(message);
+        let mut working = self.history.clone();
+        working
+            .push(Record::user(tools.workspace_context()))
+            .map_err(|_| "Conversation could not be prepared.")?;
+        if let Some(instructions) = instructions {
+            working
+                .push(
+                    Record::exact(instructions)
+                        .map_err(|_| "Conversation could not be prepared.")?,
+                )
+                .map_err(|_| "Conversation could not be prepared.")?;
+        }
+        let persistent = working.records().len();
+        working
+            .push(Record::exact(message).map_err(|_| "Conversation could not be prepared.")?)
+            .map_err(|_| "Conversation could not be prepared.")?;
         Ok(Prompt {
             model: model.clone(),
-            messages,
+            working,
+            persistent,
         })
     }
 
@@ -209,20 +289,29 @@ impl Conversation {
         // instructions in every request this turn, outside saved history.
         let Prompt {
             model: target,
-            mut messages,
+            mut working,
+            persistent,
         } = prompt;
-        let prompt_index = messages.len() - 1;
-        let answer = turn::run(&mut messages, model, tools, progress.clone(), steering).await?;
+        let answer = turn::run(&mut working, model, tools, progress.clone(), steering).await?;
+        let added = &working.records()[persistent..];
         let replay_model = self.replay_model.clone().or_else(|| {
-            messages[prompt_index..]
+            added
                 .iter()
+                .flat_map(Record::items)
                 .any(needs_original_model)
                 .then_some(target)
         });
         let mut history = self.history.clone();
-        history.extend(messages.into_iter().skip(prompt_index));
+        for record in added {
+            history
+                .push(record.clone())
+                .map_err(|_| "Conversation could not be saved.")?;
+        }
+        let projection = history
+            .project()
+            .map_err(|_| "Conversation could not be saved.")?;
         let state = serde_json::to_string(&CheckpointView {
-            history: &history,
+            history: &projection,
             replay_model: &replay_model,
         })
         .map_err(|_| "Conversation could not be saved.")?;
@@ -254,9 +343,10 @@ pub(super) async fn render_tools(tools: Tools) -> Tools {
 #[cfg(test)]
 mod tests {
     use assistant_plugins::Snapshot;
+    use runvil_context::TokenBudget;
     use runvil_types::{
-        InferenceMetrics, InferenceResponse, InferenceStopReason, MessageRole, TokenUsage,
-        ToolCall, ToolExecutor, ToolOffer,
+        InferenceMetrics, InferenceStopReason, MessageRole, TokenUsage, ToolCall, ToolExecutor,
+        ToolOffer,
     };
     use tokio::sync::oneshot;
 
@@ -266,6 +356,13 @@ mod tests {
         let mut chat = Conversation::default();
         chat.restore_checkpoint(saved)?;
         Ok(chat)
+    }
+
+    fn with_history(items: Vec<SharedItem>) -> Conversation {
+        Conversation {
+            history: restore_history(items).unwrap(),
+            ..Conversation::default()
+        }
     }
 
     fn test_snapshot() -> Snapshot {
@@ -298,11 +395,15 @@ mod tests {
     }
 
     impl Conversation {
+        fn messages(&self) -> Projection {
+            self.history.project().unwrap()
+        }
+
         // Run a scripted inference with the same turn context as a real request.
         async fn run(
             &mut self,
-            message: Message,
-            instructions: Option<Message>,
+            message: SharedItem,
+            instructions: Option<SharedItem>,
             model: impl Inference,
             tools: Tools,
             progress: mpsc::Sender<Activity>,
@@ -330,20 +431,20 @@ mod tests {
     async fn ask_model(
         chat: &mut Conversation,
         target: &ReplayTarget,
-        reply: Message,
-        requests: &mut Vec<Vec<Message>>,
+        reply: SharedItem,
+        requests: &mut Vec<Projection>,
     ) -> Result<Answer, &'static str> {
         let tools = chat
             .plugins
             .turn(&test_snapshot(), None, None)
             .await
             .unwrap();
-        let question = Message::user("What can you access now?");
+        let question = SharedItem::user("What can you access now?");
         let tools = render_tools(tools).await;
         let prompt = chat.prompt(target, question, None, &tools)?;
         let response =
             InferenceResponse::new("fixture", vec![reply], InferenceStopReason::Stop).unwrap();
-        let model = Capture(requests, Script([response].into()));
+        let model = Capture(requests, Script::for_model(&target.model, [response]));
         let (tx, rx) = mpsc::channel(1);
         let (result, ()) = tokio::join!(
             chat.execute(prompt, model, tools, tx, mpsc::channel(1).1),
@@ -362,22 +463,24 @@ mod tests {
             model: ModelId::new("other", "fixture").unwrap(),
             ..test_model()
         };
-        let public = Message::assistant("Public");
+        let public = SharedItem::assistant("Public");
         ask_model(&mut chat, &other, public.clone(), &mut seen)
             .await
             .unwrap();
         let hidden = MessageBlock::new(BlockContent::Reasoning {
             text: Some("synthetic marker".into()),
         });
-        let mut reply = Message::assistant("Ready");
-        reply.blocks.insert(0, hidden);
+        let reply = SharedItem::new(
+            MessageRole::Assistant,
+            vec![hidden, MessageBlock::text("Ready")],
+        );
         let answer = ask_model(&mut chat, &original, reply, &mut seen)
             .await
             .unwrap();
         assert_eq!(answer.text, "Ready");
         assert_eq!(seen[1][1], public);
         chat = restored(&chat.checkpoint().unwrap()).unwrap();
-        let saved = chat.history.clone();
+        let saved = chat.messages();
         for target in [
             other,
             ReplayTarget {
@@ -393,20 +496,20 @@ mod tests {
                 ..test_model()
             },
         ] {
-            let unused = Message::assistant("Unused");
+            let unused = SharedItem::assistant("Unused");
             let error = ask_model(&mut chat, &target, unused, &mut seen)
                 .await
                 .unwrap_err();
             assert!(error.contains("Switch back"));
-            assert_eq!(chat.history, saved);
+            assert_eq!(chat.messages(), saved);
             assert_eq!(seen.len(), 2);
         }
-        let reply = Message::assistant("Resumed");
+        let reply = SharedItem::assistant("Resumed");
         let resumed = ask_model(&mut chat, &original, reply, &mut seen)
             .await
             .unwrap();
         assert_eq!(resumed.text, "Resumed");
-        assert_eq!(seen[2][..saved.len()], saved);
+        assert_eq!(seen[2][..saved.len()], saved[..]);
         assert_eq!(chat.replay_model, Some(original));
     }
 
@@ -418,14 +521,13 @@ mod tests {
             format: "test".into(),
             payload: "synthetic marker".into(),
         };
-        let mut reply = Message::assistant("Ready");
-        reply.replay = Some(data.clone());
+        let reply = SharedItem::assistant("Ready").with_replay(data.clone());
         assert!(needs_original_model(&reply));
         for block in [
             MessageBlock::text("Ready").with_replay(data.clone()),
             MessageBlock::new(BlockContent::Opaque(data)),
         ] {
-            assert!(needs_original_model(&Message::new(
+            assert!(needs_original_model(&SharedItem::new(
                 MessageRole::Assistant,
                 vec![block]
             )));
@@ -434,16 +536,17 @@ mod tests {
 
     #[test]
     fn restore_rejects_invalid_history_and_private_history_without_its_target() {
-        let chat = Conversation {
-            history: vec![Message::user("Question"), Message::assistant("Answer")],
-            ..Conversation::default()
-        };
+        let chat = with_history(vec![
+            SharedItem::user("Question"),
+            SharedItem::assistant("Answer"),
+        ]);
         let saved = chat.checkpoint().unwrap();
-        assert_eq!(restored(&saved).unwrap().history, chat.history);
+        assert_eq!(restored(&saved).unwrap().messages(), chat.messages());
         let mut state: serde_json::Value = serde_json::from_str(&saved).unwrap();
-        state["history"] = serde_json::to_value(vec![Message::tool("orphan", "output")]).unwrap();
+        state["history"] =
+            serde_json::to_value(vec![SharedItem::tool("orphan", "output")]).unwrap();
         assert!(restored(&state.to_string()).is_err());
-        let hidden = Message::new(
+        let hidden = SharedItem::new(
             MessageRole::Assistant,
             vec![runvil_types::MessageBlock::new(BlockContent::Reasoning {
                 text: Some("private marker".into()),
@@ -463,11 +566,59 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn restoring_preserves_provider_reused_tool_call_ids_across_turns() {
+        let mut chat = Conversation::default();
+        for question in ["First read", "Second read"] {
+            let tools = chat
+                .plugins
+                .turn(&test_snapshot(), None, None)
+                .await
+                .unwrap();
+            let model = Script::new([
+                read_request("reused-id", "/note"),
+                InferenceResponse::text("test", "Checked").unwrap(),
+            ]);
+            let (tx, mut rx) = mpsc::channel(2);
+            let turn = chat.run(
+                SharedItem::user(question),
+                None,
+                model,
+                tools,
+                tx,
+                mpsc::channel(1).1,
+            );
+            let decline = async {
+                review(&mut rx, 1, None).await.send(false).unwrap();
+                assert!(matches!(rx.recv().await, Some(Activity::Output { .. })));
+            };
+            let (answer, ()) = tokio::join!(turn, decline);
+            assert_eq!(answer.unwrap().text, "Checked");
+            chat = restored(&chat.checkpoint().unwrap()).unwrap();
+        }
+        let messages = chat.messages();
+        let tool_replies: Vec<_> = messages
+            .iter()
+            .filter(|item| item.role() == MessageRole::Tool)
+            .collect();
+        assert_eq!(tool_replies.len(), 2);
+        let mut requests = Vec::new();
+        ask_model(
+            &mut chat,
+            &test_model(),
+            SharedItem::assistant("Continued"),
+            &mut requests,
+        )
+        .await
+        .unwrap();
+        assert_eq!(requests[0][..messages.len()], messages[..]);
+    }
+
+    #[tokio::test]
     async fn final_history_waits_for_checkpoint_and_a_lost_ack_preserves_memory() {
-        let mut chat = Conversation {
-            history: vec![Message::user("First"), Message::assistant("Done")],
-            ..Conversation::default()
-        };
+        let mut chat = with_history(vec![
+            SharedItem::user("First"),
+            SharedItem::assistant("Done"),
+        ]);
         let previous = chat.checkpoint().unwrap();
         let tools = chat
             .plugins
@@ -476,10 +627,10 @@ mod tests {
             .unwrap();
         let tools = render_tools(tools).await;
         let prompt = chat
-            .prompt(&test_model(), Message::user("Second"), None, &tools)
+            .prompt(&test_model(), SharedItem::user("Second"), None, &tools)
             .unwrap();
         let (tx, mut rx) = mpsc::channel(1);
-        let model = Script([InferenceResponse::text("test", "Next").unwrap()].into());
+        let model = Script::new([InferenceResponse::text("test", "Next").unwrap()]);
         let ask = chat.execute(prompt, model, tools, tx, mpsc::channel(1).1);
         let store = async {
             let Some(Activity::Checkpoint { state, committed }) = rx.recv().await else {
@@ -487,8 +638,8 @@ mod tests {
             };
             let restored = restored(&state).unwrap();
             assert_eq!(
-                restored.history.last().unwrap(),
-                &Message::assistant("Next")
+                restored.messages().last().unwrap(),
+                &SharedItem::assistant("Next")
             );
             // A writer can commit successfully and lose the acknowledgment.
             drop(committed);
@@ -498,7 +649,7 @@ mod tests {
         assert!(result.is_err());
         assert_eq!(chat.checkpoint().unwrap(), previous);
         chat = restored(&committed).unwrap();
-        assert_eq!(chat.history.len(), 4);
+        assert_eq!(chat.messages().len(), 4);
     }
 
     #[tokio::test]
@@ -509,13 +660,11 @@ mod tests {
             .unwrap();
         let tools = render_tools(tools).await;
         let mut requests = Vec::new();
-        let model = Capture(
-            &mut requests,
-            Script([read_request("first", "/note")].into()),
-        );
-        let mut messages = vec![Message::user("Check")];
+        let model = Capture(&mut requests, Script::new([read_request("first", "/note")]));
+        let mut history = ContextConversation::default();
+        history.push(Record::user("Check")).unwrap();
         let (tx, mut rx) = mpsc::channel(1);
-        let run = turn::run(&mut messages, model, tools, tx, mpsc::channel(1).1);
+        let run = turn::run(&mut history, model, tools, tx, mpsc::channel(1).1);
         let writer = async {
             while let Some(event) = rx.recv().await {
                 match event {
@@ -541,23 +690,43 @@ mod tests {
         assert_eq!(requests.len(), 1);
     }
 
-    struct Script(std::collections::VecDeque<InferenceResponse>);
+    struct Script {
+        id: ModelId,
+        responses: std::collections::VecDeque<InferenceResponse>,
+    }
+
+    impl Script {
+        fn new(responses: impl IntoIterator<Item = InferenceResponse>) -> Self {
+            Self::for_model(&test_model().model, responses)
+        }
+
+        fn for_model(id: &ModelId, responses: impl IntoIterator<Item = InferenceResponse>) -> Self {
+            Self {
+                id: id.clone(),
+                responses: responses.into_iter().collect(),
+            }
+        }
+    }
 
     impl Inference for Script {
+        fn model_id(&self) -> &ModelId {
+            &self.id
+        }
+
         fn window(&self) -> Option<u32> {
             Some(8192)
         }
 
         fn request(
             &mut self,
-            messages: &[Message],
+            messages: &Projection,
             _offers: &[ToolOffer],
             _progress: &mpsc::Sender<Activity>,
         ) -> impl Future<Output = Result<InferenceResponse, &'static str>> {
-            if self.0.is_empty() {
+            if self.responses.is_empty() {
                 assert_eq!(messages.last().unwrap().role(), MessageRole::Tool);
             }
-            std::future::ready(self.0.pop_front().ok_or("Inference failed."))
+            std::future::ready(self.responses.pop_front().ok_or("Inference failed."))
         }
     }
 
@@ -602,35 +771,39 @@ mod tests {
         decision
     }
 
-    struct Capture<'a>(&'a mut Vec<Vec<Message>>, Script);
+    struct Capture<'a>(&'a mut Vec<Projection>, Script);
 
     impl Inference for Capture<'_> {
+        fn model_id(&self) -> &ModelId {
+            self.1.model_id()
+        }
+
         fn window(&self) -> Option<u32> {
             self.1.window()
         }
 
-        fn input_limit(&self) -> Option<u32> {
-            Some(4096)
+        fn budget(&self) -> TokenBudget {
+            TokenBudget::from_input_limit(Some(4096))
         }
 
         fn request(
             &mut self,
-            messages: &[Message],
+            messages: &Projection,
             offers: &[ToolOffer],
             progress: &mpsc::Sender<Activity>,
         ) -> impl Future<Output = Result<InferenceResponse, &'static str>> {
-            self.0.push(messages.to_vec());
+            self.0.push(messages.clone());
             self.1.request(messages, offers, progress)
         }
     }
 
     #[tokio::test]
     async fn admission_includes_history_workspace_and_reviewed_instructions() {
-        let previous = vec![Message::user("a".repeat(8000)), Message::assistant("Done")];
-        let mut chat = Conversation {
-            history: previous.clone(),
-            ..Conversation::default()
-        };
+        let previous = vec![
+            SharedItem::user("a".repeat(8000)),
+            SharedItem::assistant("Done"),
+        ];
+        let mut chat = with_history(previous.clone());
         let input = Question::new("b".repeat(4100))
             .with_project(crate::Project::new(
                 std::env::temp_dir().canonicalize().unwrap(),
@@ -644,30 +817,38 @@ mod tests {
             .await
             .unwrap();
         let mut requests = Vec::new();
-        let model = Capture(&mut requests, Script([].into()));
-        let mut prompt = chat
+        let model = Capture(&mut requests, Script::new([]));
+        let prompt = chat
             .prompt(&test_model(), input.message, input.instructions, &tools)
             .unwrap();
-        let messages = &mut prompt.messages;
+        let sent = prompt.working.project().unwrap();
         // The draft and history fit until the workspace is included.
-        let refusal = turn::check_initial(model.input_limit(), messages).unwrap_err();
-        let workspace = messages.remove(previous.len());
-        turn::check_initial(model.input_limit(), messages).unwrap();
-        messages.insert(previous.len(), workspace);
+        let refusal =
+            turn::check_input(&sent, model.model_id(), model.budget(), None, false).unwrap_err();
+        let mut without_workspace = sent.to_vec();
+        without_workspace.remove(previous.len());
+        turn::check_input(
+            &Projection::from(without_workspace),
+            model.model_id(),
+            model.budget(),
+            None,
+            false,
+        )
+        .unwrap();
         let result = chat
             .execute(prompt, model, tools, mpsc::channel(1).0, mpsc::channel(1).1)
             .await;
         assert_eq!(result.unwrap_err(), refusal);
         assert_eq!(requests.len(), 0);
-        assert_eq!(chat.history, previous);
+        assert_eq!(chat.messages().as_ref(), previous.as_slice());
     }
 
     #[tokio::test]
     async fn workspace_and_instructions_survive_reviews_and_steering_only_for_this_turn() {
-        let mut chat = Conversation {
-            history: vec![Message::user("First"), Message::assistant("Done")],
-            ..Conversation::default()
-        };
+        let mut chat = with_history(vec![
+            SharedItem::user("First"),
+            SharedItem::assistant("Done"),
+        ]);
         let input = Question::new("Check".into())
             .with_project_instructions("/project/AGENTS.md".into(), "Use tabs.\r\n".into())
             .with_project(crate::Project::new(
@@ -683,13 +864,10 @@ mod tests {
         let mut requests = Vec::new();
         let model = Capture(
             &mut requests,
-            Script(
-                [
-                    read_request("first", "/note"),
-                    InferenceResponse::text("test", "Checked").unwrap(),
-                ]
-                .into(),
-            ),
+            Script::new([
+                read_request("first", "/note"),
+                InferenceResponse::text("test", "Checked").unwrap(),
+            ]),
         );
         let (tx, mut rx) = mpsc::channel(4);
         let (steer, pending) = mpsc::channel(1);
@@ -707,17 +885,18 @@ mod tests {
         assert!(workspace.contains("Project files under /project are read-only."));
         assert_eq!(first[3].role(), MessageRole::User);
         assert!(first[3].visible_text().ends_with("Use tabs.\r\n"));
-        assert_eq!(first[4], Message::user("Check"));
+        assert_eq!(first[4], SharedItem::user("Check"));
         assert_eq!(requests[1].len(), 8);
         assert_eq!(requests[1][..5], first[..]);
         assert_eq!(requests[1][6].role(), MessageRole::Tool);
-        assert_eq!(requests[1][7], Message::user("Explain"));
-        assert_eq!(chat.history[..2], requests[0][..2]);
-        assert_eq!(chat.history[2..6], requests[1][4..]);
-        assert_eq!(chat.history[6..], [Message::assistant("Checked")]);
+        assert_eq!(requests[1][7], SharedItem::user("Explain"));
+        let history = chat.messages();
+        assert_eq!(history[..2], requests[0][..2]);
+        assert_eq!(history[2..6], requests[1][4..]);
+        assert_eq!(history[6..], [SharedItem::assistant("Checked")]);
 
         // Ordinary text and tool exchanges can move to a different model intact.
-        let previous = chat.history.clone();
+        let previous = chat.messages();
         let target = ReplayTarget {
             model: ModelId::new("other", "fixture").unwrap(),
             ..test_model()
@@ -725,25 +904,26 @@ mod tests {
         ask_model(
             &mut chat,
             &target,
-            Message::assistant("No project"),
+            SharedItem::assistant("No project"),
             &mut requests,
         )
         .await
         .unwrap();
         let (history, input) = requests[2].split_at(previous.len());
-        assert_eq!(history, previous.as_slice());
+        assert_eq!(history, previous.as_ref());
         assert_eq!(input.len(), 2);
         let workspace = input[0].visible_text();
         assert!(workspace.starts_with("Workspace for this turn."));
         assert!(workspace.contains("No project is connected."));
         assert!(!workspace.contains("/project/"));
-        assert_eq!(input[1], Message::user("What can you access now?"));
-        assert_eq!(chat.history[..previous.len()], previous[..]);
+        assert_eq!(input[1], SharedItem::user("What can you access now?"));
+        let current = chat.messages();
+        assert_eq!(current[..previous.len()], previous[..]);
         assert_eq!(
-            chat.history[previous.len()..],
+            current[previous.len()..],
             [
-                Message::user("What can you access now?"),
-                Message::assistant("No project")
+                SharedItem::user("What can you access now?"),
+                SharedItem::assistant("No project")
             ]
         );
     }
@@ -765,13 +945,10 @@ mod tests {
                 .turn(&input.snapshot, input.project, input.plugins.as_deref())
                 .await
                 .unwrap();
-            let model = Script(
-                [
-                    read_request("step", "/note"),
-                    InferenceResponse::text("test", "Checked").unwrap(),
-                ]
-                .into(),
-            );
+            let model = Script::new([
+                read_request("step", "/note"),
+                InferenceResponse::text("test", "Checked").unwrap(),
+            ]);
             let (tx, mut rx) = mpsc::channel(2);
             let turn = chat.run(input.message, None, model, tools, tx, mpsc::channel(1).1);
             let approve = async { review(&mut rx, 1, None).await.send(true).unwrap() };
@@ -791,11 +968,8 @@ mod tests {
 
     #[tokio::test]
     async fn stopping_at_review_discards_the_prompt_and_invalidates_the_decision() {
-        let previous = vec![Message::user("First"), Message::assistant("Done")];
-        let mut chat = Conversation {
-            history: previous.clone(),
-            ..Conversation::default()
-        };
+        let previous = vec![SharedItem::user("First"), SharedItem::assistant("Done")];
+        let mut chat = with_history(previous.clone());
         let tools = chat
             .plugins
             .turn(&test_snapshot(), None, None)
@@ -806,25 +980,22 @@ mod tests {
         steer
             .try_send(instruction("queued", "Still waiting"))
             .unwrap();
-        let model = Script([read_request("first", "/note")].into());
+        let model = Script::new([read_request("first", "/note")]);
         let decision = tokio::select! {
-            result = chat.run(Message::user("Second"), None, model, tools, tx, pending) => {
+            result = chat.run(SharedItem::user("Second"), None, model, tools, tx, pending) => {
                 panic!("finished before approval: {result:?}");
             }
             decision = review(&mut rx, 1, None) => decision,
         };
         assert!(decision.send(true).is_err());
         assert!(rx.try_recv().is_err());
-        assert_eq!(chat.history, previous);
+        assert_eq!(chat.messages().as_ref(), previous.as_slice());
     }
 
     #[tokio::test]
     async fn precheck_keeps_completed_output_but_stops_an_over_limit_followup() {
-        let previous = vec![Message::user("First"), Message::assistant("Done")];
-        let mut chat = Conversation {
-            history: previous.clone(),
-            ..Conversation::default()
-        };
+        let previous = vec![SharedItem::user("First"), SharedItem::assistant("Done")];
+        let mut chat = with_history(previous.clone());
         let tools = chat
             .plugins
             .turn(&test_snapshot(), None, None)
@@ -834,10 +1005,10 @@ mod tests {
         // The short prompt and result fit by estimate. The provider measured
         // the entire input allowance before the tool result was appended.
         let call = read_request("first", "/note").with_metrics(usage(4096));
-        let model = Capture(&mut requests, Script([call].into()));
+        let model = Capture(&mut requests, Script::new([call]));
         let (tx, mut rx) = mpsc::channel(2);
         let turn = chat.run(
-            Message::user("Run it"),
+            SharedItem::user("Run it"),
             None,
             model,
             tools,
@@ -849,7 +1020,7 @@ mod tests {
         let message = result.unwrap_err();
         assert!(message.contains("Check") && message.contains("before retrying"));
         assert_eq!(requests.len(), 1);
-        assert_eq!(chat.history, previous);
+        assert_eq!(chat.messages().as_ref(), previous.as_slice());
         assert!(matches!(
             rx.recv().await,
             Some(Activity::Started { step: 1 })
@@ -873,19 +1044,19 @@ mod tests {
             .unwrap();
         let mut requests = Vec::new();
         let response = InferenceResponse::text("test", "First").unwrap();
-        let model = Capture(&mut requests, Script([response].into()));
+        let model = Capture(&mut requests, Script::new([response]));
         let (tx, mut rx) = mpsc::channel(3);
         let (steer, pending) = mpsc::channel(1);
         steer
             .try_send(instruction("one", &"long ".repeat(4000)))
             .unwrap();
         let error = chat
-            .run(Message::user("Start"), None, model, tools, tx, pending)
+            .run(SharedItem::user("Start"), None, model, tools, tx, pending)
             .await
             .unwrap_err();
         assert!(error.contains("next model request"));
         assert_eq!(requests.len(), 1);
-        assert_eq!(chat.history, [] as [Message; 0]);
+        assert_eq!(chat.messages().as_ref(), [] as [SharedItem; 0]);
         assert!(matches!(rx.recv().await, Some(Activity::Update { .. })));
         assert!(rx.recv().await.is_none());
     }
@@ -895,7 +1066,7 @@ mod tests {
         let mut chat = Conversation::default();
         let partial = InferenceResponse::new(
             "test",
-            vec![Message::assistant("Part")],
+            vec![SharedItem::assistant("Part")],
             InferenceStopReason::Length,
         )
         .unwrap();
@@ -906,9 +1077,9 @@ mod tests {
             .unwrap();
         let answer = chat
             .run(
-                Message::user("First"),
+                SharedItem::user("First"),
                 None,
-                Script([partial].into()),
+                Script::new([partial]),
                 tools,
                 mpsc::channel(1).0,
                 mpsc::channel(1).1,
@@ -925,9 +1096,9 @@ mod tests {
             .unwrap();
         let (tx, mut rx) = mpsc::channel(1);
         let turn = chat.run(
-            Message::user("Second"),
+            SharedItem::user("Second"),
             None,
-            Script([read_request("first", "/note")].into()),
+            Script::new([read_request("first", "/note")]),
             tools,
             tx,
             mpsc::channel(1).1,
@@ -946,8 +1117,8 @@ mod tests {
         let (result, ()) = tokio::join!(turn, decline);
         assert_eq!(result.unwrap_err(), "Inference failed.");
         assert_eq!(
-            chat.history,
-            [Message::user("First"), Message::assistant("Part")]
+            chat.messages().as_ref(),
+            [SharedItem::user("First"), SharedItem::assistant("Part")]
         );
     }
 
@@ -968,9 +1139,9 @@ mod tests {
                 .unwrap()
                 .with_metrics(usage(total))
         };
-        let model = Script([response("Hello", 10), response("Salut", 17)].into());
+        let model = Script::new([response("Hello", 10), response("Salut", 17)]);
         let answer = chat
-            .run(Message::user("Greet"), None, model, tools, tx, pending)
+            .run(SharedItem::user("Greet"), None, model, tools, tx, pending)
             .await
             .unwrap();
         assert_eq!(answer.text, "Salut");
@@ -987,13 +1158,13 @@ mod tests {
         }
         assert!(rx.recv().await.is_none());
         assert_eq!(
-            chat.history,
+            chat.messages().as_ref(),
             [
-                Message::user("Greet"),
-                Message::assistant("Hello"),
-                Message::user("Shorter"),
-                Message::user("In French"),
-                Message::assistant("Salut"),
+                SharedItem::user("Greet"),
+                SharedItem::assistant("Hello"),
+                SharedItem::user("Shorter"),
+                SharedItem::user("In French"),
+                SharedItem::assistant("Salut"),
             ]
         );
     }
@@ -1008,15 +1179,12 @@ mod tests {
             .unwrap();
         let (tx, mut rx) = mpsc::channel(1);
         let (steer, pending) = mpsc::channel(1);
-        let model = Script(
-            [
-                read_request("first", "/note").with_metrics(usage(12)),
-                read_request("second", "/note").with_metrics(usage(31)),
-                InferenceResponse::text("test", "Done").unwrap(),
-            ]
-            .into(),
-        );
-        let turn = chat.run(Message::user("Check"), None, model, tools, tx, pending);
+        let model = Script::new([
+            read_request("first", "/note").with_metrics(usage(12)),
+            read_request("second", "/note").with_metrics(usage(31)),
+            InferenceResponse::text("test", "Done").unwrap(),
+        ]);
+        let turn = chat.run(SharedItem::user("Check"), None, model, tools, tx, pending);
         let user = async {
             let first = review(&mut rx, 1, Some(12)).await;
             steer.try_send(instruction("one", "Check again")).unwrap();
@@ -1054,24 +1222,29 @@ mod tests {
         let answer = answer.unwrap();
         assert_eq!(answer.text, "Done");
         assert_eq!(answer.tokens, None);
-        assert_eq!(chat.history[2].role(), MessageRole::Tool);
-        assert_eq!(chat.history[3], Message::user("Check again"));
-        assert_eq!(chat.history[4].role(), MessageRole::Assistant);
-        assert_eq!(chat.history[5].role(), MessageRole::Tool);
+        let history = chat.messages();
+        assert_eq!(history[2].role(), MessageRole::Tool);
+        assert_eq!(history[3], SharedItem::user("Check again"));
+        assert_eq!(history[4].role(), MessageRole::Assistant);
+        assert_eq!(history[5].role(), MessageRole::Tool);
     }
 
     #[tokio::test]
     async fn steering_at_the_tool_limit_preserves_all_results_without_more_offers() {
-        struct CheckBudget;
+        struct CheckBudget(ModelId);
 
         impl Inference for CheckBudget {
+            fn model_id(&self) -> &ModelId {
+                &self.0
+            }
+
             fn window(&self) -> Option<u32> {
                 Some(8192)
             }
 
             fn request(
                 &mut self,
-                messages: &[Message],
+                messages: &Projection,
                 offers: &[ToolOffer],
                 _progress: &mpsc::Sender<Activity>,
             ) -> impl Future<Output = Result<InferenceResponse, &'static str>> {
@@ -1088,7 +1261,7 @@ mod tests {
                 }
                 assert_eq!(replies, 12);
                 assert_eq!(offers, []);
-                assert_eq!(messages.last().unwrap(), &Message::user("Summarize"));
+                assert_eq!(messages.last().unwrap(), &SharedItem::user("Summarize"));
                 std::future::ready(Ok(InferenceResponse::text("test", "Finished").unwrap()))
             }
         }
@@ -1102,9 +1275,9 @@ mod tests {
         let (tx, mut rx) = mpsc::channel(4);
         let (steer, pending) = mpsc::channel(1);
         let turn = chat.run(
-            Message::user("Check"),
+            SharedItem::user("Check"),
             None,
-            CheckBudget,
+            CheckBudget(test_model().model),
             tools,
             tx,
             pending,
@@ -1143,15 +1316,12 @@ mod tests {
         for i in 0..=Steering::LIMIT {
             steer.try_send(instruction(&i.to_string(), "More")).unwrap();
         }
-        let model = Script(
-            [
-                InferenceResponse::text("test", "First").unwrap(),
-                InferenceResponse::text("test", "Last").unwrap(),
-            ]
-            .into(),
-        );
+        let model = Script::new([
+            InferenceResponse::text("test", "First").unwrap(),
+            InferenceResponse::text("test", "Last").unwrap(),
+        ]);
         let answer = chat
-            .run(Message::user("Start"), None, model, tools, tx, pending)
+            .run(SharedItem::user("Start"), None, model, tools, tx, pending)
             .await
             .unwrap();
         assert_eq!(answer.text, "Last");
@@ -1165,7 +1335,7 @@ mod tests {
             );
         }
         assert!(rx.recv().await.is_none());
-        assert_eq!(chat.history.len(), Steering::LIMIT + 3);
+        assert_eq!(chat.messages().len(), Steering::LIMIT + 3);
     }
 
     #[tokio::test]
@@ -1183,6 +1353,6 @@ mod tests {
                 .is_err()
             );
         }
-        assert_eq!(chat.history.len(), 0);
+        assert_eq!(chat.messages().len(), 0);
     }
 }

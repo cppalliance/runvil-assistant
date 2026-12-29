@@ -130,8 +130,9 @@ impl Inbox {
 
     fn browse(&mut self, id: String, provider: String) {
         self.listing = JoinSet::new();
+        let catalog = self.catalog.clone();
         self.listing.spawn(async move {
-            let models = assistant_chat::list_models(provider).await.ok();
+            let models = catalog.list_models(provider).await.ok();
             (id, models)
         });
     }
