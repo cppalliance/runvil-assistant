@@ -18,11 +18,6 @@ pub(super) enum Record {
     Checkpoint,
 }
 
-#[derive(Serialize, Deserialize)]
-pub(super) struct Terminal {
-    pub elapsed_ms: u32,
-}
-
 pub(super) struct Recording {
     pub writer: Writer,
     pub journal: Arc<Journal>,
@@ -32,7 +27,7 @@ impl Recording {
         &mut self,
         record: &Record,
         private: Option<String>,
-        terminal: Option<u32>,
+        terminal: bool,
     ) -> Result<Cursor, &'static str> {
         let id: runvil_journal::BatchId = uuid::Uuid::new_v4()
             .to_string()
@@ -43,10 +38,7 @@ impl Recording {
             serde_json::to_string(record).map_err(|_| STORAGE)?,
         );
         batch.private = private;
-        batch.terminal = terminal
-            .map(|elapsed_ms| serde_json::to_string(&Terminal { elapsed_ms }))
-            .transpose()
-            .map_err(|_| STORAGE)?;
+        batch.terminal = terminal.then(|| "closed".to_owned());
         match self.writer.commit(batch).await {
             Ok(receipt) => Ok(receipt.last),
             Err(_) => self
@@ -179,7 +171,7 @@ pub(super) async fn initialize(journal: &Arc<Journal>) -> Result<(), &'static st
         writer,
         journal: Arc::clone(journal),
     }
-    .append(&Record::Checkpoint, None, Some(0))
+    .append(&Record::Checkpoint, None, true)
     .await?;
     Ok(())
 }
@@ -210,11 +202,11 @@ pub(super) async fn settle(journal: &Arc<Journal>) -> Result<bool, &'static str>
                 .append(
                     &Record::Input(input.clone()),
                     recovery.private.or(prior),
-                    None,
+                    false,
                 )
                 .await?;
         }
-        recording.append(&Record::Event(TurnEvent::Failed { id: input.id, message: "Interrupted when the application stopped. An unfinished tool may have completed; its outcome is unknown. No work was retried.".into() }), None, Some(0)).await?;
+        recording.append(&Record::Event(TurnEvent::Failed { id: input.id, message: "Interrupted when the application stopped. An unfinished tool may have completed; its outcome is unknown. No work was retried.".into() }), None, true).await?;
     }
     Ok(changed)
 }

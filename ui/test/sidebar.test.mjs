@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
-import { chooseModel, session } from "./desktop.mjs";
+import { chooseModel, session, savedState } from "./desktop.mjs";
 
 test("a collapsed section shows work and requests for approval in its chats", {
   skip: process.platform !== "win32", timeout: 45000,
@@ -11,9 +11,9 @@ test("a collapsed section shows work and requests for approval in its chats", {
   const project = { name: "Runvil", id: "local", path: toNamespacedPath(join(profile, "Runvil")) };
   await mkdir(project.path);
   await mkdir(join(profile, "state"));
-  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify({
+  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify(savedState({
     items: [], selected: null, projects: [project],
-  }));
+  })));
   const desktop = await launch();
   const { page } = desktop;
   await page.setViewportSize({ width: 1121, height: 758 });

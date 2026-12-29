@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, symlink, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
-import { chooseModel, session } from "./desktop.mjs";
+import { chooseModel, session, savedState } from "./desktop.mjs";
 
 test("find a known project path beyond the first twelve matches without sharing a file", {
   skip: process.platform !== "win32", timeout: 48000,
@@ -25,10 +25,10 @@ test("find a known project path beyond the first twelve matches without sharing 
   await writeFile(join(profile, "Outside", file), "private external");
   await symlink(join(profile, "Outside"), join(root, "linked"), "junction");
   await mkdir(join(profile, "state"));
-  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify({
+  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify(savedState({
     items: [{ text: "Inspect", project: "demo", model: "" }], selected: 0,
     projects: [{ id: "demo", name: "Runvil", path: toNamespacedPath(root) }],
-  }));
+  })));
 
   const { page, close } = await launch();
   const previews = [], searches = [];

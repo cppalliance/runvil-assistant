@@ -42,8 +42,7 @@ impl Folder {
     }
 }
 
-// Only Rust can update the registered paths. Keep the original draft
-// fields at the top level so existing installations reopen as before.
+// Only Rust can update the registered paths.
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct State {
@@ -55,7 +54,6 @@ struct State {
     removed: Option<String>,
     items: Vec<Draft>,
     selected: Option<u32>,
-    #[serde(default)]
     appearance: Appearance,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     projects: Vec<Folder>,
@@ -100,7 +98,7 @@ impl Store {
             .write(true)
             .open(root.join("drafts.lock"))?;
         lease.try_lock()?;
-        let mut drafts = match File::open(root.join("drafts.json")) {
+        let drafts: State = match File::open(root.join("drafts.json")) {
             Ok(file) => {
                 let mut bytes = Vec::new();
                 file.take(LIMIT + 1).read_to_end(&mut bytes)?;
@@ -112,14 +110,13 @@ impl Store {
             Err(error) if error.kind() == io::ErrorKind::NotFound => State::default(),
             Err(error) => return Err(error),
         };
-        // Do not infer identity from the title, position, or text of a draft.
         let mut ids = std::collections::HashSet::new();
-        for draft in &mut drafts.items {
-            if !draft_id(&draft.id).is_some_and(|id| ids.insert(id)) {
-                let id = uuid::Uuid::new_v4();
-                draft.id = id.to_string();
-                ids.insert(id);
-            }
+        if drafts
+            .items
+            .iter()
+            .any(|draft| !draft_id(&draft.id).is_some_and(|id| ids.insert(id)))
+        {
+            return Err(io::Error::other("Invalid or duplicate draft identity."));
         }
         Ok((
             Self {
@@ -190,25 +187,6 @@ impl Updates {
         });
     }
 
-    /// Forget an unsent draft and its optional conversation in the same admission.
-    #[cfg(test)]
-    pub(super) fn delete(&self, id: &str, forget: impl FnOnce() -> bool) -> bool {
-        let mut removed = false;
-        self.snapshots.send_if_modified(|current| {
-            let Some(state) = current else {
-                removed = forget();
-                return false;
-            };
-            if !Arc::ptr_eq(&state.editor, &self.editor) || !forget() {
-                return false;
-            }
-            removed = true;
-            state.removed = Some(id.to_owned());
-            state.remove_item(id)
-        });
-        removed
-    }
-
     /// Only the current window can replace the complete first-message snapshot.
     /// Changing writers alone must not trigger a disk write.
     pub(super) fn claim_drafts(&mut self) {
@@ -253,10 +231,7 @@ impl Updates {
             .projects
             .iter()
             .find(|folder| folder.id == id)?;
-        Some(assistant_chat::Project::new(
-            folder.name.clone(),
-            folder.path.clone(),
-        ))
+        Some(assistant_chat::Project::new(folder.path.clone()))
     }
 
     pub(super) fn initial(&self) -> (Option<Drafts>, Vec<Project>) {
@@ -474,31 +449,70 @@ pub(super) async fn start(storage: Storage) -> (Updates, tokio::task::JoinHandle
 mod tests {
     use super::*;
 
+    #[test]
+    fn renamed_draft_reopens_with_its_current_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, mut state) = Store::open(dir.path().into()).unwrap();
+        state.items.push(Draft {
+            id: uuid::Uuid::new_v4().to_string(),
+            text: "original".into(),
+            model: "one".into(),
+            title: None,
+            effort: None,
+            plugins: None,
+            project: None,
+            pinned: false,
+        });
+        state.selected = Some(0);
+        store.save(&state).unwrap();
+        drop(store);
+        let (store, mut state) = Store::open(dir.path().into()).unwrap();
+        state.items[0].title = Some("A new name".into());
+        store.save(&state).unwrap();
+        drop(store);
+        let (_, updated) = Store::open(dir.path().into()).unwrap();
+        assert_eq!(updated.items[0].title.as_deref(), Some("A new name"));
+        assert_eq!(updated.items[0].text, "original");
+        assert_eq!(updated.appearance.theme, assistant_protocol::Theme::Dark);
+        assert_eq!(updated.selected, Some(0));
+    }
+
+    #[test]
+    fn invalid_saved_draft_identities_are_rejected_without_rewriting() {
+        use serde_json::json;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("drafts.json");
+        let known = "ab22c840-7a52-413d-8dd1-93e088b51e5e";
+        let item = |id: &str| json!({"id":id,"text":"Keep","model":"test","pinned":false});
+        for items in [
+            json!([{"text":"Keep","model":"test","pinned":false}]),
+            json!([item("invalid")]),
+            json!([item(known), item(&known.to_uppercase())]),
+        ] {
+            let bytes =
+                json!({"items":items,"selected":0,"appearance":Appearance::default()}).to_string();
+            fs::write(&path, &bytes).unwrap();
+            assert!(Store::open(dir.path().into()).is_err());
+            assert_eq!(fs::read_to_string(&path).unwrap(), bytes);
+        }
+    }
+
     #[tokio::test]
-    async fn repair_legacy_ids_once_and_reject_ambiguous_updates_as_a_unit() {
+    async fn reject_ambiguous_updates_as_a_unit() {
         use serde_json::json;
 
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("drafts.json");
-        let item = |id: &str| json!({"id":id,"text":"Keep","model":"test"});
+        let item = |id: &str| json!({"id":id,"text":"Keep","model":"test","pinned":false});
         let known = "ab22c840-7a52-413d-8dd1-93e088b51e5e";
         let older = "6BA7B810-9DAD-11D1-80B4-00C04FD430C8";
-        let legacy = json!({"items":[item(known), item(older), item(&known.to_uppercase()),
-            item("bad"), item("bad"), {"text":"Keep","model":"test"}],"selected":3});
-        fs::write(&path, legacy.to_string()).unwrap();
+        let initial = json!({"items":[item(known), item(older)],"selected":1,"appearance":Appearance::default()});
+        fs::write(&path, initial.to_string()).unwrap();
         let (updates, task) = start(Storage::Directory(dir.path().into())).await;
         let expected = updates.initial().0.unwrap();
-        let rows = &expected.items;
-        assert_eq!(rows[0].id, known);
-        assert_eq!(rows[1].id, older);
-        assert_eq!(rows.len(), 6);
-        let ids: std::collections::HashSet<_> =
-            rows.iter().filter_map(|row| draft_id(&row.id)).collect();
-        assert_eq!(ids.len(), rows.len());
         let current = || serde_json::to_value(updates.initial().0.unwrap()).unwrap();
         let saved = serde_json::to_value(&expected).unwrap();
-        assert_eq!(saved["selected"], 3);
-        assert!(!updates.delete(known, || false));
+        assert_eq!(saved["selected"], 1);
         assert_eq!(current(), saved);
         for invalid in [
             item(known),
@@ -510,9 +524,8 @@ mod tests {
             item(""),
             item(" x"),
             item(&"x".repeat(65)),
-            json!({"text":"Keep","model":"test"}),
         ] {
-            let snapshot = json!({"items":[item(known),invalid],"selected":1});
+            let snapshot = json!({"items":[item(known),invalid],"selected":1,"appearance":Appearance::default()});
             updates.remember(serde_json::from_value(snapshot).unwrap());
             assert_eq!(current(), saved);
         }
@@ -565,8 +578,9 @@ mod tests {
         let (_, state) = Store::open(dir.path().into()).unwrap();
         assert_eq!(state.projects[0].id, project.id);
         assert_eq!(state.projects[0].path, folder);
-        let forged = r#"{"items":[],"selected":null,"projects":[]}"#;
-        assert!(serde_json::from_str::<Drafts>(forged).is_err());
+        let mut forged = serde_json::to_value(Drafts::default()).unwrap();
+        forged["projects"] = serde_json::json!([]);
+        assert!(serde_json::from_value::<Drafts>(forged).is_err());
     }
 
     #[tokio::test]
@@ -765,7 +779,7 @@ mod tests {
         updates.remember(Drafts {
             selected: Some(0),
             appearance: Appearance {
-                theme: Some(assistant_protocol::Theme::System),
+                theme: assistant_protocol::Theme::System,
                 send_key: assistant_protocol::SendKey::CtrlEnter,
                 ..Appearance::default()
             },
@@ -786,47 +800,11 @@ mod tests {
         task.await.unwrap().unwrap();
         let (_, drafts) = Store::open(dir.path().into()).unwrap();
         assert_eq!(drafts.items[0].text, "latest");
-        assert_eq!(
-            drafts.appearance.theme,
-            Some(assistant_protocol::Theme::System)
-        );
+        assert_eq!(drafts.appearance.theme, assistant_protocol::Theme::System);
         assert_eq!(
             drafts.appearance.send_key,
             assistant_protocol::SendKey::CtrlEnter
         );
-    }
-
-    #[test]
-    fn settings_preserve_legacy_appearance_and_reopen_with_new_choices() {
-        let dir = tempfile::tempdir().unwrap();
-        fs::write(
-            dir.path().join("drafts.json"),
-            r#"{"items":[{"text":"Keep draft","model":"one"}],"selected":0,"appearance":{"light":true,"hideProjects":true}}"#,
-        )
-        .unwrap();
-        let (store, mut state) = Store::open(dir.path().into()).unwrap();
-        assert!(state.appearance.light);
-        assert_eq!(state.appearance.theme, None);
-        assert_eq!(
-            state.appearance.send_key,
-            assistant_protocol::SendKey::Enter
-        );
-        state.appearance.theme = Some(assistant_protocol::Theme::Dark);
-        state.appearance.send_key = assistant_protocol::SendKey::CtrlEnter;
-        store.save(&state).unwrap();
-        drop(store);
-        let (_, restored) = Store::open(dir.path().into()).unwrap();
-        assert_eq!(
-            restored.appearance.theme,
-            Some(assistant_protocol::Theme::Dark)
-        );
-        assert_eq!(
-            restored.appearance.send_key,
-            assistant_protocol::SendKey::CtrlEnter
-        );
-        assert!(restored.appearance.hide_projects);
-        assert_eq!(restored.items[0].text, "Keep draft");
-        assert_eq!(restored.selected, Some(0));
     }
 
     #[tokio::test]
@@ -863,7 +841,7 @@ mod tests {
         let path = dir.path().join("drafts.json");
         fs::write(
             &path,
-            r#"{"items":[{"text":"delete me","model":"one"}],"selected":0}"#,
+            serde_json::json!({"items":[{"id":"ab22c840-7a52-413d-8dd1-93e088b51e5e","text":"delete me","model":"one","pinned":false}],"selected":0,"appearance":Appearance::default()}).to_string(),
         )
         .unwrap();
         let (store, state) = Store::open(dir.path().into()).unwrap();
@@ -883,27 +861,5 @@ mod tests {
         saved.unwrap();
         drop(store);
         assert!(Store::open(dir.path().into()).unwrap().1.items.is_empty());
-    }
-
-    #[test]
-    fn drafts_saved_before_renaming_still_open() {
-        let dir = tempfile::tempdir().unwrap();
-        fs::write(
-            dir.path().join("drafts.json"),
-            r#"{"items":[{"text":"original","model":"one"}],"selected":0}"#,
-        )
-        .unwrap();
-        let (store, mut drafts) = Store::open(dir.path().into()).unwrap();
-        assert_eq!(drafts.items[0].title, None);
-        assert!(!drafts.appearance.light);
-        assert!(!drafts.appearance.hide_projects);
-        assert!(!drafts.appearance.hide_pinned);
-        assert!(!drafts.items[0].pinned);
-        drafts.items[0].title = Some("A new name".into());
-        store.save(&drafts).unwrap();
-        drop(store);
-        let (_, updated) = Store::open(dir.path().into()).unwrap();
-        assert_eq!(updated.items[0].title.as_deref(), Some("A new name"));
-        assert_eq!(updated.items[0].text, "original");
     }
 }

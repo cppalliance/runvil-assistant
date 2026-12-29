@@ -113,7 +113,7 @@ test("initial history remains a bounded handshake and only accepts matching comp
   c.authenticate(false);
   assert.equal(c.sent[0].history, true);
   const input = { thread: crypto.randomUUID(), id: crypto.randomUUID(), project: null,
-    prompt: "Saved", model: "test", effort: null, mcp: null, instructions: null, quotes: [], files: [] };
+    prompt: "Saved", model: "test", effort: null, mcp: null, instructions: null, quotes: [], files: [], plugins: null };
   c.receive({ kind: "history", turn: { input, elapsedMs: 10, events: [{ kind: "stopped", id: input.id }] } });
   assert.equal(c.events.at(-1).kind, "history");
   assert.equal(c.timers.size, 1);
@@ -127,7 +127,7 @@ test("a cold history frame cannot bind another turn's results or an actionable u
   const c = session(t, [], true);
   c.authenticate(false);
   const input = { thread: crypto.randomUUID(), id: crypto.randomUUID(), project: null,
-    prompt: "Saved", model: "test", effort: null, mcp: null, instructions: null, quotes: [], files: [] };
+    prompt: "Saved", model: "test", effort: null, mcp: null, instructions: null, quotes: [], files: [], plugins: null };
   c.receive({ kind: "history", turn: { input, elapsedMs: 10, events: [{ kind: "stopped", id: "wrong" }] } });
   assert.equal(c.statuses.at(-1), "waiting");
   assert.equal(c.events.filter(event => event.kind === "history").length, 0);
@@ -146,7 +146,7 @@ test("new historical turns extend a slow transfer while duplicate frames cannot 
   for (let index = 0; index < 3; index++) {
     c.advance(5000);
     const input = { thread: crypto.randomUUID(), id: crypto.randomUUID(), project: null,
-      prompt: "Saved", model: "test", effort: null, mcp: null, instructions: null, quotes: [], files: [] };
+      prompt: "Saved", model: "test", effort: null, mcp: null, instructions: null, quotes: [], files: [], plugins: null };
     frame = { kind: "history", turn: { input, elapsedMs: 10, events: [{ kind: "stopped", id: input.id }] } };
     c.receive(frame);
     assert.deepEqual(c.statuses, []);
@@ -166,7 +166,7 @@ test("Ready discovers live work when a cold window has no browser recovery keys"
   c.receive({ kind: "historyComplete" });
   assert.equal(c.timers.size, 1);
   const input = { ...key, project: null, prompt: "Running", model: "test", effort: null,
-    mcp: null, instructions: null, quotes: [], files: [] };
+    mcp: null, instructions: null, quotes: [], files: [], plugins: null };
   c.receive({ kind: "resumed", key, resume: { ...resume, id: key.id },
     restore: { input, followUp: "", queue: [], steering: null, elapsedMs: 10 } });
   assert.equal(c.events.at(-1).kind, "resumed");

@@ -21,7 +21,7 @@ fn project() -> (tempfile::TempDir, Project) {
     ] {
         fs::write(root.join("src").join(file), "sample text").unwrap();
     }
-    (dir, Project::new("Example".into(), root))
+    (dir, Project::new(root))
 }
 
 async fn tools() -> (tempfile::TempDir, Tools) {
@@ -74,7 +74,7 @@ async fn blank_components_stay_hidden_even_when_requested_by_exact_path() {
         fs::write(root.join(folder).join("one  file.txt"), "note").unwrap();
     }
     fs::write(root.join("Team\u{2003}Notes").join("\u{2003}"), "private").unwrap();
-    let project = Project::new("Example".into(), root);
+    let project = Project::new(root);
     let hidden = "/project/\u{2003}";
     let visible = "/project/Team\u{2003}Notes/one  file.txt";
     let root = project.list_folder("/project").await.unwrap();

@@ -105,7 +105,7 @@ fn matching_paths(folder: &str, prefix: &str, entries: Vec<Entry>) -> Vec<String
 async fn search(grant: project::Grant, query: &str) -> Result<Vec<String>, &'static str> {
     let glob = plugins::mention_handler().await.map_err(|_| UNAVAILABLE)?;
     let listing = grant.open().map_err(|_| UNAVAILABLE)?;
-    let files = Files::project(
+    let files = Files(
         listing
             .acquire(Origin::new("mentions"))
             .map_err(|_| UNAVAILABLE)?,
@@ -152,7 +152,7 @@ mod tests {
     async fn prefix_results_stay_sorted_in_oversized_folders() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap();
-        let project = Project::new("Local".into(), root.clone());
+        let project = Project::new(root.clone());
         for i in 0..985 {
             fs::write(root.join(format!("other-{i}")), "").unwrap();
         }
@@ -205,7 +205,7 @@ mod tests {
         ] {
             fs::write(root.join(file), "not shared").unwrap();
         }
-        let project = Project::new("Local".into(), root.clone());
+        let project = Project::new(root.clone());
         for query in ["/project/Team Notes/Gui", "/project/Team Notes/Guide.md"] {
             assert_eq!(
                 project.mention_files(query).await.unwrap(),
@@ -249,7 +249,7 @@ mod tests {
         ] {
             fs::write(root.join(path), "do not share note contents").unwrap();
         }
-        let project = Project::new("Local".into(), root);
+        let project = Project::new(root);
         assert_eq!(
             project.mention_files("note.txt").await.unwrap(),
             [

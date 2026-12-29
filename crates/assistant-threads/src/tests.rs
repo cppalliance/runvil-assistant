@@ -57,7 +57,7 @@ async fn each_chat_retains_its_latest_replay_and_all_submitted_ids() {
         assert!(subscription.next().await.is_none());
         let replay = threads.resume(turn, 0).unwrap();
         assert_eq!(replay.status().through, 1);
-        let input = replay.restore().input;
+        let input = replay.restore_with_status().1.input;
         assert_eq!(input.thread, turn.thread);
         assert_eq!(input.id, turn.id);
         assert!(threads.resume(turn, 1).is_none());
@@ -97,7 +97,7 @@ async fn follow_up_is_bounded_and_stays_with_the_turn_after_a_missed_terminal() 
     drop(window);
 
     let replay = threads.resume(&turn, 0).unwrap();
-    let saved = replay.restore();
+    let saved = replay.restore_with_status().1;
     assert_eq!(saved.follow_up, limit);
     assert_eq!(saved.queue, queue);
     assert_eq!(saved.steering, None);
@@ -105,13 +105,13 @@ async fn follow_up_is_bounded_and_stays_with_the_turn_after_a_missed_terminal() 
     let other = threads.resume(&turn, 0).unwrap();
     let replay_writer = replay.follow_up_writer();
     replay_writer.remember(&turn, String::new(), Some(vec![]));
-    assert_eq!(other.restore().follow_up, "");
-    assert_eq!(other.restore().queue, []);
+    assert_eq!(other.restore_with_status().1.follow_up, "");
+    assert_eq!(other.restore_with_status().1.queue, []);
 
     let next = start(&mut threads, key("chat", "2")).await.unwrap();
     replay_writer.remember(&turn, "late edit".into(), Some(queue));
-    assert_eq!(next.restore().follow_up, "");
-    assert_eq!(next.restore().queue, []);
+    assert_eq!(next.restore_with_status().1.follow_up, "");
+    assert_eq!(next.restore_with_status().1.queue, []);
     threads.shutdown().await;
 }
 
@@ -132,7 +132,7 @@ async fn invalid_queue_rejects_the_entire_update() {
         vec![queued("a", &"β".repeat(32 * 1024 + 1))],
     ] {
         window_writer.remember(&turn, "bad".into(), Some(invalid));
-        let restored = window.restore();
+        let restored = window.restore_with_status().1;
         assert_eq!(restored.follow_up, "draft");
         assert_eq!(restored.queue, original);
     }
@@ -211,7 +211,7 @@ where
         journal: Arc::clone(&journal),
     };
     let base = recording
-        .append(&Record::Input(request.clone()), None, None)
+        .append(&Record::Input(request.clone()), None, false)
         .await
         .unwrap();
     let (tx, rx) = mpsc::channel(2);
@@ -500,11 +500,11 @@ async fn reconnect_keeps_each_cursor_review_and_follow_up_writer_separate() {
     let new_a_writer = a_replay.follow_up_writer();
     old_a_writer.remember(&a, "stale A".into(), None);
     b_writer.remember(&b, "current B".into(), None);
-    assert_eq!(a_replay.restore().follow_up, "A draft");
-    assert_eq!(b_replay.restore().follow_up, "current B");
+    assert_eq!(a_replay.restore_with_status().1.follow_up, "A draft");
+    assert_eq!(b_replay.restore_with_status().1.follow_up, "current B");
     new_a_writer.remember(&a, "current A".into(), None);
-    assert_eq!(a_replay.restore().follow_up, "current A");
-    assert_eq!(b_replay.restore().follow_up, "current B");
+    assert_eq!(a_replay.restore_with_status().1.follow_up, "current A");
+    assert_eq!(b_replay.restore_with_status().1.follow_up, "current B");
     threads.shutdown().await;
     assert!(!a_review.await.unwrap());
     assert!(!b_review.await.unwrap());
@@ -833,7 +833,7 @@ async fn replay_retains_results_without_reopening_resolved_questions() {
         drop(window);
         let mut replay = threads.resume(&turn, 0).unwrap();
         assert_eq!((replay.status().through, replay.status().approval), (5, Some(approval(2))));
-        assert_eq!(replay.restore().input.prompt, "Inspect my copy");
+        assert_eq!(replay.restore_with_status().1.input.prompt, "Inspect my copy");
         for _ in 0..5 {
             assert!(!replay.cursor.can_decide(approval(1)));
             assert!(!replay.cursor.can_decide(approval(2)));
@@ -901,7 +901,7 @@ async fn steering_preserves_the_review_and_only_consumed_input_replays() {
     ];
     let original_writer = original.follow_up_writer();
     original_writer.remember(&turn, "draft".into(), Some(queue.clone()));
-    assert_eq!(original.restore().steering, None);
+    assert_eq!(original.restore_with_status().1.steering, None);
     original
         .steer(&turn, "msg".into(), "  Be brief.\n".into())
         .await
@@ -916,7 +916,10 @@ async fn steering_preserves_the_review_and_only_consumed_input_replays() {
     let resumed = threads.resume(&turn, 1).unwrap();
     assert_eq!(resumed.status().approval, Some(approval(1)));
     assert_eq!(resumed.status().steering.as_deref(), Some("msg"));
-    assert_eq!(resumed.restore().steering.as_deref(), Some("msg"));
+    assert_eq!(
+        resumed.restore_with_status().1.steering.as_deref(),
+        Some("msg")
+    );
     queue.reverse();
     let resumed_writer = resumed.follow_up_writer();
     resumed_writer.remember(&turn, "edited draft".into(), Some(queue.clone()));
@@ -941,13 +944,13 @@ async fn steering_preserves_the_review_and_only_consumed_input_replays() {
     ));
     // If the window missed Steered, a reload can still identify the exact
     // consumed row until the window confirms its removal.
-    let restored = threads.resume(&turn, 0).unwrap().restore();
+    let restored = threads.resume(&turn, 0).unwrap().restore_with_status().1;
     assert_eq!(restored.queue, queue);
     assert_eq!(restored.steering.as_deref(), Some("msg"));
     queue.remove(0);
     let replay_writer = replay.follow_up_writer();
     replay_writer.remember(&turn, restored.follow_up, Some(queue));
-    assert_eq!(replay.restore().steering, None);
+    assert_eq!(replay.restore_with_status().1.steering, None);
     let mut caught_up = threads.resume(&turn, 3).unwrap();
     caught_up.stop(&turn).await;
     assert!(matches!(
@@ -1042,17 +1045,20 @@ async fn a_steering_marker_requires_the_exact_accepted_row() {
             .await
             .is_err()
     );
-    assert_eq!(window.restore().steering, None);
+    assert_eq!(window.restore_with_status().1.steering, None);
     assert_eq!(window.status().steering.as_deref(), Some("other"));
     window
         .steer(&turn, "b".into(), "same".into())
         .await
         .unwrap();
     window_writer.remember(&turn, "draft".into(), None);
-    assert_eq!(window.restore().steering.as_deref(), Some("b"));
+    assert_eq!(
+        window.restore_with_status().1.steering.as_deref(),
+        Some("b")
+    );
     queue[1].text = "edited".into();
     window_writer.remember(&turn, "draft".into(), Some(queue));
-    assert_eq!(window.restore().steering, None);
+    assert_eq!(window.restore_with_status().1.steering, None);
     assert_eq!(window.status().steering.as_deref(), Some("b"));
     drop(input);
     threads.shutdown().await;
@@ -1115,7 +1121,7 @@ async fn stop_rejects_racing_messages_and_never_confirms_unconsumed_input() {
         TurnEvent::Stopped { .. }
     ));
     let replay = threads.resume(&turn, 0).unwrap();
-    let saved = replay.restore();
+    let saved = replay.restore_with_status().1;
     assert_eq!(saved.queue, queue);
     assert_eq!(saved.steering, None);
     assert_eq!(replay.status().steering, None);
@@ -1143,7 +1149,7 @@ async fn late_follow_up_cannot_overwrite_a_newer_socket_edit() {
     // Once a window has its snapshot, the old socket must not change it
     // even before the first keystroke in the new one.
     original_writer.remember(&turn, "in transit".into(), Some(vec![]));
-    let snapshot = resumed.restore();
+    let snapshot = resumed.restore_with_status().1;
     assert_eq!(snapshot.follow_up, "original");
     assert_eq!(snapshot.queue, std::slice::from_ref(&row));
     resumed.next().await.unwrap();
@@ -1154,7 +1160,7 @@ async fn late_follow_up_cannot_overwrite_a_newer_socket_edit() {
     drop(resumed);
 
     let second_reload = threads.resume(&turn, 0).unwrap();
-    let state = second_reload.restore();
+    let state = second_reload.restore_with_status().1;
     assert_eq!(second_reload.status().approval, Some(approval(1)));
     assert!(decision.try_recv().is_err());
     assert!(input.try_recv().is_err());
@@ -1176,14 +1182,14 @@ async fn reading_a_snapshot_does_not_claim_the_composer() {
     assert_eq!(status.through, 0);
     assert_eq!(saved.follow_up, "");
     writer.remember(&turn, "first".into(), None);
-    assert_eq!(observer.restore().follow_up, "first");
+    assert_eq!(observer.restore_with_status().1.follow_up, "first");
 
     // A second claim on the original subscription still replaces the writer.
     let replacement = window.follow_up_writer();
     replacement.remember(&turn, "second".into(), None);
     drop(replacement);
     writer.remember(&turn, "late".into(), None);
-    assert_eq!(observer.restore().follow_up, "second");
+    assert_eq!(observer.restore_with_status().1.follow_up, "second");
     assert!(input.try_recv().is_err());
     threads.shutdown().await;
 }
@@ -1199,14 +1205,19 @@ async fn a_socket_writer_does_not_keep_a_deleted_turn_or_follow_a_reused_key() {
     drop(first);
     old.remember(&turn, "last edit".into(), None);
     assert_eq!(
-        threads.resume(&turn, 0).unwrap().restore().follow_up,
+        threads
+            .resume(&turn, 0)
+            .unwrap()
+            .restore_with_status()
+            .1
+            .follow_up,
         "last edit"
     );
     assert!(threads.forget("chat").await);
     assert!(saved.upgrade().is_none());
     let next = start(&mut threads, turn.clone()).await.unwrap();
     old.remember(&turn, "stale edit".into(), None);
-    assert_eq!(next.restore().follow_up, "");
+    assert_eq!(next.restore_with_status().1.follow_up, "");
     threads.shutdown().await;
 }
 
@@ -1229,7 +1240,7 @@ async fn queued_plugin_choice_survives_recovery_and_cannot_steer_another_selecti
     assert!(instructions.try_recv().is_err());
     drop(window);
     let restored = threads.resume(&turn, 0).unwrap();
-    assert_eq!(restored.restore().queue, vec![different]);
+    assert_eq!(restored.restore_with_status().1.queue, vec![different]);
     let same = queued("same", "Current tools");
     restored
         .follow_up_writer()
@@ -1239,7 +1250,10 @@ async fn queued_plugin_choice_survives_recovery_and_cannot_steer_another_selecti
         .await
         .unwrap();
     assert_eq!(instructions.recv().await.unwrap().text, same.text);
-    assert_eq!(restored.restore().steering.as_deref(), Some("same"));
+    assert_eq!(
+        restored.restore_with_status().1.steering.as_deref(),
+        Some("same")
+    );
     threads.shutdown().await;
 }
 
@@ -1271,10 +1285,13 @@ async fn steering_selection_ignores_order_and_duplicates_but_recovers_the_exact_
     assert_eq!(instructions.recv().await.unwrap().text, equivalent.text);
     drop(window);
     let restored = threads.resume(&turn, 0).unwrap();
-    assert_eq!(restored.restore().steering.as_deref(), Some("same"));
-    assert_eq!(restored.restore().queue, vec![equivalent]);
     assert_eq!(
-        restored.restore().input.plugins,
+        restored.restore_with_status().1.steering.as_deref(),
+        Some("same")
+    );
+    assert_eq!(restored.restore_with_status().1.queue, vec![equivalent]);
+    assert_eq!(
+        restored.restore_with_status().1.input.plugins,
         Some(vec!["one".into(), "two".into()])
     );
     let mut different = queued("different", "Only one");
@@ -1289,6 +1306,6 @@ async fn steering_selection_ignores_order_and_duplicates_but_recovers_the_exact_
             .is_err()
     );
     assert!(instructions.try_recv().is_err());
-    assert_eq!(restored.restore().queue, vec![different]);
+    assert_eq!(restored.restore_with_status().1.queue, vec![different]);
     threads.shutdown().await;
 }

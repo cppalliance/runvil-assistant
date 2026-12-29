@@ -300,7 +300,7 @@ async function checkTools(page, prompt, fixture) {
   const sentFiles = JSON.stringify(fixture.exchanges.at(-1).messages.at(-1));
   assert.match(sentFiles, /Attached file: report\.txt.*Attached file: tail\.txt.*Another line/);
   assert.doesNotMatch(sentFiles, /removed text|bad batch|duplicate/);
-  await page.getByRole("button", { name: "New chat" }).click();
+  await page.getByRole("button", { name: "New chat", exact: true }).click();
   await prompt.fill("Keep this draft");
   await page.getByText("Permission requested · Read · Ctrl+Alt+A").waitFor();
   await page.getByRole("button", { name: "Show sidebar" }).click();
@@ -703,7 +703,7 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   await page.waitForFunction(() => document.activeElement?.id === "prompt");
   await prompt.fill("First draft\nline two");
   await checkMenus(page, prompt);
-  await page.getByRole("button", { name: "New chat" }).click();
+  await page.getByRole("button", { name: "New chat", exact: true }).click();
   assert.equal(await prompt.inputValue(), "");
   await prompt.fill("<b>another draft</b>");
   const recents = page.getByRole("button", { name: "Recents" });
@@ -856,7 +856,7 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   await checkDelete(page, "Hello there");
   assert.equal(await prompt.inputValue(), "Keep this draft");
   await page.getByRole("button", { name: "Hide sidebar" }).click();
-  await page.getByRole("button", { name: "New chat" }).click();
+  await page.getByRole("button", { name: "New chat", exact: true }).click();
   await page.getByTitle("Select model").click();
   await page.getByRole("button", { name: /vendor\/fixture.*Recent/i }).click();
   assert.equal(await page.locator("#model-name").textContent(), "openrouter/vendor/fixture");
@@ -914,7 +914,7 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("Escape");
   assert.equal(await page.locator("#model-name").textContent(), "openrouter/vendor/swift");
-  await page.getByRole("button", { name: "New chat" }).click();
+  await page.getByRole("button", { name: "New chat", exact: true }).click();
   assert.equal(await page.locator("#model-name").textContent(), "openrouter/vendor/fixture");
   assert.deepEqual(await levels.locator("option").allTextContents(), ["Default", "High"]);
   assert.equal(inspections, 1);
@@ -985,7 +985,7 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   assert.ok(await second.page.locator("#project-group").isHidden());
   await second.close();
   assert.deepEqual(JSON.parse(await readFile(path, "utf8")), {
-    items: [], selected: null, appearance: { light: true, theme: "light", sendKey: "enter", hideProjects: true, hidePinned: false, pinnedProjects: [] },
+    items: [], selected: null, appearance: { theme: "light", sendKey: "enter", hideProjects: true, hidePinned: false, pinnedProjects: [] },
   });
   const reopened = await launch();
   assert.equal(await reopened.page.locator("main").evaluate(node => getComputedStyle(node).backgroundColor), "rgb(255, 255, 255)");

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
-import { chooseModel, session } from "./desktop.mjs";
+import { chooseModel, session, savedState } from "./desktop.mjs";
 
 test("rename a local project while keeping the same folder, chats and approvals", {
   skip: process.platform !== "win32", timeout: 50000,
@@ -15,7 +15,7 @@ test("rename a local project while keeping the same folder, chats and approvals"
   await mkdir(state);
   const file = join(state, "drafts.json");
   const items = [{ text: "Keep this draft", project: "Original", model: "", pinned: true }];
-  await writeFile(file, JSON.stringify({ items, selected: 0, projects }));
+  await writeFile(file, JSON.stringify(savedState({ items, selected: 0, projects })));
   const desktop = await launch();
   const { page } = desktop;
   await page.setViewportSize({ width: 1121, height: 758 });
@@ -128,9 +128,9 @@ test("a pending project approval only blocks changes to its own project", {
   }
   const state = join(profile, "state");
   await mkdir(state);
-  await writeFile(join(state, "drafts.json"), JSON.stringify({
+  await writeFile(join(state, "drafts.json"), JSON.stringify(savedState({
     items: [{ text: "Keep idle draft", project: "Idle", model: "" }], selected: 0, projects,
-  }));
+  })));
   const desktop = await launch();
   const { page } = desktop;
   await page.setViewportSize({ width: 1121, height: 758 });

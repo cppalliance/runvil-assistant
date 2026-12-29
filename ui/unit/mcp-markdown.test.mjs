@@ -18,7 +18,7 @@ test("copied plugin labels retain their exact meaning after Markdown parsing", (
   const labels = calls.map(([tool, outcome], index) => {
     const request = { kind: "permission", id: "turn", step: index + 1, request: 1, action: "invoke", target: args, details: [["Server", server]], automatic: false };
     const description = { step: index + 1, tool, permissions: [{ request, approved: outcome !== "declined" }] };
-    source.tool(description, outcome, null);
+    source.tool(description, outcome);
     return description.tool;
   });
   assert.notEqual(labels[0], labels[1]);

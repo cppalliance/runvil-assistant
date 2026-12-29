@@ -18,7 +18,7 @@ test("send preference respects modifiers and composition for every Enter gesture
   }
 });
 
-test("legacy themes restore, System follows changes, and local edits survive a late restore", t => {
+test("explicit themes restore, System follows changes, and local edits survive a late restore", t => {
   const root = { dataset: {} };
   let onChange;
   const system = { matches: true, addEventListener: (_, listener) => { onChange = listener; } };
@@ -28,8 +28,9 @@ test("legacy themes restore, System follows changes, and local edits survive a l
   let saves = 0;
   const pinned = { hidden: false }, projects = { hidden: false };
   const preferences = windowAppearance(pinned, projects, () => { saves++; });
-  const legacy = { light: true, theme: null, sendKey: "enter", hidePinned: true, hideProjects: false, pinnedProjects: [] };
-  preferences.restore(legacy);
+  const saved = { theme: "light", sendKey: "enter", hidePinned: true, hideProjects: false, pinnedProjects: [] };
+  assert.equal(preferences.theme(), "dark");
+  preferences.restore(saved);
   assert.equal(preferences.theme(), "light");
   assert.equal(root.dataset.theme, "light");
   assert.equal(pinned.hidden, true);
@@ -40,11 +41,11 @@ test("legacy themes restore, System follows changes, and local edits survive a l
   assert.equal(root.dataset.theme, "dark");
   assert.equal(preferences.theme(), "system");
   assert.equal(saves, 2, "OS theme changes do not persist a new explicit choice");
-  preferences.restore(legacy);
+  preferences.restore(saved);
   assert.equal(preferences.theme(), "system");
   assert.equal(preferences.sendKey(), "ctrlEnter");
   assert.deepEqual(preferences.read(["project"]), {
-    ...legacy, light: false, theme: "system", sendKey: "ctrlEnter", pinnedProjects: ["project"],
+    ...saved, theme: "system", sendKey: "ctrlEnter", pinnedProjects: ["project"],
   });
   preferences.toggleTheme();
   system.matches = false;

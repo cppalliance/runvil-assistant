@@ -2,17 +2,17 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
-import { session } from "./desktop.mjs";
+import { session, savedState } from "./desktop.mjs";
 
 const desktopTest = { skip: process.platform !== "win32", timeout: 35000 };
 const online = page => page.waitForFunction(() => document.querySelector("#connection")?.textContent === "");
 
-test("deleting one of two identical legacy drafts survives a lost reply and reload", desktopTest, async t => {
+test("deleting one of two identically worded drafts survives a lost reply and reload", desktopTest, async t => {
   const { profile, fixture, launch } = await session(t);
   const file = join(profile, "state", "drafts.json");
   const draft = { text: "Same words", model: "" };
   await mkdir(join(profile, "state"));
-  await writeFile(file, JSON.stringify({ items: [draft, draft], selected: 1 }));
+  await writeFile(file, JSON.stringify(savedState({ items: [draft, draft], selected: 1 })));
   const { page, close } = await launch();
   const snapshots = [], deletes = [], replies = [];
   const retry = Promise.withResolvers();
@@ -74,7 +74,7 @@ test("the first Send and a stale draft restore as one chat", desktopTest, async 
   const { profile, fixture, launch } = await session(t);
   const draft = { id: "267ff68d-e438-4421-9c93-ccd4b9e194bb", text: "Check once", model: "openrouter/vendor/fixture" };
   await mkdir(join(profile, "state"));
-  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify({ items: [draft], selected: 0 }));
+  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify(savedState({ items: [draft], selected: 0 })));
   const { page, close } = await launch();
   const asks = [];
   let restored, draftIds;

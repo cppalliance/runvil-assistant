@@ -30,7 +30,18 @@ async fn unreviewed_reads_are_denied_and_leave_the_attachment_intact() {
         .await
         .unwrap();
     let call = ToolCall::from_parts("read", "Read", json!({"path":"/note.txt"})).unwrap();
-    assert!(tools.run(&call).await.is_err());
+    assert!(
+        tools
+            .run_with(
+                &call,
+                assistant_plugins::Callbacks::new(
+                    |_| Box::pin(async { runvil_host::plugin::Approval::Deny }),
+                    |_| {}
+                )
+            )
+            .await
+            .is_err()
+    );
     assert!(
         run(&tools, &call)
             .await
@@ -44,7 +55,7 @@ async fn unreviewed_reads_are_denied_and_leave_the_attachment_intact() {
 async fn temporary_reads_keep_attachments_separate_from_project_files() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("missing.txt"), "project only").unwrap();
-    let project = Project::new("Test".into(), dir.path().canonicalize().unwrap());
+    let project = Project::new(dir.path().canonicalize().unwrap());
     let files = Snapshot::new(vec![
         ("copied.txt".into(), "copy".into()),
         ("aux".into(), "auxiliary".into()),
@@ -91,7 +102,7 @@ async fn plugin_read_diagnostics_are_preserved_without_host_text_interpretation(
     let mut bytes = b"first line\n".to_vec();
     bytes.resize(16 * 1024 * 1024 + 1, b'x');
     std::fs::write(&file, bytes).unwrap();
-    let project = Project::new("Sample".into(), root);
+    let project = Project::new(root);
     let tools = ThreadPlugins::default()
         .turn(&Snapshot::default(), Some(project), None)
         .await
@@ -133,7 +144,7 @@ async fn a_pdf_must_fit_in_full_even_when_asking_for_one_line() {
         .unwrap()
         .set_len(16 * 1024 * 1024 + 1)
         .unwrap();
-    let project = Project::new("Sample".into(), root);
+    let project = Project::new(root);
     let tools = ThreadPlugins::default()
         .turn(&Snapshot::default(), Some(project), None)
         .await

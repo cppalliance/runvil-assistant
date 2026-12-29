@@ -142,6 +142,10 @@ test("add just a file passage with an optional note, preserving attachment appro
   await page.keyboard.press("Escape");
   await page.locator("#selected .file").filter({ hasText: "readme.md" }).getByRole("button", { name: "Remove attachment" }).click();
   assert.ok(await page.locator("#selected").getByText("On request").isVisible());
+  await panel.waitFor();
+  await page.keyboard.press("Control+Alt+b");
+  await panel.waitFor({ state: "hidden" });
+  assert.equal(await page.locator("main").evaluate(node => node.inert), false);
   await editor.press("Enter");
   await page.locator(".answer").getByText("Hello", { exact: true }).waitFor();
   assert.equal(fixture.exchanges.length, 1);

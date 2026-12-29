@@ -9,8 +9,8 @@ export type Submission = { message: Outgoing; fromQueue: boolean; remaining: Pen
 export type StartResult = "sent" | "unavailable" | "tooLarge";
 type Start = (submission: Submission) => StartResult;
 
-export function samePlugins(a: readonly string[] | null | undefined, b: readonly string[] | null | undefined): boolean {
-  if (a == null || b == null) return a == null && b == null;
+export function samePlugins(a: readonly string[] | null, b: readonly string[] | null): boolean {
+  if (a === null || b === null) return a === b;
   const names = new Set(a);
   return names.size === new Set(b).size && b.every(name => names.has(name));
 }

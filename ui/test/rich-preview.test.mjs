@@ -81,6 +81,9 @@ test("switch a Markdown attachment between inert rich text and exact source by c
   assert.ok(await wrap.isVisible());
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
+  assert.equal(await panel.getByRole("tab", { name: "big.md", exact: true }).count(), 0);
+  assert.ok(await panel.isVisible());
+  await page.keyboard.press("Control+Alt+b");
   assert.ok(await panel.isHidden());
   assert.equal(await editor.inputValue(), "Review these notes");
   assert.equal(fixture.exchanges.length, 0);

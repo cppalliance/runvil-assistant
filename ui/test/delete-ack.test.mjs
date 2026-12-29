@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
 import { test } from "node:test";
-import { chooseModel, session } from "./desktop.mjs";
+import { chooseModel, session, savedState } from "./desktop.mjs";
 
 test("a missing confirmation and a refused retry cannot silently delete a draft", {
   skip: process.platform !== "win32", timeout: 30000,
@@ -89,7 +89,7 @@ test("losing a successful Delete reply reconciles only that thread on reconnect"
   await mkdir(project.path);
   await writeFile(join(project.path, "note.txt"), "Local preview");
   await mkdir(join(profile, "state"));
-  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify({ projects: [project], items: [], selected: null }));
+  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify(savedState({ projects: [project], items: [], selected: null })));
   const { page, close } = await launch();
   const asks = [], deletes = [], replies = [], previews = [];
   const rejoin = Promise.withResolvers();

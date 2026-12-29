@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
-import { session } from "./desktop.mjs";
+import { session, savedState } from "./desktop.mjs";
 
 test("browse project folders and preview only the selected file without sending a turn", {
   skip: process.platform !== "win32", timeout: 48000,
@@ -17,10 +17,10 @@ test("browse project folders and preview only the selected file without sending 
   await writeFile(join(root, "Cargo.toml"), "private source");
   await writeFile(join(root, "data.bin"), Buffer.from([0, 255]));
   await mkdir(join(profile, "state"));
-  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify({
+  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify(savedState({
     items: [{ text: "Preserve the draft", project: "demo", model: "" }], selected: 0,
     projects: [{ id: "demo", name: "Runvil", path: toNamespacedPath(root) }],
-  }));
+  })));
   const desktop = await launch();
   const { page } = desktop;
   const requests = [];
@@ -90,6 +90,9 @@ test("browse project folders and preview only the selected file without sending 
   await guide.click();
   await rich.waitFor();
   await rich.press("Escape");
+  assert.equal(await panel.getByRole("tab", { name: "Guide.md", exact: true }).count(), 0);
+  assert.ok(await panel.isVisible());
+  await page.keyboard.press("Control+Alt+b");
   await panel.waitFor({ state: "hidden" });
   assert.ok(await toggle.evaluate(node => node === document.activeElement));
   await page.setViewportSize({ width: 1121, height: 758 });

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
-import { session } from "./desktop.mjs";
+import { session, savedState } from "./desktop.mjs";
 
 test("reject a project-named attachment and read its renamed copy with generic consent", {
   skip: process.platform !== "win32", timeout: 45000,
@@ -14,7 +14,7 @@ test("reject a project-named attachment and read its renamed copy with generic c
   const state = join(profile, "state");
   await mkdir(state);
   const draft = { text: "Look at the attachment", model: "openrouter/vendor/fixture", project: project.id };
-  await writeFile(join(state, "drafts.json"), JSON.stringify({ projects: [project], items: [draft], selected: 0 }));
+  await writeFile(join(state, "drafts.json"), JSON.stringify(savedState({ projects: [project], items: [draft], selected: 0 })));
   const desktop = await launch();
   const { page } = desktop;
   const editor = page.getByRole("textbox", { name: "Message" });

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
-import { session } from "./desktop.mjs";
+import { session, savedState } from "./desktop.mjs";
 
 test("open a draft mention inline without sharing the file or replacing the editor", {
   skip: process.platform !== "win32", timeout: 40000,
@@ -17,10 +17,10 @@ test("open a draft mention inline without sharing the file or replacing the edit
   await writeFile(join(root, "docs", name), "Local preview only");
   await writeFile(join(root, "other.txt"), "Opened from Files");
   await mkdir(join(profile, "state"));
-  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify({
+  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify(savedState({
     projects: [{ id: "demo", name: "Runvil", path: toNamespacedPath(root) }], selected: 0,
     items: [{ text: "Draft", project: "demo", model: "openrouter/vendor/fixture" }],
-  }));
+  })));
   const desktop = await launch();
   const { page } = desktop;
   const effects = [];
@@ -98,18 +98,21 @@ test("open a draft mention inline without sharing the file or replacing the edit
   const earlier = "[first.txt](/project/first.txt) ";
   await prompt.press("Control+Home");
   await page.keyboard.insertText(earlier);
-  assert.equal(await link.getAttribute("aria-expanded"), "true");
+  assert.equal(await panel.getByRole("tab", { name, exact: true }).getAttribute("aria-selected"), "true");
   assert.ok(await panel.isVisible());
   await prompt.press("Control+z");
   assert.equal(await prompt.inputValue(), draft + "please");
-  assert.equal(await link.getAttribute("aria-expanded"), "true");
+  assert.equal(await panel.getByRole("tab", { name, exact: true }).getAttribute("aria-selected"), "true");
   assert.ok(await panel.isVisible());
   await prompt.fill("[other.txt](" + path + ") [x](/project/../x)");
-  assert.ok(await panel.isHidden());
+  assert.ok(await panel.isVisible());
+  assert.equal(await panel.getByRole("tab", { name, exact: true }).getAttribute("aria-selected"), "true");
   assert.equal(await page.locator(".composer").getByRole("link").count(), 0);
+  await panel.getByRole("button", { name: "Close tab", exact: true }).click();
+  await panel.waitFor({ state: "hidden" });
   assert.deepEqual(effects, [["listFolder", "/project"], ["previewFile", path], ["listFolder", "/project"], ["previewFile", path]]);
 
-  // Selecting another file in the tree releases the draft link's ownership.
+  // Project tabs remain independent of later draft edits and tree selection.
   effects.length = 0;
   await prompt.fill(draft);
   await link.press("Enter");
@@ -123,13 +126,16 @@ test("open a draft mention inline without sharing the file or replacing the edit
   assert.equal(await link.count(), 0);
   assert.ok(await other.isVisible());
   await other.press("Escape");
-  assert.ok(await focused(page.locator("#toggle-panel")));
+  assert.equal(await panel.getByRole("tab", { name: "other.txt", exact: true }).count(), 0);
+  await panel.getByText("Local preview only", { exact: true }).waitFor();
+  await panel.getByRole("button", { name: "Close tab", exact: true }).click();
+  await panel.waitFor({ state: "hidden" });
 
   await prompt.fill(draft);
   await prompt.press("Control+n");
   await prompt.fill(draft);
   assert.equal(await link.count(), 0);
-  assert.deepEqual(effects, [["listFolder", "/project"], ["previewFile", path], ["previewFile", "/project/other.txt"]]);
+  assert.deepEqual(effects, [["listFolder", "/project"], ["previewFile", path], ["previewFile", "/project/other.txt"], ["previewFile", path]]);
   assert.equal(fixture.exchanges.length, 0);
   await desktop.close(true);
 });

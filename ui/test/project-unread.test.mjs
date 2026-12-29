@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
-import { chooseModel, session } from "./desktop.mjs";
+import { chooseModel, session, savedState } from "./desktop.mjs";
 
 test("clear a project's existing unread replies without losing a new reply or another folder's marks", {
   skip: process.platform !== "win32", timeout: 45000,
@@ -18,9 +18,9 @@ test("clear a project's existing unread replies without losing a new reply or an
     project: "Runvil", model: "", text: "Draft " + i, pinned: i === 1,
   }));
   items.push({ project: "Docs", model: "", text: "Outside" });
-  await writeFile(join(state, "drafts.json"), JSON.stringify({
+  await writeFile(join(state, "drafts.json"), JSON.stringify(savedState({
     projects, items, selected: 0, appearance: { pinnedProjects: ["Runvil"] },
-  }));
+  })));
   const desktop = await launch();
   const { page } = desktop;
   await page.setViewportSize({ width: 1121, height: 758 });

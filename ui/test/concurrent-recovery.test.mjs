@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
 import { test } from "node:test";
-import { session } from "./desktop.mjs";
+import { session, savedState } from "./desktop.mjs";
 
 for (const choice of ["type", "new chat", "project"]) test("selection and input survive delayed recovery: " + choice, {
   skip: process.platform !== "win32", timeout: 40000,
@@ -12,7 +12,7 @@ for (const choice of ["type", "new chat", "project"]) test("selection and input 
   const project = { id: "demo", name: "Example", path: toNamespacedPath(join(profile, "Example")) };
   await mkdir(project.path);
   await mkdir(join(profile, "state"));
-  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify({ items: [draft], selected: 0, projects: [project] }));
+  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify(savedState({ items: [draft], selected: 0, projects: [project] })));
   const desktop = await launch();
   const { page } = desktop;
   const commands = [];

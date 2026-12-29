@@ -1792,8 +1792,6 @@
 
   .history > :not(summary) { margin-block: 15px; }
 
-  .listing-filters { white-space: pre-wrap; }
-
   .progress-message {
     color: var(--ink);
     white-space: pre-wrap;
@@ -1822,19 +1820,9 @@
     white-space: pre-wrap;
   }
 
-  .history .mcp-call {
-    white-space: pre-wrap;
-  }
-
   .history summary:has(> .file-reference) {
     display: flex;
     align-items: center;
-  }
-
-  .tool-icon {
-    flex: none;
-    width: 16px;
-    height: 16px;
   }
 
   .history summary::after {

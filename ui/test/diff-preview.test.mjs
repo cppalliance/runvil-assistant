@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
-import { session } from "./desktop.mjs";
+import { session, savedState } from "./desktop.mjs";
 
 test("inspect unified changes from a project or attachment without resolving patch paths", {
   skip: process.platform !== "win32", timeout: 45000,
@@ -23,10 +23,10 @@ test("inspect unified changes from a project or attachment without resolving pat
   await mkdir(folder);
   await writeFile(join(folder, "review.diff"), patch);
   await mkdir(join(profile, "state"));
-  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify({
+  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify(savedState({
     items: [{ text: "Keep the draft", project: "demo", model: "" }], selected: 0,
     projects: [{ id: "demo", name: "Example", path: toNamespacedPath(folder) }],
-  }));
+  })));
   const desktop = await launch();
   const { page } = desktop;
   const reads = [];
@@ -131,6 +131,10 @@ test("inspect unified changes from a project or attachment without resolving pat
   assert.equal(await diff.count(), 0);
   await page.setViewportSize({ width: 390, height: 758 });
   await preview.press("Escape");
+  assert.equal(await panel.getByRole("tab", { name: "notes.md", exact: true }).count(), 0);
+  assert.ok(await panel.isVisible());
+  await page.keyboard.press("Control+Alt+b");
+  await panel.waitFor({ state: "hidden" });
   await open("also.PATCH");
   await diff.waitFor();
   await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
@@ -160,10 +164,10 @@ test("fold a project diff by keyboard and reopen the changed patch from Files", 
   await mkdir(folder);
   await writeFile(file, change("one.txt", "first") + change("two.txt", "second"));
   await mkdir(join(profile, "state"));
-  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify({
+  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify(savedState({
     items: [{ text: "Keep typing", project: "demo", model: "" }], selected: 0,
     projects: [{ id: "demo", name: "Demo", path: toNamespacedPath(folder) }],
-  }));
+  })));
   const { page, close } = await launch();
   const reads = [];
   await page.routeWebSocket("**/socket", client => {

@@ -37,7 +37,7 @@ impl Reviews {
             details: permission.details,
             automatic: disabled,
         };
-        publish_event(recording, publish, event, None).await?;
+        publish_event(recording, publish, event).await?;
         publish.send_modify(|state| state.approval = (!disabled).then_some(key));
         self.pending = Some(Pending { key, respond });
         if disabled {
@@ -103,7 +103,6 @@ impl Reviews {
                 request: pending.key.request,
                 approved,
             },
-            None,
         )
         .await?;
         publish.send_modify(|state| state.approval = None);

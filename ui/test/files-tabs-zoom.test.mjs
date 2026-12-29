@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
 import { test } from "node:test";
-import { session } from "./desktop.mjs";
+import { session, savedState } from "./desktop.mjs";
 
 const options = { skip: process.platform !== "win32", timeout: 65000 };
 const consequential = commands => commands.filter(command => ["ask", "askQueued", "decide", "stop", "steer"].includes(command.kind));
@@ -12,10 +12,10 @@ async function seed(profile) {
   await mkdir(root);
   for (const name of ["alpha", "beta", "gamma"]) await writeFile(join(root, name + ".txt"), name + " original");
   await mkdir(join(profile, "state"));
-  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify({
+  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify(savedState({
     items: [{ text: "Keep this draft", project: "demo", model: "openrouter/vendor/fixture" }], selected: 0,
     projects: [{ id: "demo", name: "Project", path: toNamespacedPath(root) }],
-  }));
+  })));
   return root;
 }
 

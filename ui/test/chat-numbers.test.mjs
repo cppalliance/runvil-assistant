@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
-import { chooseModel, session } from "./desktop.mjs";
+import { chooseModel, session, savedState } from "./desktop.mjs";
 
 test("hold Alt for chat numbers and jump in visible sidebar order without losing drafts", {
   skip: process.platform !== "win32", timeout: 45000,
@@ -15,7 +15,7 @@ test("hold Alt for chat numbers and jump in visible sidebar order without losing
   const items = Array.from({ length: 11 }, (_, i) => ({
     text: "Topic " + i, model: "", pinned: i === 0, project: i <= 7 ? "local" : null,
   }));
-  await writeFile(join(state, "drafts.json"), JSON.stringify({ items, selected: 8, projects: [project] }));
+  await writeFile(join(state, "drafts.json"), JSON.stringify(savedState({ items, selected: 8, projects: [project] })));
   const desktop = await launch();
   const { page } = desktop;
   await page.setViewportSize({ width: 1121, height: 758 });

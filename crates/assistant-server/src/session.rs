@@ -497,17 +497,17 @@ mod tests {
     use std::task::{Context, Waker};
 
     #[test]
-    fn legacy_inputs_default_to_all_plugins_but_empty_selection_remains_empty() {
+    fn omitted_plugin_selection_enables_all_but_empty_selection_disables_all() {
         use assistant_protocol::{Draft, QueuedText};
         let mut value =
             serde_json::json!({"thread":"chat","id":"turn","model":"model","prompt":"hello"});
-        let legacy: TurnInput = serde_json::from_value(value.clone()).unwrap();
-        assert_eq!(legacy.plugins, None);
+        let default: TurnInput = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(default.plugins, None);
         value["plugins"] = serde_json::json!([]);
         let disabled: TurnInput = serde_json::from_value(value).unwrap();
         assert_eq!(disabled.plugins, Some(vec![]));
         let draft: Draft =
-            serde_json::from_value(serde_json::json!({"text":"draft","model":"model"})).unwrap();
+            serde_json::from_value(serde_json::json!({"id":"ab22c840-7a52-413d-8dd1-93e088b51e5e","text":"draft","model":"model","pinned":false})).unwrap();
         assert_eq!(draft.plugins, None);
         let queued: QueuedText =
             serde_json::from_value(serde_json::json!({"id":"row","text":"next"})).unwrap();
@@ -566,9 +566,9 @@ mod tests {
         let removed = uuid::Uuid::new_v4().to_string();
         let kept = uuid::Uuid::new_v4().to_string();
         let mut stale: assistant_protocol::Drafts = serde_json::from_value(serde_json::json!({
-            "items":[{"id":removed,"model":"local","text":"Remove"},
-                     {"id":kept,"model":"local","text":"Keep"}],
-            "selected":1
+            "items":[{"id":removed,"model":"local","text":"Remove","pinned":false},
+                     {"id":kept,"model":"local","text":"Keep","pinned":false}],
+            "selected":1,"appearance":assistant_protocol::Appearance::default()
         }))
         .unwrap();
         first.remember(stale.clone());

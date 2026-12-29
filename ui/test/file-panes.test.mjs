@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
 import { test } from "node:test";
-import { session } from "./desktop.mjs";
+import { session, savedState } from "./desktop.mjs";
 
 test("Files keeps preview left and tree right while both dividers resize without changing consent", {
   skip: process.platform !== "win32", timeout: 65000,
@@ -15,10 +15,10 @@ test("Files keeps preview left and tree right while both dividers resize without
   await writeFile(join(root, "beta.txt"), "Beta preview");
   await writeFile(join(root, "late.txt"), "Stale preview must stay hidden");
   await writeFile(join(root, "binary.bin"), Buffer.from([0, 255]));
-  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify({
+  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify(savedState({
     items: [{ text: "Keep this draft", project: "demo", model: "openrouter/vendor/fixture" }], selected: 0,
     projects: [{ id: "demo", name: "Project", path: toNamespacedPath(root) }],
-  }));
+  })));
   const desktop = await launch();
   const { page } = desktop;
   const held = Promise.withResolvers();

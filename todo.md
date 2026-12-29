@@ -2,24 +2,28 @@
 
 Read AGENTS.md and the API design rulebook. Other repositories are read-only. Work on master; never create topical branches or merge commits. Leave CONTINUITY.md unchanged.
 
-## Completed: Core tool catalog and progressive discovery
+## Completed: unused-code cleanup after Core tool adoption
 
-The user resumed work specifically to refactor tool exposure onto current runvil-core, prioritizing reuse and less Assistant code over exact preservation of existing behavior. Direct Core dependencies now use the current tool-extraction revision. Enabled STD and Web tools are static; all other enabled Plugins are dynamic. Disabled Plugins remain unavailable. Core owns catalog validation, search and call resolution through one rendered ToolSet.
+Reviewed all 52 tracked Rust source files and removed unused implementations, fields, wrappers and obsolete compatibility paths. The user explicitly permits breaking saved-history compatibility. Current-format persistence, validation, reconnect and recovery remain supported; no actual user databases were deleted.
 
-Removed parallel local tool handlers, MCP offers/routes, and Assistant's former MCP tool-count/offer-size gates. Rendering and optional MCP connection now build the final catalog together. Turn workspace preparation does not validate an unrendered catalog; private replay and input-size checks precede rendering/discovery. The Plugin still owns its underlying catalog and transport limits, argument validation, permission enforcement and execution.
+Project construction now takes only its root. MCP descriptors transfer into Core ToolSet without retaining a duplicate catalog. Removed the constant file-access mode, retained attachment names used only as a presence flag, unused output exit-code plumbing, redundant executor checks, unused callback traits/convenience APIs, and write-only journal terminal timing metadata. Current settings have one required theme. Drafts require valid, unique identities instead of repairing old saved data.
 
-Discovery retains outer call IDs, output trust and error status. Discovery calls use the existing turn limits. Unknown calls are recorded as failed activity instead of a pre-resolution blocked notice. Activity names the outer CallDynamicTool; permission metadata describes the actual target operation and inner arguments. Existing durable checkpoints and call/reply pairing remain authoritative. Production Rust source decreased by 42 lines; added tests cover the new behavior and preparation path.
+Removed old UI wire defaults, unused exports and dead CSS. Tests construct complete current saved state through a shared fixture helper. Preserve null Plugin selection as All, which remains an active choice. Conversation::checkpoint remains because cross-crate tests use it to verify live reconciliation; replacing that coverage would require more scaffolding. No whole subsystem or dependency was shown unused.
+
+Three existing detached workers reviewed chat/plugins/MCP, protocol/threads/server, and desktop/build sources respectively. Main reviewed and integrated their changes. The user requested one local cleanup commit. Unrelated features remain paused.
 
 ## Verified state
 
-Full workspace tests, all-target/all-feature Clippy, formatting, UI type/lint checks and all UI unit tests pass. The integrated debug desktop and fixture examples build. The resolved dependency graph excludes runvil-engine and runvil-harness. The Web Plugin retains a private dependency on the preceding Core revision across its unchanged Plugin SDK boundary; Assistant's direct dependencies share the new revision.
+Formatting, all-target/all-feature Clippy, full Rust workspace tests, generated protocol drift, UI type/lint checks and UI unit tests pass. The integrated debug desktop and fixture examples build. Dependency audit found no unused dependencies. Existing dependency boundaries are unchanged: never use runvil-engine or runvil-harness, including transitively.
 
-Hidden desktop coverage passes for MCP discovery/schema lookup, a catalog beyond the former limits, exact outer history IDs/arguments, generic consent and recovery, reconnect and stopped unknown outcomes, tool budgets, large output, plugin selection, reload and smoke. The two configured local-model desktop turns (Allow once and Deny) pass with isolated profiles. Two obsolete test expectations were corrected: unknown calls now produce failed activity, while stopped Plugin consent metadata still contains inner arguments. No production failure was found in those scenarios. No installer or release build was produced.
+Full hidden desktop coverage and focused reruns pass. Obsolete single-file assumptions were updated to the existing tab model, and New chat selectors now match exactly. Tests explicitly check tab closure, remaining tabs, local preview and no unintended sharing; these fixes needed no production behavior change. The configured real-model Allow once and Deny turns pass on the final binary with isolated profiles. No installer or release build was produced.
 
-Three workers used existing detached worktrees with non-overlapping ownership. Main reviewed and integrated their changes; native sessions were serialized. No further implementation is active. Remote CI remains separate from the completed local verification; do not wait for it or start unrelated features.
+## Decisions and next action
+
+The cleanup is complete and verified. Keep the existing detached worktrees synchronized with the local commit. Preserve strict validation, atomic saves, bounded retries and current recovery. No further implementation is active.
+
+Remote push is not authorized: automatic approval review rejected the earlier direct push to master. No push permission has subsequently been supplied. Do not retry or bypass that rejection.
 
 ## Boundaries and backlog
 
-Keep Plugin permission enforcement decentralized. Preserve Allow once, Deny, and visibly indicated in-memory Disable approvals until restart. Do not add remembered permissions. Keep thread durability, reconnect, workspace resources, server selection and credential freshness in Assistant. Never depend on runvil-engine/runvil-harness transitively; runvil-engine-types is allowed.
-
-Context-budget extraction and public history compaction remain upstream work in runvil-gaps.md. This task does not adopt Lua MessageList or implement context scaffolding. Other existing gaps remain with their upstream owners. Unrelated UI candidates (file links, taskbar attention, chat archive/restore) remain paused; do not resume them without user direction.
+Keep Plugin permission enforcement decentralized. Preserve Allow once, Deny, and visibly indicated in-memory Disable approvals until restart. STD and Web remain static; other enabled Plugins use Core progressive discovery. Disabled Plugins remain unavailable. Context-budget extraction and public history compaction remain upstream work in runvil-gaps.md. Unrelated UI features remain paused.

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, symlink, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
-import { chooseModel, session } from "./desktop.mjs";
+import { chooseModel, session, savedState } from "./desktop.mjs";
 
 test("mention and preview project files locally, cancel old matches and approve a separate read", {
   skip: process.platform !== "win32", timeout: 48000,
@@ -22,9 +22,9 @@ test("mention and preview project files locally, cancel old matches and approve 
   await writeFile(join(profile, "Outside", "main.rs"), "not in project");
   const projects = ["Runvil", "Unavailable"].map(name => ({ id: name, name, path: toNamespacedPath(join(profile, name)) }));
   await mkdir(join(profile, "state"));
-  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify({
+  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify(savedState({
     items: [{ text: "Inspect please", project: "Runvil", model: "" }], selected: 0, projects,
-  }));
+  })));
   const desktop = await launch();
   const { page } = desktop;
   const requests = [];

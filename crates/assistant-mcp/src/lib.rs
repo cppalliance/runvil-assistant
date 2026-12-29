@@ -115,11 +115,11 @@ impl ThreadPlugins {
 }
 
 impl Client {
-    /// Rendered remote descriptors for the caller's tool set. Script helpers
-    /// and server instructions stay private.
+    /// Transfer rendered descriptors into the caller's tool set. Subsequent
+    /// calls return an empty list; invocation keeps its connection and resources.
     #[must_use]
-    pub fn tools(&self) -> &[ToolDescriptor] {
-        &self.tools
+    pub fn take_tools(&mut self) -> Vec<ToolDescriptor> {
+        std::mem::take(&mut self.tools)
     }
 
     /// Execute a tool resolved against the caller's catalog, with a separate

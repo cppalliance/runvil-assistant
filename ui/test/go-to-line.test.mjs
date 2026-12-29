@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
 import { test } from "node:test";
-import { session } from "./desktop.mjs";
+import { session, savedState } from "./desktop.mjs";
 
 test("Go to line previews the open source, restores on Escape and never reads a second copy", {
   skip: process.platform !== "win32", timeout: 45000,
@@ -13,10 +13,10 @@ test("Go to line previews the open source, restores on Escape and never reads a 
   await mkdir(root);
   await writeFile(join(root, "rows.txt"), text);
   await mkdir(join(profile, "state"));
-  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify({
+  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify(savedState({
     projects: [{ id: "demo", name: "Runvil", path: toNamespacedPath(root) }], selected: 0,
     items: [{ text: "Keep this draft", model: "openrouter/vendor/fixture", project: "demo" }],
-  }));
+  })));
   const desktop = await launch();
   const { page } = desktop;
   const requests = [];

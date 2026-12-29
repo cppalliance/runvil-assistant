@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
 import { test } from "node:test";
-import { session } from "./desktop.mjs";
+import { session, savedState } from "./desktop.mjs";
 
 test("project PNG and JPEG previews fit locally and recover without changing drafts", {
   skip: process.platform !== "win32", timeout: 65000,
@@ -12,10 +12,10 @@ test("project PNG and JPEG previews fit locally and recover without changing dra
   await mkdir(root);
   await mkdir(join(profile, "state"));
   const draft = "Review these designs later";
-  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify({
+  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify(savedState({
     items: [{ text: draft, project: "demo", model: "" }], selected: 0,
     projects: [{ id: "demo", name: "Design notes", path: toNamespacedPath(root) }],
-  }));
+  })));
   const desktop = await launch();
   const { page } = desktop;
   const images = await page.evaluate(() => {

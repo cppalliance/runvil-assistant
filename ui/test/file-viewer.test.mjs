@@ -70,7 +70,7 @@ test("preview the original text snapshot without sharing or changing the draft",
   assert.ok(await prompt.isVisible());
   await page.setViewportSize({ width: 1121, height: 758 });
   await page.locator(".question").getByRole("button", { name: "Open file notes.txt" }).click();
-  await page.getByRole("button", { name: "New chat" }).click();
+  await page.getByRole("button", { name: "New chat", exact: true }).click();
   assert.ok(await panel.isHidden());
   assert.equal(await page.locator("#file-viewer pre").textContent(), "");
   assert.equal(fixture.exchanges.length, 1);

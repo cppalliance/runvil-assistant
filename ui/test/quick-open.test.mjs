@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
 import { test } from "node:test";
-import { session } from "./desktop.mjs";
+import { session, savedState } from "./desktop.mjs";
 
 test("quick open reuses the filename filter without disturbing preview or draft until activation", {
   skip: process.platform !== "win32", timeout: 45000,
@@ -13,10 +13,10 @@ test("quick open reuses the filename filter without disturbing preview or draft 
   await writeFile(join(root, "docs", "first.md"), "# First preview\n");
   await writeFile(join(root, "docs", "second.md"), "# Second preview\n");
   await mkdir(join(profile, "state"));
-  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify({
+  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify(savedState({
     selected: 0, items: [{ text: "Keep my draft", project: "demo", model: "" }],
     projects: [{ id: "demo", name: "Project", path: toNamespacedPath(root) }],
-  }));
+  })));
   const desktop = await launch(), { page } = desktop;
   const commands = [];
   await page.routeWebSocket("**/socket", client => {

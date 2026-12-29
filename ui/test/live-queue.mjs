@@ -6,7 +6,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
 import { test } from "node:test";
 import { isDeepStrictEqual as same } from "node:util";
-import { liveSession } from "./desktop.mjs";
+import { liveSession, savedState } from "./desktop.mjs";
 import { waitForTurn } from "./live-progress.mjs";
 
 const [model, ...args] = process.argv.slice(2);
@@ -167,7 +167,7 @@ test("reload after a queued submission recovers the pending tail on " + model, {
   await mkdir(join(profile, "state"));
   const item = { id: randomUUID(), project: project.id, text: prompts[0], title: "Review check", model, effort: null, pinned: false };
   const path = join(profile, "state", "drafts.json");
-  await writeFile(path, JSON.stringify({ projects: [project], items: [item], selected: 0 }));
+  await writeFile(path, JSON.stringify(savedState({ projects: [project], items: [item], selected: 0 })));
   const { page, close } = await launch();
   const gate = await intercept(page, project, secrets, item);
   await page.setViewportSize({ width: 1121, height: 758 });

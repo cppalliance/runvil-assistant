@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
 import { test } from "node:test";
-import { session } from "./desktop.mjs";
+import { session, savedState } from "./desktop.mjs";
 
 test("a failed whole-file Read needs fresh approval to recover one line", {
   skip: process.platform !== "win32", timeout: 45000,
@@ -16,9 +16,9 @@ test("a failed whole-file Read needs fresh approval to recover one line", {
   await writeFile(join(project.path, "large.log"), large);
   const draft = { text: "Check the log", project: project.id, model: "openrouter/vendor/fixture" };
   await mkdir(join(profile, "state"));
-  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify({
+  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify(savedState({
     projects: [project], items: [draft], selected: 0,
-  }));
+  })));
 
   const desktop = await launch();
   const { page } = desktop;

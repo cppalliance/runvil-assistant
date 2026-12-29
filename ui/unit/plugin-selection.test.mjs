@@ -37,7 +37,7 @@ test("plugin-only queue edits get a new identity and selection changes are sent 
   const sync = new FollowUpSync(key, initial), commands = [];
   sync.remember({ ...initial, queue: [{ ...initial.queue[0], plugins: [] }] }, command => { commands.push(command); return true; });
   assert.deepEqual(commands[0].queue[0].plugins, []);
-  assert.equal(samePlugins(undefined, null), true);
+  assert.equal(samePlugins(null, null), true);
   assert.equal(samePlugins(null, []), false);
   assert.equal(samePlugins(null, ["installed-plugin"]), false);
   assert.equal(samePlugins(["a", "b"], ["b", "a"]), true);
@@ -45,14 +45,20 @@ test("plugin-only queue edits get a new identity and selection changes are sent 
   assert.equal(samePlugins(["a", "a"], ["a"]), true);
 });
 
-test("legacy draft choices default to all while explicit none and unavailable names survive decoding", () => {
+test("explicit all, none and unavailable plugin choices survive decoding", () => {
   const draft = { id: crypto.randomUUID(), text: "Keep", model: "test", title: null,
-    effort: null, project: null, pinned: false };
+    effort: null, project: null, pinned: false, plugins: null };
   const ready = { kind: "ready", active: [], projects: [], unsaved: false, approvalsDisabled: false,
     providers: [], models: {}, plugins: [{ name: "installed-plugin", version: "1" }],
-    drafts: { appearance: { light: false, hidePinned: false, hideProjects: false, pinnedProjects: [] },
+    drafts: { appearance: { theme: "dark", sendKey: "enter", hidePinned: false, hideProjects: false, pinnedProjects: [] },
       selected: 0, items: [draft, { ...draft, plugins: [] }, { ...draft, plugins: ["missing-plugin"] }] } };
   const parsed = message.parse(ready);
   assert.deepEqual(parsed.drafts.items.map(item => item.plugins), [null, [], ["missing-plugin"]]);
   assert.deepEqual(parsed.plugins, [{ name: "installed-plugin", version: "1" }]);
+  const missingPlugins = structuredClone(ready);
+  delete missingPlugins.plugins;
+  assert.equal(message.safeParse(missingPlugins).success, false);
+  const missingTheme = structuredClone(ready);
+  delete missingTheme.drafts.appearance.theme;
+  assert.equal(message.safeParse(missingTheme).success, false);
 });

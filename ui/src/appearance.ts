@@ -27,7 +27,6 @@ export function windowAppearance(pinned: HTMLElement, projects: HTMLElement, sav
     changed,
     read: pinnedProjects => ({
       pinnedProjects,
-      light: root.dataset.theme === "light",
       theme, sendKey,
       hidePinned: !!pinned.hidden,
       hideProjects: !!projects.hidden,
@@ -35,7 +34,7 @@ export function windowAppearance(pinned: HTMLElement, projects: HTMLElement, sav
     restore(value) {
       // The menus are usable before the first handshake completes.
       if (edited) return;
-      theme = value.theme ?? (value.light ? "light" : "dark");
+      theme = value.theme;
       sendKey = value.sendKey;
       applyTheme();
       pinned.hidden = value.hidePinned;

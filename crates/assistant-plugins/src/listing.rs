@@ -27,7 +27,7 @@ impl Project {
     /// # async fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let root = tempfile::tempdir()?;
     /// # std::fs::create_dir(root.path().join("src"))?;
-    /// # let project = assistant_plugins::Project::new("Demo".into(), root.path().canonicalize()?);
+    /// # let project = assistant_plugins::Project::new(root.path().canonicalize()?);
     /// let entries = project.list_folder("/project").await?;
     /// let src = entries.iter().find(|entry| entry.name == "src").unwrap();
     /// assert!(src.directory);
@@ -111,7 +111,7 @@ mod tests {
         ] {
             fs::write(root.join(file), b"private").unwrap();
         }
-        let project = Project::new("Chosen".into(), root);
+        let project = Project::new(root);
         let items = project.list_folder("/project/src").await.unwrap();
         let names: Vec<_> = items
             .iter()
@@ -140,7 +140,7 @@ mod tests {
         let root = dir.path().canonicalize().unwrap();
         fs::create_dir(root.join(".git")).unwrap();
         fs::write(root.join("file"), b"private").unwrap();
-        let project = Project::new("Chosen".into(), root);
+        let project = Project::new(root);
         for path in [
             "/",
             "/project/",
@@ -202,7 +202,7 @@ mod tests {
         let root = dir.path().canonicalize().unwrap();
         fs::create_dir(root.join("real")).unwrap();
         std::os::unix::fs::symlink(root.join("real"), root.join("alias")).unwrap();
-        let project = Project::new("Chosen".into(), root);
+        let project = Project::new(root);
         assert_eq!(project.list_folder("/project").await.unwrap().len(), 1);
         assert!(project.list_folder("/project/alias").await.is_err());
     }

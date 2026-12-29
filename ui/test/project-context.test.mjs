@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
-import { session } from "./desktop.mjs";
+import { session, savedState } from "./desktop.mjs";
 
-test("a legacy project keeps shared instructions and attachments through a rename", {
+test("a project keeps shared instructions and attachments through a rename", {
   skip: process.platform !== "win32", timeout: 50000,
 }, async t => {
   const { profile, fixture, launch } = await session(t);
@@ -13,10 +13,10 @@ test("a legacy project keeps shared instructions and attachments through a renam
   await writeFile(join(root, "AGENTS.md"), "Reviewed marker");
   await writeFile(join(root, "note.txt"), "Disk marker");
   await mkdir(join(profile, "state"));
-  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify({
+  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify(savedState({
     items: [{ text: "Read the attachment", project: "demo", model: "openrouter/vendor/fixture" }],
-    selected: 0, projects: [{ id: "demo", name: "Legacy\u202ename", path: toNamespacedPath(root) }],
-  }));
+    selected: 0, projects: [{ id: "demo", name: "Project name", path: toNamespacedPath(root) }],
+  })));
   const desktop = await launch();
   const { page } = desktop;
   await page.setViewportSize({ width: 1121, height: 758 });
@@ -52,7 +52,7 @@ test("a legacy project keeps shared instructions and attachments through a renam
   assert.ok(!tools(0).includes("Shell"));
   assert.match(messages(0), /Project files under \/project/);
   assert.match(messages(0), /Reviewed marker/);
-  assert.doesNotMatch(messages(0), /Legacy|Disk marker/);
+  assert.doesNotMatch(messages(0), /Project name|Disk marker/);
   await allow("temporary");
   assert.match(fixture.exchanges[1].messages.at(-1).content, /Temporary marker/);
 

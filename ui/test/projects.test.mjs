@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { chooseModel, session } from "./desktop.mjs";
+import { chooseModel, session, savedState } from "./desktop.mjs";
 
 test("group project drafts and reopen the selected chat", { skip: process.platform !== "win32", timeout: 50000 }, async t => {
   const { profile, fixture, launch } = await session(t);
@@ -14,7 +14,7 @@ test("group project drafts and reopen the selected chat", { skip: process.platfo
   const items = Array.from({ length: 14 }, (_, index) => ({
     text: "Older chat " + (index + 1), model: "", project: project.id,
   }));
-  await writeFile(state, JSON.stringify({ items, selected: null, projects: [project] }));
+  await writeFile(state, JSON.stringify(savedState({ items, selected: null, projects: [project] })));
   const first = await launch();
   const { page } = first;
   await page.setViewportSize({ width: 1121, height: 758 });

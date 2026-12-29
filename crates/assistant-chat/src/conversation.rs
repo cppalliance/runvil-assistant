@@ -80,27 +80,14 @@ pub struct Answer {
 }
 
 impl Conversation {
-    /// Restore private model history without restoring plugin resources,
-    /// attachments, instructions, or permission grants.
-    ///
-    /// Use only state from the private journal, never interface input.
-    ///
-    /// # Errors
-    /// Rejects malformed history, unpaired calls, missing private-data binding,
-    /// and endpoint identities that contain credentials or are invalid.
-    pub fn restore(saved: &str) -> Result<Self, &'static str> {
-        let mut conversation = Self::default();
-        conversation.restore_checkpoint(saved)?;
-        Ok(conversation)
-    }
-
     /// Reconcile history with the journal while retaining this chat's live
     /// plugin resources. Use this after an interrupted durable handoff before
-    /// admitting the next turn. This never restores permission grants.
+    /// admitting the next turn. Read only from the private journal, never interface
+    /// input. Plugin resources, credentials and permission grants are not restored.
     ///
     /// # Errors
-    /// The same validation errors as [`Self::restore`] leave this conversation
-    /// unchanged.
+    /// Rejects malformed history, unpaired calls, missing private model binding,
+    /// and invalid endpoint identities without changing this conversation.
     pub fn restore_checkpoint(&mut self, saved: &str) -> Result<(), &'static str> {
         let mut state: Checkpoint =
             serde_json::from_str(saved).map_err(|_| "Saved conversation is invalid.")?;
@@ -149,25 +136,9 @@ impl Conversation {
     /// timeout or provider failure. In-memory history is unchanged on error.
     /// A committed checkpoint can outlive cancellation before acknowledgment;
     /// restore the journal's latest checkpoint before admitting another turn.
-    pub async fn ask(
-        &mut self,
-        settings: ModelSettings,
-        question: Question,
-        progress: mpsc::Sender<Activity>,
-    ) -> Result<Answer, &'static str> {
-        self.ask_with_steering(settings, question, progress, mpsc::channel(1).1)
-            .await
-    }
-
-    /// Ask as in [`Self::ask`], accepting additional text for the same turn.
     /// After each response and its tool replies, queued instructions enter the
-    /// next model request in order. The turn never waits for another instruction.
-    /// Only [`Activity::Steered`] confirms consumption. Inputs that arrive too
-    /// late or exceed [`Steering::LIMIT`] receive no such confirmation.
-    ///
-    /// # Errors
-    /// The same errors as [`Self::ask`] leave history unchanged, including
-    /// instructions already consumed by this turn.
+    /// next request in order. Only [`Activity::Steered`] confirms consumption;
+    /// late inputs or those exceeding [`Steering::LIMIT`] remain unconsumed.
     pub async fn ask_with_steering(
         &mut self,
         settings: ModelSettings,
@@ -291,6 +262,12 @@ mod tests {
 
     use super::*;
 
+    fn restored(saved: &str) -> Result<Conversation, &'static str> {
+        let mut chat = Conversation::default();
+        chat.restore_checkpoint(saved)?;
+        Ok(chat)
+    }
+
     fn test_snapshot() -> Snapshot {
         Snapshot::new(vec![("note".into(), "completed".into())]).unwrap()
     }
@@ -399,7 +376,7 @@ mod tests {
             .unwrap();
         assert_eq!(answer.text, "Ready");
         assert_eq!(seen[1][1], public);
-        chat = Conversation::restore(&chat.checkpoint().unwrap()).unwrap();
+        chat = restored(&chat.checkpoint().unwrap()).unwrap();
         let saved = chat.history.clone();
         for target in [
             other,
@@ -462,10 +439,10 @@ mod tests {
             ..Conversation::default()
         };
         let saved = chat.checkpoint().unwrap();
-        assert_eq!(Conversation::restore(&saved).unwrap().history, chat.history);
+        assert_eq!(restored(&saved).unwrap().history, chat.history);
         let mut state: serde_json::Value = serde_json::from_str(&saved).unwrap();
         state["history"] = serde_json::to_value(vec![Message::tool("orphan", "output")]).unwrap();
-        assert!(Conversation::restore(&state.to_string()).is_err());
+        assert!(restored(&state.to_string()).is_err());
         let hidden = Message::new(
             MessageRole::Assistant,
             vec![runvil_types::MessageBlock::new(BlockContent::Reasoning {
@@ -473,16 +450,14 @@ mod tests {
             })],
         );
         state["history"] = serde_json::to_value(vec![hidden]).unwrap();
-        assert!(Conversation::restore(&state.to_string()).is_err());
+        assert!(restored(&state.to_string()).is_err());
         state["replay_model"] = serde_json::to_value(test_model()).unwrap();
-        assert!(Conversation::restore(&state.to_string()).is_ok());
+        assert!(restored(&state.to_string()).is_ok());
         state["replay_model"]["endpoint"] = "https://secret@example.com".into();
-        assert!(Conversation::restore(&state.to_string()).is_err());
+        assert!(restored(&state.to_string()).is_err());
         state["replay_model"]["endpoint"] = "HTTP://LOCALHOST:1234/v1/".into();
         assert_eq!(
-            Conversation::restore(&state.to_string())
-                .unwrap()
-                .replay_model,
+            restored(&state.to_string()).unwrap().replay_model,
             Some(test_model())
         );
     }
@@ -510,7 +485,7 @@ mod tests {
             let Some(Activity::Checkpoint { state, committed }) = rx.recv().await else {
                 panic!("expected private checkpoint");
             };
-            let restored = Conversation::restore(&state).unwrap();
+            let restored = restored(&state).unwrap();
             assert_eq!(
                 restored.history.last().unwrap(),
                 &Message::assistant("Next")
@@ -522,7 +497,7 @@ mod tests {
         let (result, committed) = tokio::join!(ask, store);
         assert!(result.is_err());
         assert_eq!(chat.checkpoint().unwrap(), previous);
-        chat = Conversation::restore(&committed).unwrap();
+        chat = restored(&committed).unwrap();
         assert_eq!(chat.history.len(), 4);
     }
 
@@ -658,7 +633,6 @@ mod tests {
         };
         let input = Question::new("b".repeat(4100))
             .with_project(crate::Project::new(
-                "Example".into(),
                 std::env::temp_dir().canonicalize().unwrap(),
             ))
             .with_project_instructions("/project/AGENTS.md".into(), "c".repeat(4000))
@@ -697,7 +671,6 @@ mod tests {
         let input = Question::new("Check".into())
             .with_project_instructions("/project/AGENTS.md".into(), "Use tabs.\r\n".into())
             .with_project(crate::Project::new(
-                "Example".into(),
                 std::env::temp_dir().canonicalize().unwrap(),
             ))
             .prepare()
@@ -812,7 +785,7 @@ mod tests {
                 panic!("expected tool output");
             };
             assert_eq!(text.contains("private text"), present);
-            chat = Conversation::restore(&chat.checkpoint().unwrap()).unwrap();
+            chat = restored(&chat.checkpoint().unwrap()).unwrap();
         }
     }
 
@@ -884,7 +857,7 @@ mod tests {
         assert!(matches!(
             rx.recv().await,
             Some(Activity::Output {
-                step: 1, approved: true, failed: false, exit: None, text, ..
+                step: 1, approved: true, failed: false, text, ..
             }) if text.contains("completed")
         ));
         assert!(rx.recv().await.is_none());
@@ -1072,7 +1045,6 @@ mod tests {
                     approved: true,
                     duration_ms: Some(_),
                     failed: false,
-                    exit: None,
                     ..
                 })
             ));
@@ -1201,10 +1173,11 @@ mod tests {
         let mut chat = Conversation::default();
         for (model, text) in [(" ", "Hello"), ("openai/model", " ")] {
             assert!(
-                chat.ask(
+                chat.ask_with_steering(
                     crate::Catalog::default().settings(model.to_owned(), None),
                     Question::new(text.to_owned()),
-                    mpsc::channel(1).0
+                    mpsc::channel(1).0,
+                    mpsc::channel(1).1,
                 )
                 .await
                 .is_err()

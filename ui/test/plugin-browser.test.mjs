@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
-import { chooseModel, session } from "./desktop.mjs";
+import { chooseModel, session, savedState } from "./desktop.mjs";
 
 const options = { skip: process.platform !== "win32", timeout: 65000 };
 const consequential = commands => commands.filter(command => ["ask", "askQueued", "decide", "stop", "steer"].includes(command.kind));
@@ -136,9 +136,9 @@ test("Plugin browsing preserves unavailable choices, draft Files and approval wh
   const { profile, fixture, launch } = await session(t);
   await mkdir(join(profile, "state"));
   const path = join(profile, "state", "drafts.json");
-  await writeFile(path, JSON.stringify({ selected: 0, items: [
+  await writeFile(path, JSON.stringify(savedState({ selected: 0, items: [
     { text: "Keep plugin draft", model: "openrouter/vendor/fixture", plugins: ["missing-installed-plugin"] },
-  ] }));
+  ] })));
   const desktop = await launch(), { page } = desktop;
   const wire = await socket(page);
   const browser = page.getByRole("dialog", { name: "Installed plugins", exact: true });

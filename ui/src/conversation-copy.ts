@@ -31,7 +31,7 @@ function insideDetails(text: string): string {
 export type TurnSource = {
   instruction: (text: string) => void;
   progress: (text: string) => void;
-  tool: (description: ToolDescription, outcome: Outcome, exit: number | null) => void;
+  tool: (description: ToolDescription, outcome: Outcome) => void;
   uncertainCall: (title: string, warning: string) => void;
   finish: (text: string) => void;
 };
@@ -55,11 +55,10 @@ export function turnSource(
       record.segments.push({ question: clean(text), context: [], updates });
     },
     progress(text) { updates.push(insideDetails(clean(text))); },
-    tool({ tool, permissions }, outcome, exit) {
+    tool({ tool, permissions }, outcome) {
       const label = (outcome === "completed" ? "" : outcome === "declined" ? "Declined " : "Failed ") + code(tool);
-      const status = exit !== null && exit !== 0 ? " (exit code " + exit.toString() + ")" : "";
       const targets = permissions.map(({ request }) => code(request.target)).join(", ");
-      updates.push("- " + label + insideDetails(targets ? " " + targets : "") + status);
+      updates.push("- " + label + insideDetails(targets ? " " + targets : ""));
     },
     uncertainCall(title, warning) {
       updates.push(code(title) + ". " + warning);

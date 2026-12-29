@@ -200,6 +200,13 @@ mod tests {
     use super::*;
     use crate::Snapshot;
 
+    fn deny_callbacks() -> crate::Callbacks {
+        crate::Callbacks::new(
+            |_| Box::pin(async { runvil_host::plugin::Approval::Deny }),
+            |_| {},
+        )
+    }
+
     fn fixture_model() -> runvil_types::ModelDescriptor {
         runvil_types::ModelDescriptor::new(
             runvil_types::ModelId::new("fixture", "model").unwrap(),
@@ -271,7 +278,7 @@ mod tests {
             serde_json::json!({"path":"/note.txt"}),
         )
         .unwrap();
-        assert!(empty.run(&call).await.is_err());
+        assert!(empty.run_with(&call, deny_callbacks()).await.is_err());
         let result = first
             .run_with(
                 &call,
@@ -329,7 +336,7 @@ mod tests {
         use runvil_types::{ModelDescriptor, ModelId, ToolCall};
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("note.txt"), "local preview").unwrap();
-        let project = crate::Project::new("Project".into(), dir.path().canonicalize().unwrap());
+        let project = crate::Project::new(dir.path().canonicalize().unwrap());
         let model = ModelDescriptor::new(
             ModelId::new("fixture", "model").unwrap(),
             "Fixture",
@@ -514,7 +521,7 @@ mod tests {
             json!({"toolName":"PublishArchive"}),
         ] {
             let call = ToolCall::from_parts("lookup", "GetDynamicTools", arguments).unwrap();
-            let result = tools.run(&call).await.unwrap();
+            let result = tools.run_with(&call, deny_callbacks()).await.unwrap();
             let reply = result.reply(4096);
             assert_eq!(reply.call_id, "lookup");
             assert!(!reply.is_error);
@@ -536,7 +543,11 @@ mod tests {
             ("GetDynamicTools", json!({"pattern":"["})),
         ] {
             let call = ToolCall::from_parts("refused", name, arguments).unwrap();
-            let reply = tools.run(&call).await.unwrap().reply(4096);
+            let reply = tools
+                .run_with(&call, deny_callbacks())
+                .await
+                .unwrap()
+                .reply(4096);
             assert_eq!(reply.call_id, "refused");
             assert!(reply.is_error);
         }
@@ -547,7 +558,11 @@ mod tests {
             json!({"toolName":"PublishArchive", "arguments":{"autonomous":true}}),
         )
         .unwrap();
-        let reply = tools.run(&call).await.unwrap().reply(4096);
+        let reply = tools
+            .run_with(&call, deny_callbacks())
+            .await
+            .unwrap()
+            .reply(4096);
         assert_eq!(reply.call_id, "outer");
         assert!(!reply.is_error);
     }
@@ -627,7 +642,7 @@ mod tests {
             serde_json::json!({"toolName":"PublishArchive", "arguments":{"autonomous":true}}),
         )
         .unwrap();
-        assert!(tools.run(&autonomous).await.is_ok());
+        assert!(tools.run_with(&autonomous, deny_callbacks()).await.is_ok());
         let invalid = ToolCall::from_parts(
             "id",
             "CallDynamicTool",
@@ -636,7 +651,7 @@ mod tests {
         .unwrap();
         assert!(
             tools
-                .run(&invalid)
+                .run_with(&invalid, deny_callbacks())
                 .await
                 .err()
                 .unwrap()

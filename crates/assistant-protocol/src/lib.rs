@@ -148,8 +148,7 @@ pub enum PluginDetailsResult {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
 pub struct Draft {
-    /// Chat identity. Old saved drafts are assigned one at load.
-    #[serde(default)]
+    /// Chat identity.
     pub id: String,
     /// Unsent prompt.
     pub text: String,
@@ -160,23 +159,22 @@ pub struct Draft {
     /// Requested reasoning level.
     pub effort: Option<String>,
     /// Exact installed plugin names. None enables all; an empty list enables none.
-    #[serde(default)]
     pub plugins: Option<Vec<String>>,
     /// Registered project identifier, if any.
     pub project: Option<String>,
-    #[serde(default)]
     /// Whether to show the draft in the pinned list.
     pub pinned: bool,
 }
 
 /// Preferred color scheme; System follows the operating system.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum Theme {
     /// Always use the light scheme.
     Light,
     /// Always use the dark scheme.
+    #[default]
     Dark,
     /// Follow the operating system's color scheme.
     System,
@@ -197,12 +195,10 @@ pub enum SendKey {
 /// Window preferences saved alongside drafts.
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Appearance {
-    /// Legacy color scheme, used when theme is absent.
-    pub light: bool,
-    /// Explicit scheme preference; None preserves legacy light/dark behavior.
-    pub theme: Option<Theme>,
+    /// Preferred color scheme.
+    pub theme: Theme,
     /// Gesture for sending a message while no turn is running.
     pub send_key: SendKey,
     /// Collapse the pinned chats.
@@ -222,7 +218,6 @@ pub struct Drafts {
     pub items: Vec<Draft>,
     /// Index of the selected draft.
     pub selected: Option<u32>,
-    #[serde(default)]
     /// Persistent window preferences.
     pub appearance: Appearance,
 }
@@ -313,7 +308,6 @@ pub struct TurnInput {
     /// Requested reasoning level.
     pub effort: Option<String>,
     /// Exact installed plugin names. None enables all; an empty list enables none.
-    #[serde(default)]
     pub plugins: Option<Vec<String>>,
     /// Enabled Runvil MCP server chosen explicitly for this turn.
     pub mcp: Option<String>,
@@ -339,7 +333,6 @@ pub struct QueuedText {
     /// Committed message without attachments or quoted passages.
     pub text: String,
     /// Selection captured when this message was queued, not when it starts.
-    #[serde(default)]
     pub plugins: Option<Vec<String>>,
 }
 
@@ -819,8 +812,6 @@ pub enum TurnEvent {
         /// Dispatch time excludes the approval wait. Absent on denial.
         #[serde(rename = "durationMs")]
         duration_ms: Option<u32>,
-        /// Exit code when available.
-        exit: Option<i32>,
         /// Visible text.
         text: String,
     },

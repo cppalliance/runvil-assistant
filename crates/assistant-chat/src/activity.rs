@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use assistant_plugins::{Callbacks, Tools};
 use runvil_host::plugin::{Approval, PermissionRequest};
-use runvil_types::{ToolCall, ToolExecutor, ToolReply};
+use runvil_types::{ToolCall, ToolReply};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time;
 
@@ -16,7 +16,7 @@ use tokio::time;
 pub enum Activity {
     /// Private model history, never sent to the interface.
     Checkpoint {
-        /// Opaque state accepted by [`crate::Conversation::restore`].
+        /// Opaque state accepted by [`crate::Conversation::restore_checkpoint`].
         state: String,
         /// Confirm the state is durable before the answer becomes current.
         committed: oneshot::Sender<()>,
@@ -92,11 +92,9 @@ pub enum Activity {
         /// A submillisecond call reports zero. Denied calls have no duration.
         duration_ms: Option<u32>,
         /// True for an approved call that returned a tool error. False also
-        /// covers denial, nonzero exits and errors reported only in plugin
-        /// text. Check `approved` and `exit` separately.
+        /// covers denial and errors reported only in plugin text.
+        /// Check `approved` separately.
         failed: bool,
-        /// Structured status when available; never inferred from plugin text.
-        exit: Option<i32>,
         /// The plugin output or a safe description of the failure.
         text: String,
     },
@@ -150,9 +148,6 @@ pub(super) async fn review(
     step: u32,
     max_bytes: usize,
 ) -> Result<(ToolReply, usize), &'static str> {
-    if call.executor != ToolExecutor::Client {
-        return Err("The model requested an unavailable tool.");
-    }
     record_invocation(progress, call, step).await?;
     let denied = Arc::new(AtomicBool::new(false));
     let failure = Arc::new(Mutex::new(None));
@@ -245,14 +240,14 @@ async fn emit_result(
     // operation successfully. Its result owns the invocation's outcome.
     let approved = result.is_ok() || !denied;
     let duration_ms = approved.then_some(elapsed_ms);
-    let (text, exit, reply) = match result {
+    let (text, reply) = match result {
         Ok(result) => {
             let reply = result.reply(max_bytes);
-            (result.output, result.exit_code, reply)
+            (result.output, reply)
         }
         Err(message) => {
             let reply = ToolReply::error(call, &message);
-            (message, None, reply)
+            (message, reply)
         }
     };
     let bytes = text.len();
@@ -264,7 +259,6 @@ async fn emit_result(
             approved,
             duration_ms,
             failed: approved && reply.is_error,
-            exit,
             text,
         })
         .await
@@ -286,7 +280,14 @@ mod tests {
             .unwrap();
         let tools = crate::conversation::render_tools(tools).await;
         let call = ToolCall::from_parts("outer-id", "UnknownTool", serde_json::json!({})).unwrap();
-        let expected = tools.run(&call).await.err().unwrap();
+        let expected = tools
+            .run_with(
+                &call,
+                Callbacks::new(|_| Box::pin(async { Approval::Deny }), |_| {}),
+            )
+            .await
+            .err()
+            .unwrap();
         let (tx, mut rx) = mpsc::channel(1);
         let (result, ()) = tokio::join!(review(&tx, &tools, &call, 1, 1024), async {
             let Some(Activity::ToolStarted {

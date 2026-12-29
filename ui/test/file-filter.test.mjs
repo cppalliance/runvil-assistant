@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
-import { session } from "./desktop.mjs";
+import { session, savedState } from "./desktop.mjs";
 
 test("filter unopened project folders, preview a result and return to the expanded tree", {
   skip: process.platform !== "win32", timeout: 48000,
@@ -16,10 +16,10 @@ test("filter unopened project folders, preview a result and return to the expand
   await writeFile(join(root, "docs", "release notes draft.md"), "# Draft\n");
   await writeFile(join(root, "src", "main.rs"), "private source");
   await mkdir(join(profile, "state"));
-  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify({
+  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify(savedState({
     items: [{ text: draft, project: "demo", model: "" }], selected: 0,
     projects: [{ id: "demo", name: "Runvil", path: toNamespacedPath(root) }],
-  }));
+  })));
 
   const { page } = await launch();
   const requests = [];

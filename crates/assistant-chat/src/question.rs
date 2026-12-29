@@ -218,7 +218,7 @@ mod tests {
 
     #[test]
     fn instructions_require_a_project_root_file_and_a_bounded_text_snapshot() {
-        let project = || crate::Project::new("Example".into(), "unused".into());
+        let project = || crate::Project::new("unused".into());
         let input = || Question::new("Check".into()).with_project(project());
         let path = "/project/AGENTS.md";
         assert!(input().prepare().unwrap().instructions.is_none());

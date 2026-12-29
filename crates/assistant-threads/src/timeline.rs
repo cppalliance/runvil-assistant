@@ -270,7 +270,7 @@ mod tests {
                 journal: Arc::clone(&journal),
             };
             let base = recording
-                .append(&Record::Input(TurnInput::default()), None, None)
+                .append(&Record::Input(TurnInput::default()), None, false)
                 .await
                 .unwrap();
             let (tx, feed) = watch::channel(Timeline::default());
@@ -293,8 +293,7 @@ mod tests {
             )
         }
         async fn publish(&mut self, event: TurnEvent) {
-            let terminal = event.is_terminal().then_some(0);
-            publish_event(&mut self.recording, &self.tx, event, terminal)
+            publish_event(&mut self.recording, &self.tx, event)
                 .await
                 .unwrap();
         }
@@ -321,7 +320,7 @@ mod tests {
         }
         for _ in 0..70 {
             f.recording
-                .append(&Record::Checkpoint, None, None)
+                .append(&Record::Checkpoint, None, false)
                 .await
                 .unwrap();
         }

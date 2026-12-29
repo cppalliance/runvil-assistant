@@ -7,7 +7,7 @@ import { toolSummary } from "./tool-summary";
 
 export type Output = Extract<TurnEvent, { kind: "output" }>;
 
-export function toolBlock(text: string): HTMLPreElement {
+function toolBlock(text: string): HTMLPreElement {
   const pre = document.createElement("pre");
   const code = document.createElement("code");
   code.textContent = text;
@@ -104,7 +104,7 @@ export function activityHistory(element: HTMLElement, status: HTMLElement, sourc
 
   function output(description: ToolDescription, event: Output) {
     const { tool, permissions } = description;
-    source.tool(description, event.outcome, event.exit);
+    source.tool(description, event.outcome);
     const prefix = { completed: "Completed", failed: "Failed", declined: "Declined" };
     const item = details(prefix[event.outcome] + " · " + tool);
     for (const { request, approved } of permissions) {
@@ -121,11 +121,6 @@ export function activityHistory(element: HTMLElement, status: HTMLElement, sourc
     if (event.text) body.append(copyButton(event.text, "Copy output"));
     result.append(body);
     item.group.append(result);
-    if (event.exit !== null) {
-      const exit = document.createElement("p");
-      exit.textContent = "Exit code " + event.exit.toString();
-      item.group.append(exit);
-    }
     if (event.outcome === "completed") {
       if (!batch) {
         batch = toolGroup();

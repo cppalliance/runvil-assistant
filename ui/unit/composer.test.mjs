@@ -57,7 +57,7 @@ test("draft persistence follows chat state and omits all private or already-sent
   const selected = { ...chat("d", "  Keep\n"), mcp: "local", selection: { files: ["private"] },
     instructions: { path: "private" }, quotes: ["private"] };
   const state = { chats: [first, sent, empty, selected], active: selected };
-  const appearance = { pinnedProjects: ["project"], light: false, hidePinned: false, hideProjects: true };
+  const appearance = { pinnedProjects: ["project"], theme: "dark", sendKey: "enter", hidePinned: false, hideProjects: true };
   const snapshot = draftSnapshot(state, appearance);
   assert.deepEqual(snapshot, { items: [draft("a", "One"), draft("d", "  Keep\n")], appearance, selected: 1 });
   state.active = sent;

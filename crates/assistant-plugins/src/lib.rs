@@ -25,31 +25,12 @@ pub use project::Project;
 fn visible(value: &str) -> bool {
     !value.chars().any(|c| c.is_control() || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
 }
-struct Files {
-    access: Access,
-    project: bool,
-}
-impl Files {
-    fn new(access: Access) -> Self {
-        Self {
-            access,
-            project: false,
-        }
-    }
-    fn project(access: Access) -> Self {
-        Self {
-            project: true,
-            ..Self::new(access)
-        }
-    }
-}
+struct Files(Access);
 impl ToolFiles for Files {
     fn request(&self, op: VfsOp) -> BoxFuture<'_, Result<VfsOutcome, VfsError>> {
         Box::pin(async move {
-            let mut result = self.access.perform(&op);
-            if self.project
-                && let (VfsOp::List { path }, Ok(VfsOutcome::Entries(entries))) = (&op, &mut result)
-            {
+            let mut result = self.0.perform(&op);
+            if let (VfsOp::List { path }, Ok(VfsOutcome::Entries(entries))) = (&op, &mut result) {
                 entries.retain(|entry| listing::visible_child(path, entry));
             }
             result
@@ -57,7 +38,6 @@ impl ToolFiles for Files {
     }
 }
 /// Generic, per-invocation consent and progress supplied by the host.
-#[derive(Clone)]
 pub struct Callbacks {
     review: Arc<dyn Fn(PermissionRequest) -> BoxFuture<'static, Approval> + Send + Sync>,
     output: Arc<dyn Fn(&str) + Send + Sync>,
@@ -72,11 +52,6 @@ impl Callbacks {
             review: Arc::new(review),
             output: Arc::new(output),
         }
-    }
-}
-impl Default for Callbacks {
-    fn default() -> Self {
-        Self::new(|_| Box::pin(async { Approval::Deny }), |_| {})
     }
 }
 // Review time is not execution time. The guard also handles cancellation.
@@ -172,7 +147,7 @@ pub struct Tools {
     run: Arc<plugins::Run>,
     vfs: VfsRef,
     project: Option<Project>,
-    attachments: Vec<String>,
+    has_attachments: bool,
     mcp: Option<assistant_mcp::Client>,
     mcp_run: Option<Arc<assistant_mcp::ThreadPlugins>>,
 }
@@ -190,7 +165,6 @@ impl ThreadPlugins {
         plugins: Option<&[String]>,
     ) -> Result<Tools, &'static str> {
         let vfs = VfsRef::new(MemoryBackend::new());
-        let mut attachments = Vec::new();
         for (name, contents) in snapshot.files() {
             if project.is_some() && name.eq_ignore_ascii_case("project") {
                 return Err(
@@ -201,7 +175,6 @@ impl ThreadPlugins {
             vfs.acquire(Origin::new("attachment"))
                 .and_then(|access| access.write(&path, contents.as_bytes()))
                 .map_err(|_| "Could not copy the attachment into the workspace.")?;
-            attachments.push(path);
         }
         let (run, mcp_enabled) = self.run(plugins).await?;
         Ok(Tools {
@@ -209,7 +182,7 @@ impl ThreadPlugins {
             run,
             vfs,
             project,
-            attachments,
+            has_attachments: snapshot.files().next().is_some(),
             mcp: None,
             mcp_run: mcp_enabled.then(|| Arc::clone(&self.mcp)),
         })
@@ -242,9 +215,9 @@ impl Tools {
             }
         }
         self.mcp = if let (Some(run), Some(server)) = (&self.mcp_run, server) {
-            let client = run.connect(server, model).await?;
-            for tool in client.tools() {
-                builder.offer(tool.clone(), OfferMode::Dynamic);
+            let mut client = run.connect(server, model).await?;
+            for tool in client.take_tools() {
+                builder.offer(tool, OfferMode::Dynamic);
             }
             Some(client)
         } else {
@@ -268,20 +241,14 @@ impl Tools {
         } else {
             "No project is connected. "
         };
-        let files = if self.attachments.is_empty() {
-            "Temporary files start empty. "
-        } else {
+        let files = if self.has_attachments {
             "Temporary files contain copies of this turn's attachments. "
+        } else {
+            "Temporary files start empty. "
         };
         format!(
             "Workspace for this turn. {project}{files}Temporary files from earlier turns have expired. Plugins may request permission for their operations."
         )
-    }
-    /// Run without an interactive reviewer. Any permission question is denied.
-    /// # Errors
-    /// Reports unavailable tools, plugin failures and execution timeouts.
-    pub async fn run(&self, call: &ToolCall) -> Result<Execution, String> {
-        self.run_with(call, Callbacks::default()).await
     }
     /// Dispatch a rendered tool with generic consent and progress callbacks.
     /// Dropping this future cancels waiting but cannot undo completed effects.
@@ -343,7 +310,7 @@ impl Tools {
                             } else {
                                 vfs
                             };
-                            let files = Files::project(
+                            let files = Files(
                                 workspace
                                     .acquire(Origin::new("chat"))
                                     .map_err(|_| "Workspace unavailable.")?,

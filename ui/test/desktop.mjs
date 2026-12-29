@@ -126,7 +126,6 @@ async function provider(t) {
     exchanges,
     listings,
     requestTools(...tools) { commands = tools; },
-    announceTools(message, ...tools) { progress = message; commands = tools; },
     requestCommands(...scripts) { commands = scripts; },
     announce(message, ...scripts) { progress = message; commands = scripts; },
     pause() { pauseNext = true; },
@@ -246,6 +245,16 @@ export async function session(t) {
     NO_PROXY: "127.0.0.1,localhost",
   }));
   return { ...isolated, fixture };
+}
+
+// Construct complete current-format saved state for isolated desktop profiles.
+export function savedState(state) {
+  return {
+    ...state,
+    appearance: { theme: "dark", sendKey: "enter", hidePinned: false, hideProjects: false,
+      pinnedProjects: [], ...state.appearance },
+    items: state.items.map(item => ({ id: crypto.randomUUID(), pinned: false, ...item })),
+  };
 }
 
 // Only the separate, opt-in live runner may use the user's Runvil settings.

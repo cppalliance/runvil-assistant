@@ -101,13 +101,9 @@ export type Theme = "light" | "dark" | "system";
 export type SendKey = "enter" | "ctrlEnter";
 export type Appearance = {
 /**
- * Legacy color scheme, used when theme is absent.
+ * Preferred color scheme.
  */
-light: boolean,
-/**
- * Explicit scheme preference; None preserves legacy light/dark behavior.
- */
-theme: Theme | null,
+theme: Theme,
 /**
  * Gesture for sending a message while no turn is running.
  */
@@ -184,7 +180,7 @@ plugin: PluginDetails, } | { "kind": "failed",
 error: PluginDetailsError, };
 export type Draft = {
 /**
- * Chat identity. Old saved drafts are assigned one at load.
+ * Chat identity.
  */
 id: string,
 /**
@@ -798,10 +794,6 @@ outcome: Outcome,
  * Dispatch time excludes the approval wait. Absent on denial.
  */
 durationMs: number | null,
-/**
- * Exit code when available.
- */
-exit: number | null,
 /**
  * Visible text.
  */

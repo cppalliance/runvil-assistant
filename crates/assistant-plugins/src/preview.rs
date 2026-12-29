@@ -115,7 +115,7 @@ mod tests {
         fs::create_dir(root.join("notes")).unwrap();
         let file = root.join("notes").join("one file.md");
         let path = "/project/notes/one file.md";
-        let project = Project::new("Example".into(), root);
+        let project = Project::new(root);
         for text in [
             "",
             "# Café\r\n\t1 | left intact\r\n",
@@ -143,7 +143,7 @@ mod tests {
         fs::create_dir(root.join("folder")).unwrap();
         fs::write(root.join(".GiT").join("config"), "private").unwrap();
         fs::write(root.join("note"), "text").unwrap();
-        let project = Project::new("Example".into(), root);
+        let project = Project::new(root);
         for path in [
             "/project",
             "/project/folder",
@@ -185,9 +185,9 @@ mod tests {
                 .success()
         );
         assert_eq!(alias.canonicalize().unwrap(), folder);
-        let project = Project::new("Example".into(), root);
+        let project = Project::new(root);
         assert!(project.preview("/project/alias/note").await.is_err());
-        let other = Project::new("Alias".into(), alias);
+        let other = Project::new(alias);
         assert!(other.preview("/project/note").await.is_err());
     }
     #[tokio::test]
@@ -195,7 +195,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap();
         let file = root.join("misleading.txt");
-        let project = Project::new("Example".into(), root);
+        let project = Project::new(root);
         let png: &[u8] = &[
             137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1,
             8, 4, 0, 0, 0, 181, 28, 12, 2, 0, 0, 0, 11, 73, 68, 65, 84, 120, 218, 99, 100, 248, 15,
@@ -234,7 +234,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap();
         let file = root.join("picture.png");
-        let project = Project::new("Example".into(), root);
+        let project = Project::new(root);
         for length in [TEXT_LIMIT + 1, IMAGE_LIMIT] {
             let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
             bytes.resize(length, 0);

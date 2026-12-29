@@ -29,8 +29,8 @@ pub(super) async fn local<T: Send + 'static>(
     .map_err(|_| "The project took too long to respond. Try again.")?
 }
 
-/// The project's user-visible label and its canonical local directory.
-/// Only the label can appear in the approval. Neither goes to the model.
+/// The project's canonical local directory.
+/// Its physical path stays private; tools use the virtual `/project` mount.
 pub struct Project {
     root: PathBuf,
 }
@@ -39,7 +39,7 @@ impl Project {
     /// Associate the registered folder with a chat. The host must supply
     /// the canonical directory returned when the user picked it.
     #[must_use]
-    pub fn new(_name: String, root: PathBuf) -> Self {
+    pub fn new(root: PathBuf) -> Self {
         Self { root }
     }
 
@@ -210,7 +210,7 @@ mod tests {
             std::fs::create_dir(root.join(path)).unwrap();
         }
         std::fs::write(root.join("src/deep/file"), b"private").unwrap();
-        let project = Project::new("Sample".into(), root.canonicalize().unwrap());
+        let project = Project::new(root.canonicalize().unwrap());
         let grant = project.grant(Scope::Listing("/project/src".into()));
         let files = grant.open().unwrap();
         let access = files.acquire(Origin::new("ListDir")).unwrap();
@@ -228,7 +228,7 @@ mod tests {
         std::fs::create_dir_all(root.join("src/.GiT")).unwrap();
         std::fs::write(root.join(".git"), b"gitdir: private").unwrap();
         std::fs::write(root.join("src/.GiT/config"), b"private").unwrap();
-        let project = Project::new("Sample".into(), root);
+        let project = Project::new(root);
         for path in [
             "/project",
             "/project/src",
@@ -248,7 +248,7 @@ mod tests {
         let root = dir.path().canonicalize().unwrap();
         std::fs::write(root.join("private"), b"private").unwrap();
         std::os::unix::fs::symlink("private", root.join("alias")).unwrap();
-        let project = Project::new("Sample".into(), root);
+        let project = Project::new(root);
         let grant = project.grant(Scope::File("/project/alias".into()));
         assert_eq!(grant.open().err(), Some(UNAVAILABLE));
     }
@@ -259,7 +259,7 @@ mod tests {
         for file in ["one", "two"] {
             std::fs::write(dir.path().join(file), file).unwrap();
         }
-        let project = Project::new("Test".into(), dir.path().canonicalize().unwrap());
+        let project = Project::new(dir.path().canonicalize().unwrap());
         for path in [
             "/project/.git",
             "/project/src/.GiT/config",

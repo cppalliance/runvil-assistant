@@ -8,8 +8,6 @@ pub struct Execution {
     is_error: bool,
     /// Original plugin text, without host interpretation.
     pub output: String,
-    /// Reserved for a future structured plugin status; text is never parsed.
-    pub exit_code: Option<i32>,
 }
 impl Execution {
     pub(super) fn new(call: &ToolCall, output: ToolOutput) -> Self {
@@ -18,7 +16,6 @@ impl Execution {
             untrusted: output.trust() != ToolOutputTrust::Trusted,
             is_error: false,
             output: output.into_text(),
-            exit_code: None,
         }
     }
     pub(super) fn discovery(reply: runvil_tools::DiscoveryReply) -> Self {
@@ -27,7 +24,6 @@ impl Execution {
             untrusted: reply.output.trust() != ToolOutputTrust::Trusted,
             is_error: reply.is_error,
             output: reply.output.into_text(),
-            exit_code: None,
         }
     }
     /// Bound the final encoded text, preserving UTF-8 and the trust envelope.

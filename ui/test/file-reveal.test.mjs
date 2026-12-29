@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
-import { session } from "./desktop.mjs";
+import { session, savedState } from "./desktop.mjs";
 
 test("reveal only the open project file from a mention, filtered result or approved Read", {
   skip: process.platform !== "win32", timeout: 45000,
@@ -20,10 +20,10 @@ test("reveal only the open project file from a mention, filtered result or appro
   await writeFile(join(root, "notes.txt"), "Wrong file");
   await writeFile(join(root, "docs", "pages", "guide.md"), "# Guide\n");
   await mkdir(join(profile, "state"));
-  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify({
+  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify(savedState({
     projects: [{ id: "demo", name: "Runvil", path: toNamespacedPath(root) }], selected: 0,
     items: [{ text: "Discuss", model: "openrouter/vendor/fixture", project: "demo" }],
-  }));
+  })));
   const desktop = await launch();
   const { page } = desktop;
   const lists = [], previews = [];

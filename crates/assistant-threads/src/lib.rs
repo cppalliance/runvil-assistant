@@ -300,7 +300,7 @@ impl Threads {
             journal: history.journal.clone(),
         };
         let base = recording
-            .append(&Record::Input(durable_input), prior.clone(), None)
+            .append(&Record::Input(durable_input), prior.clone(), false)
             .await?;
         Ok((recording, base, prior))
     }
@@ -461,13 +461,6 @@ impl Subscription {
     #[must_use]
     pub fn status(&self) -> Resume {
         self.cursor.status(&self.input.id)
-    }
-
-    /// Copy the original input and unsent messages for a reloaded window.
-    /// The replay cursor stays in place and the model receives no new request.
-    #[must_use]
-    pub fn restore(&self) -> Box<RestoredTurn> {
-        self.restore_with_status().1
     }
 
     /// Restore the composer and its replay boundary at the same instant.
@@ -664,12 +657,12 @@ async fn run_turn(
                             if let Err(error) = reviews.request(&id, ApprovalKey { step, request }, (permission, decision), &publish, disabled, &mut recording).await { break Some(Err(error)); }
                         }
                         Activity::Checkpoint { state, committed } => {
-                            if let Err(error) = recording.append(&Record::Checkpoint, Some(state), None).await { break Some(Err(error)); }
+                            if let Err(error) = recording.append(&Record::Checkpoint, Some(state), false).await { break Some(Err(error)); }
                             let _ = committed.send(());
                         }
                         update => {
                             let (event, committed) = events::progress(&id, update);
-                            if let Some(event) = event && let Err(error) = publish_event(&mut recording, &publish, event, None).await { break Some(Err(error)); }
+                            if let Some(event) = event && let Err(error) = publish_event(&mut recording, &publish, event).await { break Some(Err(error)); }
                             if let Some(committed) = committed { let _ = committed.send(()); }
                         }
                     }
@@ -681,8 +674,7 @@ async fn run_turn(
     let elapsed_ms = elapsed_ms(started);
     let closing = events::finish(id, result, rx, elapsed_ms);
     for event in closing {
-        let terminal = event.is_terminal().then_some(elapsed_ms);
-        if let Err(error) = publish_event(&mut recording, &publish, event, terminal).await {
+        if let Err(error) = publish_event(&mut recording, &publish, event).await {
             publish.send_modify(|state| state.failure = Some(error));
             return;
         }
@@ -694,14 +686,13 @@ async fn publish_event(
     recording: &mut Recording,
     publish: &watch::Sender<Timeline>,
     event: TurnEvent,
-    terminal: Option<u32>,
 ) -> Result<(), &'static str> {
     if !matches!(
         event,
         TurnEvent::Preview { .. } | TurnEvent::ToolProgress { .. }
     ) {
         recording
-            .append(&Record::Event(event.clone()), None, terminal)
+            .append(&Record::Event(event.clone()), None, event.is_terminal())
             .await?;
     }
     publish.send_modify(|state| state.push(event));

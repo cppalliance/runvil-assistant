@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
-import { chooseModel, session } from "./desktop.mjs";
+import { chooseModel, session, savedState } from "./desktop.mjs";
 
 const options = { skip: process.platform !== "win32", timeout: 65000 };
 
@@ -74,14 +74,14 @@ test("queued plugin choices survive reload and keep the original approval", opti
   await desktop.close(true);
 });
 
-test("plugin choices preserve legacy defaults, explicit none and unavailable names across restart", options, async t => {
+test("plugin choices preserve all, none and unavailable names across restart", options, async t => {
   const { profile, fixture, launch } = await session(t);
   const state = join(profile, "state"), path = join(state, "drafts.json");
   await mkdir(state);
-  await writeFile(path, JSON.stringify({ selected: 0, items: [
-    { text: "Legacy draft", model: "openrouter/vendor/fixture" },
+  await writeFile(path, JSON.stringify(savedState({ selected: 0, items: [
+    { id: crypto.randomUUID(), text: "All plugins draft", model: "openrouter/vendor/fixture", plugins: null },
     { text: "Unavailable choice", model: "openrouter/vendor/fixture", plugins: ["missing-installed-plugin"] },
-  ] }));
+  ] })));
   const desktop = await launch(), { page } = desktop;
   const picker = page.getByRole("dialog", { name: "Plugins for this chat" });
   const trigger = page.getByRole("button", { name: "Plugins", exact: true });
@@ -108,7 +108,7 @@ test("plugin choices preserve legacy defaults, explicit none and unavailable nam
   await picker.getByRole("button", { name: "All installed", exact: true }).click();
   assert.equal(await picker.getByRole("checkbox", { checked: true }).count(), installed);
   await page.keyboard.press("Escape");
-  await page.locator("nav .chat").filter({ hasText: "Legacy draft" }).click();
+  await page.locator("nav .chat").filter({ hasText: "All plugins draft" }).click();
   await page.setViewportSize({ width: 390, height: 760 });
   await trigger.click();
   assert.ok(await picker.evaluate(node => { const box = node.getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth; }));
@@ -117,7 +117,7 @@ test("plugin choices preserve legacy defaults, explicit none and unavailable nam
   assert.equal(fixture.exchanges.length, 0);
   await desktop.close(true);
   const saved = JSON.parse(await readFile(path, "utf8"));
-  assert.deepEqual(saved.items.find(item => item.text === "Legacy draft").plugins, []);
+  assert.deepEqual(saved.items.find(item => item.text === "All plugins draft").plugins, []);
   assert.equal(saved.items.find(item => item.text === "Unavailable choice").plugins, null);
   const reopened = await launch();
   await reopened.page.getByRole("button", { name: "Plugins", exact: true }).click();

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
-import { chooseModel, session } from "./desktop.mjs";
+import { chooseModel, session, savedState } from "./desktop.mjs";
 
 test("pin folders separately from their chats, follow hidden work and restore the original order", {
   skip: process.platform !== "win32", timeout: 50000,
@@ -19,7 +19,7 @@ test("pin folders separately from their chats, follow hidden work and restore th
     { text: "Working draft", project: "Runvil", model: "" },
     { text: "Separate pin", project: "Runvil", model: "", pinned: true },
   ];
-  await writeFile(file, JSON.stringify({ items, selected: 0, projects }));
+  await writeFile(file, JSON.stringify(savedState({ items, selected: 0, projects })));
   const desktop = await launch();
   const { page } = desktop;
   await page.setViewportSize({ width: 1121, height: 758 });

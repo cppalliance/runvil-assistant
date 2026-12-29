@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
 import { test } from "node:test";
-import { session } from "./desktop.mjs";
+import { session, savedState } from "./desktop.mjs";
 
 test("Files opens without a project and the picker preserves drafts through cancel, failure and selection", {
   skip: process.platform !== "win32", timeout: 45000,
@@ -12,7 +12,7 @@ test("Files opens without a project and the picker preserves drafts through canc
   await mkdir(project.path);
   await writeFile(join(project.path, "note.txt"), "Local preview contents");
   await mkdir(join(profile, "state"));
-  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify({ projects: [project], items: [], selected: null }));
+  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify(savedState({ projects: [project], items: [], selected: null })));
   const desktop = await launch();
   const { page } = desktop;
   const sent = [];

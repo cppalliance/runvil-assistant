@@ -640,7 +640,7 @@ async fn a_late_socket_cannot_overwrite_a_reloaded_draft_after_the_terminal() {
 #[tokio::test]
 async fn deleted_first_draft_must_not_reappear_after_a_late_remember() {
     async fn remember(socket: &mut Socket, items: Value) {
-        let command = json!({"kind":"remember","drafts":{"items":items,"selected":0}});
+        let command = json!({"kind":"remember","drafts":{"items":items,"selected":0,"appearance":assistant_protocol::Appearance::default()}});
         socket
             .send(Message::text(command.to_string()))
             .await
@@ -682,7 +682,7 @@ async fn deleted_first_draft_must_not_reappear_after_a_late_remember() {
 }
 
 #[tokio::test]
-async fn delete_survives_lost_ack_legacy_restart_and_other_draft_edits() {
+async fn delete_survives_lost_ack_restart_and_other_draft_edits() {
     async fn remember(socket: &mut Socket, rows: &Value) {
         let command = json!({"kind":"remember","drafts":rows});
         socket
@@ -695,8 +695,11 @@ async fn delete_survives_lost_ack_legacy_restart_and_other_draft_edits() {
     time::timeout(Duration::from_secs(12), async {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("drafts.json");
-        let legacy = json!({"model":"test","text":"Same text"});
-        let original = json!({"items":[legacy,legacy,legacy],"selected":2});
+        let rows: Vec<_> = (0..3).map(|_| json!({
+            "id":uuid::Uuid::new_v4().to_string(), "model":"test","text":"Same text",
+            "title":null,"effort":null,"plugins":null,"project":null,"pinned":false
+        })).collect();
+        let original = json!({"items":rows,"selected":2,"appearance":assistant_protocol::Appearance::default()});
         std::fs::write(&path, original.to_string()).unwrap();
         let server = Server::open(dir.path()).await.unwrap();
         let origin = server.origin();

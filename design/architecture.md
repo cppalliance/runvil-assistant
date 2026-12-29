@@ -49,8 +49,8 @@ owned by enabled STD and Web Plugins use `OfferMode::Static`; all other enabled
 Plugins use `OfferMode::Dynamic`. Disabled Plugins contribute neither. Core
 owns wire names, schema and collision checks, discovery schemas and call
 resolution. Advertise `ToolSet::offers()` and resolve calls against that same
-snapshot. The MCP adapter retains rendered descriptors rather than a second
-offer list and wire-name routing table.
+snapshot. The MCP adapter transfers rendered descriptors into that ToolSet;
+it keeps only the connection needed to invoke tools.
 
 `Resolution::Invoke` supplies the canonical target and inner call arguments;
 dispatch through the existing Pack and generic consent callbacks. Preserve the

@@ -71,7 +71,7 @@ async fn grep_preserves_a_named_file_size_skip_and_rejects_a_bad_pattern() {
         .set_len(16 * 1024 * 1024 + 1)
         .unwrap();
     std::fs::write(root.join("small.log"), "abc\n").unwrap();
-    let project = Project::new("Sample".into(), root);
+    let project = Project::new(root);
     let tools = ThreadPlugins::default()
         .turn(&Snapshot::default(), Some(project), None)
         .await

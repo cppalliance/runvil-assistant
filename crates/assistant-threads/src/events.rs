@@ -75,7 +75,6 @@ pub(super) fn progress(id: &str, update: Activity) -> (Option<Event>, Option<one
             step,
             approved,
             failed,
-            exit,
             duration_ms,
             text,
             committed,
@@ -91,7 +90,6 @@ pub(super) fn progress(id: &str, update: Activity) -> (Option<Event>, Option<one
                 } else {
                     Outcome::Completed
                 },
-                exit,
                 duration_ms,
                 text,
             }
@@ -140,7 +138,6 @@ mod tests {
             step: 1,
             approved: true,
             failed: false,
-            exit: Some(0),
             duration_ms: Some(318),
             text: "done".into(),
             committed: oneshot::channel().0,

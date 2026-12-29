@@ -12,7 +12,7 @@ export function draftSnapshot({ active, chats }: Workspace, appearance: Appearan
   return {
     appearance,
     items: open.map(({ id, text, model, title, effort, project, pinned, plugins }) =>
-      ({ id, text, model, title, effort, project, pinned, plugins: plugins ?? null })),
+      ({ id, text, model, title, effort, project, pinned, plugins })),
     selected: selected === -1 ? null : selected,
   };
 }

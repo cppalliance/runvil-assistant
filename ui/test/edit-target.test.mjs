@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
 import { test } from "node:test";
-import { session } from "./desktop.mjs";
+import { session, savedState } from "./desktop.mjs";
 
 const options = { skip: process.platform !== "win32", timeout: 55000 };
 const focused = locator => locator.evaluate(node => document.activeElement === node);
@@ -13,10 +13,10 @@ test("Edit actions follow composer, file filter and Find selection while delayed
   await mkdir(root);
   await writeFile(join(root, "alpha.txt"), "alpha content\nalpha again");
   await mkdir(join(profile, "state"));
-  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify({
+  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify(savedState({
     items: [{ text: "Keep my draft", project: "demo", model: "" }], selected: 0,
     projects: [{ id: "demo", name: "Project", path: toNamespacedPath(root) }],
-  }));
+  })));
   const desktop = await launch(), { page } = desktop;
   const commands = [];
   await page.routeWebSocket("**/socket", client => {

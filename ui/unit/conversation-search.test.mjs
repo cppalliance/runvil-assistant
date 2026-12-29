@@ -7,7 +7,7 @@ test("loaded message search finds first exact row, steering and finished replies
   const first = {}, second = {}, unknown = {};
   const a = turnSource(first, "First question", [{ name: "attachment-marker", text: "private-bytes" }], ["quoted-marker"]);
   a.progress("provisional-marker");
-  a.tool({ tool: "tool-marker", permissions: [] }, "completed", null);
+  a.tool({ tool: "tool-marker", permissions: [] }, "completed");
   a.instruction("Follow up with two\nlines");
   const b = turnSource(second, "Second question", [], []);
   b.finish("Public completed REPLY marker");

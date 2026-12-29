@@ -6,7 +6,7 @@ const { chatHistory } = await loadSource("chat-history.ts", {
   "./pending-turn": "./history-view.mjs", "./attachment": "./history-view.mjs",
 });
 const input = { thread: crypto.randomUUID(), id: crypto.randomUUID(), project: null, prompt: "Original",
-  model: "original/model", effort: null, mcp: null, instructions: null, files: [], quotes: [] };
+  model: "original/model", effort: null, mcp: null, instructions: null, files: [], quotes: [], plugins: null };
 
 function open(existing) {
   const workspace = { chats: existing ? [existing] : [], active: existing };

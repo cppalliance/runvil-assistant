@@ -16,7 +16,7 @@ async fn reopening_preserves_the_exact_uuid_identity_used_by_saved_drafts() {
     let replay = threads
         .resume(&key(thread, "first"), 0)
         .expect("same saved chat identity");
-    assert_eq!(replay.restore().input.thread, thread);
+    assert_eq!(replay.restore_with_status().1.input.thread, thread);
     assert_eq!(threads.entries.len(), 1);
     let mut next = start(&mut threads, key(thread, "next")).await.unwrap();
     assert!(next.next().await.unwrap().is_terminal());
@@ -144,7 +144,6 @@ async fn failed_intent_output_or_checkpoint_barrier_never_releases_the_next_step
                     approved: true,
                     duration_ms: Some(1),
                     failed: false,
-                    exit: None,
                     text: "completed effect".into(),
                     committed,
                 },
@@ -264,7 +263,9 @@ fn checkpoint() -> String {
         "replay_model": null
     })
     .to_string();
-    Conversation::restore(&saved).unwrap().checkpoint().unwrap()
+    let mut conversation = Conversation::default();
+    conversation.restore_checkpoint(&saved).unwrap();
+    conversation.checkpoint().unwrap()
 }
 
 async fn recording(journal: &Arc<Journal>, request: &TurnInput) -> Recording {
@@ -300,7 +301,7 @@ async fn disk_journal(root: &std::path::Path, thread: &str) -> Arc<Journal> {
 async fn completed(journal: &Arc<Journal>, request: &TurnInput, saved: &str) {
     let mut recording = recording(journal, request).await;
     recording
-        .append(&Record::Input(request.clone()), Some(saved.into()), None)
+        .append(&Record::Input(request.clone()), Some(saved.into()), false)
         .await
         .unwrap();
     recording
@@ -309,7 +310,7 @@ async fn completed(journal: &Arc<Journal>, request: &TurnInput, saved: &str) {
                 id: request.id.clone(),
             }),
             None,
-            Some(0),
+            true,
         )
         .await
         .unwrap();

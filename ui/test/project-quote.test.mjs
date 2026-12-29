@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
-import { chooseModel, session } from "./desktop.mjs";
+import { chooseModel, session, savedState } from "./desktop.mjs";
 
 test("a selection from Files can start an empty project draft without sending it", {
   skip: process.platform !== "win32", timeout: 45000,
@@ -12,9 +12,9 @@ test("a selection from Files can start an empty project draft without sending it
   await mkdir(join(root, "docs"), { recursive: true });
   await writeFile(join(root, "docs", "guide.txt"), "Private prefix\nChosen line\nPrivate tail");
   await mkdir(join(profile, "state"));
-  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify({
+  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify(savedState({
     projects: [{ id: "demo", name: "Runvil", path: toNamespacedPath(root) }], items: [], selected: null,
-  }));
+  })));
   const desktop = await launch();
   const { page } = desktop;
   await page.setViewportSize({ width: 1121, height: 758 });

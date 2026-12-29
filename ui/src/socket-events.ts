@@ -24,7 +24,7 @@ const turn = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("output"), id: z.string(), step: z.int().positive(),
     durationMs: z.uint32().nullable(),
-    outcome: z.enum(["completed", "failed", "declined"]), exit: z.int32().nullable(), text: z.string(),
+    outcome: z.enum(["completed", "failed", "declined"]), text: z.string(),
   }),
   z.object({ kind: z.literal("toolStarted"), id: z.string(), step: z.uint32().positive(), name: z.string() }),
   z.object({ kind: z.literal("blocked"), id: z.string(), step: z.int().positive(), reason: z.string() }),
@@ -57,18 +57,18 @@ const schema = z.discriminatedUnion("kind", [
     unsaved: z.boolean(),
     approvalsDisabled: z.boolean(),
     providers: z.array(z.string()),
-    plugins: z.array(z.object({ name: z.string(), version: z.string() })).default([]),
+    plugins: z.array(z.object({ name: z.string(), version: z.string() })),
     models: z.record(z.string(), z.string()),
     drafts: z.object({
       appearance: z.object({
-        light: z.boolean(), hidePinned: z.boolean(), hideProjects: z.boolean(), pinnedProjects: z.array(z.string()),
-        theme: z.enum(["light", "dark", "system"]).nullable().default(null),
-        sendKey: z.enum(["enter", "ctrlEnter"]).default("enter"),
+        hidePinned: z.boolean(), hideProjects: z.boolean(), pinnedProjects: z.array(z.string()),
+        theme: z.enum(["light", "dark", "system"]),
+        sendKey: z.enum(["enter", "ctrlEnter"]),
       }),
       items: z.array(z.object({
         id: z.uuid(), project: z.string().nullable(), pinned: z.boolean(), text: z.string(),
         model: z.string(), title: z.string().nullable(), effort: z.string().nullable(),
-        plugins: z.array(z.string()).nullable().default(null),
+        plugins: z.array(z.string()).nullable(),
       })),
       selected: z.int().nonnegative().nullable(),
     }).nullable(),

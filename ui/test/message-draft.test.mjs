@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, rmdir, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { test } from "node:test";
-import { session } from "./desktop.mjs";
+import { session, savedState } from "./desktop.mjs";
 
 const options = { skip: process.platform !== "win32", timeout: 65000 };
 const action = page => page.getByRole("button", { name: "Use text in new chat", exact: true });
@@ -62,10 +62,10 @@ test("reuse exact failed text while source approval, queue, draft attachments an
   await mkdir(root);
   await mkdir(join(profile, "state"));
   await writeFile(join(root, "source.txt"), "Project file for the pending review");
-  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify({
+  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify(savedState({
     projects: [{ id: "project", name: "Project", path: toNamespacedPath(root) }], selected: 0,
     items: [{ text: "Earlier failed prompt", project: "project", model: "openrouter/other/model" }],
-  }));
+  })));
   const desktop = await launch(), { page } = desktop;
   const wire = await observe(page);
   await page.setViewportSize({ width: 1160, height: 829 });

@@ -5,7 +5,7 @@ import { loadSource } from "./load-source.mjs";
 const { FollowUps } = await loadSource("follow-ups.ts");
 const { FollowUpSync, sendTurn } = await loadSource("follow-up-sync.ts");
 const key = { thread: "chat", id: "turn" };
-const message = prompt => ({ prompt, files: [], quotes: [] });
+const message = prompt => ({ prompt, files: [], quotes: [], plugins: null });
 const input = { ...key, model: "test", ...message("Manual") };
 
 function startWith(transmit) {
@@ -77,7 +77,7 @@ test("removing the neighbor of an edited tail keeps earlier messages first throu
 });
 
 test("a new socket reasserts the full snapshot and a failed write leaves it dirty", () => {
-  const initial = { text: "", queue: [{ id: "q", text: "Still queued" }] };
+  const initial = { text: "", queue: [{ id: "q", text: "Still queued", plugins: null }] };
   const sync = new FollowUpSync(key, initial);
   const frames = [];
   const save = (text, retry = false) => sync.remember({ ...initial, text }, command => {

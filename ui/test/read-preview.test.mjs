@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
 import { test } from "node:test";
-import { session } from "./desktop.mjs";
+import { session, savedState } from "./desktop.mjs";
 
 test("open the current project file from a completed Read without changing the recorded result", {
   skip: process.platform !== "win32", timeout: 45000,
@@ -16,10 +16,10 @@ test("open the current project file from a completed Read without changing the r
   await writeFile(file, "Recorded line\nUnrequested line\n");
   await writeFile(join(project.path, "skip.txt"), "Not approved");
   await mkdir(join(profile, "state"));
-  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify({
+  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify(savedState({
     projects: [project], selected: 0,
     items: [{ project: project.id, model: "openrouter/vendor/fixture", text: "Check the notes" }],
-  }));
+  })));
   const desktop = await launch();
   const { page } = desktop;
   const previews = [], decisions = [];

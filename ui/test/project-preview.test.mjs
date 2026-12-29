@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
-import { chooseModel, session } from "./desktop.mjs";
+import { chooseModel, session, savedState } from "./desktop.mjs";
 
 test("preview every chat in a folder and follow its activity without opening it", {
   skip: process.platform !== "win32", timeout: 45000,
@@ -18,7 +18,7 @@ test("preview every chat in a folder and follow its activity without opening it"
     text: "Chat " + i, project: "Runvil", pinned: i === 0, model: "",
   }));
   items.push({ text: "Other", project: "Teachpad", model: "" });
-  await writeFile(join(state, "drafts.json"), JSON.stringify({ items, selected: 0, projects }));
+  await writeFile(join(state, "drafts.json"), JSON.stringify(savedState({ items, selected: 0, projects })));
   const desktop = await launch();
   const { page } = desktop;
   await page.setViewportSize({ width: 1121, height: 758 });

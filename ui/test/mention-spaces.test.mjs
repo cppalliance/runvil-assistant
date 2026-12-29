@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
-import { chooseModel, session } from "./desktop.mjs";
+import { chooseModel, session, savedState } from "./desktop.mjs";
 
 test("type spaces in a file mention while leaving dismissed @ text alone", {
   skip: process.platform !== "win32", timeout: 45000,
@@ -13,10 +13,10 @@ test("type spaces in a file mention while leaving dismissed @ text alone", {
   await writeFile(join(root, "docs", "release notes.md"), "private notes");
   await writeFile(join(root, "docs", "release plan.md"), "private plan");
   await mkdir(join(profile, "state"));
-  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify({
+  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify(savedState({
     items: [{ text: "Discuss ", project: "demo", model: "" }], selected: 0,
     projects: [{ id: "demo", name: "Runvil", path: toNamespacedPath(root) }],
-  }));
+  })));
   const desktop = await launch();
   const { page } = desktop;
   const queries = [], effects = [];

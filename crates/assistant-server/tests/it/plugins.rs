@@ -24,8 +24,8 @@ async fn installed_catalog_and_explicit_selection_survive_drafts_reconnect_and_r
                 // Blank input rejects locally, so this needs no model, network or approval.
                 let result = round_trip(&mut socket,json!({"kind":"askQueued","input":{"thread":thread,"id":"captured","model":" ","prompt":"","plugins":[]},"remaining":{"text":"draft","queue":queue}})).await;
                 assert_eq!(result["event"]["kind"], "failed");
-                let draft = json!({"id":thread,"model":" ","text":"draft","plugins":[],"title":null,"effort":null,"project":null});
-                socket.send(Message::text(json!({"kind":"remember","drafts":{"items":[draft],"selected":0}}).to_string())).await.unwrap();
+                let draft = json!({"id":thread,"model":" ","text":"draft","pinned":false,"plugins":[],"title":null,"effort":null,"project":null});
+                socket.send(Message::text(json!({"kind":"remember","drafts":{"items":[draft],"selected":0,"appearance":assistant_protocol::Appearance::default()}}).to_string())).await.unwrap();
                 assert_eq!(round_trip(&mut socket,json!({"kind":"listFolder","id":"fence","project":"missing","path":"/project"})).await["kind"],"folder");
                 let (mut restored, ready) = rejoin(address,&origin,json!({"token":token,"recover":[{"key":key,"seen":0,"restore":true}]})).await;
                 assert_eq!(ready["drafts"]["items"][0]["plugins"],json!([]));

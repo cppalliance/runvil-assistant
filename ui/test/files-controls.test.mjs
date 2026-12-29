@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
 import { test } from "node:test";
-import { session } from "./desktop.mjs";
+import { session, savedState } from "./desktop.mjs";
 
 const options = { skip: process.platform !== "win32", timeout: 65000 };
 const consequential = commands => commands.filter(command => ["ask", "askQueued", "decide", "stop", "steer"].includes(command.kind));
@@ -72,11 +72,11 @@ async function seed(profile, selected = true) {
   await writeFile(join(root, "alpha.txt"), "Alpha local preview");
   await writeFile(join(root, "broken.bin"), Buffer.from([0, 255]));
   await mkdir(join(profile, "state"));
-  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify({
+  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify(savedState({
     items: selected ? [{ text: "Review alpha", project: "demo", model: "openrouter/vendor/fixture" }] : [],
     selected: selected ? 0 : null,
     projects: [{ id: "demo", name: "Example", path: toNamespacedPath(root) }],
-  }));
+  })));
 }
 
 test("Search project files uses the project picker and retains failed and attachment previews", options, async t => {
@@ -161,11 +161,11 @@ test("Changing projects during filename search cannot show old project matches",
   const other = join(profile, "Other");
   await mkdir(other);
   await writeFile(join(other, "beta.txt"), "Other project preview");
-  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify({
+  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify(savedState({
     items: [{ text: "First draft", project: "demo", model: "" }, { text: "Other draft", project: "other", model: "" }], selected: 0,
     projects: [{ id: "demo", name: "Example", path: toNamespacedPath(join(profile, "Example")) },
       { id: "other", name: "Other", path: toNamespacedPath(other) }],
-  }));
+  })));
   const desktop = await launch(), { page } = desktop;
   const held = Promise.withResolvers(), commands = [];
   await page.routeWebSocket("**/socket", client => {

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
-import { session } from "./desktop.mjs";
+import { session, savedState } from "./desktop.mjs";
 
 test("add a project file reference to the draft without reading or sending it", {
   skip: process.platform !== "win32", timeout: 48000,
@@ -20,9 +20,9 @@ test("add a project file reference to the draft without reading or sending it", 
   const items = [draft, "Other draft"].map(text => ({
     text, project: "demo", model: "openrouter/vendor/fixture",
   }));
-  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify({
+  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify(savedState({
     items, selected: 0, projects: [{ id: "demo", name: "Runvil", path: toNamespacedPath(root) }],
-  }));
+  })));
 
   const desktop = await launch();
   const { page } = desktop;
