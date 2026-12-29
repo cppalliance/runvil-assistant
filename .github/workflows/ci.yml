@@ -28,12 +28,6 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: ui/package-lock.json
-      - if: runner.environment == 'github-hosted'
-        run: rustup update stable --no-self-update
-      - if: runner.environment == 'github-hosted'
-        run: rustup default stable
-      - if: runner.environment == 'github-hosted'
-        run: rustup component add rustfmt clippy
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
         with:
           cache-on-failure: false

@@ -269,7 +269,7 @@ Unsent new chats reopen with the app. The local draft file holds the text,
 model names, a stable ID for each draft and which draft was selected.
 Clear the text to remove a saved draft. Unsent file attachments and follow-up
 drafts stay in memory; completed conversations use their separate journals.
-Supported older draft formats acquire stable IDs on the next save. Unsupported
+Saved drafts must use the current format with valid unique IDs. Unsupported
 or unreadable saved data fails startup and is left intact.
 If the app cannot locate or open its data folder or conversation journals,
 startup fails before opening the window. Correct the location or close the
@@ -806,8 +806,10 @@ For large results, Assistant bounds the excerpt sent to the model and retains
 the full returned output for inspection. The turn also has bounded tool-call,
 error, and output budgets. A new turn starts with a fresh budget.
 
-The linked plugins are STD for file operations, Web for online operations, and
-MCP for the selected server. Available tools come from each plugin's rendered
+The linked plugins are STD for file operations, Web for online operations,
+Terminal for sandboxed shell execution (currently linked behind progressive
+discovery while native workspace grants remain pending), and MCP for the
+selected server. Available tools come from each plugin's rendered
 catalog. Ask for the file or web operation you need, then review any permission
 request the plugin supplies. File browsing and previews in the Files panel are
 local application interactions independent of a model tool call.
@@ -946,10 +948,11 @@ session in `desktop.mjs`. The runner picks these up automatically. Keep
 the smoke test small.
 
 GitHub Actions runs headless UI type, lint and unit checks; Rust formatting,
-dependency-boundary, Clippy and test checks; and application builds on disposable
-GitHub-hosted Windows runners, including for public pull requests. Required
-desktop verification and real-model turns stay local. Local portable packaging
-also runs the full desktop suite against the extracted ZIP.
+dependency-boundary, Clippy and test checks; and application builds on the
+self-hosted `runvil` Windows runner group (external fork pull requests require
+maintainer approval before running). Required desktop verification and
+real-model turns stay local. Local portable packaging also runs the full desktop
+suite against the extracted ZIP.
 
 For a supplemental desktop check, a maintainer can open **Actions → Trusted UI
 smoke → Run workflow**, select **master**, and start the run. The dedicated
