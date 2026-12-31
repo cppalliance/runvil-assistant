@@ -15,6 +15,7 @@ Recheck against the pinned public interfaces before relying on an entry. Mark ex
 - Choose a local skill. Installed tool catalogs describe Packs. Provide authorized skill discovery and reads with stable identity, resource scope and per-item errors.
 - Enforce restricted web search. Domain filters currently discard returned hits. Support enforceable pre-dispatch restrictions or report unsupported before sending a query.
 - Identify a discovered MCP tool. Original routing information is private. Provide a typed way to display the original server and tool for an offered identity without decoding aliases.
+- Select several MCP servers for one turn. Public plural resources can return the usable catalog when only some selected servers connect, but Rust callers cannot inspect which selections failed; the public readiness methods are Lua-only and Pack replay metadata does not promise that information. Expose typed per-selected-server readiness and safe failure details through the public Rust catalog so Assistant can explain partial availability and offer retry without decoding aliases, inspecting private metadata or building its own routing layer.
 - Switch models with private replay data. Current continuation stays bound to its original route. Provide a public projection preserving complete tool exchanges while excluding incompatible private data.
 - Navigate file search results. Formatted, byte-limited output cannot reliably identify every match. Provide cancellable typed results with explicit truncation.
 
