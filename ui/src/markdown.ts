@@ -5,7 +5,7 @@ import type { RootContent, Table } from "mdast";
 import { snippet } from "./snippet";
 import { webLink } from "./web-links";
 
-type Context = { links: boolean; definitions: Map<string, string> };
+type Context = { links: boolean; codeViews: boolean; definitions: Map<string, string> };
 
 // Only construct known elements. Links opt into explicit native actions;
 // Markdown never supplies resource loads, app navigation or executable markup.
@@ -48,7 +48,7 @@ function children(container: HTMLElement | DocumentFragment, nodes: RootContent[
         break;
       }
       case "code":
-        container.append(snippet(node.value, node.lang));
+        container.append(snippet(node.value, node.lang, { viewInFiles: context.codeViews }));
         break;
       case "table":
         container.append(table(node, context));
@@ -113,14 +113,14 @@ function definitions(nodes: RootContent[], result = new Map<string, string>()) {
 }
 
 // False means the source is displayed literally.
-export function renderMarkdown(element: HTMLElement, source: string, options: { links?: boolean } = {}): boolean {
+export function renderMarkdown(element: HTMLElement, source: string, options: { links?: boolean; codeViews?: boolean } = {}): boolean {
   try {
     const tree = fromMarkdown(source, {
       extensions: [gfmTable()],
       mdastExtensions: [gfmTableFromMarkdown()],
     });
     const content = document.createDocumentFragment();
-    children(content, tree.children, { links: options.links ?? false, definitions: definitions(tree.children) });
+    children(content, tree.children, { links: options.links ?? false, codeViews: options.codeViews ?? false, definitions: definitions(tree.children) });
     element.replaceChildren(content);
     element.classList.add("formatted");
     return true;

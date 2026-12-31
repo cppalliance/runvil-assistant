@@ -1,4 +1,5 @@
-import { fileOptions, type FileSharing, type Snapshot } from "./file-options";
+import { fileOptions, type FileSharing } from "./file-options";
+import { lookupSnapshot, type Snapshot } from "./file-snapshot";
 import { draftMentions } from "./draft-mentions";
 import type { findInView } from "./find";
 import { goToLine } from "./go-to-line";
@@ -13,20 +14,6 @@ type ProjectPanel = ProjectWorkspace & FileSharing;
 type ViewerChat = { richPreview?: boolean; project: string | null; body: HTMLElement };
 type CurrentChat = () => ViewerChat | undefined;
 type ClosedTab = { kind: "snapshot"; file: WeakRef<Snapshot> } | { kind: "project"; project: string; path: string };
-const snapshots = new WeakMap<HTMLButtonElement, Snapshot>();
-
-export function openFileButton(file: Snapshot): HTMLButtonElement {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "open-file";
-  button.title = "Open file";
-  button.textContent = file.name;
-  button.setAttribute("aria-label", "Open file " + file.name);
-  button.setAttribute("aria-controls", "file-viewer");
-  button.setAttribute("aria-expanded", "false");
-  snapshots.set(button, file);
-  return button;
-}
 
 export function fileViewer(
   panel: HTMLElement, chat: CurrentChat, find: Pick<ReturnType<typeof findInView>, "inFile" | "releaseFile" | "close">,
@@ -97,7 +84,7 @@ export function fileViewer(
   });
   const focusFile = () => {
     const target = !empty.hidden ? (openProject.disabled ? empty : openProject)
-      : owner && snapshots.has(owner) ? content() : browser.control() ?? content();
+      : owner && lookupSnapshot(owner) ? content() : browser.control() ?? content();
     target.focus({ preventScroll: true });
   };
   // Opening the Edit menu temporarily moves focus out of either pane.
@@ -211,7 +198,7 @@ export function fileViewer(
     if (!event.repeat) tabs.close();
   };
   const openTab = (button: HTMLButtonElement) => {
-    const file = snapshots.get(button);
+    const file = lookupSnapshot(button);
     if (!file) return;
     tabs.open({ kind: "snapshot", file, owner: button });
   };
@@ -219,7 +206,7 @@ export function fileViewer(
     if (!(event.target instanceof Element)) return;
     const button = event.target.closest("button");
     if (!button?.isConnected) return;
-    if (snapshots.has(button)) {
+    if (lookupSnapshot(button)) {
       openTab(button);
       return;
     }
@@ -254,8 +241,8 @@ export function fileViewer(
           tabs.open(previous); break;
         }
         const file = previous?.file.deref();
-        if (!file || (owner && snapshots.get(owner) === file && !panel.hidden)) continue;
-        const button = buttons.find(item => snapshots.get(item) === file);
+        if (!file || (owner && lookupSnapshot(owner) === file && !panel.hidden)) continue;
+        const button = buttons.find(item => lookupSnapshot(item) === file);
         if (button) {
           openTab(button);
           break;
@@ -270,7 +257,7 @@ export function fileViewer(
       const buttons = Array.from(main.querySelectorAll<HTMLButtonElement>(".open-file"));
       tabs.retain(tab => {
         if (tab.kind === "project") return tab.project === project();
-        const button = buttons.find(item => snapshots.get(item) === tab.file);
+        const button = buttons.find(item => lookupSnapshot(item) === tab.file);
         if (!button) return false;
         tab.owner = button;
         if (tabs.current() === tab && owner !== button) link(button);

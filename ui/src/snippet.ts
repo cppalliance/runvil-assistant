@@ -1,16 +1,16 @@
 import { copyButton } from "./clipboard";
+import { openFileButton } from "./file-snapshot";
 
-function action(label: string, path: string) {
-  const button = document.createElement("button");
+function action(label: string, path: string, button = document.createElement("button")) {
   button.type = "button";
-  button.className = "icon";
+  button.classList.add("icon");
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 20 20");
   svg.setAttribute("aria-hidden", "true");
   const line = document.createElementNS("http://www.w3.org/2000/svg", "path");
   line.setAttribute("d", path);
   svg.append(line);
-  button.append(svg);
+  button.replaceChildren(svg);
   describe(button, label);
   return button;
 }
@@ -20,7 +20,7 @@ function describe(button: HTMLButtonElement, label: string) {
   button.title = label;
 }
 
-export function snippet(value: string, language?: string | null): HTMLElement {
+export function snippet(value: string, language?: string | null, options: { viewInFiles?: boolean } = {}): HTMLElement {
   const box = document.createElement("div");
   box.className = "snippet";
   const toolbar = document.createElement("div");
@@ -41,7 +41,12 @@ export function snippet(value: string, language?: string | null): HTMLElement {
     describe(wrap, enabled ? "Disable word wrap" : "Enable word wrap");
   };
 
-  toolbar.append(name, wrap, copyButton(value, "Copy code"));
+  toolbar.append(name);
+  if (options.viewInFiles && value) {
+    const file = { name: language ? "Code (" + language + ")" : "Code block", text: value };
+    toolbar.append(action("View code in Files", "M8 3H3v5m9-5h5v5M3 12v5h5m9-5v5h-5", openFileButton(file)));
+  }
+  toolbar.append(wrap, copyButton(value, "Copy code"));
   box.append(toolbar, pre);
   return box;
 }

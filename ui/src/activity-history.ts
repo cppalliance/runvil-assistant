@@ -1,5 +1,5 @@
 import { copyButton } from "./clipboard";
-import { openFileButton } from "./file-viewer";
+import { openFileButton } from "./file-snapshot";
 import type { TurnSource } from "./conversation-copy";
 import { renderMarkdown } from "./markdown";
 import type { TurnEvent } from "./protocol";

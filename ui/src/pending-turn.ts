@@ -65,7 +65,7 @@ export function showReply(pending: Pending, event: Reply, active: Chat | undefin
   const { chat, view } = pending;
   chat.lastOutcome = event.partial ? "Incomplete" : "Completed";
   chat.usage = reportedUsage(pending.model, event);
-  renderMarkdown(view.answer, event.text, { links: true });
+  renderMarkdown(view.answer, event.text, { links: true, codeViews: !event.partial });
   view.finish(event.text);
   view.row.append(answerActions(event.text, turnMarkdown(view.row)));
   view.activity.end(

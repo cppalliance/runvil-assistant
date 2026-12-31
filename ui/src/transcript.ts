@@ -1,5 +1,5 @@
 import { activity } from "./activity";
-import { openFileButton } from "./file-viewer";
+import { openFileButton } from "./file-snapshot";
 import type { Instructions } from "./protocol";
 import { fileChip } from "./attachment";
 import type { Outgoing } from "./follow-ups";

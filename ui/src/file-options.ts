@@ -4,9 +4,9 @@ import { renderMarkdown } from "./markdown";
 import { menuNavigation } from "./menus";
 import { fileScroll } from "./file-scroll";
 import type { FileTab } from "./file-tabs";
+import type { Snapshot } from "./file-snapshot";
 import type { Instructions } from "./protocol";
 
-export type Snapshot = { name: string; text: string };
 export type FileSharing = {
   canShare: () => boolean;
   share: (instructions: Instructions) => void;

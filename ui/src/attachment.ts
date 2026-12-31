@@ -1,5 +1,5 @@
 import type { Attachment } from "./protocol";
-import { openFileButton } from "./file-viewer";
+import { openFileButton } from "./file-snapshot";
 
 // Only the attachment payload crosses the loopback socket. Image names stay local.
 export type Picked = { name: string; size: number; payload: Attachment; pasted?: boolean };

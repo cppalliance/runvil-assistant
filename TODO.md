@@ -1,21 +1,23 @@
 # Working memory
 
-## Active: read completed answer code in Files
+## Active: complete the scheduled VibeLight review
 
-A user opens a completed answer's code block in Files, reads it with Find and wrap, copies it or reopens its tab, then returns to the unchanged draft.
+Review all eleven generated crate outlines from the caller's perspective, verify suspected defects against source and consumers, then compare responsibilities across the workspace.
 
-Acceptance: use the exact parsed code text and existing snapshot reader; distinguish same-language blocks by identity without inventing paths. Completed answers opt in; partial replies, progress and rich file previews do not. Preserve draft/caret, Find, Copy, wrapping, tab reopening and replay. No new privileges, dispatch or file reads from snapshot names.
+Acceptance: every outline receives separate caller and maintenance passes, all questions are resolved or explicitly left open, and only verified improvements enter the compact cleanup plan. Keep generated material local and Rust source unchanged until review finishes. Then deliver earned corrections and resume the ranked user outcomes.
 
 ## Parallel assignments
 
-- UI attention, worktree 1: tool-output reader delivered. Next expose completed-answer code blocks in the same Files reader. Extract the existing snapshot button/map/type owner to avoid a Markdown/viewer cycle; update its actual callers. Own the approved snapshot/viewer/options/tabs/scroll, attachment/transcript/activity-history, snippet/Markdown/pending-turn paths and dedicated code-reader tests. No app wiring or new privileges.
+- UI attention, worktree 1: code-reader delivered. Input review complete; reviewing MCP next. No implementation edits during the checkpoint.
 - UI composer, worktree 2: individual excerpt removal delivered. Reviewing assistant-chat in the prescribed read-only VibeLight checkpoint; then resume independent UI work. No shared implementation ownership during review.
-- Agent/inference, worktree 3: Pause queue is integrated and verified. Reviewing assistant-inference in VibeLight. Usage provenance is blocked in GAPS; no usage implementation remains.
+- Agent/inference, worktree 3: Pause queue delivered. Inference and journal reviews complete; reviewing plugins next. Usage provenance is blocked in GAPS; no usage implementation remains.
 - Coordinator: review, integration, tracking and delivery. Serialize native windows, keep exclusive path ownership and preserve in-flight edits during fast-forward sync. Three workers remain active.
 
 ## Verified state and next action
 
-Goal and 30-minute instruction refresh remain active. Delivered feature balance: eighteen UI, seven agent-loop. Keep all three workers active across handoffs; reported readiness should lead to useful assigned prep/review or waiting for the next assignment, without ending the worker turn. VibeLight generation succeeded; all eleven indexed crates are in scope, with no exclusions. Two-stage independent reviews are active; preserve the Rust snapshot until the review completes. Code-reader passed eight native cases and awaits combined integration. Verified pushes to existing origin/master are authorized for this run. No Actions runs were visible at latest exact-SHA checks; local checks are not released builds.
+Goal and 30-minute instruction refresh remain active. Delivered feature balance: nineteen UI, seven agent-loop. Keep all three workers active across handoffs; reported readiness should lead to useful assigned prep/review or waiting for the next assignment, without ending the worker turn. VibeLight generation succeeded; all eleven indexed crates are in scope, with no exclusions. Two-stage independent reviews are active; preserve the Rust snapshot until the review completes. Verified pushes to existing origin/master are authorized for this run. No Actions runs were visible at latest exact-SHA checks; local checks are not released builds.
+
+Completed-answer code viewing passes integrated full Rust/UI checks, all 208 UI units and eight native scenarios. Exact parsed code opens in the existing Files snapshot reader with distinct same-language tabs, Find, wrap, Copy, full view and reopening. Draft/caret and replay survive; partial replies, progress and rich file previews stay inert. Snapshot labels never become paths. Extracted snapshot ownership avoids a Markdown/viewer cycle; screenshots reviewed.
 
 Pause queue passes integrated full Rust/UI checks, all 205 UI units and three native scenarios. Waiting messages stay unsent through current completion until explicit Resume; newer draft/caret and exact order survive. Held Enter cannot change Pause into Resume. Approval, reconnect, denial and failed Resume remain conservative without Stop or implicit Decide. The frozen worker's configured local Allow/Deny passed and is reused; screenshot reviewed. Existing queue restart limits remain unchanged.
 
@@ -35,8 +37,8 @@ Earlier Archive, chat names/pins, image ordering, Files reading positions, Stop 
 
 ## Ranked next opportunities
 
-1. Deliver completed-answer code viewing after combined verification.
-2. Finish the VibeLight review and resolve verified findings.
+1. Finish the VibeLight review and resolve verified findings.
+2. Update the user guide for Pause queue and completed-code reading after the review snapshot is closed, then choose the next independent UI outcome from observed workflows.
 3. Consider queue recovery only with sound consumption/steering semantics. Current queues are not durable.
 4. Keep documented public API gaps blocked: token-report provenance, journal fork, compacted-history resume, plural MCP readiness, model image capability and project status/diff. Missing token fields become zero before the public API; do not parse raw provider bodies or present those values as reported. Never duplicate Runvil internals.
 

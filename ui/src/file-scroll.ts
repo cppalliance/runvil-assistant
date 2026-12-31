@@ -1,4 +1,4 @@
-import type { Snapshot } from "./file-options";
+import type { Snapshot } from "./file-snapshot";
 import type { FileTab } from "./file-tabs";
 
 type Offset = { left: number; top: number };

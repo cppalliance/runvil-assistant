@@ -3,7 +3,7 @@ import { beforeEach, test } from "node:test";
 import { loadSource } from "./load-source.mjs";
 import { Node } from "./plain-activity.mjs";
 
-const { activityHistory } = await loadSource("activity-history.ts", { "./file-viewer": "./tool-output-view.mjs" });
+const { activityHistory } = await loadSource("activity-history.ts", { "./file-snapshot": "./tool-output-view.mjs" });
 class Element extends Node {
   attributes = new Map(); classList = { toggle() {} };
   setAttribute(name, value) { this.attributes.set(name, value); }

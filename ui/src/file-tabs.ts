@@ -1,4 +1,4 @@
-import type { Snapshot } from "./file-options";
+import type { Snapshot } from "./file-snapshot";
 import { fileTabMenu } from "./file-tab-menu";
 export type FileTab = { kind: "project"; project: string; path: string }
   | { kind: "snapshot"; file: Snapshot; owner: HTMLButtonElement };
