@@ -1,18 +1,28 @@
 // Run explicitly against the user's configured provider; never part of fixture CI.
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { test } from "node:test";
+import { before, test } from "node:test";
 import { liveSession } from "./desktop.mjs";
+import { discoverLiveModel, parseLiveArgs, readPrompt } from "./live-model.mjs";
 import { waitForTurn } from "./live-progress.mjs";
 
-const [model, ...extra] = process.argv.slice(2);
-const select = extra.length === 1 && extra[0] === "--select";
-if (!model?.includes("/") || (extra.length && !select) || process.env.CI) {
-  throw Error("Run locally with npm run test:live --prefix ui -- <exact-model> [--select]");
+const config = parseLiveArgs(
+  process.argv.slice(2),
+  "Run locally with npm run test:live --prefix ui -- [<exact-model>] [--select]",
+);
+let model = config.model;
+const select = config.select;
+
+if (!model) {
+  before(async t => {
+    const { launch } = await liveSession(t);
+    model = await discoverLiveModel(launch);
+  });
 }
 
 for (const approved of [true, false]) {
-  test((approved ? "Allow once" : "Deny") + " with " + model, { timeout: 700000 }, async t => {
+  test((approved ? "Allow once" : "Deny") + (config.model ? " with " + config.model : ""), { timeout: 700000 }, async t => {
+    assert.ok(model, "Expected a resolved live model");
     const { launch } = await liveSession(t);
     const desktop = await launch();
     const { page } = desktop;
@@ -41,8 +51,8 @@ for (const approved of [true, false]) {
     await page.locator("#source").setInputFiles({ name: "sample.txt", mimeType: "text/plain",
       buffer: Buffer.from(secret + "\n" + "Sample row\n".repeat(7000)) });
     await page.locator("#selected").getByText("On request", { exact: true }).waitFor();
-    const prompt = 'Call Read exactly once with {"path":"/sample.txt","offset":1,"limit":1}. '
-      + "Return the first line if successful. If access is denied, reply DENIED. Do not retry or use another tool.";
+    const prompt = readPrompt(model, { path: "/sample.txt", offset: 1, limit: 1 },
+      "Return the first line if successful. If access is denied, reply DENIED. Do not retry or use another tool.");
     assert.ok(!prompt.includes(secret));
     await page.locator("#prompt").fill(prompt);
     await page.locator("#send").click();

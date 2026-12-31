@@ -1,5 +1,6 @@
-// Run directly after verifying the local BF16 selector. For example,
-// node ui/test/live-queue.mjs unsloth/unsloth/gemma-4-26B-A4B-it-GGUF --select
+// Run directly with auto-discovery (best available Unsloth model, or CheapSeek
+// fallback), or pass an explicit selector:
+// node ui/test/live-queue.mjs [<exact-model> --select]
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -7,27 +8,23 @@ import { join, toNamespacedPath } from "node:path";
 import { test } from "node:test";
 import { isDeepStrictEqual as same } from "node:util";
 import { liveSession, savedState } from "./desktop.mjs";
+import { discoverLiveModel, parseLiveArgs, readPrompt } from "./live-model.mjs";
 import { waitForTurn } from "./live-progress.mjs";
 
-const [model, ...args] = process.argv.slice(2);
-if (process.platform !== "win32" || process.env.CI || !model?.includes("/")
-  || !same(args, ["--select"])) {
-  throw Error("Run locally with node ui/test/live-queue.mjs <exact-model> --select");
-}
+const usage = "Run locally with node ui/test/live-queue.mjs [<exact-model> --select]";
+if (process.platform !== "win32") throw Error(usage);
+const config = parseLiveArgs(process.argv.slice(2), usage, { requireSelect: true });
 const names = ["note.txt", "private.txt"];
 const ranges = names.map(name => ({ path: "/project/" + name, offset: 1, limit: 1 }));
-const prompts = ranges.map(range => "Call Read exactly once with " + JSON.stringify(range)
-  + ". Return just that line without the line number. If access is declined, reply only DENIED."
-  + " Do not retry or use another tool.");
 const blank = "\u0085";
 const tail = "This row should stay paused.";
 const draft = "  Keep this draft here.\nDo not submit it.  ";
 
-async function intercept(page, project, secrets, item) {
+async function intercept(page, project, secrets, item, model, prompts) {
   const keys = [], events = [[], []], decisions = [];
   const saved = Promise.withResolvers(), fault = Promise.withResolvers();
   const input = (key, i) => ({ ...key, project: project.id, model, prompt: prompts[i],
-    effort: null, files: [], quotes: [], mcp: null, instructions: null });
+    effort: null, plugins: null, files: [], quotes: [], mcp: null, instructions: null });
   const validDrafts = drafts => same(drafts?.items, keys.length ? [] : [item])
     && drafts.selected === (keys.length ? null : 0);
   let blankSeen = false, typed = false;
@@ -76,8 +73,8 @@ async function intercept(page, project, secrets, item) {
           }
           const id = m.queue?.[queued.length]?.id;
           if (!typed || !id || id === queued[0]?.id || m.text !== ""
-            || !same(m.queue, [...queued, { id, text }])) return block("Unexpected queue");
-          queued.push({id, text});
+            || !same(m.queue, [...queued, { id, text, plugins: null }])) return block("Unexpected queue");
+          queued.push({ id, text, plugins: null });
           typed = false;
         } else if (!gen && queued.length === 2 && m.text === draft && m.queue === null) {
           // Fence the two edits on the same connection with an unregistered project.
@@ -158,18 +155,21 @@ async function intercept(page, project, secrets, item) {
   };
 }
 
-test("reload after a queued submission recovers the pending tail on " + model, { timeout: 1_400_000 }, async t => {
+test("reload after a queued submission recovers the pending tail" + (config.model ? " on " + config.model : ""), { timeout: 1_400_000 }, async t => {
+  const model = config.model ?? await discoverLiveModel((await liveSession(t)).launch);
+  const prompts = ranges.map(range => readPrompt(model, range,
+    "Return just that line without the line number. If access is declined, reply only DENIED. Do not retry or use another tool."));
   const { profile, launch } = await liveSession(t);
   const project = { id: "demo", name: "Runvil", path: toNamespacedPath(join(profile, "Runvil")) };
   const secrets = names.map(() => "RIVER-" + randomBytes(6).toString("hex"));
   await mkdir(project.path);
   for (const [i, name] of names.entries()) await writeFile(join(project.path, name), secrets[i]);
   await mkdir(join(profile, "state"));
-  const item = { id: randomUUID(), project: project.id, text: prompts[0], title: "Review check", model, effort: null, pinned: false };
+  const item = { id: randomUUID(), project: project.id, text: prompts[0], title: "Review check", model, effort: null, plugins: null, pinned: false };
   const path = join(profile, "state", "drafts.json");
   await writeFile(path, JSON.stringify(savedState({ projects: [project], items: [item], selected: 0 })));
   const { page, close } = await launch();
-  const gate = await intercept(page, project, secrets, item);
+  const gate = await intercept(page, project, secrets, item, model, prompts);
   await page.setViewportSize({ width: 1121, height: 758 });
   await gate.guard(page.reload());
   await gate.guard(page.getByRole("button", { name: item.title, exact: true }).click());
@@ -214,7 +214,7 @@ test("reload after a queued submission recovers the pending tail on " + model, {
       await gate.saved();
     }
     await gate.guard(page.reload());
-    await check(i, 1);
+    await check(i);
     await queue.getByText("Queue paused", { exact: true }).waitFor();
     assert.deepEqual(await queue.locator("li > span").allTextContents(), [prompts[1], tail].slice(i));
     assert.ok(await resume.isDisabled());

@@ -1003,16 +1003,19 @@ the integrated desktop: an ordinary call and a denial or recovery. Run them
 with `ASSISTANT_TEST_HIDDEN=1` and the configured selector below. Keep the
 feature uncommitted if the model is unavailable or required verification fails.
 
-For these checks or manual troubleshooting, give the exact selector configured
-in Runvil. Use `--select` to choose it in the disposable desktop profile
-without changing the global default.
+For these checks or manual troubleshooting, run without a selector to choose
+the best available Unsloth model automatically (preferring a loaded model with
+a reported context window, then the largest chat model, and falling back to
+`cheapseek/cheapseek` when configured and Unsloth is unavailable). You can also
+pass an exact Runvil selector explicitly; use `--select` to choose it in the
+disposable desktop profile without changing the global default.
 
 ```powershell
-npm run test:live --prefix ui -- unsloth/unsloth/gemma-4-26B-A4B-it-GGUF --select
+npm run test:live --prefix ui
 ```
 
 For two turns covering queue recovery, use
-`node ui/test/live-queue.mjs unsloth/unsloth/gemma-4-26B-A4B-it-GGUF --select`.
+`node ui/test/live-queue.mjs` (or pass `<selector> --select`).
 This reloads during each approval and checks that the unsent draft
 and remaining queue stay out of the submitted prompt.
 
