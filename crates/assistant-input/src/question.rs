@@ -1,13 +1,12 @@
 //! A user message and the files the user explicitly chose to include.
 
-use std::collections::HashSet;
-
 use assistant_project::{Project, image_mime};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use runvil_context::SharedItem;
 use runvil_types::{BlockContent, ImageSource, MessageBlock, MessageRole};
 
 use crate::Snapshot;
+use crate::snapshot::{MAX_FILES, TOO_MANY_FILES};
 
 const IMAGE_LIMIT: usize = 4 * 1024 * 1024;
 const INVALID_IMAGE: &str = "Choose a readable PNG or JPEG image.";
@@ -45,7 +44,7 @@ pub struct Question {
     mcp_server: Option<String>,
     plugins: Option<Vec<String>>,
     files: Vec<(String, String)>,
-    on_request: HashSet<String>,
+    on_request: Vec<bool>,
     images: Vec<String>,
 }
 
@@ -59,9 +58,12 @@ pub struct Prepared {
     pub snapshot: Snapshot,
     /// Optional read-only project root scoped to this turn.
     pub project: Option<Project>,
-    /// Optional MCP server selected for discovery on this turn.
+    /// Optional MCP server selected for discovery on this turn, passed through
+    /// verbatim without validating against configured servers.
     pub mcp_server: Option<String>,
-    /// Optional explicit plugin selection (`None` selects all installed plugins).
+    /// Optional explicit plugin selection (`None` selects all installed
+    /// plugins), passed through verbatim without validating against installed
+    /// plugin names.
     pub plugins: Option<Vec<String>>,
 }
 
@@ -77,9 +79,15 @@ impl Question {
             mcp_server: None,
             plugins: None,
             files: Vec::new(),
-            on_request: HashSet::new(),
+            on_request: Vec::new(),
             images: Vec::new(),
         }
+    }
+
+    fn push_file(mut self, name: String, contents: String, on_request: bool) -> Self {
+        self.files.push((name, contents));
+        self.on_request.push(on_request);
+        self
     }
 
     /// Scope requests for project files to the folder selected in the desktop.
@@ -120,18 +128,16 @@ impl Question {
 
     /// Include a named text file in both the prompt and the tool workspace.
     #[must_use]
-    pub fn with_file(mut self, name: String, contents: String) -> Self {
-        self.files.push((name, contents));
-        self
+    pub fn with_file(self, name: String, contents: String) -> Self {
+        self.push_file(name, contents, false)
     }
 
     /// Provide a private copy for approved tools. Initially the model
     /// receives only its name, virtual path and size. Approving a read,
     /// search request can send parts of this file to the model.
     #[must_use]
-    pub fn with_tool_file(mut self, name: String, contents: String) -> Self {
-        self.on_request.insert(name.clone());
-        self.with_file(name, contents)
+    pub fn with_tool_file(self, name: String, contents: String) -> Self {
+        self.push_file(name, contents, true)
     }
 
     /// Include a selected passage as context for the model only.
@@ -141,7 +147,13 @@ impl Question {
         self
     }
 
-    /// Include an inline PNG or JPEG for the model only. No shell copy.
+    /// Include an inline PNG or JPEG for the model only, with no tool
+    /// workspace copy.
+    ///
+    /// Expects a base64 data URL prefixed with `data:image/png;base64,` or
+    /// `data:image/jpeg;base64,` whose decoded bytes match that signature and
+    /// include payload beyond the header. Images share the combined 8-attachment
+    /// limit with files and may total up to 4 MiB decoded across the turn.
     #[must_use]
     pub fn with_image(mut self, data: String) -> Self {
         self.images.push(data);
@@ -154,17 +166,12 @@ impl Question {
     /// Rejects empty or oversized messages, invalid paths, unsupported images, and
     /// conflicting or oversized file attachments.
     pub fn prepare(self) -> Result<Prepared, &'static str> {
-        if self.text.trim().is_empty() {
-            return Err("Enter a message first.");
-        }
-        if self.text.len() > 64 * 1024 {
-            return Err("Shorten your message to 64 KB or less.");
-        }
+        crate::validate_text(&self.text)?;
         if self.quotes.len() > 8 || self.quotes.iter().map(String::len).sum::<usize>() > 64 * 1024 {
             return Err("Choose up to 8 passages totaling 64 KB or less.");
         }
-        if self.files.len() + self.images.len() > 8 {
-            return Err("Choose up to 8 files.");
+        if self.files.len() + self.images.len() > MAX_FILES {
+            return Err(TOO_MANY_FILES);
         }
         let instructions = if let Some((path, text)) = self.instructions {
             if self.project.is_none()
@@ -196,8 +203,13 @@ impl Question {
             )));
         }
         let mut remaining = 64_usize * 1024;
-        for (name, contents) in snapshot.files() {
-            if self.on_request.contains(name) {
+        for ((name, contents), on_request) in snapshot.files().zip(self.on_request) {
+            if self.project.is_some() && Project::conflicts_with_mount(name) {
+                return Err(
+                    "Rename the attachment named project before using a project workspace.",
+                );
+            }
+            if on_request {
                 blocks.push(MessageBlock::text(format!(
                     "\n\nAttached file: {name} ({} bytes)\nAvailable this turn at /{name}. Plugins may request permission.",
                     contents.len()
@@ -333,10 +345,46 @@ mod tests {
             "https://example.com/file.png",
             "file:///private.png",
             "data:image/png;base64,/9j/4A==",
+            "data:image/jpeg;base64,/9j/",
             "data:image/jpeg;base64,***",
             "data:image/svg+xml;base64,/9j/4A==",
         ] {
             assert_eq!(image_size(invalid, IMAGE_LIMIT), Err(INVALID_IMAGE));
+        }
+    }
+
+    #[test]
+    fn project_mount_collision_is_rejected_only_with_a_project() {
+        let project = || Project::new("unused".into());
+        for name in ["project", "Project"] {
+            assert!(
+                Question::new("Check".into())
+                    .with_file(name.into(), "note".into())
+                    .prepare()
+                    .is_ok()
+            );
+            assert!(
+                Question::new("Check".into())
+                    .with_tool_file(name.into(), "note".into())
+                    .prepare()
+                    .is_ok()
+            );
+            assert_eq!(
+                Question::new("Check".into())
+                    .with_project(project())
+                    .with_file(name.into(), "note".into())
+                    .prepare()
+                    .err(),
+                Some("Rename the attachment named project before using a project workspace.")
+            );
+            assert_eq!(
+                Question::new("Check".into())
+                    .with_project(project())
+                    .with_tool_file(name.into(), "note".into())
+                    .prepare()
+                    .err(),
+                Some("Rename the attachment named project before using a project workspace.")
+            );
         }
     }
 

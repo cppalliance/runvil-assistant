@@ -1,7 +1,7 @@
 //! One folder chosen in the desktop. The UI and approved tools each open
 //! a grant scoped to the requested operation.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use runvil_host::vfs::{Op, Policy, RealBackend, Verdict, VfsPath, VfsRef, Writability};
@@ -49,11 +49,18 @@ impl Project {
     }
 
     /// Whether a folder name can identify the project in a tool approval.
-    /// Natural right-to-left text is allowed. Control characters and
-    /// explicit direction overrides can hide or reorder the approval.
+    /// Empty and whitespace-only names are rejected. Natural right-to-left
+    /// text is allowed. Control characters and explicit direction overrides
+    /// can hide or reorder the approval.
     #[must_use]
     pub fn supports_label(name: &str) -> bool {
         !name.trim().is_empty() && crate::is_visible(name)
+    }
+
+    /// Whether an attachment name collides with the `/project` mount point.
+    #[must_use]
+    pub fn conflicts_with_mount(name: &str) -> bool {
+        name.eq_ignore_ascii_case("project")
     }
 
     /// Open a read-only search grant for `/project` layered over temporary
@@ -62,8 +69,7 @@ impl Project {
     /// # Errors
     /// Returns an error if the project root is unavailable or non-canonical.
     pub fn open_with_temporary(&self, temporary: VfsRef) -> Result<VfsRef, &'static str> {
-        self.grant(Scope::Search("/project".into()))
-            .with_temporary(temporary)
+        self.grant(Scope::Search).with_temporary(temporary)
     }
 
     /// Open a read-only directory listing grant confined to `path`.
@@ -90,10 +96,11 @@ pub(super) struct Grant {
 pub(super) enum Scope {
     File(String),
     Listing(String),
-    Search(String),
+    Search,
 }
 
 /// Whether `path` is `/project` or a valid virtual descendant under it.
+/// This is a purely syntactic check and does not inspect the filesystem.
 #[must_use]
 pub fn directory(path: &str) -> bool {
     path == "/project" || document(path)
@@ -115,11 +122,73 @@ pub(super) fn document(path: &str) -> bool {
     })
 }
 
+fn is_reparse_or_symlink(meta: &std::fs::Metadata) -> bool {
+    if meta.file_type().is_symlink() {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+        if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return true;
+        }
+    }
+    false
+}
+
+fn is_canonical_dir(path: &Path) -> bool {
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return false;
+    };
+    !is_reparse_or_symlink(&meta)
+        && meta.is_dir()
+        && path.canonicalize().is_ok_and(|canonical| canonical == path)
+}
+
+fn is_canonical_descendant(root: &Path, path: &str) -> bool {
+    let Ok(root_meta) = std::fs::symlink_metadata(root) else {
+        return false;
+    };
+    if is_reparse_or_symlink(&root_meta) || !root_meta.is_dir() {
+        return false;
+    }
+    let mut existing = root.to_path_buf();
+    if let Some(relative) = path.strip_prefix("/project/") {
+        for part in relative.split('/') {
+            existing.push(part);
+            match std::fs::symlink_metadata(&existing) {
+                Ok(meta) => {
+                    if is_reparse_or_symlink(&meta) {
+                        return false;
+                    }
+                }
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                    existing.pop();
+                    break;
+                }
+                Err(_) => return false,
+            }
+        }
+    } else if path != "/project" {
+        return false;
+    }
+    existing
+        .canonicalize()
+        .is_ok_and(|canonical| canonical == existing)
+}
+
 impl Grant {
     // Reject an alias for a different file or subtree before opening it.
     fn canonical_target(&self, path: &str) -> Result<PathBuf, &'static str> {
         let mut target = self.root.clone();
-        target.extend(path.split('/').skip(2));
+        for part in path.split('/').skip(2) {
+            target.push(part);
+            let meta = std::fs::symlink_metadata(&target).map_err(|_| UNAVAILABLE)?;
+            if is_reparse_or_symlink(&meta) {
+                return Err(UNAVAILABLE);
+            }
+        }
         if target.canonicalize().map_err(|_| UNAVAILABLE)? != target {
             return Err(UNAVAILABLE);
         }
@@ -137,13 +206,15 @@ impl Grant {
     fn open_with(self, temporary: Option<VfsRef>) -> Result<VfsRef, &'static str> {
         let missing = "The project folder is unavailable. Reopen it and try again.";
         let path = match &self.scope {
-            Scope::File(path) if document(path) => path,
-            Scope::Listing(path) | Scope::Search(path) if directory(path) => path,
+            Scope::File(path) if document(path) => path.as_str(),
+            Scope::Listing(path) if directory(path) => path.as_str(),
+            Scope::Search => "/project",
             _ => return Err(UNAVAILABLE),
         };
-        if !self.root.is_dir() || !self.root.canonicalize().is_ok_and(|path| path == self.root) {
+        if !is_canonical_dir(&self.root) {
             return Err(missing);
         }
+        let project_root = self.root.clone();
         let (mount, root) = if path == "/project" {
             ("/project", self.root)
         } else {
@@ -153,9 +224,8 @@ impl Grant {
                 .map_err(|_| UNAVAILABLE)?
                 .file_type();
             match &self.scope {
-                Scope::File(_) | Scope::Search(_) if kind.is_file() => ("/project", self.root),
-                // Confine directory searches to their approved physical root.
-                Scope::Listing(_) | Scope::Search(_) if kind.is_dir() => (path.as_str(), target),
+                Scope::File(_) if kind.is_file() => ("/project", self.root),
+                Scope::Listing(_) if kind.is_dir() => (path, target),
                 _ => return Err(UNAVAILABLE),
             }
         };
@@ -176,6 +246,7 @@ impl Grant {
         let builder = builder.mount(mount, backend);
         Ok(builder
             .policy(ResourceScope {
+                root: project_root,
                 project: self.scope,
                 temporary: has_temporary,
             })
@@ -185,35 +256,16 @@ impl Grant {
 
 // Project access and temporary files are host resources, independent of tools.
 struct ResourceScope {
+    root: PathBuf,
     project: Scope,
     temporary: bool,
 }
+
 impl Policy for ResourceScope {
     fn check(&self, op: Op, path: &VfsPath) -> Verdict {
-        if self.temporary && path.as_str() != "/project" && !path.as_str().starts_with("/project/")
-        {
-            Verdict::Allow
-        } else {
-            self.project.check(op, path)
-        }
-    }
-}
-
-impl Policy for Scope {
-    fn check(&self, op: Op, path: &VfsPath) -> Verdict {
         let path = path.as_str();
-        let allowed = match self {
-            Self::File(file) => matches!(op, Op::Stat | Op::Read) && path == file,
-            Self::Listing(root) | Self::Search(root) => {
-                let read = matches!(self, Self::Search(_));
-                (matches!(op, Op::Stat | Op::List) || (read && matches!(op, Op::Read)))
-                    && directory(path)
-                    && (path == root
-                        || path
-                            .strip_prefix(root.as_str())
-                            .is_some_and(|rest| rest.starts_with('/')))
-            }
-        };
+        let allowed = (self.temporary && path != "/project" && !path.starts_with("/project/"))
+            || (self.project.allows(op, path) && is_canonical_descendant(&self.root, path));
         if allowed {
             Verdict::Allow
         } else {
@@ -222,10 +274,177 @@ impl Policy for Scope {
     }
 }
 
+impl Scope {
+    fn allows(&self, op: Op, path: &str) -> bool {
+        match self {
+            Self::File(file) => matches!(op, Op::Stat | Op::Read) && path == file,
+            Self::Listing(root) => {
+                matches!(op, Op::Stat | Op::List)
+                    && directory(path)
+                    && (path == root
+                        || path
+                            .strip_prefix(root.as_str())
+                            .is_some_and(|rest| rest.starts_with('/')))
+            }
+            Self::Search => matches!(op, Op::Stat | Op::List | Op::Read) && directory(path),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use runvil_host::vfs::Origin;
+    use runvil_host::vfs::{MemoryBackend, Origin, VfsError};
+
+    #[test]
+    fn supports_label_rejects_empty_whitespace_and_invisible_controls() {
+        for valid in ["workspace", "my project", "مشروع", "אבג"] {
+            assert!(Project::supports_label(valid), "{valid:?}");
+        }
+        for invalid in ["", " ", "   \t\r\n", "a\0b", "a\nb", "a\u{202e}b"] {
+            assert!(!Project::supports_label(invalid), "{invalid:?}");
+        }
+    }
+
+    #[test]
+    fn conflicts_with_mount_matches_project_case_insensitively() {
+        for colliding in ["project", "Project", "PROJECT"] {
+            assert!(Project::conflicts_with_mount(colliding), "{colliding}");
+        }
+        for allowed in ["", "projects", "my-project", "project.txt"] {
+            assert!(!Project::conflicts_with_mount(allowed), "{allowed}");
+        }
+    }
+
+    #[test]
+    fn open_with_temporary_isolates_temporary_writes_from_readonly_project() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        std::fs::create_dir(root.join(".git")).unwrap();
+        std::fs::write(root.join(".git/config"), b"secret").unwrap();
+        std::fs::write(root.join("one"), b"project").unwrap();
+        let project = Project::new(root.clone());
+        let temporary = VfsRef::new(MemoryBackend::new());
+        let files = project.open_with_temporary(temporary).unwrap();
+        let access = files.acquire(Origin::new("Read")).unwrap();
+
+        access.write("/note.txt", b"draft").unwrap();
+        assert_eq!(access.read("/note.txt").unwrap(), b"draft");
+        assert_eq!(access.read("/project/one").unwrap(), b"project");
+        assert!(
+            access
+                .list("/project")
+                .unwrap()
+                .iter()
+                .any(|entry| entry.name == "one")
+        );
+        assert!(access.write("/project/one", b"changed").is_err());
+        assert_eq!(std::fs::read(root.join("one")).unwrap(), b"project");
+        assert!(access.read("/project/.git").is_err());
+        assert!(access.list("/project/.git").is_err());
+        assert!(access.read("/project/.git/config").is_err());
+    }
+
+    #[cfg(any(unix, windows))]
+    fn assert_alias_denied(access: &runvil_host::vfs::Access, path: &str) {
+        assert!(
+            matches!(access.stat(path), Err(VfsError::PermissionDenied { .. })),
+            "stat should deny {path}"
+        );
+        assert!(
+            matches!(access.list(path), Err(VfsError::PermissionDenied { .. })),
+            "list should deny {path}"
+        );
+        assert!(
+            matches!(access.read(path), Err(VfsError::PermissionDenied { .. })),
+            "read should deny {path}"
+        );
+    }
+
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn open_with_temporary_and_listing_deny_in_root_aliases_and_preserve_not_found() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        std::fs::create_dir(root.join(".git")).unwrap();
+        std::fs::write(root.join(".git/config"), b"git-secret").unwrap();
+        std::fs::create_dir(root.join("sibling")).unwrap();
+        std::fs::write(root.join("sibling/secret.txt"), b"sibling-secret").unwrap();
+        std::fs::write(root.join("direct.txt"), b"direct-secret").unwrap();
+
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(root.join(".git"), root.join("git_alias")).unwrap();
+            std::os::unix::fs::symlink(root.join("sibling"), root.join("dir_alias")).unwrap();
+            std::os::unix::fs::symlink(root.join("direct.txt"), root.join("file_alias")).unwrap();
+        }
+        #[cfg(windows)]
+        {
+            for (alias, target) in [("git_alias", ".git"), ("dir_alias", "sibling")] {
+                let status = std::process::Command::new("cmd.exe")
+                    .current_dir(dir.path())
+                    .args(["/d", "/c", "mklink", "/J", alias, target])
+                    .output()
+                    .unwrap()
+                    .status;
+                assert!(status.success(), "mklink /J {alias} -> {target}");
+            }
+        }
+
+        let alias_paths = [
+            "/project/git_alias",
+            "/project/git_alias/config",
+            "/project/git_alias/missing",
+            "/project/dir_alias",
+            "/project/dir_alias/secret.txt",
+            "/project/dir_alias/missing",
+            #[cfg(unix)]
+            "/project/file_alias",
+        ];
+
+        let project = Project::new(root);
+        let search = project
+            .open_with_temporary(VfsRef::new(MemoryBackend::new()))
+            .unwrap();
+        let search_access = search.acquire(Origin::new("Search")).unwrap();
+        assert!(search_access.stat("/project").is_ok());
+        assert!(search_access.list("/project").is_ok());
+        assert_eq!(
+            search_access.read("/project/sibling/secret.txt").unwrap(),
+            b"sibling-secret"
+        );
+        assert_eq!(
+            search_access.read("/project/direct.txt").unwrap(),
+            b"direct-secret"
+        );
+        for path in alias_paths {
+            assert_alias_denied(&search_access, path);
+        }
+        for result in [
+            search_access.read("/project/missing").map(|_| ()),
+            search_access.stat("/project/missing").map(|_| ()),
+            search_access.read("/project/sibling/missing").map(|_| ()),
+        ] {
+            assert!(matches!(result, Err(VfsError::NotFound { .. })));
+        }
+
+        let listing = project.open_listing("/project").unwrap();
+        let list_access = listing.acquire(Origin::new("ListDir")).unwrap();
+        assert!(list_access.stat("/project").is_ok());
+        assert!(list_access.list("/project").is_ok());
+        assert!(list_access.list("/project/sibling").is_ok());
+        for path in alias_paths {
+            assert_alias_denied(&list_access, path);
+        }
+        assert!(matches!(
+            list_access.stat("/project/missing"),
+            Err(VfsError::NotFound { .. })
+        ));
+        assert!(matches!(
+            list_access.list("/project/missing"),
+            Err(VfsError::NotFound { .. })
+        ));
+    }
 
     #[test]
     fn listing_is_limited_to_names_in_one_subtree() {

@@ -70,6 +70,9 @@ impl Project {
     /// 4 MiB. Reads are bounded and never return an over-limit partial preview.
     /// This operation changes no files; retrying a failed read is safe.
     pub async fn preview(&self, path: &str) -> Result<Preview, &'static str> {
+        if !project::document(path) {
+            return Err(UNAVAILABLE);
+        }
         let path = path.to_owned();
         let grant = self.grant(Scope::File(path.clone()));
         project::local(move || {
@@ -265,5 +268,55 @@ mod tests {
             project.preview("/project/picture.png").await,
             Err(TEXT_TOO_LARGE)
         );
+    }
+
+    #[tokio::test]
+    async fn preview_rejects_invalid_paths_before_acquiring_local_workers() {
+        use std::sync::{Arc, Condvar, Mutex};
+        use std::time::Duration;
+
+        struct Release(Arc<(Mutex<bool>, Condvar)>);
+        impl Drop for Release {
+            fn drop(&mut self) {
+                let (lock, condvar) = &*self.0;
+                *lock.lock().unwrap() = true;
+                condvar.notify_all();
+            }
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let project = Project::new(dir.path().canonicalize().unwrap());
+        let gate = Arc::new((Mutex::new(false), Condvar::new()));
+        let release = Release(Arc::clone(&gate));
+        let mut entered = Vec::new();
+        let mut workers = Vec::new();
+        for _ in 0..2 {
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            entered.push(rx);
+            let gate = Arc::clone(&gate);
+            workers.push(tokio::spawn(project::local(move || {
+                let _ = tx.send(());
+                let (lock, condvar) = &*gate;
+                let mut done = lock.lock().unwrap();
+                while !*done {
+                    done = condvar.wait(done).unwrap();
+                }
+                Ok(())
+            })));
+        }
+        for rx in entered {
+            rx.await.unwrap();
+        }
+        let result = tokio::time::timeout(
+            Duration::from_millis(500),
+            project.preview("/project/.git/config"),
+        )
+        .await
+        .expect("invalid preview path should fail before waiting on local workers");
+        assert_eq!(result, Err(UNAVAILABLE));
+        drop(release);
+        for worker in workers {
+            assert_eq!(worker.await.unwrap(), Ok(()));
+        }
     }
 }

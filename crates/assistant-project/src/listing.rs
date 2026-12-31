@@ -29,8 +29,7 @@ impl Project {
     /// # std::fs::create_dir(root.path().join("src"))?;
     /// # let project = assistant_project::Project::new(root.path().canonicalize()?);
     /// let entries = project.list_folder("/project").await?;
-    /// let src = entries.iter().find(|entry| entry.name == "src").unwrap();
-    /// assert!(src.directory);
+    /// assert!(entries.iter().any(|entry| entry.name == "src" && entry.directory));
     /// # Ok(())
     /// # }
     /// ```
@@ -42,7 +41,9 @@ impl Project {
         self.with_listing(path, children).await
     }
 
-    /// Read raw directory entries for `path` through a listing-only grant.
+    /// Read raw, unfiltered directory entries for `path` through a listing-only
+    /// grant without [`Self::list_folder`]'s 1,000-entry limit. Callers that
+    /// display or traverse results should filter them with [`visible_child`].
     ///
     /// # Errors
     /// Returns an error for invalid or unavailable folders or timeouts.
@@ -72,6 +73,10 @@ impl Project {
 }
 
 /// Whether a directory entry may be shown or traversed under `path`.
+///
+/// Only accepts `/project` or a canonical virtual folder under `/project`
+/// without a trailing slash; other paths such as `/` or `/project/` return
+/// `false`.
 #[must_use]
 pub fn visible_child(path: &str, entry: &Entry) -> bool {
     matches!(entry.stat.file_type, FileType::File | FileType::Directory)
@@ -196,6 +201,15 @@ mod tests {
             children("/project", entries).unwrap(),
             Vec::<FolderEntry>::new()
         );
+    }
+
+    #[test]
+    fn visible_child_only_accepts_canonical_project_folders() {
+        let entry = Entry::new("note.txt", Stat::new(FileType::File, 0));
+        assert!(visible_child("/project", &entry));
+        assert!(visible_child("/project/src", &entry));
+        assert!(!visible_child("/", &entry));
+        assert!(!visible_child("/project/", &entry));
     }
 
     #[test]

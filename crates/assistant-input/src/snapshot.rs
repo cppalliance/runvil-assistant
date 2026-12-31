@@ -4,6 +4,9 @@ use std::collections::HashSet;
 
 use assistant_project::is_visible;
 
+pub(crate) const MAX_FILES: usize = 8;
+pub(crate) const TOO_MANY_FILES: &str = "Choose up to 8 files.";
+
 /// A turn's initial files, in selection order. The contents have no link
 /// to the originals on disk.
 #[derive(Default)]
@@ -18,8 +21,8 @@ impl Snapshot {
     /// Rejects invalid or ambiguous names, binary data and selections
     /// larger than eight files or 1 MiB combined.
     pub fn new(files: Vec<(String, String)>) -> Result<Self, &'static str> {
-        if files.len() > 8 {
-            return Err("Choose up to 8 files.");
+        if files.len() > MAX_FILES {
+            return Err(TOO_MANY_FILES);
         }
         let mut names = HashSet::new();
         let mut remaining: usize = 1024 * 1024;
