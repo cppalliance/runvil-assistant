@@ -199,6 +199,12 @@ Right-click a file in the tree or focus it and press **Shift+F10**.
 You can undo the insertion with **Ctrl+Z**. This leaves the file unopened
 and the message unsent. Press **Escape** to dismiss the menu.
 
+For a file or folder, choose **Copy project path** from the same menu to copy
+its exact path, such as `/project/docs/Guide.md`. The current preview and draft
+stay in place. Copying also works when the file is too large to preview.
+If clipboard access fails, the Files panel explains it; choose the action
+again to retry.
+
 To share project instructions, open the root `AGENTS.md` or
 `AGENTS.override.md` in Files. Turn off **Rich preview**, check the source,
 then open the file menu again and choose **Use for this turn**. Remove

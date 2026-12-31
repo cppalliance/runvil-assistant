@@ -59,7 +59,11 @@
 
     min-height: 0;
     font-size: 13px;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
   }
+
+  .project-path-notice:empty { display: none; }
 
   .project-tree > div {
     height: 100%;
