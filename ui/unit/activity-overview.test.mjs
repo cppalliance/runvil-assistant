@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { loadSource } from "./load-source.mjs";
 
-const { activityRows, readActivity } = await loadSource("activity-overview.ts");
+const { activityRows, filterActivity, readActivity } = await loadSource("activity-overview.ts");
 const { turnController } = await loadSource("turn-controller.ts", {
   "./transcript": "./plain-turn.mjs", "./attachment": "./plain-turn.mjs",
 });
@@ -14,6 +14,36 @@ function chat(id, unread = false) {
     toggle(name, enabled) { if (enabled) classes.add(name); else classes.delete(name); },
   }, setAttribute() {}, removeAttribute() {} } };
 }
+
+test("Activity searches titles and filters typed approval/unread state without marking hidden chats read", () => {
+  const a = chat("a", true), b = chat("b"), c = chat("c", true);
+  a.button.textContent = "Deploy API";
+  b.button.textContent = "Deploy UI";
+  c.button.textContent = "設計 notes";
+  const review = { step: 1, request: 4 };
+  const live = [{ chat: a }, { chat: b, review }];
+  const rows = activityRows([a, b, c], live, true);
+  assert.deepEqual(filterActivity(rows, " DEPLOY ", "all").map(row => row.chat.id), ["b", "a"]);
+  assert.deepEqual(filterActivity(rows, "deploy", "approval").map(row => row.chat.id), ["b"]);
+  assert.deepEqual(filterActivity(rows, "設計", "unread").map(row => row.chat.id), ["c"]);
+  assert.deepEqual(filterActivity(rows, "Needs approval", "all"), []);
+  assert.deepEqual(filterActivity(rows, "", "unread").map(row => row.chat.id), ["a", "c"]);
+  assert.equal(c.button.classList.contains("unread"), true);
+  assert.deepEqual(live[1].review, review);
+  readActivity([a, b, c]);
+  assert.deepEqual(filterActivity(activityRows([a, b, c], live, true), "", "unread"), []);
+  assert.deepEqual(filterActivity(activityRows([a, b, c], live, true), "", "approval").map(row => row.chat.id), ["b"]);
+});
+
+test("Activity filters track new statuses and do not infer approvals from a title or failure text", () => {
+  const a = chat("a", true); a.button.textContent = "Needs approval"; a.lastOutcome = "Failed";
+  assert.deepEqual(filterActivity(activityRows([a], [], true), "", "approval"), []);
+  const live = [{ chat: a, review: { step: 2, request: 1 } }];
+  assert.equal(filterActivity(activityRows([a], live, false), "", "approval").length, 1);
+  live[0].stopping = "requested";
+  assert.deepEqual(filterActivity(activityRows([a], live, true), "", "approval"), []);
+  assert.equal(filterActivity(activityRows([a], live, true), "", "unread").length, 1);
+});
 
 test("one row per chat keeps running and exact pending reviews independent from unread", () => {
   const a = chat("a", true), b = chat("b"), c = chat("c", true), idle = chat("idle");

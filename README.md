@@ -88,9 +88,12 @@ that arrive after the menu opens keep their dots.
 
 Click the sidebar bell or press **Ctrl+Alt+U** to open **Activity**.
 It lists running chats, pending approvals and unread results in this window.
-Choose a row to return to that chat. **Mark all as read** clears current
-unread marks; running work and pending approvals remain, and later results
-can become unread again. Opening Activity never answers an approval.
+Search chat titles or filter to **Needs approval** or **Unread**. Use the
+arrow keys to focus a row and Enter to return to that chat; Escape returns
+to your draft. **Mark all chats as read** clears current unread marks,
+including chats hidden by the filters. Running work and pending approvals
+remain, and later results can become unread again. Opening Activity never
+answers an approval.
 
 When a turn finishes or needs approval while you are away, the taskbar asks
 for attention. Returning preserves your current chat and draft. Open Activity
