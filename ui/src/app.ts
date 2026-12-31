@@ -44,7 +44,7 @@ const clipboard = chatClipboard(transcript, element("copy-notice", HTMLElement))
 const saveNotice = textSaveNotice(document.body);
 const dismissWebLinks = webLinks(transcript, clipboard.url);
 const dismissReferenceMenu = referenceMenu(transcript, clipboard.path);
-const messages = messageNavigation(transcript, element("message-nav", HTMLElement));
+const messages = messageNavigation(transcript, element("message-nav", HTMLElement), { current: () => workspace.active, reveal() { editor.collapseEditor(); files.viewer.revealChat(); } });
 const find = findInView(element("find", HTMLElement), transcript, prompt);
 const layout = latestMessage(transcript, prompt, element("latest", HTMLButtonElement));
 
@@ -283,7 +283,7 @@ desktopShortcuts(workspace, list.shortcuts, {
   }),
   select, find: { ...find, open(file) { if (!file) editor.collapseEditor(); find.open(file); } }, viewer: files.viewer,
   activity, settings: preferences.open, zoom, fullscreen,
-  moveMessage(next) { editor.collapseEditor(); return messages.move(next); },
+  messages: { goToTurn: messages.goToTurn, move(next) { editor.collapseEditor(); return messages.move(next); } },
   copyLastCode: clipboard.lastCode, copyLastAnswer: clipboard.lastAnswer,
   models: { recent: models.openRecent, choose: models.open },
   editor: { attachPaste: files.attachPaste, undoQueuedEdit: editor.undoQueuedEdit },

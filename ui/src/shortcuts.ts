@@ -12,6 +12,7 @@ import type { WindowFullscreen } from "./window-fullscreen";
 import type { WindowZoom } from "./window-zoom";
 import type { chatClipboard } from "./clipboard";
 import type { DuplicateDraftAction } from "./duplicate-draft";
+import type { GoToTurnAction } from "./go-to-turn";
 
 type Actions = {
   duplicateDraft: () => DuplicateDraftAction | undefined;
@@ -19,7 +20,7 @@ type Actions = {
   turn: () => { approval: Chat | undefined; stop: (() => void) | undefined } | undefined;
   find: Pick<ReturnType<typeof findInView>, "open" | "close" | "isOpen">;
   viewer: Pick<ReturnType<typeof fileViewer>, "searchTarget" | "reopen" | "toggle" | "fullView" | "search">;
-  moveMessage: (next: boolean) => boolean;
+  messages: { move: (next: boolean) => boolean; goToTurn: () => GoToTurnAction | undefined };
   copyLastCode: () => Promise<void>;
   copyLastAnswer: ReturnType<typeof chatClipboard>["lastAnswer"];
   models: { recent: () => void; choose: () => void };
@@ -78,12 +79,14 @@ export function desktopShortcuts(
     const unread = nextUnreadCommand(workspace, sidebar.archives.archived, select);
     const answer = actions.copyLastAnswer();
     const duplicate = actions.duplicateDraft();
+    const goToTurn = actions.messages.goToTurn();
     return [
     { id: "new", title: "New chat", keys: "Ctrl+N", run: create },
     ...(duplicate ? [{ id: "duplicate:" + duplicate.id, title: "Duplicate unsent draft", run: duplicate.run }] : []),
     { id: "search", title: "Search chats", keys: "Ctrl+K", run: search },
     { id: "search-return", title: "Return to search origin" + (back ? ": " + back.title : ""), run: back?.run },
     { id: "find", title: "Find in current view", keys: "Ctrl+F", run: openFind },
+    { id: "go-to-turn:" + (goToTurn?.id ?? "unavailable"), title: "Go to turn…", run: goToTurn?.run },
     ...(answer ? [{ id: "copy-last-answer:" + answer.id, title: "Copy last completed answer", run: () => { void answer.run(); } }] : []),
     { id: "files", title: "Toggle Files", keys: "Ctrl+Alt+B", run: () => { viewer.toggle(); } },
     { id: "file-search", title: "Search project files", keys: "Ctrl+P", run: viewer.search },
@@ -113,6 +116,7 @@ export function desktopShortcuts(
       duplicateDraft: actions.duplicateDraft,
       chatId: () => workspace.active?.id,
       create, search, find: openFind, searchFiles: viewer.search,
+      goToTurn: actions.messages.goToTurn,
       openFolder: sidebar.openFolder,
       canOpenFolder: () => !openProject.disabled,
       files: () => { viewer.toggle(); },
@@ -203,7 +207,7 @@ export function desktopShortcuts(
       if (event.code === "KeyM") once(actions.models.recent);
       else if ((event.key === "ArrowUp" || event.key === "ArrowDown")
         && !(event.target instanceof HTMLSelectElement) && !find.isOpen()
-        && actions.moveMessage(event.key === "ArrowDown")) event.preventDefault();
+        && actions.messages.move(event.key === "ArrowDown")) event.preventDefault();
       return;
     }
     if (!primary) return;

@@ -177,6 +177,28 @@ undoes sections it opened temporarily; sections you changed yourself keep your
 choice. Resizing or changing the layout can shift which text appears at the
 saved position. Switching chats, files or preview modes starts a new Find session.
 
+Choose **View → Go to turn…**, or **Go to turn…** in the Command palette,
+to jump to a numbered turn in the current chat. Enter a whole number, inspect
+the original prompt preview, then choose **Go to turn** or press Enter.
+Opening and previewing leave the chat position, Files view and expanded editor
+unchanged. Confirmation reveals the chat, collapses the expanded editor if
+needed, and focuses that exact prompt.
+
+Numbers count submitted turns, including failed and incomplete turns.
+Steering instructions belong to their original turn. Numbers stay fixed while
+the dialog is open; reopen it to include new turns. Invalid input stays in
+the dialog for correction. If the selected turn disappears, confirmation keeps
+the dialog open with **That turn is no longer available**. Choose another
+available captured number or close and reopen. The action never substitutes
+another turn.
+
+**Cancel** or Escape keeps the Files view and restores the original focus,
+selection and scroll position where still available. Switching chats closes
+the dialog without restoring the old chat. Navigation preserves your draft
+text, attachments and quoted passages, queued messages and pending approval,
+and sends nothing. The action is
+unavailable when the current chat has no submitted turns.
+
 After a turn ends, choose **Show all activity** above its activity to open
 its folded messages and tool details, or **Collapse activity** to close them.
 These controls affect only that turn, and closing Find keeps your explicit

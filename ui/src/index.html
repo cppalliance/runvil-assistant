@@ -413,6 +413,21 @@
         </div>
       </div>
     </aside>
+    <dialog id="go-to-turn" aria-labelledby="go-to-turn-title" aria-describedby="go-to-turn-help">
+      <h2 id="go-to-turn-title">Go to turn</h2>
+      <label for="go-to-turn-number">Turn number</label>
+      <input id="go-to-turn-number" type="text" inputmode="numeric" autocomplete="off" aria-describedby="go-to-turn-help go-to-turn-error">
+      <p id="go-to-turn-help"></p>
+      <p id="go-to-turn-error" role="status"></p>
+      <section id="go-to-turn-preview" aria-labelledby="go-to-turn-preview-title" hidden>
+        <h3 id="go-to-turn-preview-title"></h3>
+        <p id="go-to-turn-text"></p>
+      </section>
+      <div class="dialog-actions">
+        <button type="button" id="go-to-turn-cancel">Cancel</button>
+        <button type="button" id="go-to-turn-go">Go to turn</button>
+      </div>
+    </dialog>
     <dialog id="draft-find" aria-labelledby="draft-find-title" aria-describedby="draft-find-help">
       <h2 id="draft-find-title">Find in draft</h2>
       <p id="draft-find-help">Find literal text in this draft, ignoring case. Choose a result to select it in Message.</p>

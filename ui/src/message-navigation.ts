@@ -1,10 +1,18 @@
+import { turnMessages } from "./conversation-copy";
+import { goToTurn, type GoToTurnAction } from "./go-to-turn";
+
 // Keep the markers outside the conversation log so a preview never
 // becomes a new message, search result or quote selection.
-export function messageNavigation(transcript: HTMLElement, rail: HTMLElement): {
+export function messageNavigation(transcript: HTMLElement, rail: HTMLElement, host: {
+  current: () => { id: string; body: HTMLElement } | undefined;
+  reveal: () => void;
+}): {
   show: (body?: HTMLElement) => void;
   append: (row: HTMLElement) => void;
   move: (next: boolean) => boolean;
+  goToTurn: () => GoToTurnAction | undefined;
 } {
+  const picker = goToTurn(transcript, { current: host.current, goTo });
   const list = document.createElement("div");
   const preview = document.createElement("div");
   const prompt = document.createElement("strong");
@@ -72,6 +80,20 @@ export function messageNavigation(transcript: HTMLElement, rail: HTMLElement): {
       { backgroundColor: flash, offset: 0.35 },
       { backgroundColor: "var(--panel)" },
     ], { duration: 1400, easing: "ease-out" });
+  }
+
+  // Exact targets never fall back to another row when history is replaced.
+  function goTo(row: HTMLElement, leave: () => void): boolean {
+    const chat = host.current();
+    const question = row.querySelector<HTMLElement>(".question");
+    if (!chat || row.parentElement !== chat.body || !transcript.contains(chat.body) || !turnMessages(row) || !question) return false;
+    leave();
+    dismiss();
+    host.reveal();
+    question.tabIndex = -1;
+    question.focus({ preventScroll: true });
+    question.scrollIntoView({ block: "start", behavior: "instant" });
+    return true;
   }
 
   // In the middle of a long answer, Up first returns to its prompt.
@@ -191,7 +213,9 @@ export function messageNavigation(transcript: HTMLElement, rail: HTMLElement): {
 
   return {
     move,
+    goToTurn: picker.action,
     show(body) {
+      picker.sync();
       drag = undefined;
       dismiss();
       visible.disconnect();

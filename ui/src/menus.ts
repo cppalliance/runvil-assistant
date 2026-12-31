@@ -2,6 +2,7 @@ import { editMenu } from "./edit-menu";
 import type { WindowFullscreen } from "./window-fullscreen";
 import type { WindowZoom } from "./window-zoom";
 import type { DuplicateDraftAction } from "./duplicate-draft";
+import type { GoToTurnAction } from "./go-to-turn";
 
 type Item = { id?: string; label: string; keys?: string; run?: () => void };
 
@@ -50,6 +51,7 @@ export function desktopMenus(
     search: () => void;
     searchFiles: () => void;
     find: () => void;
+    goToTurn: () => GoToTurnAction | undefined;
     sidebar: () => void;
     toggleTheme: () => void;
     settings: () => void;
@@ -75,10 +77,13 @@ export function desktopMenus(
       ...editItems(),
       { label: "Find", keys: "Ctrl+F", run: actions.find },
     ] },
-    { label: "View", items: () => [
+    { label: "View", items: () => {
+      const goToTurn = actions.goToTurn();
+      return [
       { label: "Command palette…", keys: "Ctrl+Shift+P", run: actions.commands },
       { label: "Toggle sidebar", keys: "Ctrl+B", run: actions.sidebar },
       { label: "Search chats", keys: "Ctrl+K", run: actions.search },
+      { id: "go-to-turn:" + (goToTurn?.id ?? "unavailable"), label: "Go to turn…", run: goToTurn?.run },
       { label: "Files", keys: "Ctrl+Alt+B", run: actions.files },
       { label: "Files full view", keys: "Ctrl+Shift+F", run: actions.fullView },
       { label: "Activity", keys: "Ctrl+Alt+U", run: actions.activity },
@@ -93,7 +98,8 @@ export function desktopMenus(
         id: "theme", label: root.dataset.theme === "light" ? "Dark theme" : "Light theme",
         run: actions.toggleTheme,
       },
-    ] },
+      ];
+    } },
     { label: "Help", items: () => [
       { label: "Keyboard Shortcuts", keys: "Ctrl+/", run: showKeyboardHelp },
     ] },

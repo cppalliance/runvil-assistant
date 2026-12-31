@@ -1,19 +1,21 @@
 # Working memory
 
-## Active: go directly to a numbered turn
+## Active: choose tool calls per turn
 
-Choose View > Go to turn, enter a whole number and inspect the original prompt preview, then confirm to reveal and focus that exact turn. Opening, previewing and cancellation preserve the draft, queue, approval and Files view. Snapshot row identities and numbering; never redirect a stale number to a replacement row. Invalid input stays available for correction. Preserve native Undo and contain held keys.
+Choose Tool calls, apply a whole number within the existing maximum or Default, then Send. Freeze the choice across that turn's tool requests and steering; queued turns capture their own choice when starting. Count denied, failed and unavailable calls, but not nested operations or multiple reviews separately. Preserve rich drafts, generated-token settings, native Undo and existing save eligibility. Reject invalid choices before admission; inspect activity and actual destinations before retrying uncertain effects.
 
 ## Parallel assignments
 
-- UI, worktree 1: implement the fresh-reviewed numeric Go to turn flow through the existing navigation owner. Keep exact-row validation, same-chat cancellation restoration and Files reveal on confirmation. Shared generation-limit HTML and stylesheet imports stay frozen until delivery and synchronization.
-- UI, worktree 2: prepare the smallest tool-call limit interaction and public specimen for fresh review. Coordinate the backend contract and exclusive paths before implementation. Delivered responsive composer files remain frozen until synchronization.
-- Agent/inference, worktree 3: lower tool-call limit domain is implemented and focused checks pass. Prepare isolated real-listener acceptance tests while generation-limit protocol/server paths remain frozen. Raw u32 builder rejects zero and values above sixty-four; omission keeps Default. Wire integration must validate before admission, preserve counters and make no claim to bound nested plugin operations.
+- UI, worktree 1: prepare the fresh-reviewed Bookmarked turns list and narrow-window prompt action. Preserve window-local bookmark lifetime, exact rows, cancellation and rich drafts. Reuse the navigation owner and extract shared origin restoration after Go synchronization. Static HTML is required by read-state observation; coordinate its later handoff without overlapping UI2 edits.
+- UI, worktree 2: implement the separate Tool calls per turn control using one numeric dialog owner shared with generation limits. UI checks pass; shared HTML/styles, native verification and actual model turns follow Go synchronization. Own index.html/app.css during this integration. Borrow frozen backend files without modifying them.
+- Agent/inference, worktree 3: backend is implemented and frozen, with owning, listener, queued rejection and dependency checks passing. Review the public guide against actual dispatch/recovery guarantees. Question owns the maximum; protocol generation references it through a development dependency only. Preserve the domain counters and pre-admission validation.
 - Coordinator owns tracking, review, integration, verification and Git. Maintain three active workers, serialize native Windows runs, preserve in-flight work during fast-forward sync, and rotate finished slots into genuinely fresh readers when required.
 
 ## Verified state and next action
 
-Goal and instruction reminder remain active. Delivered balance: thirty-six UI, fourteen agent-loop. Verified pushes to origin/master are authorized. Exact-commit Actions checks have returned no runs; local checks do not establish a released build. The requested top-level AGENTS edit is already committed and pushed.
+Goal and instruction reminder remain active. Delivered balance: thirty-seven UI, fourteen agent-loop. Verified pushes to origin/master are authorized. Exact-commit Actions checks have returned no runs; local checks do not establish a released build. The requested top-level AGENTS edit is already committed and pushed.
+
+Go to turn passed full Rust/UI checks and combined native navigation, menu, bookmark, Find and read-state checks. Failed/incomplete/image-only turns count; stable captured rows never redirect after replacement. Actual stale menu/palette offers are chat-qualified. Cancellation, Files, expanded drafts, queue/approval, native Undo and held-key behavior pass. Changed selection endpoints are restored only when valid. Final normal/narrow screenshots and fresh guide choices passed.
 
 Generated-token limits passed full Rust/UI checks, combined native scenarios and actual local explicit-cap ordinary and denied-tool turns. Exact caps reach initial/tool-followup requests; paused-queue timing, model changes, Default isolation, incomplete-answer pause, restart/history and rejected-combination recovery pass. Temporary numeric input retirement preserves prior draft Undo on Apply/Cancel. Fresh guide review passed. Normal, narrow and expanded layouts were inspected; content-driven composer wrapping keeps model text, approval and Send reachable, including with Files open.
 
@@ -35,8 +37,8 @@ Latest VibeLight checkpoint covered all crates and architecture. Generated repor
 
 ## Ranked next opportunities
 
-1. Deliver numeric Go to turn with stable snapshot numbering, exact-row validation, rich-draft preservation and safe cancellation across Files and expanded editing.
-2. Integrate lower tool-call limits after generation-limit synchronization and fresh UI review. Prove rejected choices reserve no turn identity, bounded batches retain paired results, steering shares the budget and explicit new turns reset it.
+1. Finish tool-call controls with real desktop and actual local ordinary/denied tool turns. Preserve generated-token controls, reconnect budgets, paused queues and saved-choice limits. Queued rejection preserves separate draft and queued text; corrected exact identity can admit.
+2. Deliver the window-local Bookmarked turns list and prompt bookmark action, including narrow windows, stale entries, empty state and preserved draft/approval. Reuse exact navigation; do not create a persistent store.
 3. Keep generic API gaps blocked: token provenance, journal fork, compacted-history resume, plural MCP readiness, model image capability and project status/diff. Do not parse private provider bodies, duplicate Runvil internals or change sibling repositories.
 
 Use hidden isolated tests and restore environment values/exit codes. Touch copied source timestamps before Cargo builds. No merge commits or new branches. Other repositories are read-only; exclude Engine/Harness from the entire dependency graph and respect excluded product areas.
