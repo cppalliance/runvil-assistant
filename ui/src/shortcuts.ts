@@ -7,6 +7,7 @@ import { desktopMenus } from "./menus";
 import { chatSearch } from "./chat-search";
 import { commandPalette } from "./command-palette";
 import { keyboardHelp } from "./keyboard-help";
+import { nextUnreadCommand } from "./unread-navigation";
 import type { WindowFullscreen } from "./window-fullscreen";
 import type { WindowZoom } from "./window-zoom";
 
@@ -70,6 +71,7 @@ export function desktopShortcuts(
   const showKeyboardHelp = keyboardHelp(element("keyboard", HTMLDialogElement));
   const commands = commandPalette(element("command-palette", HTMLDialogElement), () => {
     const back = searchNavigation.returnAction();
+    const unread = nextUnreadCommand(workspace, sidebar.archives.archived, select);
     return [
     { id: "new", title: "New chat", keys: "Ctrl+N", run: create },
     { id: "search", title: "Search chats", keys: "Ctrl+K", run: search },
@@ -79,6 +81,7 @@ export function desktopShortcuts(
     { id: "file-search", title: "Search project files", keys: "Ctrl+P", run: viewer.search },
     { id: "files-full", title: "Toggle Files full view", keys: "Ctrl+Shift+F", run: viewer.fullView },
     { id: "activity", title: "Activity", keys: "Ctrl+Alt+U", run: actions.activity.toggle },
+    ...(unread ? [unread] : []),
     { id: "settings", title: "Settings", keys: "Ctrl+,", run: actions.settings },
     { id: "model", title: "Choose model", keys: "Ctrl+Shift+M", run: chooseModel.disabled ? undefined : actions.models.choose },
     { id: "project", title: "Open project", keys: "Ctrl+O", run: openProject.disabled ? undefined : sidebar.openFolder },

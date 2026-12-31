@@ -116,6 +116,17 @@ When a folder has unread replies, its menu offers **Mark all as read**.
 This includes pinned chats and older chats under **Show more**. Replies
 that arrive after the menu opens keep their dots.
 
+Press **Ctrl+Shift+P** and choose **Open next unread chat: [title]** to open
+the named chat. The action appears only when another unarchived chat is
+unread. It follows the existing newest-first chat order after your current
+chat, wrapping to the beginning and skipping archived chats. Chats hidden
+in collapsed sections or under **Show more** are revealed; only the opened
+chat's unread mark clears. Your draft and reading position are preserved
+when you return. Escape cancels and restores the caret. If a pending
+approval receives focus, review it; opening the chat makes no decision.
+If the next candidate changes while the palette is open, choosing the old
+entry refreshes the choices; choose again.
+
 Click the sidebar bell or press **Ctrl+Alt+U** to open **Activity**.
 It lists running chats, pending approvals and unread results in this window.
 Search chat titles or filter to **Needs approval** or **Unread**. Use the

@@ -48,6 +48,7 @@ function fixture(t) {
   });
   const record = name => () => { calls.push(name); };
   const sidebar = {
+    archives: { archived: () => false },
     projectName: () => undefined,
     dismissSidebar: record("dismiss-sidebar"), overlayOpen: () => state.overlay,
     toggleSidebar: record("sidebar"), openFolder: record("folder"), toggleTheme: record("theme"),
@@ -57,8 +58,9 @@ function fixture(t) {
       toggleUnread: record("unread"), remove: record("delete"),
     },
   };
-  desktopShortcuts({ active: {}, chats: [] }, sidebar, {
-    select: record("select"), settings: record("settings"),
+  const workspace = { active: {}, chats: [] };
+  desktopShortcuts(workspace, sidebar, {
+    select: chat => { state.selected = chat; calls.push("select"); }, settings: record("settings"),
     turn: () => ({ stop: record("stop"), approval: {} }),
     find: { open: record("find"), close: record("close-find"), isOpen: () => state.find },
     viewer: {
@@ -89,8 +91,28 @@ function fixture(t) {
     for (const listener of [...captures, ...listeners]) listener(event);
     return event;
   }
-  return { state, calls, key };
+  return { state, calls, key, workspace, sidebar };
 }
+
+test("palette unread navigation uses the named existing chat and removes stale candidate identities", t => {
+  const { state, calls, workspace, sidebar } = fixture(t);
+  const a = { id: "a", button: { textContent: "Older reply", classList: { contains: () => true } } };
+  const b = { id: "b", button: { textContent: "Newer reply", classList: { contains: () => true } } };
+  const unread = () => state.entries().find(entry => entry.id.startsWith("unread:"));
+  assert.equal(unread(), undefined);
+  workspace.chats.push(a, b);
+  let archived = false;
+  sidebar.archives.archived = id => archived && id === "b";
+  const captured = unread();
+  assert.equal(captured.title, "Open next unread chat: Newer reply");
+  archived = true;
+  assert.equal(state.entries().find(entry => entry.id === captured.id), undefined);
+  captured.run();
+  assert.deepEqual(calls, []);
+  unread().run();
+  assert.equal(state.selected, a);
+  assert.deepEqual(calls, ["select"]);
+});
 
 test("advertised desktop gestures reach existing actions and discrete commands ignore repeats", t => {
   const { calls, key } = fixture(t);

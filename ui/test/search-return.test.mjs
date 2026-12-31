@@ -6,6 +6,11 @@ import { chooseModel, session } from "./desktop.mjs";
 
 const options = { skip: process.platform !== "win32", timeout: 90000 };
 
+async function selectedChat(page, title) {
+  // Dialog hiding precedes its queued close handler, which performs selection.
+  await page.locator('nav .chat[aria-current="page"]').filter({ hasText: title }).waitFor();
+}
+
 async function search(page, query) {
   await page.locator("#prompt").press("Control+k");
   await page.locator("#switcher").waitFor();
@@ -13,6 +18,7 @@ async function search(page, query) {
   await page.locator("#results [role=option]").first().waitFor();
   await page.locator("#query").press("Enter");
   await page.locator("#switcher").waitFor({ state: "hidden" });
+  await selectedChat(page, query);
 }
 
 test("Return from consecutive search results preserves the original draft, attachment, caret and reading position", options, async t => {
@@ -56,6 +62,7 @@ test("Return from consecutive search results preserves the original draft, attac
   await prompt.press("Control+k");
   await back.focus(); await back.press("Enter");
   await page.locator("#switcher").waitFor({ state: "hidden" });
+  await selectedChat(page, "Origin Alpha");
   assert.deepEqual(await prompt.evaluate(node => [node.value, node.selectionStart, node.selectionEnd, node.selectionDirection,
     document.activeElement === node]), ["Keep my unfinished draft", 5, 13, "backward", true]);
   assert.ok(await attachment.isVisible());
@@ -74,6 +81,7 @@ test("Return from consecutive search results preserves the original draft, attac
   await palette.getByRole("option").getByText("Return to search origin: Origin Alpha", { exact: true }).waitFor();
   await palette.getByRole("combobox").press("Enter");
   await palette.waitFor({ state: "hidden" });
+  await selectedChat(page, "Origin Alpha");
   assert.equal(await prompt.inputValue(), "Keep my unfinished draft");
   assert.ok(await attachment.isVisible());
   assert.equal(fixture.exchanges.length, exchanges);
@@ -96,6 +104,7 @@ test("Return selects the original pending approval without stealing its focus or
   await prompt.press("Control+k");
   await page.getByRole("button", { name: "Return to Origin waiting review", exact: true }).click();
   await page.locator("#switcher").waitFor({ state: "hidden" });
+  await selectedChat(page, "Origin waiting review");
   await deny.waitFor();
   assert.equal(await page.evaluate(() => !!document.activeElement?.closest(".approval")), true);
   assert.equal(await prompt.inputValue(), "Keep approval follow-up");

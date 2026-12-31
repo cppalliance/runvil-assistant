@@ -203,7 +203,17 @@ async function start(cleanup, profile, environment, binary, { relativeState = fa
   }, async close(useTitlebar = false) {
     // CloseMainWindow can only find a visible top-level window.
     if (useTitlebar || hidden) {
-      await page.getByRole("button", { name: "Close window" }).click();
+      try {
+        await page.getByRole("button", { name: "Close window" }).click();
+      } catch (error) {
+        // Native Close can destroy the target before Playwright acknowledges
+        // its pointer action. The listener and process checks below still
+        // decide whether shutdown succeeded.
+        if (!(error instanceof Error)
+          || error.message.split("\n")[0] !== "locator.click: Target page, context or browser has been closed"
+          || !error.message.split("\n").some(line => line.trim() === "- performing click action")
+          || !page.isClosed()) throw error;
+      }
     } else {
       execFileSync("powershell.exe", ["-NoProfile", "-Command",
         `if (-not (Get-Process -Id ${app.pid}).CloseMainWindow()) { exit 1 }`],
