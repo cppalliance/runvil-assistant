@@ -131,6 +131,7 @@ const schema = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal("deletion"), thread: z.string(), removed: z.boolean() }),
   z.object({ kind: z.literal("approvalMode"), disabled: z.boolean() }),
+  z.object({ kind: z.literal("enableApprovalsResult"), error: z.string().nullable() }),
   z.object({ kind: z.literal("steerRejected"), key: turnKey, request: z.string(), message: z.string() }),
   z.object({ kind: z.literal("turn"), key: turnKey, event: turn }),
 ]);

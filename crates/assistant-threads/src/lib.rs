@@ -142,10 +142,36 @@ impl Threads {
 
     /// Observe whether interactive approvals are disabled for this process.
     /// Starts `false` (approvals enabled) for every new application and becomes
-    /// `true` after [`Decision::DisableApprovals`], resetting on restart.
+    /// `true` after [`Decision::DisableApprovals`], resetting on restart or
+    /// an explicit [`Self::enable_approvals`] call.
     #[must_use]
     pub fn approvals_disabled(&self) -> watch::Receiver<bool> {
         self.approvals_disabled.subscribe()
+    }
+
+    /// Enable interactive review without restarting or changing saved chats.
+    /// Already-enabled review succeeds even while work is running. Otherwise
+    /// every chat must be idle, so no automatic approval can still be committing.
+    /// This synchronous operation neither admits work nor changes a queue.
+    ///
+    /// # Errors
+    /// Returns a safe explanation if any chat is still running, leaving the
+    /// mode unchanged. Retrying after work finishes or stops is safe.
+    ///
+    /// ```
+    /// let mut threads = assistant_threads::Threads::memory();
+    /// threads.enable_approvals().expect("already enabled");
+    /// assert!(!*threads.approvals_disabled().borrow());
+    /// ```
+    pub fn enable_approvals(&mut self) -> Result<(), &'static str> {
+        if !*self.approvals_disabled.borrow() {
+            return Ok(());
+        }
+        if self.entries.values().any(Thread::busy) {
+            return Err("Finish or stop all running chats before enabling approvals.");
+        }
+        self.approvals_disabled.send_replace(false);
+        Ok(())
     }
 
     /// Whether this project's turns are still reviewing or executing.

@@ -1,6 +1,6 @@
 import { chatList } from "./chat-list";
 import { activityOverview } from "./activity-overview";
-import { approvalShortcut } from "./approval-jump";
+import { approvalMode } from "./approval-mode";
 import { settings } from "./settings";
 import { chatHistory } from "./chat-history";
 import type { Chat, Workspace } from "./chat";
@@ -9,6 +9,7 @@ import { composer } from "./composer";
 import { composerActions, type ComposerActions, type ComposerBlock } from "./composer-actions";
 import { composerFiles } from "./composer-files";
 import { connect, type Offline } from "./connection";
+import { connectionStatus } from "./connection-status";
 import { draftStorage } from "./draft-storage";
 import { element } from "./element";
 import { findInView } from "./find";
@@ -33,7 +34,6 @@ const workspace: Workspace = { active: undefined, project: null, chats: [], onli
 const prompt = element("prompt", HTMLTextAreaElement);
 const retry = element("retry", HTMLButtonElement);
 const status = element("connection", HTMLElement);
-const approvalMode = element("approval-mode", HTMLElement);
 const fullscreen = windowFullscreen(element("window-fullscreen-notice", HTMLElement));
 const zoom = windowZoom(element("window-zoom-notice", HTMLElement));
 let offlineLabel = "Connecting…";
@@ -105,6 +105,12 @@ const editor = composer(workspace, prompt, controller, {
   scrollToEnd() { transcript.scrollTop = transcript.scrollHeight; },
 });
 const activity = activityOverview(() => ({ chats: workspace.chats, live: controller.all, online: workspace.online }), select);
+const approvals = approvalMode(element("approval-mode", HTMLElement), {
+  online: () => workspace.online, running: () => controller.all.length > 0, transmit,
+});
+const connectionLabel = connectionStatus(status, () => ({
+  online: workspace.online, active: workspace.active, live: controller.all, offlineLabel: history.error ?? offlineLabel,
+}), select);
 
 function actions(): ComposerActions {
   const { active } = workspace;
@@ -114,30 +120,21 @@ function actions(): ComposerActions {
       ? "64 chats are running. Finish or stop one before sending another request." : active ? models.problem(active) : "");
 }
 
-const approvalJump = approvalShortcut(() =>
-  controller.all.find(turn => turn.chat !== workspace.active && turn.view.activity.approval)?.chat, select);
-
 function refresh(): void {
   recovery.sync();
-  const { online, active } = workspace;
+  const { active } = workspace;
   const pending = controller.current;
   // Start the model lookup before reporting whether the saved effort is valid.
   models.show(pending && pending.chat === active ? pending.usage : active?.usage);
   const available = actions();
-  const waiting = controller.all.find(turn => turn.chat !== active && turn.view.activity.approval);
-  const approval = waiting?.view.activity.approval?.ariaLabel ?? null;
   list.sync(drafts.writable, controller.all.map(turn => ({ chat: turn.chat, approval: turn.view.activity.approval?.ariaLabel ?? null })));
   editor.sync(available);
   files.sync(available);
   activity.sync();
   preferences.refresh();
 
-  const elsewhere = online && controller.all.some(turn => turn.chat !== active);
-  if (elsewhere && approval) {
-    const label = approval + " · Ctrl+Alt+A";
-    if (approvalJump.textContent !== label) approvalJump.textContent = label;
-    if (status.firstChild !== approvalJump) status.replaceChildren(approvalJump);
-  } else status.textContent = !online ? history.error ?? offlineLabel : elsewhere ? "Working in another chat" : "";
+  approvals.sync();
+  connectionLabel.sync();
 }
 
 function ensureChat(): Chat {
@@ -195,7 +192,7 @@ function receive(event: Event) {
   if (event.kind === "ready") {
     controller.ready(event.active);
     workspace.online = history.complete && !controller.recovering;
-    approvalMode.hidden = !event.approvalsDisabled;
+    approvals.ready(event.approvalsDisabled);
     retry.hidden = true;
     models.configure(event);
     list.reconcile(event.projects);
@@ -226,8 +223,8 @@ function receive(event: Event) {
     else refresh();
     return;
   }
-  if (event.kind === "approvalMode") {
-    approvalMode.hidden = !event.disabled;
+  if (event.kind === "approvalMode" || event.kind === "enableApprovalsResult") {
+    approvals.receive(event);
     return;
   }
   if (event.kind === "archiveResult") { list.archives.receive(event); return; }
@@ -265,6 +262,7 @@ function disconnected(state: Offline) {
     list.disconnected();
     controller.disconnected();
   }
+  approvals.disconnected();
   refresh();
 }
 

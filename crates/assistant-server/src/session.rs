@@ -458,6 +458,22 @@ async fn delete_thread(
     send(socket, &Event::Deletion { thread, removed }).await
 }
 
+async fn enable_approvals(socket: &mut WebSocket, chats: &Histories) -> Option<()> {
+    // Serialize the idle check and mode change with turn admission.
+    let error = chats
+        .lock()
+        .await
+        .enable_approvals()
+        .err()
+        .map(str::to_owned);
+    if error.is_none() {
+        // Confirm even an already-enabled retry. Leave the watch
+        // cursor untouched so a newer mode change cannot be lost.
+        send(socket, &Event::ApprovalMode { disabled: false }).await?;
+    }
+    send(socket, &Event::EnableApprovalsResult { error }).await
+}
+
 async fn session(
     socket: &mut WebSocket,
     chats: Histories,
@@ -471,6 +487,7 @@ async fn session(
     let mut inbox = Inbox::new(updates, catalog);
     loop {
         match next_command(socket, &mut inbox, &mut joined, &mut approvals_disabled).await? {
+            SessionCommand::EnableApprovals => enable_approvals(socket, &chats).await?,
             SessionCommand::Steer { key, request, text } => {
                 (valid_key(&key) && request.len() <= 64).then_some(())?;
                 if let Err(message) = steer(

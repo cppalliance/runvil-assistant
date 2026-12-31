@@ -66,7 +66,7 @@ test("disable approvals applies across chats and reload but resets on restart", 
   await page.locator("#prompt").fill("List the workspace twice");
   await page.locator("#send").click();
   await page.locator(".approval").getByRole("button", { name: "Disable approvals until restart", exact: true }).click();
-  await page.locator("#approval-mode").getByText("Approvals disabled until restart", { exact: true }).waitFor();
+  await page.locator("#approval-mode").getByText("Approvals disabled", { exact: true }).waitFor();
   await page.locator(".answer").last().getByText("Hello", { exact: true }).waitFor();
   assert.equal(fixture.exchanges.at(-1).messages.filter(message => message.role === "tool").length, 2);
   fixture.finish(" complete");
@@ -81,7 +81,7 @@ test("disable approvals applies across chats and reload but resets on restart", 
   fixture.finish(" second");
   await page.locator(".answer").last().getByText("Hello second", { exact: true }).waitFor();
   await page.reload();
-  await page.locator("#approval-mode").getByText("Approvals disabled until restart", { exact: true }).waitFor();
+  await page.locator("#approval-mode").getByText("Approvals disabled", { exact: true }).waitFor();
   await desktop.close(true);
   const saved = await readFile(join(profile, "state", "drafts.json"), "utf8");
   assert.doesNotMatch(saved, /approvalsDisabled|disableApprovals/);

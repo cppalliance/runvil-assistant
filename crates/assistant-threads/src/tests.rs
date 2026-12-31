@@ -782,6 +782,135 @@ async fn abandoned_question_cannot_disable_review_and_stop_denies_pending() {
 }
 
 #[tokio::test]
+async fn enabling_already_enabled_review_is_inert_even_with_live_work() {
+    let (mut threads, tx, _) = running().await;
+    let turn = key("chat", "turn");
+    let mut window = threads.resume(&turn, 0).unwrap();
+    let mut observer = threads.approvals_disabled();
+    let mut decision = review(&tx, 1);
+    window.next().await.unwrap();
+    for _ in 0..2 {
+        assert_eq!(threads.enable_approvals(), Ok(()));
+        assert!(!observer.has_changed().unwrap());
+        assert!(!*observer.borrow_and_update());
+        assert_eq!(threads.active(), std::slice::from_ref(&turn));
+        assert_eq!(window.status().approval, Some(approval(1)));
+        assert_eq!(
+            decision.try_recv(),
+            Err(oneshot::error::TryRecvError::Empty)
+        );
+    }
+    threads.shutdown().await;
+    assert_eq!(decision.await, Ok(false));
+}
+
+#[tokio::test]
+async fn enabling_review_requires_every_chat_idle_and_preserves_history_and_queue() {
+    timeout(Duration::from_secs(2), async {
+        let (mut threads, tx, _) = running().await;
+        let (other_tx, _) = scripted_turn(
+            &mut threads,
+            TurnInput {
+                thread: "other".into(),
+                id: "other-turn".into(),
+                ..TurnInput::default()
+            },
+            |_| pending(),
+        )
+        .await;
+        let turn = key("chat", "turn");
+        let other = key("other", "other-turn");
+        let mut window = threads.resume(&turn, 0).unwrap();
+        let mut other_window = threads.resume(&other, 0).unwrap();
+        let mut observer = threads.approvals_disabled();
+        let decision = review(&tx, 1);
+        window.next().await.unwrap();
+        window
+            .decide(&turn, approval(1), Decision::DisableApprovals)
+            .await;
+        assert!(decision.await.unwrap());
+        observer.changed().await.unwrap();
+        assert!(*observer.borrow_and_update());
+        let waiting = vec![queued("waiting", "Keep this queued instruction")];
+        window
+            .follow_up_writer()
+            .remember(&turn, "Keep newer text".into(), Some(waiting));
+        assert!(threads.enable_approvals().is_err());
+        window.stop(&turn).await;
+        while window.next().await.is_some() {}
+        assert!(
+            threads.enable_approvals().is_err(),
+            "another chat is still live"
+        );
+        let another = review(&other_tx, 1);
+        assert!(another.await.unwrap(), "rejection keeps the existing mode");
+        other_window.stop(&other).await;
+        while other_window.next().await.is_some() {}
+        assert_eq!(threads.active(), [] as [TurnKey; 0]);
+        // A window can observe idle and then lose the race to another admission.
+        let late = key("late", "late-turn");
+        scripted_turn(
+            &mut threads,
+            TurnInput {
+                thread: late.thread.clone(),
+                id: late.id.clone(),
+                ..TurnInput::default()
+            },
+            |_| pending(),
+        )
+        .await;
+        assert!(threads.enable_approvals().is_err());
+        assert!(*observer.borrow());
+        let mut late_window = threads.resume(&late, 0).unwrap();
+        late_window.stop(&late).await;
+        while late_window.next().await.is_some() {}
+        let before = serde_json::to_value(window.restore_with_status().1).unwrap();
+        let through = window.status().through;
+        assert_eq!(threads.enable_approvals(), Ok(()));
+        observer.changed().await.unwrap();
+        assert!(!*observer.borrow_and_update());
+        assert_eq!(threads.enable_approvals(), Ok(()));
+        assert!(!observer.has_changed().unwrap());
+        assert_eq!(window.status().through, through);
+        assert_eq!(
+            serde_json::to_value(window.restore_with_status().1).unwrap(),
+            before
+        );
+        assert!(threads.contains("chat") && threads.contains("other"));
+
+        let (next_tx, _) = scripted_turn(
+            &mut threads,
+            TurnInput {
+                thread: "chat".into(),
+                id: "next".into(),
+                ..TurnInput::default()
+            },
+            |_| pending(),
+        )
+        .await;
+        let next = key("chat", "next");
+        let mut next_window = threads.resume(&next, 0).unwrap();
+        let mut next_decision = review(&next_tx, 1);
+        assert!(matches!(
+            &*next_window.next().await.unwrap(),
+            TurnEvent::Permission {
+                automatic: false,
+                ..
+            }
+        ));
+        assert_eq!(
+            next_decision.try_recv(),
+            Err(oneshot::error::TryRecvError::Empty)
+        );
+        next_window.decide(&next, approval(1), Decision::Deny).await;
+        assert!(!next_decision.await.unwrap());
+        threads.shutdown().await;
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
 async fn queued_stop_prevents_effects_even_when_approval_is_queued_first() {
     use std::sync::atomic::{AtomicUsize, Ordering};
 

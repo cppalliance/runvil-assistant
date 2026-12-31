@@ -1014,6 +1014,16 @@ memory. Restarting Assistant enables interactive review again. Plugins retain
 responsibility for their behavior, restrictions, and enforcement in either mode.
 A plugin determines whether an operation needs a permission request.
 
+To review tool requests again without restarting, choose **Enable approvals**
+in the **Approvals disabled** banner. Finish or stop every running chat first.
+Plain or attached drafts and paused queues can stay in place. After clicking,
+the button shows **Enabling approvals…** while waiting for confirmation; the
+banner disappears when the server confirms review is enabled. If another chat
+started first, finish or stop it and choose **Enable approvals** again. If the
+connection drops, reconnect to see the current mode; the request is never sent
+again automatically. Enabling review affects future requests and does not undo
+earlier actions.
+
 Permission questions and tool progress belong to the running turn. Reloading
 reconstructs retained activity and the original pending question. A single tool
 may ask successive questions, each with its own identity. Stop cancels pending

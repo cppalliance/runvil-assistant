@@ -17,6 +17,7 @@ use assistant_protocol::{
 };
 
 pub(super) enum SessionCommand {
+    EnableApprovals,
     Steer {
         key: TurnKey,
         request: String,
@@ -418,6 +419,7 @@ impl Inbox {
                 return Ok(None);
             }
             Command::Steer { key, request, text } => SessionCommand::Steer { key, request, text },
+            Command::EnableApprovals => SessionCommand::EnableApprovals,
             Command::Stop { key } => SessionCommand::Stop { key },
             Command::Decide {
                 key,

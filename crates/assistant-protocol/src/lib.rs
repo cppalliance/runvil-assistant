@@ -581,6 +581,10 @@ pub enum Command {
         /// Desired membership in the archived chat list.
         archived: bool,
     },
+    /// Enable interactive approvals when every chat is idle. Already enabled
+    /// succeeds without changing work. Never resend automatically after a lost
+    /// reply; `Ready` and `ApprovalMode` report the authoritative mode.
+    EnableApprovals,
     /// Submit a fresh turn.
     Ask(TurnInput),
     /// Submit one message while retaining the rest of the queue and draft.
@@ -635,7 +639,7 @@ pub enum Decision {
     Deny,
     /// Approve just this reviewed operation.
     Once,
-    /// Approve this and all subsequent requests until the application restarts.
+    /// Approve this and subsequent requests until restart or explicit re-enabling.
     DisableApprovals,
 }
 
@@ -768,7 +772,7 @@ pub enum ServerEvent {
         /// Receipt observations for exact saved queue row identities.
         #[serde(rename = "queuedDraftRecovery")]
         queued_draft_recovery: Vec<SubmissionRecovery>,
-        /// Whether interactive approval is disabled until process restart.
+        /// Whether interactive approval is disabled for this process.
         #[serde(rename = "approvalsDisabled")]
         approvals_disabled: bool,
         /// Registered workspace labels.
@@ -794,10 +798,19 @@ pub enum ServerEvent {
         /// Submitted input when resume is present and the caller requested restore with seen == 0.
         restore: Option<Box<RestoredTurn>>,
     },
-    /// Process-local interactive approval mode changed.
+    /// Authoritative process-local interactive approval mode, after a change
+    /// or as confirmation of an explicit enable request.
     ApprovalMode {
         /// All pending and future requests are automatically approved.
         disabled: bool,
+    },
+    /// Result of explicitly enabling interactive approvals. Success is preceded
+    /// by `ApprovalMode` with disabled=false. This result must not overwrite a
+    /// newer mode notification; reconnect observes current state through `Ready`.
+    EnableApprovalsResult {
+        /// Safe rejection explanation; null confirms the operation succeeded.
+        /// Rejection leaves mode and work unchanged; retry after chats are idle.
+        error: Option<String>,
     },
     /// Provider model list or a failed lookup.
     Catalog {

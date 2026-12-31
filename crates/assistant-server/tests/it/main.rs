@@ -1,5 +1,6 @@
 //! Verify the same loopback server, resources and socket as the desktop.
 
+mod approval_mode;
 mod archiving;
 mod chat_settings;
 mod idle_drafts;

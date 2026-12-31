@@ -522,7 +522,7 @@ thread: string,
 /**
  * Desired membership in the archived chat list.
  */
-archived: boolean, } | { "kind": "ask" } & TurnInput | { "kind": "askQueued",
+archived: boolean, } | { "kind": "enableApprovals" } | { "kind": "ask" } & TurnInput | { "kind": "askQueued",
 /**
  * The only message to submit.
  */
@@ -710,7 +710,7 @@ idleDraftRecovery: Array<SubmissionRecovery>,
  */
 queuedDraftRecovery: Array<SubmissionRecovery>,
 /**
- * Whether interactive approval is disabled until process restart.
+ * Whether interactive approval is disabled for this process.
  */
 approvalsDisabled: boolean,
 /**
@@ -752,7 +752,12 @@ restore: RestoredTurn | null, } | { "kind": "approvalMode",
 /**
  * All pending and future requests are automatically approved.
  */
-disabled: boolean, } | { "kind": "catalog",
+disabled: boolean, } | { "kind": "enableApprovalsResult",
+/**
+ * Safe rejection explanation; null confirms the operation succeeded.
+ * Rejection leaves mode and work unchanged; retry after chats are idle.
+ */
+error: string | null, } | { "kind": "catalog",
 /**
  * Identifier of the corresponding request or resource.
  */

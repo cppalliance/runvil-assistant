@@ -2414,6 +2414,14 @@
   font-size: 12px;
 }
 
+.approval-mode button {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+
+.approval-mode button:disabled { color: var(--secondary); }
+
 .tool-progress {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
