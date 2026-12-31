@@ -333,8 +333,11 @@ Choose a saved or recent model, or enter a Runvil selector such as
 `openrouter/vendor/model`. For a configured provider, **Load models**
 requests its catalog. Filter by name and use the arrow keys and Enter to
 select a model. Escape closes the picker and cancels a pending lookup.
-Opening the picker makes no provider request. If listing fails, you can
-still enter a model manually. Configure credentials in Runvil.
+Opening the picker makes no provider request. Previously loaded models and
+their context limits are available immediately for each provider. If a refresh
+fails, the picker labels and keeps its last loaded list; **Load models** retries.
+You can still enter a model manually. Switching models or closing the picker
+preserves the draft and attachments. Configure credentials in Runvil.
 
 Choose **MCP** in the composer to see enabled servers from your local
 Runvil settings. Opening the menu makes no server connection. If the list
