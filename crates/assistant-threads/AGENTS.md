@@ -1,5 +1,3 @@
 # assistant-threads
 
-Owns active and archived conversations, their background turn tasks, and replayable subscriptions. Refuses to own network transports, window rendering, model discovery, or tool execution. Subscribers can answer a pending approval only after catching up to that exact event on the matching turn. Unsent follow-up drafts accept edits solely from the latest claimed writer lease, and status reads never claim it.
-
-- Keep multi-conversation lifecycle separate from the single-conversation turn loop so neither becomes a gravity well.
+Own conversation lifetimes, admission and subscriptions independently of clients. Leave single-turn execution to the conversation loop. Reattach to existing work with original pending decisions; only a caught-up subscriber can answer once. Admit one turn per chat while others progress. Restrict follow-up edits to the latest writer and keep project changes atomic with admission.

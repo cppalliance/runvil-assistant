@@ -1,5 +1,3 @@
 # assistant-journal
 
-Persists and replays one conversation's turns through the underlying journal API. Refuses to own live tasks, model execution, tool dispatch, or the underlying storage schema. Failed or canceled admissions and writes may still have committed, so recovery always settles interrupted turns as failed without retrying work. Public replay pages include durable public events only, excluding private checkpoints, transient instructions, previews, and progress updates.
-
-- Keep this adapter thin and single-crate over the underlying journal service instead of splitting storage, index, and history layers.
+Record and replay a conversation through the public Runvil journal. Leave storage internals and execution to their owners. Commit intent before dispatch and confirmed results before continuing. A lost acknowledgment can hide a successful commit: reconcile before admission, report interrupted work as uncertain and never retry effects during recovery. Replay only durable public events.

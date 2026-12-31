@@ -1,3 +1,3 @@
 # runvil-assistant
 
-Provides the desktop window entry point that hosts the embedded local server. Refuses to expose a library surface or own conversations, drafts, inference, or Plugin logic. An invalid profile directory override fails startup instead of falling back to the default user profile. Hidden test windows activate only when isolated data and webview profile directories are both explicitly supplied.
+Own native window startup, dialogs and shutdown. Leave conversations and persistence to application services. Open only after the local server is ready and restrict navigation and native privileges to its exact origin. Isolate untrusted browsing from application credentials and commands. Reject invalid profile overrides and require isolated data and webview profiles for hidden tests.

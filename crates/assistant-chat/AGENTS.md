@@ -1,5 +1,3 @@
 # assistant-chat
 
-Drives one conversation's turns across model requests, ordered tool reviews, steering, and history updates. Refuses to own sockets, storage backends, window state, or multi-conversation registries. Tool starts, tool results, and final history updates wait for durable commit acknowledgments before advancing, and dropping one stops the turn. History containing reasoning or opaque provider replay data stays bound to its original model, endpoint, and dialect.
-
-- Keep the single-conversation turn loop separate from multi-conversation lifecycle so neither becomes a gravity well.
+Drive one conversation through model responses, tool reviews and steering. Leave task ownership and storage to callers. A response can require another sample; pair calls with replies and wait for durable acknowledgments before advancing. Compact only model input through Runvil, preserving public history and the original context until a validated replacement fits and its revision still matches. Bind private replay to the original model, endpoint and dialect.

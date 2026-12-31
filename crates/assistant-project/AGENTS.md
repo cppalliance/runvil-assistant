@@ -1,3 +1,3 @@
 # assistant-project
 
-Provides read-only local project roots, folder listing, bounded file previews, and virtual path checks. Refuses to own plugin runtimes, model calls, tool dispatch, or persistent project registries. Grants stay read-only and reject aliases and repository metadata, even inside the project root. Image MIME detection inspects file headers rather than filenames.
+Provide bounded local browsing and scoped project access. Leave project registration and tool dispatch to callers. Keep physical roots private and recheck access at use. Listing names, previewing contents and granting tools access are distinct operations. Reject aliases and repository metadata even inside the read-only root.
