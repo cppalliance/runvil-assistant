@@ -6,7 +6,7 @@ const { composerActions } = await loadSource("composer-actions.ts");
 const { draftSnapshot } = await loadSource("draft-storage.ts");
 const { FollowUps } = await loadSource("follow-ups.ts");
 const { composer } = await loadSource("composer.ts", {
-  "./element": "./plain-composer.mjs", "./queue-view": "./plain-composer.mjs",
+  "./element": "./plain-composer.mjs", "./queue-view": "./plain-composer.mjs", "./prompt-recall": "./plain-composer.mjs",
 });
 
 function draft(id, text) {

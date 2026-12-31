@@ -14,6 +14,11 @@ export class PromptHistory {
     this.#index = undefined;
   }
 
+  // Search is a snapshot; it cannot move ordinary Up/Down recall.
+  recent(): string[] {
+    return [...new Set([...this.#sent].reverse())];
+  }
+
   step(current: string, older: boolean): string | undefined {
     const count = this.#sent.length;
     if (!count) return;

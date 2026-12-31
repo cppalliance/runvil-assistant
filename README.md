@@ -713,6 +713,13 @@ this chat. Press **↓** to move toward newer prompts and back to an empty
 composer. Recalled text leaves the current files and passages in place.
 Typing ends history navigation. The history stays in this window.
 
+Press **Ctrl+R** in Message or choose **Search sent prompts** beside Attach
+to search this chat's last 20 prompts. Use the arrow keys and Enter to place
+a result in the composer, then edit or send it yourself. Escape returns to
+the unchanged draft and caret. Choosing a result preserves current attachments
+and quoted passages, and **Ctrl+Z** restores the previous text. The search is
+unavailable while editing a queued message.
+
 Stop, a provider error, an incomplete answer or a disconnect pauses the
 remaining messages. Choose **Resume** to continue with the model selected in
 that chat. Check the last answer first. A lost connection can leave the last

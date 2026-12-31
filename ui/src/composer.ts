@@ -6,6 +6,7 @@ import type { Pending } from "./pending-turn";
 import type { TurnController } from "./turn-controller";
 import { submitKey, type ComposerActions } from "./composer-actions";
 import type { SendKey } from "./protocol";
+import { promptRecall } from "./prompt-recall";
 
 function composerContents(chat: Chat): Outgoing {
   return { prompt: chat.text, files: chat.selection?.files ?? [], quotes: chat.quotes,
@@ -44,6 +45,7 @@ export function composer(
     },
   );
   const effortNotice = element("effort-notice", HTMLElement);
+  const recallPrompts = promptRecall(prompt, () => workspace.active, () => actions().writable);
 
   function sync(available: ComposerActions) {
     const { running, escapeStops: shortcut, problem } = available;
@@ -65,6 +67,7 @@ export function composer(
       effortNotice.hidden = !problem;
     }
     showQueue(workspace.active?.queue, available.canResume, available.canSteer);
+    recallPrompts.sync();
   }
 
   prompt.oninput = () => {

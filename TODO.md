@@ -1,28 +1,28 @@
 # Working memory
 
-## Active: recall a sent prompt without losing the current draft
+## Active: copy a project path from Files
 
-A user should search this chat's sent prompts with Ctrl+R in Message or the Search sent prompts button, choose text without sending it, and cancel without changing the current draft or caret. Current attachments and quoted passages stay with the current draft.
+A user should right-click a file or folder in Files, or press Shift+F10, and choose Copy project path to place its exact virtual path on the clipboard for a prompt.
 
-Acceptance: bounded text-only history, native Undo after selection, correct IME/repeat handling, no accidental send, and no stale insertion after changing chats or drafts. Verify the narrow layout and disabled no-history/queue-edit cases.
+Acceptance: preserve preview and draft; support spaces, Unicode and files too large to preview; explain clipboard failure and allow retry; reject stale rows and suppress late feedback after changing chats. Preserve keyboard Add to chat behavior.
 
 ## Parallel assignments
 
-- UI attention, worktree 1: Copy project path verified and awaiting delivery; choose the next independent UI workflow. Branch UI stopped because the consumed journal cannot fork Assistant's stream records; do not implement against a speculative contract.
-- UI composer, worktree 2: prompt recall verified and awaiting delivery; next allow image-only Send using validated image blocks without placeholder text. Own input validation, composer availability and image display/tests, excluding pending-turn.ts. Image model incompatibility remains blocked by the public capability distinction recorded in GAPS.
-- Agent/inference, worktree 3: recovery guidance delivered; select the next supported backend outcome. Public journal forking supports archive runs but not Assistant's stream records; request the extension instead of duplicating publication/retry machinery.
+- UI attention, worktree 1: Copy project path awaiting delivery; build Activity search/status filters and keyboard navigation in Activity-owned files. Global Mark all chats as read keeps its existing scope. Branch UI stopped on the documented journal gap.
+- UI composer, worktree 2: prompt recall delivered; allow image-only Send using validated image blocks without placeholder text. Own input validation, composer availability, pending-turn/transcript labels, queue labels and image tests. Model image incompatibility remains blocked by the public capability distinction in GAPS.
+- Agent/inference, worktree 3: preserve bounded public text after an interrupted response as display-only output before Failed. Own protocol, timeline/drain, journal/listener tests, dedicated UI renderer and turn-controller/chat-history hooks. Do not modify image-worker pending-turn/transcript files. Forking and plural MCP readiness remain blocked by public API gaps.
 - Coordinator: review, shared tracking, integration, combined verification and delivery. Serialize desktop tests when native focus matters. Keep all workers on the consumed dependency revision; preserve concurrent work.
 
 ## Verified state and next action
 
-All three existing detached worktrees are synced after each delivery while preserving in-flight edits. The 30-minute instruction refresh and feature-parity goal are active. Delivered feature balance this cycle: two UI, one agent-loop. The user explicitly authorized pushing verified feature commits to the existing origin/master throughout this run. The remote has accepted the first UI deliveries; no Actions runs were visible for their push at the latest check.
+All three existing detached worktrees are synced after each delivery while preserving in-flight edits. The 30-minute instruction refresh and feature-parity goal are active. Delivered feature balance this cycle: three UI, one agent-loop. The user explicitly authorized pushing verified feature commits to the existing origin/master throughout this run. The remote accepted earlier deliveries; no Actions runs were visible for their push at the latest check.
 
-Integrated recovery passes formatting, workspace Clippy/tests and all five failure/input-limit/smoke desktop cases, followed by both local Unsloth Allow/Deny turns. Recorded failure guidance survives reload without duplicate work and leaves denial-only cases unchanged. Combined pending UI changes pass checks and all 126 units; prompt recall and Copy project path each pass their focused desktop scenarios, awaiting combined desktop verification. Prior cached-picker/attention desktop checks passed; native attention coverage is API acceptance and synthetic return-focus handling, not an OS taskbar click. Restricted execution caused startup/esbuild failures; approved unrestricted execution resolves them with isolated profiles. No dependency changes were introduced.
+Integrated recovery passed full Rust checks, five desktop cases and both local Unsloth Allow/Deny turns. Prompt recall and Copy project path pass UI checks/all 126 units, Rust checks and all six combined desktop cases. The combined run caught a Files overlap: moving the recall popover after Files restored the existing adjacent-sibling layout contract. Fixed Files and narrow recall screenshots were visually reviewed. Prior attention coverage is native API acceptance and synthetic return-focus handling, not an OS taskbar click. Restricted execution causes startup/esbuild failures; approved unrestricted execution resolves them with isolated profiles. Preserve external test exit codes through PowerShell finally blocks. No dependency changes introduced.
 
 ## Ranked next opportunities
 
-1. Deliver searchable prompt recall and Copy project path after combined verification.
-2. Complete image-only Send and another supported independent UI/backend outcome. Branching needs a public stream-journal extension before implementation.
+1. Deliver verified Copy project path.
+2. Complete interrupted public-answer recovery, image-only Send and Activity filtering with their focused and integrated checks.
 3. Recheck other substantive Codex workflows against pinned public APIs. Project status/diff and compacted-history resume remain blocked by the documented Runvil gaps; do not duplicate their mechanisms.
 
 Keep the default profile untouched. Keep approval bypass visible, resolve pending and subsequent requests when enabled, and reset it on restart. Never persist grants. Respect excluded product areas and read-only sibling repositories.

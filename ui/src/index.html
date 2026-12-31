@@ -274,12 +274,15 @@
             <button type="button" class="icon"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M6 14l8-8"/></svg></button>
           </template>
           <label class="sr-only" for="prompt">Message</label>
-          <textarea id="prompt" rows="2" placeholder="Work with Runvil" aria-keyshortcuts="Alt+M" autofocus></textarea>
+          <textarea id="prompt" rows="2" placeholder="Work with Runvil" aria-keyshortcuts="Alt+M Control+R" autofocus></textarea>
           <p role="status" id="approval-mode" class="approval-mode" hidden>Approvals disabled until restart</p>
           <div class="actions">
             <input type="file" id="source" multiple hidden aria-label="Files and images">
             <button type="button" class="icon" id="attach" aria-label="Attach files" title="Attach files and images">
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v14M3 10h14"/></svg>
+            </button>
+            <button type="button" class="icon prompt-recall-opener" id="recall-prompt" aria-label="Search sent prompts" title="Search sent prompts (Ctrl+R)" aria-haspopup="dialog" aria-keyshortcuts="Control+R">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8a7 7 0 1 1 1 7M3 3v5h5m2-3v5l3 2"/></svg>
             </button>
             <button type="button" id="plugins" aria-label="Plugins" title="Plugins for this chat" aria-haspopup="dialog" popovertarget="plugin-menu" disabled>Plugins</button>
             <button type="button" id="mcp" aria-label="MCP servers" title="MCP servers" aria-haspopup="menu" popovertarget="mcp-menu" disabled>MCP</button>
@@ -396,6 +399,13 @@
         </div>
       </div>
     </aside>
+    <div id="prompt-recall" class="prompt-recall" role="dialog" aria-labelledby="prompt-recall-title" popover>
+      <div class="prompt-recall-header"><h2 id="prompt-recall-title">Search sent prompts</h2><button type="button" id="close-prompt-recall" aria-label="Close prompt search">Close</button></div>
+      <label class="sr-only" for="prompt-recall-query">Search sent prompts</label>
+      <input id="prompt-recall-query" role="combobox" aria-expanded="true" aria-controls="prompt-recall-results" aria-autocomplete="list" placeholder="Find a previous prompt" autocomplete="off">
+      <div id="prompt-recall-results" class="prompt-recall-results" role="listbox" aria-label="Sent prompts"></div>
+      <p id="prompt-recall-empty" role="status" hidden></p>
+    </div>
     <button type="button" id="add-quote" popover="manual" title="Add to chat (Ctrl+1)" aria-keyshortcuts="Control+1">
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h5v5q0 4-4 5m-1-5h5M3 5v5m9-5h5v5q0 4-4 5m-1-5h5m-5-5v5"/></svg>
       Add to chat
@@ -517,6 +527,7 @@
           <dt>Send message</dt><dd><kbd>Enter</kbd> or <kbd>Ctrl+Enter</kbd> (Settings)</dd>
           <dt>Stop a reply</dt><dd><kbd>Esc</kbd></dd>
           <dt>Queue follow-up</dt><dd><kbd>Ctrl+Enter</kbd></dd>
+          <dt>Search sent prompts in Message</dt><dd><kbd>Ctrl+R</kbd></dd>
           <dt>Insert line break</dt><dd><kbd>Shift+Enter</kbd></dd>
         </dl>
         <div class="dialog-actions"><button type="submit">Done</button></div>
