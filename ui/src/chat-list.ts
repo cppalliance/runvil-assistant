@@ -1,13 +1,14 @@
 import { windowAppearance } from "./appearance";
 import { chatArchive } from "./chat-archive";
+import { chatSettings } from "./chat-settings";
 import { newChat, type Chat, type Workspace } from "./chat";
 import { chatNumbers } from "./chat-numbers";
 import { conversationMarkdown } from "./conversation-copy";
 import { element } from "./element";
 import { projectControls, type ProjectActions, type ProjectEvent } from "./project-controls";
-import type { Appearance, Draft, Drafts, Project, ServerEvent } from "./protocol";
+import type { Appearance, ChatSettings, Draft, Drafts, Project, ServerEvent } from "./protocol";
 import { removalDialog } from "./removal";
-import { sidebarOptions } from "./sections";
+import { collapsible, sidebarOptions } from "./sections";
 import { chatMenu, type ChatActions, markApproval, markUnread, renameDialog, sectionActivity, sidebarRow } from "./sidebar";
 
 export type SidebarShortcuts = {
@@ -31,6 +32,7 @@ export function chatList(workspace: Workspace, actions: Actions): {
   reveal: () => void;
   sync: (writable: boolean, activity: { chat: Chat; approval: string | null }[]) => void;
   appearance: () => Appearance;
+  chatSettings: () => ChatSettings[];
   preferences: ReturnType<typeof windowAppearance>;
   restore: (drafts: Drafts) => Chat | undefined;
   hasProject: (id: string | null) => boolean;
@@ -42,6 +44,7 @@ export function chatList(workspace: Workspace, actions: Actions): {
   archives: ReturnType<typeof chatArchive>;
 } {
   const { select, refresh, remember } = actions;
+  const saved = chatSettings(() => workspace.chats);
   const sidebar = element("sidebar", HTMLElement);
   const prompt = element("prompt", HTMLTextAreaElement);
   const toggle = element("toggle", HTMLButtonElement);
@@ -91,16 +94,8 @@ export function chatList(workspace: Workspace, actions: Actions): {
   toggle.onclick = toggleSidebar;
   narrow.onchange = () => { setSidebar(!narrow.matches); };
 
-  function collapsible(heading: HTMLButtonElement, list: HTMLElement) {
-    heading.onclick = () => {
-      list.hidden = !list.hidden;
-      heading.setAttribute("aria-expanded", String(!list.hidden));
-      showSectionActivity(running);
-    };
-    return () => { if (list.hidden) heading.click(); };
-  }
-  const showRecents = collapsible(recents, rows);
-  const showPinned = collapsible(pinnedHeading, pinned);
+  const showRecents = collapsible(recents, rows, () => { showSectionActivity(running); });
+  const showPinned = collapsible(pinnedHeading, pinned, () => { showSectionActivity(running); });
   const projects = projectControls(workspace, actions, rows, showRecents, showPinned);
   const { groups } = projects;
   let canWrite = false;
@@ -134,6 +129,7 @@ export function chatList(workspace: Workspace, actions: Actions): {
     const [removed] = chats.splice(index, 1);
     if (!removed) return;
     archives.forget(thread);
+    saved.forget(thread);
     removed.button.closest("li")?.remove();
     groups.find(removed.project)?.refresh();
     if (active === removed) select();
@@ -213,7 +209,7 @@ export function chatList(workspace: Workspace, actions: Actions): {
   current.after(chatMenu(current, currentActions));
 
   function add(draft: Draft) {
-    const chat = newChat(draft);
+    const chat = newChat(saved.apply(draft));
     workspace.chats.push(chat);
     chat.button.onclick = () => { select(chat); };
     const group = groups.find(chat.project);
@@ -230,7 +226,7 @@ export function chatList(workspace: Workspace, actions: Actions): {
       archives,
       overlayOpen: () => narrow.matches && !sidebar.hidden, toggleTheme: appearance.toggleTheme,
     },
-    add, archives,
+    add, archives, chatSettings: saved.snapshot,
     create(text, model) {
       const chat = add({
         id: crypto.randomUUID(), text, model, effort: null, project: workspace.project, title: null, pinned: false, plugins: null,
@@ -273,12 +269,13 @@ export function chatList(workspace: Workspace, actions: Actions): {
     appearance: () => appearance.read(groups.pinnedIds()),
     preferences: appearance,
     restore(drafts) {
+      saved.restore(drafts.chatSettings);
       appearance.restore(drafts.appearance);
       groups.restorePins(drafts.appearance.pinnedProjects);
       // A first Send can reach Rust just before its draft update is lost.
-      const saved = drafts.items.map(item => workspace.chats.find(chat => chat.id === item.id) ?? add(item));
+      const restored = drafts.items.map(item => workspace.chats.find(chat => chat.id === item.id) ?? add(item));
       for (const id of groups.ids()) groups.find(id)?.refresh();
-      return drafts.selected === null ? undefined : saved[drafts.selected];
+      return drafts.selected === null ? undefined : restored[drafts.selected];
     },
     hasProject: id => !!groups.find(id),
     deleting: deletion.pending,

@@ -50,7 +50,7 @@ test("explicit all, none and unavailable plugin choices survive decoding", () =>
     effort: null, project: null, pinned: false, plugins: null };
   const ready = { kind: "ready", active: [], archivedThreads: [], projects: [], unsaved: false, approvalsDisabled: false,
     providers: [], models: {}, plugins: [{ name: "installed-plugin", version: "1" }],
-    drafts: { appearance: { theme: "dark", sendKey: "enter", hidePinned: false, hideProjects: false, pinnedProjects: [] },
+    drafts: { chatSettings: [], appearance: { theme: "dark", sendKey: "enter", hidePinned: false, hideProjects: false, pinnedProjects: [] },
       selected: 0, items: [draft, { ...draft, plugins: [] }, { ...draft, plugins: ["missing-plugin"] }] } };
   const parsed = message.parse(ready);
   assert.deepEqual(parsed.drafts.items.map(item => item.plugins), [null, [], ["missing-plugin"]]);

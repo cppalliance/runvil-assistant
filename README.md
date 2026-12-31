@@ -71,13 +71,16 @@ as quoted text when you send a follow-up. These quoted passages are not exposed 
 files. You can still inspect the selections on a sent message.
 Open **•••** on a chat and choose **Rename**, or use **Ctrl+Alt+R** on
 the current chat. Press Enter to save or Escape to cancel. A custom title
-is independent of the first line of your draft.
+is independent of the first line of your draft. Saved custom titles survive
+restart for completed chats, including chats you archive and restore.
 
 Choose **Pin** in a chat’s menu to keep it at the top of the sidebar.
 Press **Ctrl+Alt+P** to pin or unpin the current chat. With another chat's
 menu open, **P** pins or unpins that chat and **R** opens Rename.
 Click **Pinned** to fold or expand the list. **Unpin** returns the chat
-to its project or to Recents. Pinned drafts keep their pins on relaunch.
+to its project or to Recents. Saved pins survive relaunch for drafts and
+completed chats. A saving warning means the latest names or pins may not
+survive closing; restore storage and retry saving in Settings.
 The filter beside Search opens **Chat sidebar options → Show sections**.
 Check or uncheck **Pinned** or **Projects** to change the sidebar. Hidden
 chats are still available through **Ctrl+K**.
@@ -975,8 +978,9 @@ you cannot remove it or move pasted text into the locked draft.
 
 `turn-controller.ts` submits and reconnects a turn. `pending-turn.ts`
 renders it, and `chat-history.ts` renders journal history without creating
-active work or approval callbacks. `draft-storage.ts` projects unsent chats to disk using chat
-state. `follow-ups.ts` owns queued edits, ordering and steering. The queue
+active work or approval callbacks. `draft-storage.ts` projects unsent chats and
+cosmetic chat settings into the existing workspace snapshot. `chat-settings.ts`
+retains unseen names and pins while history loads. `follow-ups.ts` owns queued edits, ordering and steering. The queue
 view renders rows and `follow-up-sync.ts` sends recoverable text to Rust.
 
 ## Check a change
@@ -1018,6 +1022,7 @@ checks long clipboard text, `files` checks on-request sharing,
 and reload after the first Send,
 `archive` checks explicit restore, restart, search and saving failure;
 `archive-authority` checks that streaming and pending approvals reject archive changes,
+`chat-settings` checks completed names, pins, original labels and Archive across restart,
 `queue-effort` checks Stop and Resume when a level disappears,
 `image-copy` checks the clipboard at different zoom levels,
 `image-order` checks keyboard movement, exact sent order and unchanged text editing,

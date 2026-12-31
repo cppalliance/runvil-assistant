@@ -211,11 +211,29 @@ project: string | null,
  * Whether to show the draft in the pinned list.
  */
 pinned: boolean, };
+export type ChatSettings = {
+/**
+ * Exact chat identity.
+ */
+id: string,
+/**
+ * User-assigned title; None derives the label from the first prompt.
+ */
+title: string | null,
+/**
+ * Whether the chat belongs in the pinned list when visible.
+ */
+pinned: boolean, };
 export type Drafts = {
 /**
  * Unsent chats in display order.
  */
 items: Array<Draft>,
+/**
+ * Complete cosmetic settings for chats with submitted turns, including
+ * entries whose history has not arrived yet. Default settings may be omitted.
+ */
+chatSettings: Array<ChatSettings>,
 /**
  * Index of the selected draft.
  */

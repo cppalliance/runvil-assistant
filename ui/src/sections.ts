@@ -1,3 +1,12 @@
+export function collapsible(heading: HTMLButtonElement, list: HTMLElement, onChange: () => void): () => void {
+  heading.onclick = () => {
+    list.hidden = !list.hidden;
+    heading.setAttribute("aria-expanded", String(!list.hidden));
+    onChange();
+  };
+  return () => { if (list.hidden) heading.click(); };
+}
+
 // The two popovers form a single keyboard-navigable menu.
 export function sidebarOptions(
   trigger: HTMLButtonElement,

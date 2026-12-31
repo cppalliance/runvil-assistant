@@ -694,10 +694,8 @@ mod tests {
         drop(inbox);
         writer.await.unwrap().unwrap();
         let bytes = std::fs::read(dir.path().join("drafts.json")).unwrap();
-        assert_eq!(
-            serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),
-            expected
-        );
+        let saved: assistant_protocol::Drafts = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(serde_json::to_value(saved).unwrap(), expected);
     }
 
     #[tokio::test]

@@ -214,6 +214,20 @@ pub struct Appearance {
     pub pinned_projects: Vec<String>,
 }
 
+/// Cosmetic preferences for a chat with submitted turns. This is not proof
+/// that history exists and never grants authority to create or resume work.
+#[derive(Clone, Deserialize, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub struct ChatSettings {
+    /// Exact chat identity.
+    pub id: String,
+    /// User-assigned title; None derives the label from the first prompt.
+    pub title: Option<String>,
+    /// Whether the chat belongs in the pinned list when visible.
+    pub pinned: bool,
+}
+
 /// The saved workspace summary, excluding attachment contents.
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -221,6 +235,10 @@ pub struct Appearance {
 pub struct Drafts {
     /// Unsent chats in display order.
     pub items: Vec<Draft>,
+    /// Complete cosmetic settings for chats with submitted turns, including
+    /// entries whose history has not arrived yet. Default settings may be omitted.
+    #[serde(default, rename = "chatSettings")]
+    pub chat_settings: Vec<ChatSettings>,
     /// Index of the selected draft.
     pub selected: Option<u32>,
     /// Persistent window preferences.
@@ -982,6 +1000,7 @@ mod tests {
             PluginDetailsError::decl(),
             PluginDetailsResult::decl(),
             Draft::decl(),
+            ChatSettings::decl(),
             Drafts::decl(),
             Attachment::decl(),
             Instructions::decl(),

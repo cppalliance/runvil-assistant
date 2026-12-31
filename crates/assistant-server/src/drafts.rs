@@ -1,4 +1,4 @@
-//! Store unsent drafts, chosen folders and archived conversation identities.
+//! Store unsent drafts, chat presentation settings and chosen folders.
 //! Attachment bytes and completed exchanges never enter this file.
 
 use std::fs::{self, File, TryLockError};
@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use tempfile::NamedTempFile;
 use tokio::sync::watch;
 
-use assistant_protocol::{Appearance, Draft, Drafts, Project};
+use assistant_protocol::{Appearance, ChatSettings, Draft, Drafts, Project};
 
 const LIMIT: u64 = 1024 * 1024;
 
@@ -23,6 +23,15 @@ fn draft_id(value: &str) -> Option<uuid::Uuid> {
     let id = uuid::Uuid::try_parse(value).ok()?;
     (id.get_variant() == uuid::Variant::RFC4122 && (1..=8).contains(&id.get_version_num()))
         .then_some(id)
+}
+
+fn valid_editor_ids(items: &[Draft], settings: &[ChatSettings]) -> bool {
+    let mut ids = std::collections::HashSet::new();
+    items
+        .iter()
+        .map(|draft| draft.id.as_str())
+        .chain(settings.iter().map(|chat| chat.id.as_str()))
+        .all(|id| draft_id(id).is_some_and(|id| ids.insert(id)))
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -53,6 +62,12 @@ struct State {
     #[serde(skip)]
     removed: Option<String>,
     items: Vec<Draft>,
+    #[serde(
+        default,
+        rename = "chatSettings",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    chat_settings: Vec<ChatSettings>,
     selected: Option<u32>,
     appearance: Appearance,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -63,8 +78,10 @@ struct State {
 
 impl State {
     fn remove_item(&mut self, id: &str) -> bool {
+        let previous = self.chat_settings.len();
+        self.chat_settings.retain(|chat| chat.id != id);
         let Some(index) = self.items.iter().position(|draft| draft.id == id) else {
-            return false;
+            return self.chat_settings.len() != previous;
         };
         self.items.remove(index);
         self.selected = self
@@ -135,12 +152,7 @@ impl Store {
             Err(error) if error.kind() == io::ErrorKind::NotFound => State::default(),
             Err(error) => return Err(storage_error(&error)),
         };
-        let mut ids = std::collections::HashSet::new();
-        if drafts
-            .items
-            .iter()
-            .any(|draft| !draft_id(&draft.id).is_some_and(|id| ids.insert(id)))
-        {
+        if !valid_editor_ids(&drafts.items, &drafts.chat_settings) {
             return Err(invalid_drafts());
         }
         let mut archived = std::collections::HashSet::new();
@@ -259,7 +271,7 @@ impl Updates {
         result
     }
 
-    /// Only the current window can replace the complete first-message snapshot.
+    /// Only the current window can replace the complete editor snapshot.
     /// Changing writers alone must not trigger a disk write.
     pub(super) fn claim_drafts(&mut self) {
         self.editor = Arc::new(());
@@ -298,6 +310,7 @@ impl Updates {
         let state = self.snapshots.borrow();
         let drafts = Drafts {
             items: state.items.clone(),
+            chat_settings: state.chat_settings.clone(),
             selected: state.selected,
             appearance: state.appearance.clone(),
         };
@@ -305,12 +318,7 @@ impl Updates {
     }
 
     pub(super) fn remember(&self, drafts: Drafts) {
-        let mut ids = std::collections::HashSet::new();
-        if drafts
-            .items
-            .iter()
-            .any(|draft| !draft_id(&draft.id).is_some_and(|id| ids.insert(id)))
-        {
+        if !valid_editor_ids(&drafts.items, &drafts.chat_settings) {
             return;
         }
         self.snapshots.send_if_modified(|state| {
@@ -318,6 +326,11 @@ impl Updates {
                 return false;
             }
             state.items = drafts.items;
+            state.chat_settings = drafts
+                .chat_settings
+                .into_iter()
+                .filter(|chat| chat.title.is_some() || chat.pinned)
+                .collect();
             state.selected = drafts.selected;
             if let Some(id) = state.removed.take()
                 && state.remove_item(&id)
@@ -506,6 +519,140 @@ mod tests {
     use super::*;
 
     #[tokio::test]
+    async fn chat_settings_keep_unseen_ids_reject_ambiguous_snapshots_and_scrub_deletions() {
+        let directory = tempfile::tempdir().unwrap();
+        let (old, writer) = open_started(directory.path()).await;
+        let id = "a3d9e227-37a1-4bed-84cf-16f982bce231";
+        let settings = ChatSettings {
+            id: id.into(),
+            title: Some("Build notes".into()),
+            pinned: true,
+        };
+        let mut snapshot = Drafts {
+            chat_settings: vec![settings.clone()],
+            ..Drafts::default()
+        };
+        old.remember(snapshot.clone());
+        old.set_archived(id, true).unwrap();
+        let mut current = old.clone();
+        current.claim_drafts();
+        old.remember(Drafts::default());
+        let expected = serde_json::to_value(current.initial().0).unwrap();
+        for duplicate in [id.to_owned(), id.to_uppercase(), "invalid".into()] {
+            snapshot.chat_settings.push(ChatSettings {
+                id: duplicate,
+                title: None,
+                pinned: true,
+            });
+            current.remember(snapshot.clone());
+            assert_eq!(serde_json::to_value(current.initial().0).unwrap(), expected);
+            snapshot.chat_settings.pop();
+        }
+        snapshot.items = serde_json::from_value(serde_json::json!([
+            {"id":id,"text":"Unsent","model":"test","pinned":false}
+        ]))
+        .unwrap();
+        current.remember(snapshot.clone());
+        assert_eq!(serde_json::to_value(current.initial().0).unwrap(), expected);
+        snapshot.items.clear();
+        current.remember(snapshot.clone());
+        assert!(
+            current.is_archived(id),
+            "editor snapshots never replace archive membership"
+        );
+        drop(old);
+        drop(current);
+        writer.await.unwrap().unwrap();
+        let (updates, writer) = open_started(directory.path()).await;
+        assert_eq!(serde_json::to_value(updates.initial().0).unwrap(), expected);
+        updates.deleted(id);
+        updates.remember(snapshot);
+        assert_eq!(
+            updates.initial().0.chat_settings.len(),
+            0,
+            "late snapshot cannot revive a deleted row"
+        );
+        drop(updates);
+        writer.await.unwrap().unwrap();
+        let (_, state) = Store::open(directory.path().into()).unwrap();
+        assert_eq!(state.chat_settings.len(), 0);
+        assert_eq!(state.archived_threads.len(), 0);
+    }
+
+    #[tokio::test]
+    async fn failed_chat_settings_save_retries_latest_values_and_omits_defaults() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("drafts.json");
+        let (mut updates, writer) = open_started(directory.path()).await;
+        let mut snapshot = Drafts {
+            chat_settings: vec![ChatSettings {
+                id: uuid::Uuid::new_v4().to_string(),
+                title: Some("First name".into()),
+                pinned: true,
+            }],
+            ..Drafts::default()
+        };
+        fs::create_dir(&path).unwrap();
+        updates.remember(snapshot.clone());
+        updates.failure.changed().await.unwrap();
+        assert!(*updates.failure.borrow_and_update());
+        fs::remove_dir(&path).unwrap();
+        snapshot.chat_settings[0].title = Some("Latest name".into());
+        snapshot.chat_settings[0].pinned = false;
+        snapshot.chat_settings.push(ChatSettings {
+            id: uuid::Uuid::new_v4().to_string(),
+            title: None,
+            pinned: false,
+        });
+        updates.remember(snapshot);
+        updates.failure.changed().await.unwrap();
+        assert!(!*updates.failure.borrow_and_update());
+        drop(updates);
+        writer.await.unwrap().unwrap();
+        let (_, state) = Store::open(directory.path().into()).unwrap();
+        assert_eq!(state.chat_settings.len(), 1);
+        assert_eq!(state.chat_settings[0].title.as_deref(), Some("Latest name"));
+        assert!(!state.chat_settings[0].pinned);
+    }
+
+    #[test]
+    fn malformed_or_oversized_chat_settings_leave_saved_data_intact() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("drafts.json");
+        let (store, mut state) = Store::open(directory.path().into()).unwrap();
+        state.chat_settings.push(ChatSettings {
+            id: uuid::Uuid::new_v4().to_string(),
+            title: Some("Keep".into()),
+            pinned: true,
+        });
+        store.save(&state).unwrap();
+        let good = fs::read(&path).unwrap();
+        state.chat_settings[0].title = Some("x".repeat(usize::try_from(LIMIT).unwrap()));
+        assert!(store.save(&state).is_err());
+        assert_eq!(fs::read(&path).unwrap(), good);
+        drop(store);
+        for duplicate in [
+            "invalid".to_owned(),
+            state.chat_settings[0].id.to_uppercase(),
+        ] {
+            state.chat_settings[0].title = Some("Keep".into());
+            state.chat_settings.push(ChatSettings {
+                id: duplicate,
+                title: None,
+                pinned: true,
+            });
+            let malformed = serde_json::to_vec(&state).unwrap();
+            fs::write(&path, &malformed).unwrap();
+            assert_eq!(
+                Store::open(directory.path().into()).err().unwrap().kind(),
+                io::ErrorKind::InvalidData
+            );
+            assert_eq!(fs::read(&path).unwrap(), malformed);
+            state.chat_settings.pop();
+        }
+    }
+
+    #[tokio::test]
     async fn archive_membership_ignores_snapshots_and_rejects_stale_editors() {
         let directory = tempfile::tempdir().unwrap();
         let (old, writer) = open_started(directory.path()).await;
@@ -690,7 +837,9 @@ mod tests {
         drop(updates);
         task.await.unwrap().unwrap();
         let (_, reopened) = Store::open(dir.path().into()).unwrap();
-        assert_eq!(serde_json::to_value(reopened).unwrap(), saved);
+        let editor: Drafts =
+            serde_json::from_value(serde_json::to_value(reopened).unwrap()).unwrap();
+        assert_eq!(serde_json::to_value(editor).unwrap(), saved);
     }
 
     #[tokio::test]
@@ -702,6 +851,7 @@ mod tests {
         assert!(!locked.to_string().contains(dir.path().to_str().unwrap()));
         for text in ["early", "final"] {
             updates.remember(Drafts {
+                chat_settings: Vec::new(),
                 selected: Some(0),
                 appearance: Appearance::default(),
                 items: vec![Draft {
@@ -749,6 +899,7 @@ mod tests {
         let root = directory(dir.path()).unwrap();
         let project = updates.register(root).unwrap();
         let drafts = Drafts {
+            chat_settings: Vec::new(),
             selected: Some(0),
             appearance: Appearance::default(),
             items: vec![Draft {
@@ -795,6 +946,7 @@ mod tests {
             pinned: false,
         };
         let mut queued = Drafts {
+            chat_settings: Vec::new(),
             items: vec![row(&live), row(&old)],
             selected: Some(1),
             appearance: Appearance::default(),
@@ -937,6 +1089,7 @@ mod tests {
             io::ErrorKind::WouldBlock
         );
         updates.remember(Drafts {
+            chat_settings: Vec::new(),
             selected: Some(0),
             appearance: Appearance {
                 theme: assistant_protocol::Theme::System,

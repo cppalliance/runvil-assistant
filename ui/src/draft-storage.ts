@@ -1,16 +1,16 @@
 import { hasMessage, type Chat, type Workspace } from "./chat";
 import { element } from "./element";
 import { rememberChat, selectedChat, selectedProject } from "./turn-recovery";
-import type { Appearance, Command, Drafts } from "./protocol";
+import type { Appearance, ChatSettings, Command, Drafts } from "./protocol";
 import type { chatList } from "./chat-list";
 
 // Persist only unsent text and preferences. An attachment, approval, MCP
 // selection or rendered transcript must never become a draft on disk.
-export function draftSnapshot({ active, chats }: Workspace, appearance: Appearance): Drafts {
+export function draftSnapshot({ active, chats }: Workspace, appearance: Appearance, chatSettings: ChatSettings[]): Drafts {
   const open = chats.filter(chat => !chat.hasTurns && hasMessage(chat.text));
   const selected = active ? open.indexOf(active) : -1;
   return {
-    appearance,
+    appearance, chatSettings,
     items: open.map(({ id, text, model, title, effort, project, pinned, plugins }) =>
       ({ id, text, model, title, effort, project, pinned, plugins })),
     selected: selected === -1 ? null : selected,
@@ -19,7 +19,7 @@ export function draftSnapshot({ active, chats }: Workspace, appearance: Appearan
 
 export function draftStorage(
   workspace: Workspace,
-  list: Pick<ReturnType<typeof chatList>, "appearance" | "restore" | "hasProject">,
+  list: Pick<ReturnType<typeof chatList>, "appearance" | "chatSettings" | "restore" | "hasProject">,
   transmit: (command: Command) => boolean, select: (chat?: Chat, project?: string | null) => void,
 ): {
   readonly restored: boolean;
@@ -58,7 +58,7 @@ export function draftStorage(
 
   function remember() {
     if (!workspace.online || !restored || !writable) return;
-    const snapshot = draftSnapshot(workspace, list.appearance());
+    const snapshot = draftSnapshot(workspace, list.appearance(), list.chatSettings());
     oversized = new TextEncoder().encode(JSON.stringify(snapshot)).length > 760 * 1024;
     draftWarning();
     if (!oversized) transmit({ kind: "remember", drafts: snapshot });

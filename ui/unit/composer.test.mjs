@@ -65,10 +65,10 @@ test("draft persistence follows chat state and omits all private or already-sent
     instructions: { path: "private" }, quotes: ["private"] };
   const state = { chats: [first, sent, empty, selected], active: selected };
   const appearance = { pinnedProjects: ["project"], theme: "dark", sendKey: "enter", hidePinned: false, hideProjects: true };
-  const snapshot = draftSnapshot(state, appearance);
-  assert.deepEqual(snapshot, { items: [draft("a", "One"), draft("d", "  Keep\n")], appearance, selected: 1 });
+  const snapshot = draftSnapshot(state, appearance, []);
+  assert.deepEqual(snapshot, { items: [draft("a", "One"), draft("d", "  Keep\n")], appearance, chatSettings: [], selected: 1 });
   state.active = sent;
-  assert.equal(draftSnapshot(state, appearance).selected, null);
+  assert.equal(draftSnapshot(state, appearance, []).selected, null);
 });
 
 test("every route to Send, Queue, and Stop uses the current thread and approval", () => {

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { loadSource } from "./load-source.mjs";
 
 const { connect } = await loadSource("connection.ts");
+const { message: socketMessage } = await loadSource("socket-events.ts");
 const key = { thread: "chat", id: "turn" };
 const resume = { id: key.id, through: 1, approval: null, steering: null };
 const ready = {
@@ -85,6 +86,18 @@ test("archive confirmations stay correlated and reconnect never repeats the muta
   const event = { kind: "archiveResult", thread: command.thread, archived: true, error: null };
   c.receive(event);
   assert.deepEqual(c.events.at(-1), event);
+});
+
+test("Ready exposes typed cosmetic settings separately from unsent drafts", () => {
+  const settings = [{ id: crypto.randomUUID(), title: "Build notes", pinned: true }];
+  const drafts = { items: [], selected: null, chatSettings: settings,
+    appearance: { theme: "dark", sendKey: "enter", hidePinned: false, hideProjects: false, pinnedProjects: [] } };
+  const event = { ...ready, drafts };
+  assert.deepEqual(socketMessage.parse(event).drafts.chatSettings, settings);
+  for (const invalid of [undefined, [{ ...settings[0], id: "invalid" }], [{ ...settings[0], pinned: "yes" }]]) {
+    assert.equal(socketMessage.safeParse({ ...event, drafts: { ...drafts, chatSettings: invalid } }).success, false);
+  }
+  assert.deepEqual(socketMessage.parse({ ...event, drafts: { ...drafts, chatSettings: [] } }).drafts.items, []);
 });
 
 test("Ready, settings refreshes and replayed text cannot keep reconnecting", t => {

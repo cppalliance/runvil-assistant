@@ -1,6 +1,7 @@
 //! Verify the same loopback server, resources and socket as the desktop.
 
 mod archiving;
+mod chat_settings;
 mod images;
 mod independent;
 mod interrupted;
@@ -747,8 +748,9 @@ async fn delete_survives_lost_ack_restart_and_other_draft_edits() {
         assert_eq!(saved["items"][1]["text"], "New text");
         stop.send(()).unwrap();
         task.await.unwrap().unwrap();
-        let file: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
-        assert_eq!(file, *saved);
+        let file: assistant_protocol::Drafts =
+            serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        assert_eq!(serde_json::to_value(file).unwrap(), *saved);
         let server = Server::open(dir.path()).await.unwrap();
         let origin = server.origin();
         let address = origin.strip_prefix("http://").unwrap();
