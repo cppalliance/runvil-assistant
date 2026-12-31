@@ -2,6 +2,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -77,6 +78,16 @@ fn capability(id: &str, origin: &str, permissions: &[&str]) -> tauri::ipc::Capab
     )
 }
 
+fn web_link_capability(origin: &str) -> tauri::ipc::CapabilityBuilder {
+    capability("assistant-web-links", origin, &[]).permission_scoped(
+        "opener:allow-open-url",
+        ["http://*", "https://*"]
+            .map(|url| BTreeMap::from([("url", url)]))
+            .to_vec(),
+        Vec::new(),
+    )
+}
+
 fn main() -> ExitCode {
     let flag = std::env::var_os("ASSISTANT_TEST_HIDDEN");
     let data_dir = std::env::var_os("RUNVIL_ASSISTANT_DATA_DIR").map(PathBuf::from);
@@ -111,6 +122,11 @@ fn draft_directory(
 
 fn launch(hidden_test: bool, data_dir: Option<PathBuf>) -> Result<(), Problem> {
     let app = tauri::Builder::default()
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        )
         .build(tauri::generate_context!())
         .map_err(|e| Problem::Startup(e.into()))?;
     let path = draft_directory(data_dir, || app.path().app_local_data_dir().ok());
@@ -133,6 +149,8 @@ fn launch(hidden_test: bool, data_dir: Option<PathBuf>) -> Result<(), Problem> {
     let url = tauri::Url::parse(&server.origin()).map_err(|e| Problem::Startup(e.into()))?;
     let remote = url.to_string();
     app.add_capability(capability(WINDOW_CAPABILITY, &remote, WINDOW_PERMISSIONS))
+        .map_err(|e| Problem::Startup(e.into()))?;
+    app.add_capability(web_link_capability(&remote))
         .map_err(|e| Problem::Startup(e.into()))?;
     #[cfg(windows)]
     app.add_capability(capability(
@@ -185,6 +203,40 @@ fn outcome(window: Result<(), Failure>, cleanup: Result<(), Failure>) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn web_links_only_grant_default_browser_urls_to_the_application_window() {
+        use tauri::ipc::RuntimeCapability;
+        use tauri::utils::acl::Value;
+        use tauri::utils::acl::capability::{CapabilityFile, PermissionEntry};
+
+        let origin = "http://127.0.0.1:42/";
+        let CapabilityFile::Capability(capability) = web_link_capability(origin).build() else {
+            panic!("expected one window capability");
+        };
+        assert!(!capability.local);
+        assert_eq!(capability.remote.unwrap().urls, [origin]);
+        assert_eq!(capability.windows, [WINDOW_LABEL]);
+        assert_eq!(capability.permissions.len(), 1);
+        let PermissionEntry::ExtendedPermission { identifier, scope } = &capability.permissions[0]
+        else {
+            panic!("URL opening must have an explicit scope");
+        };
+        assert_eq!(identifier.get(), "opener:allow-open-url");
+        assert_eq!(
+            scope.allow.as_ref().unwrap(),
+            &[
+                Value::Map(BTreeMap::from([(
+                    "url".into(),
+                    Value::String("http://*".into())
+                )])),
+                Value::Map(BTreeMap::from([(
+                    "url".into(),
+                    Value::String("https://*".into())
+                )])),
+            ]
+        );
+    }
 
     #[test]
     fn only_an_absent_override_can_select_the_default_profile() {

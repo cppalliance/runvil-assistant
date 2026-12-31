@@ -9,6 +9,7 @@ publish = false
 [dependencies]
 assistant-server.workspace = true
 tauri.workspace = true
+tauri-plugin-opener.workspace = true
 rfd.workspace = true
 tokio.workspace = true
 

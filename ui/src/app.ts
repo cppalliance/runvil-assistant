@@ -13,6 +13,7 @@ import { draftStorage } from "./draft-storage";
 import { element } from "./element";
 import { findInView } from "./find";
 import { latestMessage } from "./latest-message";
+import { webLinks } from "./web-links";
 import { messageNavigation } from "./message-navigation";
 import { messageDrafts } from "./message-draft";
 import { modelControls } from "./model-controls";
@@ -41,6 +42,7 @@ void titlebar(element("window-controls", HTMLElement)).catch(() => {
 
 const transcript = element("transcript", HTMLElement);
 const clipboard = chatClipboard(transcript, element("copy-notice", HTMLElement));
+const dismissWebLinks = webLinks(transcript, clipboard.url);
 const dismissReferenceMenu = referenceMenu(transcript, clipboard.path);
 const messages = messageNavigation(transcript, element("message-nav", HTMLElement));
 const find = findInView(element("find", HTMLElement), transcript, prompt);
@@ -144,6 +146,7 @@ function select(chat?: Chat, project = chat?.project ?? null, view: "chat" | "pr
   const { active } = workspace;
   files.leave(chat !== active || workspace.project !== project);
   dismissReferenceMenu();
+  dismissWebLinks();
   clipboard.clear();
   if (chat !== active) find.reset();
   if (active) {
