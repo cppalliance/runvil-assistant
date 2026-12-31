@@ -1,6 +1,7 @@
 import { editMenu } from "./edit-menu";
 import type { WindowFullscreen } from "./window-fullscreen";
 import type { WindowZoom } from "./window-zoom";
+import type { DuplicateDraftAction } from "./duplicate-draft";
 
 type Item = { id?: string; label: string; keys?: string; run?: () => void };
 
@@ -39,6 +40,7 @@ export function desktopMenus(
   showKeyboardHelp: () => void,
   notice: HTMLElement,
   actions: PasteTarget & {
+    duplicateDraft: () => DuplicateDraftAction | undefined;
     openFolder: () => void;
     canOpenFolder: () => boolean;
     files: () => void;
@@ -59,12 +61,16 @@ export function desktopMenus(
   const root = document.documentElement;
   const editItems = editMenu(editor, notice, actions, () => origin);
   const sections: Section[] = [
-    { label: "File", items: () => [
-      { label: "New chat", keys: "Ctrl+N", run: actions.create },
-      { label: "Search project files", keys: "Ctrl+P", run: actions.searchFiles },
-      { label: "Open Folder…", keys: "Ctrl+O", run: actions.canOpenFolder() ? actions.openFolder : undefined },
-      { label: "Settings…", keys: "Ctrl+,", run: actions.settings },
-    ] },
+    { label: "File", items: () => {
+      const duplicate = actions.duplicateDraft();
+      return [
+        { label: "New chat", keys: "Ctrl+N", run: actions.create },
+        { id: "duplicate:" + (duplicate?.id ?? "unavailable"), label: "Duplicate unsent draft", run: duplicate?.run },
+        { label: "Search project files", keys: "Ctrl+P", run: actions.searchFiles },
+        { label: "Open Folder…", keys: "Ctrl+O", run: actions.canOpenFolder() ? actions.openFolder : undefined },
+        { label: "Settings…", keys: "Ctrl+,", run: actions.settings },
+      ];
+    } },
     { label: "Edit", items: () => [
       ...editItems(),
       { label: "Find", keys: "Ctrl+F", run: actions.find },

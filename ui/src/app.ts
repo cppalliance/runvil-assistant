@@ -17,7 +17,7 @@ import { conversationRecovery } from "./conversation-recovery";
 import { latestMessage } from "./latest-message";
 import { webLinks } from "./web-links";
 import { messageNavigation } from "./message-navigation";
-import { messageDrafts } from "./message-draft";
+import { draftActions } from "./draft-actions";
 import { modelControls } from "./model-controls";
 import { MAX_RECOVERED_CHATS, type Command, type Event } from "./protocol";
 import { referenceMenu } from "./reference-menu";
@@ -277,6 +277,10 @@ const connection = connect(receive, disconnected, () => ({
   ...controller.recovery(drafts.restored), history: !history.complete,
 }));
 desktopShortcuts(workspace, list.shortcuts, {
+  duplicateDraft: draftActions(workspace, transcript, prompt, {
+    list, select, defaultModel: () => models.defaultModel,
+    available: chat => history.complete && !history.error && !controller.recovering && canRestoreText(chat) && !controller.all.some(turn => turn.chat.id === chat.id),
+  }),
   select, find: { ...find, open(file) { if (!file) editor.collapseEditor(); find.open(file); } }, viewer: files.viewer,
   activity, settings: preferences.open, zoom, fullscreen,
   moveMessage(next) { editor.collapseEditor(); return messages.move(next); },
@@ -292,9 +296,5 @@ desktopShortcuts(workspace, list.shortcuts, {
   },
 });
 
-messageDrafts(transcript, text => {
-  select(list.create(text, models.defaultModel));
-  prompt.setSelectionRange(prompt.value.length, prompt.value.length);
-});
 prompt.focus();
 refresh();

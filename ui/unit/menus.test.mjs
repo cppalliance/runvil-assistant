@@ -54,7 +54,7 @@ function key(name, options = {}) {
 }
 function fixture(t) {
   const host = new Control(), editor = new Control(), origin = new Control(), calls = [], listeners = [];
-  let folderAvailable = true, changed;
+  let folderAvailable = true, changed, duplicate;
   const zoom = { percent: 100, canIncrease: true, canDecrease: true,
     step: value => calls.push(value), reset() {}, onChange(callback) { changed = callback; } };
   globalThis.HTMLElement = Control; globalThis.innerWidth = 1000;
@@ -64,6 +64,7 @@ function fixture(t) {
   t.after(() => { delete globalThis.document; delete globalThis.HTMLElement; delete globalThis.innerWidth; });
   const noop = () => {};
   desktopMenus(host, editor, () => calls.push("help"), new Control(), {
+    duplicateDraft: () => duplicate,
     chatId: () => "chat", attachPaste: () => false, undoQueuedEdit: () => false,
     canOpenFolder: () => folderAvailable, openFolder: () => calls.push("folder"),
     settings: () => calls.push({ focus: document.activeElement, open: host.next.open }),
@@ -76,9 +77,21 @@ function fixture(t) {
     open: label => host.children.find(item => item.textContent === label).click(),
     item: label => host.next.children.find(item => item.getAttribute("aria-label") === label),
     folder: value => { folderAvailable = value; }, changed: () => changed(),
+    duplicate: value => { duplicate = value; },
     capture(event, type = "keydown") { for (const listener of listeners.filter(item => item.capture && item.type === type)) listener.run(event); },
     key(event) { for (const listener of listeners.filter(item => !item.capture && item.type === "keydown")) listener.run(event); } };
 }
+
+test("File offers an unnamed draft action without shortcut and rejects a stale exact-source item", t => {
+  const f = fixture(t);
+  f.duplicate({ id: "source-a", run: () => f.calls.push("a") });
+  f.open("File"); const original = f.item("Duplicate unsent draft");
+  assert.equal(original.disabled, false); assert.equal(original.children.length, 0);
+  f.duplicate({ id: "source-b", run: () => f.calls.push("b") }); original.click();
+  assert.deepEqual(f.calls, []);
+  f.open("File"); f.item("Duplicate unsent draft").click(); assert.deepEqual(f.calls, ["b"]);
+  f.duplicate(undefined); f.open("File"); assert.equal(f.item("Duplicate unsent draft").disabled, true);
+});
 
 test("dispatch checks fresh availability and stable identity while zoom changes", t => {
   const f = fixture(t);

@@ -60,6 +60,7 @@ function fixture(t) {
   };
   const workspace = { active: {}, chats: [] };
   desktopShortcuts(workspace, sidebar, {
+    duplicateDraft: () => state.duplicate,
     select: chat => { state.selected = chat; calls.push("select"); }, settings: record("settings"),
     turn: () => ({ stop: record("stop"), approval: {} }),
     find: { open: record("find"), close: record("close-find"), isOpen: () => state.find },
@@ -193,6 +194,21 @@ test("palette copy captures answer identity, delegates its guarded action and om
   assert.notEqual(entry().id, first.id);
   entry().run(); assert.deepEqual(calls, ["first-answer", "second-answer"]);
   state.lastAnswer = undefined; assert.equal(entry(), undefined);
+});
+
+test("palette and File share the exact duplicate action for an unnamed never-started draft", t => {
+  const { state, calls, workspace } = fixture(t);
+  workspace.active = { id: "draft", title: null, hasTurns: false };
+  const entry = () => state.entries().find(command => command.title === "Duplicate unsent draft");
+  assert.equal(entry(), undefined);
+  state.duplicate = { id: "offer-a", run: () => calls.push("duplicate-a") };
+  const original = entry();
+  assert.equal(original.keys, undefined);
+  assert.equal(original.run, state.menu.duplicateDraft().run);
+  original.run(); assert.deepEqual(calls, ["duplicate-a"]);
+  state.duplicate = { id: "offer-b", run: () => calls.push("duplicate-b") };
+  assert.equal(state.entries().find(command => command.id === original.id), undefined);
+  state.duplicate = undefined; assert.equal(entry(), undefined);
 });
 
 test("nested handling, composition, AltGraph and mixed primary modifiers own their events", t => {

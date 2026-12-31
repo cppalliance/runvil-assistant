@@ -94,6 +94,33 @@ use **Retry saving**. The shared status reports saving problems; it is not a
 receipt for an individual choice. Other open
 windows keep their local choice; the most recently connected window owns saving.
 
+To compare models with the same unsent input, choose **File → Duplicate unsent
+draft**, or select that action in the command palette. The new selected chat
+copies Message, loaded attachments in their current order and sharing modes,
+quotes, project, model, reasoning effort, Plugins, reviewed instructions and
+the staged MCP server. The source remains intact; later edits to either copy
+do not change the other. Choose another model in the copy and Send each draft
+separately. Changing models still follows the usual reasoning-effort defaults.
+Duplication sends nothing and copies no conversation or approval decisions.
+
+The source must be an editable chat that has never started a turn, with text,
+an attachment or a quote. The File action is disabled while files are reading
+or failed, or while connection/history recovery is unfinished. Wait for it to
+become available, or remove a failed file selection. Queued or uncertain
+submitted work also prevents duplication; another chat can keep working or
+waiting for approval. A stale menu action does nothing if its source is no
+longer current or eligible. Reopen the action on the intended draft; edits
+within that same draft are copied when you activate it.
+
+**Draft duplicated. Nothing has been sent.** confirms a copy in this window.
+If saving fails, both copies remain editable; use **Retry saving**, rather than
+duplicating again. Eligible unsent text, project, model, effort and Plugins
+follow existing draft persistence. Attachments, quotes, staged instructions
+and MCP selection stay only in this window: restore and review them before
+sending after closing or reloading. Attachment-only and quote-only drafts
+without message text are not saved. Switching between copies does not preserve
+native text Undo across chats.
+
 For a long draft, choose **Expand message editor** or press **Ctrl+Shift+E**
 while Message has focus. The larger editor preserves text Undo, selection
 and attachments. Use Escape or the collapse button to return to chat;

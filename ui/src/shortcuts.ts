@@ -11,8 +11,10 @@ import { nextUnreadCommand } from "./unread-navigation";
 import type { WindowFullscreen } from "./window-fullscreen";
 import type { WindowZoom } from "./window-zoom";
 import type { chatClipboard } from "./clipboard";
+import type { DuplicateDraftAction } from "./duplicate-draft";
 
 type Actions = {
+  duplicateDraft: () => DuplicateDraftAction | undefined;
   select: (chat?: Chat) => void;
   turn: () => { approval: Chat | undefined; stop: (() => void) | undefined } | undefined;
   find: Pick<ReturnType<typeof findInView>, "open" | "close" | "isOpen">;
@@ -75,8 +77,10 @@ export function desktopShortcuts(
     const back = searchNavigation.returnAction();
     const unread = nextUnreadCommand(workspace, sidebar.archives.archived, select);
     const answer = actions.copyLastAnswer();
+    const duplicate = actions.duplicateDraft();
     return [
     { id: "new", title: "New chat", keys: "Ctrl+N", run: create },
+    ...(duplicate ? [{ id: "duplicate:" + duplicate.id, title: "Duplicate unsent draft", run: duplicate.run }] : []),
     { id: "search", title: "Search chats", keys: "Ctrl+K", run: search },
     { id: "search-return", title: "Return to search origin" + (back ? ": " + back.title : ""), run: back?.run },
     { id: "find", title: "Find in current view", keys: "Ctrl+F", run: openFind },
@@ -106,6 +110,7 @@ export function desktopShortcuts(
     showKeyboardHelp, element("edit-notice", HTMLElement),
     {
       ...actions.editor,
+      duplicateDraft: actions.duplicateDraft,
       chatId: () => workspace.active?.id,
       create, search, find: openFind, searchFiles: viewer.search,
       openFolder: sidebar.openFolder,
