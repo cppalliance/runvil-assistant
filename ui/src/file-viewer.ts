@@ -19,6 +19,7 @@ type ClosedTab = { kind: "snapshot"; file: WeakRef<Snapshot> } | { kind: "projec
 export function fileViewer(
   panel: HTMLElement, chat: CurrentChat, find: Pick<ReturnType<typeof findInView>, "inFile" | "releaseFile" | "close">,
   clearSelection: () => void, workspace: ProjectPanel,
+  visibilityChanged: () => void = () => {},
 ): {
   sync: () => void;
   leaveProject: () => void;
@@ -111,6 +112,7 @@ export function fileViewer(
     main.inert = !panel.hidden && (overlay.matches || panel.dataset.fullView !== undefined);
     sidebar.inert = overlay.matches && !panel.hidden;
     if (main.inert && !panel.contains(document.activeElement)) focusFile();
+    visibilityChanged();
   };
   overlay.addEventListener("change", layout);
 

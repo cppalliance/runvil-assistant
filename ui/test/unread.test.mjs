@@ -16,6 +16,8 @@ test("find a reply completed elsewhere and mark a thread to revisit", {
   const current = page.getByRole("button", { name: "Current chat options" });
   const read = page.getByRole("menuitem", { name: "Mark as read" });
   const unread = page.getByRole("menuitem", { name: "Mark as unread" });
+  const description = expected => page.waitForFunction(expected => [...document.querySelectorAll("nav .chat")]
+    .find(node => node.textContent === "Check this later")?.getAttribute("aria-description") === expected, expected);
 
   await editor.fill("Check this later");
   await chooseModel(page);
@@ -48,25 +50,26 @@ test("find a reply completed elsewhere and mark a thread to revisit", {
   await pinned.click();
   await row.click({ button: "right" });
   await read.click();
-  assert.equal(await row.getAttribute("aria-description"), null);
+  await description(null);
   assert.equal(await editor.inputValue(), "Keep writing");
   await row.click({ button: "right" });
   await unread.press("u");
-  assert.equal(await row.getAttribute("aria-description"), "Unread");
+  await description("Marked unread");
   await row.click();
   await page.getByText("Hello in the background", { exact: true }).waitFor();
-  assert.equal(await row.getAttribute("aria-description"), null);
+  await description(null);
 
   await current.click();
   await unread.click();
-  assert.equal(await row.getAttribute("aria-description"), "Unread");
+  await description("Marked unread");
   await editor.fill("Check again");
   await editor.press("Enter");
   await page.locator(".answer").last().getByText("Hello", { exact: true }).waitFor();
-  assert.equal(await row.getAttribute("aria-description"), null);
+  await description("Marked unread");
   fixture.finish(" while open");
   await page.getByText("Hello while open", { exact: true }).waitFor();
-  assert.equal(await row.getAttribute("aria-description"), null);
+  await description("Marked unread");
+  await current.click(); await read.click(); await description(null);
 
   fixture.requestCommands({ path: "/probe.txt" });
   await editor.fill("Check a command");
@@ -76,7 +79,7 @@ test("find a reply completed elsewhere and mark a thread to revisit", {
   assert.equal(await row.getAttribute("aria-description"), "Permission requested · Read");
   await deny.click();
   await page.locator(".answer").last().getByText("Hello", { exact: true }).waitFor();
-  assert.equal(await row.getAttribute("aria-description"), null);
+  await description(null);
   await page.keyboard.press("Control+n");
   fixture.finish(" after a review");
   await sidebar.locator(".unread").waitFor();
@@ -84,6 +87,6 @@ test("find a reply completed elsewhere and mark a thread to revisit", {
   assert.equal(await row.getAttribute("aria-keyshortcuts"), null);
   await row.click();
   await page.getByText("Hello after a review", { exact: true }).waitFor();
-  assert.equal(await row.getAttribute("aria-description"), null);
+  await description(null);
   await desktop.close(true);
 });

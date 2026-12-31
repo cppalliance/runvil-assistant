@@ -48,7 +48,6 @@ mod tests {
     #[tokio::test]
     async fn archive_rejects_missing_aliases_and_live_work_without_stopping() {
         let (updates, writer) = crate::drafts::Profile::memory().start(Arc::new(|| None));
-        writer.await.unwrap().unwrap();
         let thread = "a3d9e227-37a1-4bed-84cf-16f982bce231".to_owned();
         let mut threads = Threads::memory();
         let mut turn = threads
@@ -89,5 +88,7 @@ mod tests {
         set(&chats, &updates, &thread, false).await.unwrap();
         assert_eq!(updates.archived_threads(), [] as [String; 0]);
         chats.lock().await.shutdown().await;
+        drop(updates);
+        writer.await.unwrap().unwrap();
     }
 }

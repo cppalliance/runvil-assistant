@@ -29,6 +29,8 @@ test("clear a project's existing unread replies without losing a new reply or an
   const editor = page.locator("#prompt");
   const sidebar = page.getByRole("navigation");
   const row = name => sidebar.locator(".chat").filter({ hasText: name });
+  const description = (name, expected) => page.waitForFunction(({ name, expected }) => [...document.querySelectorAll("nav .chat")]
+    .find(node => node.textContent === name)?.getAttribute("aria-description") === expected, { name, expected });
   const clear = page.getByRole("menuitem", { name: "Mark all as read" });
   const openMenu = async () => {
     await trigger.click({ button: "right" });
@@ -48,8 +50,9 @@ test("clear a project's existing unread replies without losing a new reply or an
     fixture.finish(" in " + text);
     await page.locator(".answer").getByText("Hello in " + text).waitFor();
     await page.locator("article").last().locator(".answer-actions").waitFor();
+    await description(text, null);
     await page.keyboard.press("Control+Shift+u");
-    assert.equal(await row(text).getAttribute("aria-description"), "Unread");
+    await description(text, "Marked unread");
   }
   await folder.getByRole("button", { name: "Show less" }).click();
   assert.ok(await row("Draft 0").isHidden());
@@ -66,21 +69,22 @@ test("clear a project's existing unread replies without losing a new reply or an
   fixture.finish(" after the menu opened");
   await page.waitForFunction(() => document.querySelectorAll("nav .unread").length === 4);
   await clear.click();
-  assert.equal(await row("Draft 0").getAttribute("aria-description"), null);
-  assert.equal(await row("Draft 1").getAttribute("aria-description"), null);
+  await description("Draft 0", null);
+  await description("Draft 1", null);
   assert.equal(await row("Draft 7").getAttribute("aria-description"), "Unread");
-  assert.equal(await row("Outside").getAttribute("aria-description"), "Unread");
+  assert.equal(await row("Outside").getAttribute("aria-description"), "Marked unread");
   await folder.getByRole("status", { name: "Unread" }).waitFor();
   await openMenu();
   await page.keyboard.press("ArrowDown");
   assert.ok(await clear.evaluate(node => node === document.activeElement));
   await page.keyboard.press("Enter");
+  await description("Draft 7", null);
   assert.ok(await folder.getByRole("status", { name: "Unread" }).isHidden());
   assert.equal(await trigger.getAttribute("aria-expanded"), "false");
   await openMenu();
   assert.ok(await clear.isHidden());
   assert.equal(await editor.inputValue(), "Keep my draft");
-  assert.equal(await row("Outside").getAttribute("aria-description"), "Unread");
+  assert.equal(await row("Outside").getAttribute("aria-description"), "Marked unread");
   await page.keyboard.press("Escape");
   await desktop.close(true);
 });

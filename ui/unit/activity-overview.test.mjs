@@ -14,6 +14,13 @@ function chat(id, unread = false) {
     toggle(name, enabled) { if (enabled) classes.add(name); else classes.delete(name); },
   }, setAttribute() {}, removeAttribute() {} } };
 }
+function confirmRead(chats) {
+  const requests = [];
+  readActivity(chats, { captureRead(ids) { requests.push(ids); return { run() {} }; } });
+  assert.deepEqual(requests, [chats.map(chat => chat.id)]);
+  // Only a later authoritative projection removes the dots.
+  for (const chat of chats) chat.button.classList.toggle("unread", false);
+}
 
 test("Activity searches titles and filters typed approval/unread state without marking hidden chats read", () => {
   const a = chat("a", true), b = chat("b"), c = chat("c", true);
@@ -30,7 +37,9 @@ test("Activity searches titles and filters typed approval/unread state without m
   assert.deepEqual(filterActivity(rows, "", "unread").map(row => row.chat.id), ["a", "c"]);
   assert.equal(c.button.classList.contains("unread"), true);
   assert.deepEqual(live[1].review, review);
-  readActivity([a, b, c]);
+  readActivity([a, b, c], { captureRead: () => ({ run() {} }) });
+  assert.deepEqual(filterActivity(activityRows([a, b, c], live, true), "", "unread").map(row => row.chat.id), ["a", "c"]);
+  confirmRead([a, b, c]);
   assert.deepEqual(filterActivity(activityRows([a, b, c], live, true), "", "unread"), []);
   assert.deepEqual(filterActivity(activityRows([a, b, c], live, true), "", "approval").map(row => row.chat.id), ["b"]);
 });
@@ -53,7 +62,7 @@ test("one row per chat keeps running and exact pending reviews independent from 
   assert.deepEqual(activityRows([a, b, c, idle], live, true).map(row => [row.chat.id, row.label, row.unread]), [
     ["b", "Needs approval", false], ["a", "Running", true], ["c", "Failed", true],
   ]);
-  readActivity([a, b, c, idle]);
+  confirmRead([a, b, c, idle]);
   assert.deepEqual(activityRows([a, b, c, idle], live, true).map(row => row.chat.id), ["b", "a"]);
   assert.deepEqual(live[1].review, review);
   c.button.classList.toggle("unread", true);
@@ -83,6 +92,7 @@ test("replay restores typed review identity without new decisions and failure la
       return value;
     },
     transmit: command => { commands.push(command); return true; },
+    rendered(key) { workspace.chats.find(chat => chat.id === key.thread).button.classList.toggle("unread", true); },
     refresh() {}, prompt: { focus() {} }, shouldFollow: () => false, restorePrompt: () => false, retractRetryDraft() {},
   });
   const key = { thread: "one", id: "turn" };
@@ -98,14 +108,14 @@ test("replay restores typed review identity without new decisions and failure la
   send({ kind: "permission", ...review, automatic: false });
   const decisions = () => commands.filter(command => command.kind === "decide");
   assert.deepEqual(decisions(), []);
-  readActivity(workspace.chats);
+  confirmRead(workspace.chats);
   assert.deepEqual(controller.all[0].review, review);
   send({ kind: "permissionResolved", ...review, approved: false });
   assert.equal(controller.all[0].review, undefined);
   send({ kind: "failed", message: "Stopped" });
   assert.equal(restored.lastOutcome, "Failed");
   assert.equal(activityRows(workspace.chats, controller.all, true)[0].label, "Failed");
-  readActivity(workspace.chats);
+  confirmRead(workspace.chats);
   send({ kind: "failed", message: "Stopped" });
   assert.deepEqual(activityRows(workspace.chats, controller.all, true), []);
   assert.equal(restored.text, "Draft");

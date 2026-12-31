@@ -109,7 +109,13 @@ impl Threads {
             let Some(journal) = Journal::open_existing(path.join("journal.sqlite")).await? else {
                 continue;
             };
-            let Some(saved) = journal.turns().await.map_err(io::Error::other)?.pop() else {
+            let mut saved_turns = journal.turns().await.map_err(io::Error::other)?;
+            let terminal = saved_turns
+                .iter()
+                .rev()
+                .find(|turn| turn.terminal)
+                .map(|turn| turn.input.id.clone());
+            let Some(saved) = saved_turns.pop() else {
                 let _ = journal.close().await;
                 continue;
             };
@@ -120,6 +126,9 @@ impl Threads {
                     "Conversation identity does not match its directory",
                 ));
             }
+            threads
+                .heads
+                .set(&identity, crate::TerminalHead::Known(terminal));
             let journal = Arc::new(journal);
             let latest = Some(Turn::archived(&journal, saved));
             threads.entries.insert(

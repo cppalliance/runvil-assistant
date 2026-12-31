@@ -220,7 +220,7 @@ export function desktopShortcuts(
           once(viewer.reopen);
           break;
         case "KeyU":
-          once(() => { if (currentActions.unread() === false) currentActions.toggleUnread(); });
+          once(currentActions.markUnread);
           break;
         case "Delete":
           if (active) once(currentActions.remove);

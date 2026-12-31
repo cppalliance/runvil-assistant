@@ -1,14 +1,21 @@
 //! Store unsent drafts, chat presentation settings and chosen folders.
 //! Attachment bytes and completed exchanges never enter this file.
 
+mod read_state;
+mod writer;
+
 use std::fs::{self, File, TryLockError};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use assistant_protocol::{
+    ReadOperation, ReadRevision, ReadSnapshot, ReadStateResult, ReadUnavailable,
+};
+use assistant_threads::TerminalHeads;
 use serde::{Deserialize, Serialize};
 use tempfile::NamedTempFile;
-use tokio::sync::watch;
+use tokio::sync::{mpsc, oneshot, watch};
 
 use assistant_protocol::{
     Appearance, ChatSettings, Draft, Drafts, IdleDraft, MAX_IDLE_DRAFTS, MAX_SAVED_QUEUED_MESSAGES,
@@ -90,6 +97,8 @@ impl Folder {
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct State {
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    read_receipts: read_state::Receipts,
     #[serde(skip)]
     editor: Arc<()>,
     // The desktop allows only one unconfirmed deletion. An ordered full
@@ -201,7 +210,8 @@ impl Store {
             Err(error) if error.kind() == io::ErrorKind::NotFound => State::default(),
             Err(error) => return Err(storage_error(&error)),
         };
-        if !valid_editor_ids(&drafts.items, &drafts.chat_settings)
+        if !read_state::valid(&drafts.read_receipts)
+            || !valid_editor_ids(&drafts.items, &drafts.chat_settings)
             || !valid_idle_drafts(&drafts.items, &drafts.idle_drafts)
             || !valid_saved_queues(&drafts.items, &drafts.idle_drafts, &drafts.queued_drafts)
         {
@@ -260,26 +270,75 @@ pub(super) type Picker = Arc<dyn Fn() -> Option<PathBuf> + Send + Sync>;
 
 #[derive(Clone)]
 pub(super) struct Updates {
+    commands: mpsc::Sender<writer::Command>,
+    pub(super) heads: watch::Receiver<TerminalHeads>,
+    pub(super) reads: watch::Receiver<()>,
     editor: Arc<()>,
-    snapshots: watch::Sender<State>,
+    snapshots: Arc<watch::Sender<State>>,
     pub(super) failure: watch::Receiver<bool>,
     pub(super) pick: Picker,
 }
 
 impl Updates {
+    pub(super) fn read_snapshot(&self) -> ReadSnapshot {
+        read_state::snapshot(
+            &self.heads.borrow(),
+            &self.snapshots.borrow().read_receipts,
+            !self.commands.is_closed(),
+        )
+    }
+
+    pub(super) async fn set_read_state(
+        &self,
+        thread: String,
+        expected: ReadRevision,
+        operation: ReadOperation,
+    ) -> ReadStateResult {
+        let (reply, receive) = oneshot::channel();
+        if let Err(error) = self.commands.try_send(writer::Command::Set {
+            thread,
+            expected,
+            operation,
+            reply,
+        }) {
+            return ReadStateResult::Unavailable {
+                reason: if matches!(error, mpsc::error::TrySendError::Full(_)) {
+                    ReadUnavailable::Busy
+                } else {
+                    ReadUnavailable::Storage
+                },
+            };
+        }
+        receive.await.unwrap_or(ReadStateResult::Unavailable {
+            reason: ReadUnavailable::Storage,
+        })
+    }
+
     pub(super) fn is_editor(&self) -> bool {
         Arc::ptr_eq(&self.snapshots.borrow().editor, &self.editor)
     }
 
     // A deletion already authorized by the current editor may finish after
     // another window joins. Remove only its exact identity from the new state.
-    pub(super) fn deleted(&self, id: &str) {
+    pub(super) async fn deleted(&self, id: &str) {
         self.snapshots.send_if_modified(|state| {
             state.removed = Some(id.to_owned());
             let before = state.archived_threads.len();
             state.archived_threads.retain(|thread| thread != id);
             state.remove_item(id) || before != state.archived_threads.len()
         });
+        let (reply, receive) = oneshot::channel();
+        if self
+            .commands
+            .send(writer::Command::Delete {
+                thread: id.to_owned(),
+                reply,
+            })
+            .await
+            .is_ok()
+        {
+            let _ = receive.await;
+        }
     }
 
     pub(super) fn archived_threads(&self) -> Vec<String> {
@@ -492,8 +551,12 @@ impl Updates {
 
 // Reserve the draft budget independently of folder and archive metadata.
 fn metadata_fits(state: &State) -> bool {
-    serde_json::to_vec(&(&state.projects, &state.archived_threads))
-        .is_ok_and(|data| data.len() <= 240 * 1024)
+    serde_json::to_vec(&(
+        &state.projects,
+        &state.archived_threads,
+        &state.read_receipts,
+    ))
+    .is_ok_and(|data| data.len() <= 240 * 1024)
 }
 
 // Add context only if the last save is still failing at shutdown. Keep
@@ -536,37 +599,36 @@ impl Profile {
             })
     }
 
+    #[cfg(test)]
     pub(super) fn start(self, pick: Picker) -> (Updates, tokio::task::JoinHandle<io::Result<()>>) {
+        self.start_with_heads(pick, watch::channel(TerminalHeads::new()).1)
+    }
+
+    pub(super) fn start_with_heads(
+        self,
+        pick: Picker,
+        heads: watch::Receiver<TerminalHeads>,
+    ) -> (Updates, tokio::task::JoinHandle<io::Result<()>>) {
         let editor = Arc::clone(&self.state.editor);
-        let (snapshots, mut rx) = watch::channel(self.state);
+        let (snapshots, rx) = watch::channel(self.state);
+        let snapshots = Arc::new(snapshots);
         let (status, failure) = watch::channel(false);
-        let store = self.store;
-        let writer = tokio::spawn(async move {
-            let Some(mut store) = store else {
-                return Ok(());
-            };
-            let mut last_write = Ok(());
-            while rx.changed().await.is_ok() {
-                // Coalesce keystrokes while keeping the newest snapshot on close.
-                tokio::time::sleep(std::time::Duration::from_millis(150)).await;
-                let drafts = rx.borrow_and_update().clone();
-                // Keep the lease even on failure. The next edit can safely retry
-                // with the latest snapshot without reopening a stale file.
-                (store, last_write) = tokio::task::spawn_blocking(move || {
-                    let result = store.save(&drafts);
-                    (store, result)
-                })
-                .await?;
-                status.send_if_modified(|failed| {
-                    let changed = *failed != last_write.is_err();
-                    *failed = last_write.is_err();
-                    changed
-                });
-            }
-            last_write.map_err(|error| io::Error::new(error.kind(), UnsavedDrafts(error)))
-        });
+        let (commands, requests) = mpsc::channel(64);
+        let (changed, reads) = watch::channel(());
+        let writer = tokio::spawn(writer::run(
+            self.store,
+            Arc::downgrade(&snapshots),
+            rx,
+            requests,
+            heads.clone(),
+            status,
+            changed,
+        ));
         (
             Updates {
+                commands,
+                heads,
+                reads,
                 editor,
                 snapshots,
                 failure,
@@ -705,7 +767,7 @@ mod tests {
             updates.remember(changed);
             assert_eq!(serde_json::to_value(updates.initial().0).unwrap(), expected);
         }
-        updates.deleted(&first.thread);
+        updates.deleted(&first.thread).await;
         updates.remember(snapshot);
         drop(updates);
         writer.await.unwrap().unwrap();
@@ -810,7 +872,7 @@ mod tests {
         writer.await.unwrap().unwrap();
         let (updates, writer) = open_started(directory.path()).await;
         assert_eq!(serde_json::to_value(updates.initial().0).unwrap(), expected);
-        updates.deleted(id);
+        updates.deleted(id).await;
         updates.remember(snapshot);
         assert_eq!(
             updates.initial().0.chat_settings.len(),
@@ -916,7 +978,7 @@ mod tests {
         assert_eq!(state.archived_threads, std::slice::from_ref(&thread));
         drop(store);
         let (updates, writer) = open_started(directory.path()).await;
-        updates.deleted(&thread);
+        updates.deleted(&thread).await;
         updates.remember(Drafts::default());
         assert_eq!(updates.archived_threads(), [] as [String; 0]);
         drop(updates);
@@ -962,7 +1024,6 @@ mod tests {
     #[tokio::test]
     async fn archive_settings_share_the_existing_metadata_budget() {
         let (updates, writer) = Profile::memory().start(Arc::new(|| None));
-        writer.await.unwrap().unwrap();
         updates.snapshots.send_modify(|state| {
             state.archived_threads = (0..7000)
                 .map(|_| uuid::Uuid::new_v4().to_string())
@@ -981,6 +1042,8 @@ mod tests {
             !updates.is_archived(&before[0]),
             "restoring always permits reducing metadata"
         );
+        drop(updates);
+        writer.await.unwrap().unwrap();
     }
 
     async fn open_started(path: &Path) -> (Updates, tokio::task::JoinHandle<io::Result<()>>) {

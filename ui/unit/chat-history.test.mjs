@@ -45,7 +45,7 @@ test("cold tool history never recreates approval callbacks or queues and repeate
 test("cold answers preserve a selected draft's model, queued work, and focus", () => {
   const existing = { id: input.thread, text: "New draft", model: "new/model", rendered: [],
     history: { record() {} }, queue: { untouched: true } };
-  const { history, workspace, selected } = open(existing);
+  const { history, workspace, selected, observed } = open(existing);
   for (const id of [input.id, crypto.randomUUID()]) history.append({ input: { ...input, id }, elapsedMs: 30,
     events: [{ kind: "answer", id, text: id, partial: false, elapsedMs: 30, tokens: null, window: null }] });
   history.finish();
@@ -53,10 +53,25 @@ test("cold answers preserve a selected draft's model, queued work, and focus", (
   assert.equal(existing.text, "New draft");
   assert.equal(existing.model, "new/model");
   assert.deepEqual(existing.queue, { untouched: true });
+  assert.equal(workspace.active, existing);
   assert.deepEqual(existing.rendered.map(turn => turn.calls[0]), [
-    ["answer", input.id, true], ["answer", existing.rendered[1].input.id, true],
+    ["answer", input.id, false], ["answer", existing.rendered[1].input.id, false],
   ]);
+  assert.deepEqual(observed, existing.rendered.map(turn => ({ thread: input.thread, id: turn.input.id })));
   assert.deepEqual(selected, []);
+});
+
+test("cold answer rendering has no selected-chat argument and cannot acknowledge a background conversation", () => {
+  const existing = { id: input.thread, text: "Keep draft", model: "chosen/model", rendered: [],
+    history: { record() {} }, queue: { untouched: true } };
+  const s = open(existing), other = { id: "other", text: "Focused draft" };
+  s.workspace.active = other;
+  s.history.append({ input, elapsedMs: 30, events: [{ kind: "answer", id: input.id, text: "Saved answer", partial: false }] });
+  assert.deepEqual(existing.rendered[0].calls[0], ["answer", "Saved answer", false]);
+  assert.equal(s.workspace.active, other); assert.equal(other.text, "Focused draft");
+  assert.equal(existing.text, "Keep draft"); assert.equal(existing.model, "chosen/model");
+  assert.deepEqual(existing.queue, { untouched: true }); assert.deepEqual(s.selected, []);
+  assert.deepEqual(s.observed, [{ thread: input.thread, id: input.id }]);
 });
 
 test("a cold chat uses its last historical model and effort until the user changes the choice", () => {

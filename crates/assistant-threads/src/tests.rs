@@ -216,6 +216,11 @@ where
             },
         );
     }
+    if !threads.heads.0.borrow().contains_key(&request.thread) {
+        threads
+            .heads
+            .set(&request.thread, TerminalHead::Known(None));
+    }
     let journal = Arc::clone(&threads.entries[&request.thread].journal);
     let recording = journal.admit(&request).await.unwrap();
     let replay = recording.replay();
@@ -232,6 +237,7 @@ where
         commands,
         steering,
         TurnState {
+            terminal: threads.heads.publisher(&request.thread),
             publish,
             approvals_disabled: threads.approvals_disabled.clone(),
             recording,
@@ -1447,5 +1453,42 @@ async fn steering_selection_ignores_order_and_duplicates_but_recovers_the_exact_
     );
     assert!(instructions.try_recv().is_err());
     assert_eq!(restored.restore_with_status().1.queue, vec![different]);
+    threads.shutdown().await;
+}
+
+#[tokio::test]
+async fn admission_projects_the_interruption_it_commits_before_new_work() {
+    let mut threads = Threads::memory();
+    scripted_turn(
+        &mut threads,
+        TurnInput {
+            thread: "chat".into(),
+            id: "lost".into(),
+            ..TurnInput::default()
+        },
+        |_| pending(),
+    )
+    .await;
+    let task = threads
+        .entries
+        .get_mut("chat")
+        .unwrap()
+        .latest
+        .as_mut()
+        .unwrap()
+        .task
+        .take()
+        .unwrap();
+    task.abort();
+    let _ = task.await;
+    assert_eq!(
+        threads.heads.0.borrow().get("chat"),
+        Some(&TerminalHead::Known(None))
+    );
+    let _next = start(&mut threads, key("chat", "next")).await.unwrap();
+    assert_eq!(
+        threads.heads.0.borrow().get("chat"),
+        Some(&TerminalHead::Known(Some("lost".into())))
+    );
     threads.shutdown().await;
 }

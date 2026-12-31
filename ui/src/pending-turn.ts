@@ -8,7 +8,6 @@ import { FollowUpSync } from "./follow-up-sync";
 import type { Outgoing } from "./follow-ups";
 import { renderMarkdown } from "./markdown";
 import type { ApprovalKey, Draft, PendingMessages, Reply, RestoredTurn, Resume, TurnInput, TurnKey } from "./protocol";
-import { markUnread } from "./sidebar";
 import { duration, turn } from "./transcript";
 import { interruptedStop } from "./turn-recovery";
 
@@ -61,7 +60,7 @@ export function rebuildTurn(recovery: RestoredTurn, addChat: (draft: Draft) => C
   return displayTurn(chat, message, input, { text: followUp, queue }, recovery);
 }
 
-export function showReply(pending: Pending, event: Reply, active: Chat | undefined): void {
+export function showReply(pending: Pending, event: Reply): void {
   const { chat, view } = pending;
   chat.lastOutcome = event.partial ? "Incomplete" : "Completed";
   chat.usage = reportedUsage(pending.model, event);
@@ -72,7 +71,6 @@ export function showReply(pending: Pending, event: Reply, active: Chat | undefin
     "Worked for " + duration(event.elapsedMs) + (event.partial ? " · Incomplete" : ""),
     event.partial ? incompleteGuidance(event.incompleteReason) : undefined,
   );
-  if (chat !== active) markUnread(chat.button, true);
 }
 
 function incompleteGuidance(reason: Reply["incompleteReason"]): string {

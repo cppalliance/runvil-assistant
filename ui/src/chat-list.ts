@@ -3,13 +3,14 @@ import { chatArchive } from "./chat-archive";
 import { chatSettings } from "./chat-settings";
 import { newChat, type Chat, type Workspace } from "./chat";
 import { chatNumbers } from "./chat-numbers";
+import { chatReadActions } from "./read-state-view";
 import { chatExports, type ChatExportHost } from "./chat-export";
 import { element } from "./element";
 import { projectControls, type ProjectActions, type ProjectEvent } from "./project-controls";
 import type { Appearance, ChatSettings, Draft, Drafts, Project, ServerEvent } from "./protocol";
 import { removalDialog } from "./removal";
 import { collapsible, sidebarOptions } from "./sections";
-import { chatMenu, type ChatActions, markApproval, markUnread, renameDialog, sectionActivity, sidebarRow } from "./sidebar";
+import { chatMenu, type ChatActions, markApproval, renameDialog, sectionActivity, sidebarRow } from "./sidebar";
 
 export type SidebarShortcuts = {
   currentActions: ChatActions;
@@ -87,6 +88,7 @@ export function chatList(workspace: Workspace, actions: Actions): {
     toggle.setAttribute("aria-expanded", String(open));
     toggle.title = open ? "Hide sidebar" : "Show sidebar";
     toggle.setAttribute("aria-label", toggle.title);
+    actions.readStates.sync();
   }
 
   const toggleSidebar = () => { setSidebar(sidebar.hidden === true); };
@@ -195,12 +197,7 @@ export function chatList(workspace: Workspace, actions: Actions): {
         const chat = get();
         if (chat) togglePin(chat);
       },
-      unread: () => readable()?.button.classList.contains("unread"),
-      toggleUnread() {
-        const button = readable()?.button;
-        if (button) markUnread(button, !button.classList.contains("unread"));
-        projects.refreshPreview();
-      },
+      ...chatReadActions(readable, actions.readStates),
     };
   }
   const currentActions = chatActions(() => workspace.active);

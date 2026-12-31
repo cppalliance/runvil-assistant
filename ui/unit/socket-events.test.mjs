@@ -8,6 +8,29 @@ const answer = { kind: "answer", id: key.id, text: "Retained", partial: true,
   incompleteReason: null, elapsedMs: 17, tokens: null, window: null };
 const frame = event => ({ kind: "turn", key, event });
 
+test("read-state decoder validates snapshots, request identity and typed failure", () => {
+  const state = { thread: key.thread, revision: { terminal: key.id, edit: "opaque" }, attention: "reminder" };
+  const snapshot = states => ({ kind: "readStates", snapshot: { states } });
+  assert.equal(message.safeParse(snapshot([{ kind: "available", ...state }])).success, true);
+  assert.equal(message.safeParse(snapshot([{ kind: "unavailable", thread: key.thread }])).success, true);
+  assert.equal(message.safeParse(snapshot([{ kind: "available", ...state }, { kind: "available", ...state }])).success, false);
+  assert.equal(message.safeParse(snapshot([{ kind: "available", ...state, attention: "unknown" }])).success, false);
+  for (const thread of [key.thread.replaceAll("-", ""), "memory-thread"]) {
+    assert.equal(message.parse(snapshot([{ kind: "available", ...state, thread }])).snapshot.states[0].thread, thread);
+  }
+  for (const thread of ["", "x".repeat(65)]) {
+    assert.equal(message.safeParse(snapshot([{ kind: "available", ...state, thread }])).success, false);
+  }
+  const result = { kind: "readStateResult", request: crypto.randomUUID(), thread: key.thread, result: { kind: "saved", state } };
+  assert.equal(message.safeParse(result).success, true);
+  assert.equal(message.safeParse({ ...result, thread: crypto.randomUUID() }).success, false);
+  assert.equal(message.safeParse({ ...result, request: "not-request-id" }).success, false);
+  for (const reason of ["missing", "history", "storage", "busy"]) {
+    assert.equal(message.safeParse({ ...result, result: { kind: "unavailable", reason } }).success, true);
+  }
+  assert.equal(message.safeParse({ ...result, result: { kind: "unavailable", reason: "internal-path" } }).success, false);
+});
+
 test("answer validation accepts only recognized reasons consistent with finality", () => {
   for (const partial of [false, true]) {
     for (const incompleteReason of [null, "tokenLimit", "contentFilter"]) {

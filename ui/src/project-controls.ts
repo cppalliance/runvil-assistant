@@ -6,6 +6,7 @@ import { projectGroups } from "./projects";
 import type { Command, Project, ServerEvent } from "./protocol";
 import { removalDialog } from "./removal";
 import { rememberProject } from "./turn-recovery";
+import type { ReadStates } from "./read-state";
 
 export type ProjectEvent = Extract<ServerEvent, { kind: "projectPicked" | "projectRenamed" | "projectRemoved" }>;
 
@@ -16,6 +17,7 @@ export type ProjectActions = {
   dismissReferences: () => void;
   refresh: () => void;
   remember: () => void;
+  readStates: Pick<ReadStates, "state" | "mark" | "captureRead" | "sync">;
 };
 
 export function projectControls(
@@ -70,8 +72,7 @@ export function projectControls(
       start: id => { actions.select(undefined, id); },
       requestRemoval: (id, label) => { removal.open(id, label); },
       preview: preview.track,
-      unread: id => workspace.chats.filter(chat => chat.project === id && chat.button.classList.contains("unread"))
-        .map(chat => chat.button),
+      unread: id => actions.readStates.captureRead(workspace.chats.filter(chat => chat.project === id).map(chat => chat.id)),
       onPin(movedToPinned) {
         if (movedToPinned) showPinned();
         actions.refresh();

@@ -7,6 +7,7 @@ const { message: socketMessage } = await loadSource("socket-events.ts");
 const key = { thread: "chat", id: "turn" };
 const resume = { id: key.id, through: 1, approval: null, steering: null };
 const ready = {
+  readStates: { states: [] },
   active: [], archivedThreads: [], idleDraftRecovery: [], queuedDraftRecovery: [],
   kind: "ready", approvalsDisabled: false, projects: [], unsaved: false,
   providers: [], plugins: [], models: {}, drafts: null,
@@ -45,7 +46,7 @@ function session(t, jitter = [], history = false) {
       readyState = 1;
       constructor() { socket = this; }
       send(text) { sent.push(JSON.parse(text)); }
-      close() { this.readyState = 3; this.onclose(); }
+      close() { this.readyState = 3; this.onclose?.(); }
     },
   };
   t.after(() => { delete globalThis.window; });
@@ -54,6 +55,7 @@ function session(t, jitter = [], history = false) {
   const receive = event => socket.onmessage({ data: JSON.stringify(["preview", "stopped"].includes(event.kind) ? { kind: "turn", key: { ...key, id: event.id }, event } : event) });
   return {
     ...client, sent, events, statuses, timers, receive,
+    get socket() { return socket; },
     close() { socket.close(); },
     resumeTurn() { recover = [key]; },
     resumeTurns(keys) { recover = keys; },
@@ -100,6 +102,51 @@ test("archive confirmations stay correlated and reconnect never repeats the muta
   const event = { kind: "archiveResult", thread: command.thread, archived: true, error: null };
   c.receive(event);
   assert.deepEqual(c.events.at(-1), event);
+});
+
+test("explicit online reconnect retires captured callbacks and sends only a fresh recovery Hello", t => {
+  const c = session(t);
+  const old = c.socket;
+  const callbacks = { message: old.onmessage, close: old.onclose, open: old.onopen,
+    timeout: [...c.timers.values()][0].run };
+  c.authenticate(); c.resumeTurn();
+  const command = { kind: "setReadState", request: crypto.randomUUID(), thread: crypto.randomUUID(),
+    expected: { terminal: null, edit: "old" }, operation: "unread" };
+  assert.ok(c.transmit(command));
+  c.reconnect();
+  const fresh = c.socket;
+  assert.notEqual(fresh, old);
+  assert.equal(old.readyState, 3);
+  assert.equal(c.statuses.at(-1), "connecting");
+  assert.equal(c.transmit(command), false);
+  const events = c.events.length, statuses = c.statuses.length;
+  callbacks.open(); callbacks.timeout(); callbacks.close();
+  callbacks.message({ data: JSON.stringify({ kind: "readStateResult", thread: command.thread, request: command.request,
+    result: { kind: "unavailable", reason: "storage" } }) });
+  callbacks.message({ data: "not JSON" });
+  assert.equal(c.events.length, events);
+  assert.equal(c.statuses.length, statuses);
+  assert.equal(fresh.readyState, 1);
+  c.reconnect(); // Catch-up is already underway.
+  assert.equal(c.socket, fresh);
+  c.authenticate();
+  assert.deepEqual(c.sent.at(-1), { token: "test", recover: [{ key, seen: 1, restore: false }] });
+  callbacks.close(); callbacks.message({ data: JSON.stringify(ready) });
+  assert.equal(c.events.at(-1).kind, "resumed");
+  assert.equal(c.statuses.length, statuses);
+  assert.equal(c.timers.size, 0);
+  assert.deepEqual(c.sent.filter(frame => frame.kind), [command]);
+});
+
+test("explicit online reconnect preserves the remaining automatic retry budget", t => {
+  const c = session(t);
+  c.authenticate(); c.close(); c.runTimer(600); c.authenticate();
+  c.reconnect(); c.authenticate();
+  c.close(); c.runTimer(1200); c.authenticate();
+  c.close(); c.runTimer(2400); c.authenticate(); c.close();
+  assert.equal(c.statuses.at(-1), "disconnected");
+  assert.equal(c.timers.size, 0);
+  assert.ok(c.sent.every(frame => !frame.kind));
 });
 
 test("Ready exposes typed cosmetic settings separately from unsent drafts", () => {

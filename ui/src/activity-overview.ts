@@ -1,7 +1,7 @@
 import type { Chat } from "./chat";
 import { element } from "./element";
 import type { Pending } from "./pending-turn";
-import { markUnread } from "./sidebar";
+import type { ReadStates } from "./read-state";
 import { windowAttention } from "./window-attention";
 
 type Live = Pick<Pending, "key" | "chat" | "review" | "stopping">;
@@ -29,14 +29,14 @@ export function activityRows(chats: readonly Chat[], live: readonly Live[], onli
 }
 
 // This synchronous snapshot is the read cutoff. Future events can mark unread again.
-export function readActivity(chats: readonly Chat[]): void {
-  const cutoff = chats.filter(chat => chat.button.classList.contains("unread"));
-  for (const chat of cutoff) markUnread(chat.button, false);
+export function readActivity(chats: readonly Chat[], readStates: Pick<ReadStates, "captureRead">): void {
+  readStates.captureRead(chats.map(chat => chat.id)).run();
 }
 
 export function activityOverview(
   snapshot: () => { chats: readonly Chat[]; live: readonly Live[]; online: boolean },
   select: (chat: Chat) => void,
+  readStates: Pick<ReadStates, "captureRead">,
 ): { sync: () => void; toggle: () => void; isOpen: () => boolean } {
   const dialog = element("activity-overview", HTMLDialogElement);
   const bell = element("activity-toggle", HTMLButtonElement);
@@ -159,7 +159,7 @@ export function activityOverview(
   };
   close.onclick = () => { dialog.close(); };
   bell.onclick = toggle;
-  read.onclick = () => { readActivity(snapshot().chats); sync(); };
+  read.onclick = () => { readActivity(snapshot().chats, readStates); sync(); };
   query.oninput = sync;
   filter.onchange = sync;
   query.addEventListener("compositionstart", () => { composing = true; });

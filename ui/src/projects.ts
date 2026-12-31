@@ -1,5 +1,6 @@
 import type { Project } from "./protocol";
 import { projectMenu } from "./sidebar";
+import type { ReadBatch } from "./read-state";
 
 type Group = {
   root: HTMLElement;
@@ -17,7 +18,7 @@ export type ProjectPin = {
 
 type ProjectActions = {
   start: (id: string) => void;
-  unread: (id: string) => HTMLButtonElement[];
+  unread: (id: string) => ReadBatch;
   requestRemoval: (id: string, name: string) => void;
   preview: (button: HTMLButtonElement, id: string, pin: ProjectPin) => void;
   onPin: (pinned: boolean) => void;

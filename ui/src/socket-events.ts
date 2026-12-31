@@ -14,6 +14,18 @@ const reply = update.extend({
 }) satisfies z.ZodType<Reply>;
 
 const turnKey = z.object({ thread: z.string(), id: z.string() });
+const readRevision = z.object({ terminal: z.string().nullable(), edit: z.string() });
+const readThread = z.string().min(1).max(64);
+const readState = z.object({ thread: readThread, revision: readRevision, attention: z.enum(["read", "result", "reminder"]) });
+const readSnapshot = z.object({ states: z.array(z.discriminatedUnion("kind", [
+  readState.extend({ kind: z.literal("available") }),
+  z.object({ kind: z.literal("unavailable"), thread: readThread }),
+])) }).refine(value => new Set(value.states.map(state => state.thread)).size === value.states.length);
+const readResult = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("saved"), state: readState }),
+  z.object({ kind: z.literal("changed"), state: readState }),
+  z.object({ kind: z.literal("unavailable"), reason: z.enum(["missing", "history", "storage", "busy"]) }),
+]);
 const turnSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("permission"), id: z.string(), step: z.uint32().positive(), request: z.uint32().positive(),
@@ -45,6 +57,9 @@ type CoveredTurn<T extends { kind: z.output<typeof turnSchema>["kind"] }> = z.Zo
 const turn: CoveredTurn<TurnEvent> = turnSchema;
 
 const schema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("readStates"), snapshot: readSnapshot }),
+  z.object({ kind: z.literal("readStateResult"), request: z.uuid(), thread: readThread, result: readResult })
+    .refine(value => value.result.kind === "unavailable" || value.result.state.thread === value.thread),
   z.object({
     kind: z.literal("pluginDetails"), id: z.uuid(), name: z.string(),
     result: z.discriminatedUnion("kind", [
@@ -60,6 +75,7 @@ const schema = z.discriminatedUnion("kind", [
   }),
   z.object({
     kind: z.literal("ready"),
+    readStates: readSnapshot,
     active: z.array(turnKey).max(64),
     archivedThreads: z.array(z.uuid()),
     idleDraftRecovery: z.array(z.object({

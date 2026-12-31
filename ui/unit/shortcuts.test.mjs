@@ -54,8 +54,8 @@ function fixture(t) {
     toggleSidebar: record("sidebar"), openFolder: record("folder"), toggleTheme: record("theme"),
     moveInSidebar(previous) { calls.push(previous ? "previous" : "next"); },
     currentActions: {
-      togglePin: record("pin"), rename: record("rename"), unread: () => false,
-      toggleUnread: record("unread"), remove: record("delete"),
+      togglePin: record("pin"), rename: record("rename"),
+      markUnread: record("unread"), remove: record("delete"),
     },
   };
   const workspace = { active: {}, chats: [] };
@@ -94,6 +94,17 @@ function fixture(t) {
   }
   return { state, calls, key, workspace, sidebar };
 }
+
+test("Mark unread shortcut delegates a fixed operation even when a result or reminder is already unread", t => {
+  const { key, calls, sidebar } = fixture(t);
+  for (const attention of ["result", "reminder", "unavailable", "pending"]) {
+    sidebar.currentActions.markUnread = () => calls.push(attention);
+    key("KeyU", { shiftKey: true });
+    assert.equal(calls.at(-1), attention);
+  }
+  const before = calls.length;
+  key("KeyU", { shiftKey: true, repeat: true }); assert.equal(calls.length, before);
+});
 
 test("palette unread navigation uses the named existing chat and removes stale candidate identities", t => {
   const { state, calls, workspace, sidebar } = fixture(t);

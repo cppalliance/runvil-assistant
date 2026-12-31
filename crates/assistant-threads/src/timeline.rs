@@ -301,7 +301,7 @@ mod tests {
             )
         }
         async fn publish(&mut self, event: TurnEvent) {
-            publish_event(&mut self.recording, &self.tx, event)
+            publish_event(&mut self.recording, &self.tx, None, event)
                 .await
                 .unwrap();
         }

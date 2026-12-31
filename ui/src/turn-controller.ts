@@ -7,7 +7,6 @@ import { turnSubmission } from "./turn-submission";
 import { samePlugins, type Outgoing, type QueuedMessage } from "./follow-ups";
 import { rebuildTurn, showReply, type Pending } from "./pending-turn";
 import { MAX_RECOVERED_CHATS, type Command, type Draft, type Hello, type Recovery, type ServerEvent, type TurnKey, type TurnNotification } from "./protocol";
-import { markUnread } from "./sidebar";
 import type { QueuedDrafts } from "./queued-drafts";
 import { forgetTurn, interruptedTurns, rememberStop } from "./turn-recovery";
 type Resumed = Extract<ServerEvent, { kind: "resumed" }>;
@@ -27,6 +26,7 @@ type Host = {
   transcript: HTMLElement;
   messages: { append: (row: HTMLElement) => void };
   prompt: HTMLTextAreaElement;
+  rendered: (key: TurnKey, source: "live" | "replay") => void;
 };
 
 export type TurnController = {
@@ -99,7 +99,6 @@ export function turnController(workspace: Workspace, host: Host): TurnController
   function attach(current: Pending) {
     turns.set(current.key.thread, current);
     if (current.chat !== workspace.active) return;
-    markUnread(current.chat.button, false);
     transcript.hidden = false;
     host.messages.append(current.view.row);
   }
@@ -114,7 +113,6 @@ export function turnController(workspace: Workspace, host: Host): TurnController
   function interrupt(pending: Pending, label: string, restore = true, outcome: Chat["lastOutcome"] = "Interrupted") {
     const { view, chat } = pending;
     chat.lastOutcome = outcome;
-    if (chat !== workspace.active) markUnread(chat.button, true);
     chat.queue.pause(pending.stopping !== undefined || label === "Stopped");
     view.activity.end(label);
     if (!finishInterruptedAnswer(view, label)) view.finish(label);
@@ -215,7 +213,7 @@ export function turnController(workspace: Workspace, host: Host): TurnController
       case "answer": {
         const { chat, stopping } = pending;
         host.usedModel(pending.model, pending.effort);
-        showReply(pending, event, workspace.active);
+        showReply(pending, event);
         if (stopping || event.partial) chat.queue.pause(stopping !== undefined);
         releaseTurn(pending);
         nextFollowUp(chat);
@@ -228,6 +226,7 @@ export function turnController(workspace: Workspace, host: Host): TurnController
         interrupt(pending, event.message, true, "Failed");
         break;
     }
+    if (event.kind === "answer" || event.kind === "failed" || event.kind === "stopped") host.rendered(key, pending.replay ? "replay" : "live");
     if (turns.get(key.thread) === pending) retryStop(pending, replayHost);
     if (follow) transcript.scrollTop = transcript.scrollHeight;
   }

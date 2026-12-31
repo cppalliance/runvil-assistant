@@ -58,7 +58,7 @@ export function chatHistory(
           case "steered":
             steered(input.thread, event.request, event.text);
             chat.history.record(event.text); view.steer(event.text); break;
-          case "answer": showReply(pending, event, chat); break;
+          case "answer": showReply(pending, event); break;
           case "failed":
           case "stopped": {
             const label = event.kind === "failed" ? event.message : "Stopped";

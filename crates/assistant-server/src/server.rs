@@ -109,7 +109,9 @@ impl Server {
     ) -> io::Result<()> {
         let origin = self.origin();
         let token = self.window_token();
-        let (drafts, writer) = self.profile.start(self.pick);
+        let (drafts, writer) = self
+            .profile
+            .start_with_heads(self.pick, self.threads.terminal_heads());
         let registry = self.threads;
         let host = self.address.to_string();
         let (stop, stopped) = watch::channel(false);

@@ -22,7 +22,7 @@ import { modelControls } from "./model-controls";
 import { MAX_RECOVERED_CHATS, type Command, type Event } from "./protocol";
 import { referenceMenu } from "./reference-menu";
 import { desktopShortcuts } from "./shortcuts";
-import { markUnread } from "./sidebar";
+import { readStateView } from "./read-state-view";
 import { initializeTitlebar } from "./titlebar";
 import { textSaveNotice } from "./save-text";
 import { windowFullscreen } from "./window-fullscreen";
@@ -55,9 +55,12 @@ function transmit(command: Command): boolean {
 function remember(): void {
   drafts.remember();
 }
-
+const readStates = readStateView(workspace, transcript, { transmit, refresh,
+  caughtUp: () => workspace.online, historyError: () => history.error, overlay: () => list.shortcuts.overlayOpen(), retry, prompt, reconnect: () => { connection.reconnect(); } });
+const select: typeof renderSelection = (chat, project, view) => { readStates.select(chat?.id ?? null, "open", () => { renderSelection(chat, project, view); }); };
+const restoreSelection: typeof select = (chat, project, view) => { readStates.select(chat?.id ?? null, "restore", () => { renderSelection(chat, project, view); }); };
 const list = chatList(workspace, {
-  select, refresh, remember, transmit,
+  select, refresh, remember, transmit, readStates,
   pending: thread => controller.all.some(turn => turn.chat.id === thread),
   copyMarkdown: clipboard.markdown,
   save: saveNotice,
@@ -75,15 +78,15 @@ const recovery = conversationRecovery(workspace, {
   restoreDrafts: (value, unsaved) => { drafts.restore(value, unsaved); },
   changed() { remember(); refresh(); },
 });
-const drafts = draftStorage(workspace, list, transmit, select, recovery.idle, recovery.queued);
+const drafts = draftStorage(workspace, list, transmit, restoreSelection, recovery.idle, recovery.queued);
 const preferences = settings(list.preferences, drafts);
-const history = chatHistory(workspace, list.add, select, recovery.observed, recovery.queued.observedSteered);
+const history = chatHistory(workspace, list.add, restoreSelection, key => { recovery.observed(key); readStates.rendered(key, "history"); }, recovery.queued.observedSteered);
 const models = modelControls(workspace, prompt, {
   ensureChat, transmit, refresh, remember, available: () => actions().canChoose,
 });
-const files = composerFiles(workspace, prompt, transcript, find, { actions, ensureChat, transmit, refresh, remember });
+const files = composerFiles(workspace, prompt, transcript, find, { actions, ensureChat, transmit, refresh, remember, visibilityChanged: readStates.sync });
 const controller = turnController(workspace, {
-  transmit, refresh, transcript, messages, prompt, idle: recovery.idle, queued: recovery.queued,
+  transmit, refresh, transcript, messages, prompt, idle: recovery.idle, queued: recovery.queued, rendered: readStates.rendered,
   addChat: draft => workspace.chats.find(chat => chat.id === draft.id) ?? list.add(draft),
   shouldFollow: () => layout.atBottom() && !find.hasMatch(),
   restorePrompt: turn => editor.restorePrompt(turn),
@@ -104,7 +107,7 @@ const editor = composer(workspace, prompt, controller, {
   sendKey: list.preferences.sendKey,
   scrollToEnd() { transcript.scrollTop = transcript.scrollHeight; },
 });
-const activity = activityOverview(() => ({ chats: workspace.chats, live: controller.all, online: workspace.online }), select);
+const activity = activityOverview(() => ({ chats: workspace.chats, live: controller.all, online: workspace.online }), select, readStates);
 const approvals = approvalMode(element("approval-mode", HTMLElement), {
   online: () => workspace.online, running: () => controller.all.length > 0, transmit,
 });
@@ -130,6 +133,7 @@ function refresh(): void {
   list.sync(drafts.writable, controller.all.map(turn => ({ chat: turn.chat, approval: turn.view.activity.approval?.ariaLabel ?? null })));
   editor.sync(available);
   files.sync(available);
+  readStates.sync();
   activity.sync();
   preferences.refresh();
 
@@ -147,7 +151,7 @@ function ensureChat(): Chat {
   return chat;
 }
 
-function select(chat?: Chat, project = chat?.project ?? null, view: "chat" | "preserve" = "chat"): void {
+function renderSelection(chat?: Chat, project = chat?.project ?? null, view: "chat" | "preserve" = "chat"): void {
   // An open search can still contain a row deleted during reconnect.
   if (chat && !workspace.chats.includes(chat)) return;
   editor.collapseEditor();
@@ -167,7 +171,6 @@ function select(chat?: Chat, project = chat?.project ?? null, view: "chat" | "pr
   workspace.project = project;
   rememberProject(project);
   rememberChat(chat?.id ?? null);
-  if (chat) markUnread(chat.button, false);
   prompt.setCustomValidity("");
   prompt.value = chat?.text ?? "";
   transcript.replaceChildren(...(chat ? [chat.body] : []));
@@ -192,6 +195,7 @@ function receive(event: Event) {
   if (event.kind === "ready") {
     controller.ready(event.active);
     workspace.online = history.complete && !controller.recovering;
+    readStates.ready(event.readStates);
     approvals.ready(event.approvalsDisabled);
     retry.hidden = true;
     models.configure(event);
@@ -206,6 +210,7 @@ function receive(event: Event) {
   }
   if (event.kind === "history") { history.append(event.turn); return; }
   if (event.kind === "historyError") { history.fail(`${event.message} Choose Reconnect to retry.`); refresh(); return; }
+  if (event.kind === "readStates" || event.kind === "readStateResult") { readStates.receive(event); return; }
   if (event.kind === "historyComplete") {
     history.finish();
     transcript.hidden = !workspace.active?.hasTurns;
@@ -253,6 +258,7 @@ function receive(event: Event) {
 }
 
 function disconnected(state: Offline) {
+  readStates.disconnected();
   offlineLabel = state === "disconnected" ? "Disconnected" : "Reconnecting…";
   retry.hidden = state === "connecting";
   if (workspace.online) {
@@ -269,11 +275,6 @@ function disconnected(state: Offline) {
 const connection = connect(receive, disconnected, () => ({
   ...controller.recovery(drafts.restored), history: !history.complete,
 }));
-retry.onclick = () => {
-  connection.reconnect();
-  prompt.focus();
-};
-
 desktopShortcuts(workspace, list.shortcuts, {
   select, find: { ...find, open(file) { if (!file) editor.collapseEditor(); find.open(file); } }, viewer: files.viewer,
   activity, settings: preferences.open, zoom, fullscreen,

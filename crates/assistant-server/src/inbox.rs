@@ -70,6 +70,9 @@ pub(super) struct Inbox {
     panel_slots: [bool; MAX_PANEL_REQUESTS],
     plugin_request: Option<String>,
     picking: JoinSet<std::io::Result<Option<std::path::PathBuf>>>,
+    read_requests: JoinSet<Event>,
+    read_closed: bool,
+    heads_closed: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -159,6 +162,9 @@ impl Inbox {
             panel_slots: [false; MAX_PANEL_REQUESTS],
             plugin_request: None,
             picking: JoinSet::new(),
+            read_requests: JoinSet::new(),
+            read_closed: false,
+            heads_closed: false,
         }
     }
 
@@ -280,6 +286,20 @@ impl Inbox {
     pub(super) async fn next(&mut self, socket: &mut WebSocket) -> Option<Incoming> {
         loop {
             let frame = tokio::select! {
+                changed = self.updates.heads.changed(), if !self.heads_closed => {
+                    self.heads_closed = changed.is_err();
+                    self.updates.heads.borrow_and_update();
+                    return Some(Incoming::Notify(Box::new(Event::ReadStates { snapshot: self.updates.read_snapshot() })));
+                }
+                changed = self.updates.reads.changed(), if !self.read_closed => {
+                    self.read_closed = changed.is_err();
+                    self.updates.reads.borrow_and_update();
+                    return Some(Incoming::Notify(Box::new(Event::ReadStates { snapshot: self.updates.read_snapshot() })));
+                }
+                Some(result) = self.read_requests.join_next() => {
+                    return Some(Incoming::Notify(Box::new(result.ok()?)));
+                }
+
                 Ok(()) = self.updates.failure.changed() => {
                     let unsaved = *self.updates.failure.borrow_and_update();
                     return Some(Incoming::Notify(Box::new(Event::Storage { unsaved })));
@@ -349,9 +369,59 @@ impl Inbox {
         }
     }
 
+    fn set_read_state(
+        &mut self,
+        request: String,
+        thread: String,
+        expected: assistant_protocol::ReadRevision,
+        operation: assistant_protocol::ReadOperation,
+    ) -> Result<Option<Incoming>, ()> {
+        check(
+            uuid::Uuid::parse_str(&request).is_ok()
+                && !thread.is_empty()
+                && thread.len() <= 64
+                && expected.edit.len() <= 128
+                && !expected.edit.is_empty()
+                && expected
+                    .terminal
+                    .as_ref()
+                    .is_none_or(|id| !id.is_empty() && id.len() <= 64),
+        )?;
+        if self.read_requests.len() >= 64 {
+            return Ok(Some(Incoming::Notify(Box::new(Event::ReadStateResult {
+                request,
+                thread,
+                result: assistant_protocol::ReadStateResult::Unavailable {
+                    reason: assistant_protocol::ReadUnavailable::Busy,
+                },
+            }))));
+        }
+        let updates = self.updates.clone();
+        self.read_requests.spawn(async move {
+            let result = updates
+                .set_read_state(thread.clone(), expected, operation)
+                .await;
+            Event::ReadStateResult {
+                request,
+                thread,
+                result,
+            }
+        });
+        Ok(None)
+    }
+
     // Invalid commands close the socket; handled requests keep receiving independently.
     fn dispatch(&mut self, command: Command, bytes: usize) -> Result<Option<Incoming>, ()> {
         let forwarded = match command {
+            Command::SetReadState {
+                request,
+                thread,
+                expected,
+                operation,
+            } => {
+                return self.set_read_state(request, thread, expected, operation);
+            }
+
             Command::InspectPlugin { id, name } => {
                 check(uuid::Uuid::parse_str(&id).is_ok() && !name.is_empty() && name.len() <= 256)?;
                 self.inspect_plugin(id, name);
@@ -418,38 +488,45 @@ impl Inbox {
                 self.jobs.cancel(&[Job::Listing]);
                 return Ok(None);
             }
-            Command::Steer { key, request, text } => SessionCommand::Steer { key, request, text },
-            Command::EnableApprovals => SessionCommand::EnableApprovals,
-            Command::Stop { key } => SessionCommand::Stop { key },
-            Command::Decide {
-                key,
-                step,
-                request,
-                decision,
-            } => SessionCommand::Decide {
-                key,
-                step,
-                request,
-                decision,
-            },
-            Command::RememberFollowUp { key, text, queue } => {
-                SessionCommand::RememberFollowUp { key, text, queue }
-            }
-            Command::RenameProject { id, name } => SessionCommand::RenameProject { id, name },
-            Command::RemoveProject { id } => SessionCommand::RemoveProject { id },
-            Command::Delete { thread } => SessionCommand::Delete { thread },
-            Command::SetArchive { thread, archived } => {
-                check(thread.len() == 36 && uuid::Uuid::parse_str(&thread).is_ok())?;
-                SessionCommand::SetArchive { thread, archived }
-            }
-            Command::Ask(input) => SessionCommand::Ask(Box::new(input)),
-            Command::AskQueued { input, remaining } => SessionCommand::AskQueued {
-                input: Box::new(input),
-                remaining,
-            },
+            command => session_command(command)?,
         };
         Ok(Some(Incoming::Command(forwarded)))
     }
+}
+
+fn session_command(command: Command) -> Result<SessionCommand, ()> {
+    Ok(match command {
+        Command::Steer { key, request, text } => SessionCommand::Steer { key, request, text },
+        Command::EnableApprovals => SessionCommand::EnableApprovals,
+        Command::Stop { key } => SessionCommand::Stop { key },
+        Command::Decide {
+            key,
+            step,
+            request,
+            decision,
+        } => SessionCommand::Decide {
+            key,
+            step,
+            request,
+            decision,
+        },
+        Command::RememberFollowUp { key, text, queue } => {
+            SessionCommand::RememberFollowUp { key, text, queue }
+        }
+        Command::RenameProject { id, name } => SessionCommand::RenameProject { id, name },
+        Command::RemoveProject { id } => SessionCommand::RemoveProject { id },
+        Command::Delete { thread } => SessionCommand::Delete { thread },
+        Command::SetArchive { thread, archived } => {
+            check(thread.len() == 36 && uuid::Uuid::parse_str(&thread).is_ok())?;
+            SessionCommand::SetArchive { thread, archived }
+        }
+        Command::Ask(input) => SessionCommand::Ask(Box::new(input)),
+        Command::AskQueued { input, remaining } => SessionCommand::AskQueued {
+            input: Box::new(input),
+            remaining,
+        },
+        _ => return Err(()),
+    })
 }
 
 fn check(valid: bool) -> Result<(), ()> {
@@ -464,10 +541,12 @@ mod tests {
         atomic::{AtomicBool, Ordering},
     };
 
-    async fn inbox() -> Inbox {
+    fn inbox() -> (Inbox, tokio::task::JoinHandle<std::io::Result<()>>) {
         let (updates, writer) = crate::drafts::Profile::memory().start(Arc::new(|| None));
-        writer.await.unwrap().unwrap();
-        Inbox::new(updates, assistant_inference::Catalog::default())
+        (
+            Inbox::new(updates, assistant_inference::Catalog::default()),
+            writer,
+        )
     }
 
     fn reply() -> Reply {
@@ -476,7 +555,7 @@ mod tests {
 
     #[tokio::test]
     async fn replacement_and_cancel_discard_stale_results() {
-        let mut inbox = inbox().await;
+        let (mut inbox, writer) = inbox();
         let stale = Arc::new(AtomicBool::new(false));
         let polled = Arc::clone(&stale);
         inbox.replace(Job::Listing, async move {
@@ -490,11 +569,13 @@ mod tests {
         inbox.replace(Job::Listing, async { reply() });
         inbox.dispatch(Command::CancelBrowse, 0).unwrap();
         assert!(poll_fn(|cx| inbox.jobs.poll_next(cx)).await.is_none());
+        drop(inbox);
+        writer.await.unwrap().unwrap();
     }
 
     #[tokio::test]
     async fn panel_limit_and_group_cancellation_preserve_other_jobs() {
-        let mut inbox = inbox().await;
+        let (mut inbox, writer) = inbox();
         let dir = tempfile::tempdir().unwrap();
         let project = inbox
             .updates
@@ -529,11 +610,13 @@ mod tests {
         assert_eq!(slot, 0);
         inbox.panel(slot, async { reply() });
         assert_eq!(inbox.jobs.len(), 1);
+        drop(inbox);
+        writer.await.unwrap().unwrap();
     }
 
     #[tokio::test]
     async fn panic_is_reported_and_dropping_inbox_releases_pending_work() {
-        let mut inbox = inbox().await;
+        let (mut inbox, writer) = inbox();
         inbox.replace(Job::Inspection, async { panic!("fixture") });
         let (_, result) = poll_fn(|cx| inbox.jobs.poll_next(cx)).await.unwrap();
         assert!(result.is_err());
@@ -547,5 +630,6 @@ mod tests {
         assert_eq!(Arc::strong_count(&held), 2);
         drop(inbox);
         assert_eq!(Arc::strong_count(&held), 1);
+        writer.await.unwrap().unwrap();
     }
 }

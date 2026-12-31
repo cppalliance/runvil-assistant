@@ -1,4 +1,64 @@
 // Generated from assistant-protocol/src/lib.rs.
+export type ReadRevision = {
+/**
+ * Latest committed terminal turn, or none before any terminal.
+ */
+terminal: string | null,
+/**
+ * Opaque edit identity; pass back unchanged.
+ */
+edit: string, };
+export type ReadAttention = "read" | "result" | "reminder";
+export type ReadState = {
+/**
+ * Exact conversation identity.
+ */
+thread: string,
+/**
+ * Revision for the next deliberate operation.
+ */
+revision: ReadRevision,
+/**
+ * Current attention policy.
+ */
+attention: ReadAttention, };
+export type ReadStatus = { "kind": "available",
+/**
+ * Exact conversation identity.
+ */
+thread: string,
+/**
+ * Revision for the next deliberate operation.
+ */
+revision: ReadRevision,
+/**
+ * Current attention policy.
+ */
+attention: ReadAttention, } | { "kind": "unavailable",
+/**
+ * Exact conversation identity.
+ */
+thread: string, };
+export type ReadSnapshot = {
+/**
+ * Current eligible chats, including explicit unavailable entries.
+ */
+states: Array<ReadStatus>, };
+export type ReadOperation = "read" | "unread";
+export type ReadUnavailable = "missing" | "history" | "storage" | "busy";
+export type ReadStateResult = { "kind": "saved",
+/**
+ * Feedback snapshot after saving; may be stale. The state stream owns rendering.
+ */
+state: ReadState, } | { "kind": "changed",
+/**
+ * Current projection; require a fresh gesture.
+ */
+state: ReadState, } | { "kind": "unavailable",
+/**
+ * Safe diagnosis.
+ */
+reason: ReadUnavailable, };
 export type TurnKey = {
 /**
  * Conversation selected at submission.
@@ -437,7 +497,23 @@ events: Array<TurnEvent>,
  * Recorded elapsed time, zero if interrupted before timing was recorded.
  */
 elapsedMs: number, };
-export type Command = { "kind": "inspectPlugin",
+export type Command = { "kind": "setReadState",
+/**
+ * Fresh request identity for feedback only.
+ */
+request: string,
+/**
+ * Exact conversation identity.
+ */
+thread: string,
+/**
+ * Observed state; never substitute a refreshed revision on retry.
+ */
+expected: ReadRevision,
+/**
+ * Desired operation.
+ */
+operation: ReadOperation, } | { "kind": "inspectPlugin",
 /**
  * Fresh UUID for this attempt; also used to cancel and correlate the result.
  */
@@ -609,7 +685,23 @@ text: string, } | { "kind": "image",
  * Data URL containing the original bytes, limited to 4 MiB before encoding.
  */
 data: string, };
-export type ServerEvent = { "kind": "pluginDetails",
+export type ServerEvent = { "kind": "readStates",
+/**
+ * Confirmed states, including unjoined chats.
+ */
+snapshot: ReadSnapshot, } | { "kind": "readStateResult",
+/**
+ * Matching request identity.
+ */
+request: string,
+/**
+ * Exact conversation identity.
+ */
+thread: string,
+/**
+ * Typed save outcome.
+ */
+result: ReadStateResult, } | { "kind": "pluginDetails",
 /**
  * UUID supplied by the requester.
  */
@@ -699,6 +791,10 @@ id: string,
  * separately. False does not resolve a previous unacknowledged attempt.
  */
 removed: boolean, } | { "kind": "ready",
+/**
+ * Confirmed read states before history rendering.
+ */
+readStates: ReadSnapshot,
 /**
  * Running turns discovered during a full transcript load.
  */

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadSource } from "./load-source.mjs";
 const { desktopMenus } = await loadSource("menus.ts");
+const { chatMenu, projectMenu } = await loadSource("sidebar.ts");
 
 class Control {
   children = []; attributes = new Map(); dataset = {}; style = { setProperty() {} };
@@ -11,6 +12,7 @@ class Control {
   replaceChildren(...items) { this.children = items; }
   setAttribute(key, value) { this.attributes.set(key, value); }
   getAttribute(key) { return this.attributes.get(key); }
+  addEventListener() {}
   getBoundingClientRect() { return { left: 8, bottom: 32 }; }
   checkVisibility() { return !this.hidden; }
   closest() { return this.inert || this.disabled ? this : null; }
@@ -22,6 +24,29 @@ class Control {
   hidePopover() { this.onbeforetoggle?.({ newState: "closed" }); this.open = false; this.ontoggle?.(); }
   querySelectorAll(selector) { return this.children.filter(item => selector === "button" || !item.disabled); }
 }
+
+test("chat and project menus invoke the action captured when their visible label was resolved", t => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: () => new Control() };
+  t.after(() => { if (previous) globalThis.document = previous; else delete globalThis.document; });
+  const calls = []; let revision = "old", blocked = false;
+  const noop = () => {};
+  const menu = chatMenu(new Control(), {
+    rename: noop, pinned: () => false, togglePin: noop, canCopy: () => false, copyMarkdown: noop, saveMarkdown: noop,
+    unreadAction: () => { const captured = revision; return { label: "Mark as read", run: () => calls.push(captured) }; },
+    unreadReason: () => blocked ? "Saving" : null, archived: () => false, archiveReason: () => null, toggleArchive: noop, remove: noop,
+  });
+  menu.onbeforetoggle({ newState: "open" }); revision = "new";
+  const read = menu.children.find(item => item.textContent === "Mark as read");
+  read.click(); assert.deepEqual(calls, ["old"]);
+  blocked = true; read.click(); assert.deepEqual(calls, ["old"]);
+  const project = projectMenu(new Control(), { pin: { pinned: () => false, toggle: noop }, remove: noop,
+    unread: () => { const captured = revision; return { count: 1, run: () => calls.push(captured) }; },
+  });
+  project.onbeforetoggle({ newState: "open" }); revision = "newer";
+  project.children.find(item => item.textContent === "Mark all as read").click();
+  assert.deepEqual(calls, ["old", "new"]);
+});
 function key(name, options = {}) {
   return { key: name, defaultPrevented: false, getModifierState: () => false,
     preventDefault() { this.defaultPrevented = true; }, stopPropagation() {},

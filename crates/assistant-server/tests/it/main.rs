@@ -11,6 +11,7 @@ mod persistence;
 mod plugin_details;
 mod plugins;
 mod queued_drafts;
+mod read_state;
 
 use std::time::Duration;
 
@@ -114,8 +115,7 @@ async fn exercise_session() {
     ] {
         socket.send(Message::text(command)).await.unwrap();
     }
-    let failure = socket.next().await.unwrap().unwrap().into_text().unwrap();
-    let event: serde_json::Value = serde_json::from_str(&failure).unwrap();
+    let event = frame(&mut socket).await;
     assert_eq!(event["kind"], "turn");
     assert_eq!(event["event"]["kind"], "failed");
     assert_eq!(event["key"], json!({"thread":"thread","id":"test"}));
@@ -123,8 +123,8 @@ async fn exercise_session() {
     socket.send(Message::text(
         r#"{"kind":"ask","thread":"thread","id":"unknown","project":"C:/unregistered","prompt":"hello","model":" "}"#
     )).await.unwrap();
-    let refusal = socket.next().await.unwrap().unwrap().into_text().unwrap();
-    let event: serde_json::Value = serde_json::from_str(&refusal).unwrap();
+    let event = frame(&mut socket).await;
+    let refusal = event.to_string();
     assert_eq!(event["key"], json!({"thread":"thread","id":"unknown"}));
     assert_eq!(event["event"]["id"], "unknown");
     assert_eq!(event["kind"], "turn");
@@ -136,8 +136,7 @@ async fn exercise_session() {
             .send(Message::text(r#"{"kind":"delete","thread":"thread"}"#))
             .await
             .unwrap();
-        let text = socket.next().await.unwrap().unwrap().into_text().unwrap();
-        let removed: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let removed = frame(&mut socket).await;
         assert_eq!(
             removed,
             serde_json::json!({
@@ -147,7 +146,16 @@ async fn exercise_session() {
     }
     stop.send(()).unwrap();
     task.await.unwrap().unwrap();
-    assert!(matches!(socket.next().await, Some(Ok(Message::Close(_)))));
+    loop {
+        match socket.next().await {
+            Some(Ok(Message::Close(_))) => break,
+            Some(Ok(Message::Text(text))) => assert_eq!(
+                serde_json::from_str::<Value>(&text).unwrap()["kind"],
+                "readStates"
+            ),
+            other => panic!("expected close, got {other:?}"),
+        }
+    }
     assert!(TcpStream::connect(address).await.is_err());
 }
 
@@ -493,7 +501,18 @@ async fn resumed(socket: &mut Socket) -> Value {
     event
 }
 
+// Existing scenarios observe their requested events; read-state ordering has
+// dedicated raw-frame coverage in read_state.rs.
 async fn frame(socket: &mut Socket) -> serde_json::Value {
+    loop {
+        let event = raw_frame(socket).await;
+        if event["kind"] != "readStates" {
+            return event;
+        }
+    }
+}
+
+async fn raw_frame(socket: &mut Socket) -> serde_json::Value {
     let text = socket.next().await.unwrap().unwrap().into_text().unwrap();
     serde_json::from_str(&text).unwrap()
 }

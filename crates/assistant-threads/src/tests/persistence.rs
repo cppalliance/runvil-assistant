@@ -209,6 +209,7 @@ async fn failed_durable_barrier_never_releases_the_next_step() {
             commands,
             steering,
             TurnState {
+                terminal: crate::terminal::Heads::default().publisher("fixture"),
                 publish,
                 approvals_disabled: watch::Sender::new(false),
                 recording,
@@ -467,6 +468,7 @@ async fn start_persistent_busy(
         commands,
         steering,
         TurnState {
+            terminal: threads.heads.publisher(&request.thread),
             publish,
             approvals_disabled: threads.approvals_disabled.clone(),
             recording,

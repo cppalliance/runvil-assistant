@@ -37,7 +37,7 @@ impl Reviews {
             details: permission.details,
             automatic: disabled,
         };
-        publish_event(recording, publish, event).await?;
+        publish_event(recording, publish, None, event).await?;
         self.pending = Some(Pending { key, respond });
         if disabled {
             self.resolve(id, true, publish, recording).await?;
@@ -96,6 +96,7 @@ impl Reviews {
         publish_event(
             recording,
             publish,
+            None,
             TurnEvent::PermissionResolved {
                 id: id.to_owned(),
                 step: pending.key.step,

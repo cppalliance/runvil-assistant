@@ -8,10 +8,13 @@ declare global {
 }
 
 type Send = (command: Command) => boolean;
+type Socket = { transmit: Send; retire: () => void; readonly caughtUp: boolean };
 type Recovery = Omit<Hello, "token">;
 export type Offline = "waiting" | "connecting" | "disconnected";
 
 // Retry only the local handshake. Never buffer commands for a later socket.
+// Explicit reconnect also retires an online socket; drafts and recovery cursors
+// stay with the caller. Repeated clicks during a handshake do nothing.
 export function connect(
   onEvent: (event: Event) => void,
   onOffline: (state: Offline) => void,
@@ -19,7 +22,8 @@ export function connect(
 ): { transmit: Send; reconnect: () => void } {
   const delays = [600, 1200, 2400];
   let timer: number | undefined;
-  let send: Send | undefined;
+  let current: Socket | undefined;
+  let retryGeneration = 0;
   let remaining: readonly number[] | undefined;
   let readySince: number | undefined;
   const previews = new Map<string, { length: number; longest: number }>();
@@ -53,7 +57,7 @@ export function connect(
   }
 
   function closed() {
-    send = undefined;
+    current = undefined;
     // An idle window can stay healthy without receiving a turn event.
     if (readySince !== undefined && window.performance.now() - readySince >= 30_000) remaining = delays;
     readySince = undefined;
@@ -63,33 +67,46 @@ export function connect(
       return;
     }
     remaining = later;
-    timer = window.setTimeout(reconnect, delay * (0.8 + Math.random() * 0.4));
+    const generation = ++retryGeneration;
+    timer = window.setTimeout(() => { if (generation === retryGeneration) start(); }, delay * (0.8 + Math.random() * 0.4));
     onOffline("waiting");
   }
 
-  function reconnect() {
-    if (send) return;
+  function start() {
+    if (current) return;
+    retryGeneration++;
     window.clearTimeout(timer);
     onOffline("connecting");
-    send = openSocket(receive, closed, recover());
+    current = openSocket(receive, closed, recover());
   }
 
-  send = openSocket(receive, closed, recover());
-  return { transmit: command => send?.(command) ?? false, reconnect };
+  function reconnect() {
+    if (current && !current.caughtUp) return;
+    current?.retire();
+    current = undefined;
+    readySince = undefined;
+    start();
+  }
+
+  current = openSocket(receive, closed, recover());
+  return { transmit: command => current?.transmit(command) ?? false, reconnect };
 }
 
 function openSocket(
   onEvent: (event: Event) => void,
   onDisconnect: () => void,
   recovery: Recovery,
-): Send {
+): Socket {
   const socket = new window.WebSocket(new URL("/socket", window.location.href));
   let ready = false;
+  let retired = false;
   let history = recovery.history;
   const historyTurns = new Set<string>();
   const recovering = new Map(recovery.recover.map(item => [JSON.stringify([item.key.thread, item.key.id]), item]));
-  let timeout = window.setTimeout(() => { socket.close(); }, 6000);
+  const timedOut = () => { if (!retired) socket.close(); };
+  let timeout = window.setTimeout(timedOut, 6000);
   socket.onopen = () => {
+    if (retired) return;
     const token = window.assistantToken;
     if (!token) {
       socket.close();
@@ -98,6 +115,7 @@ function openSocket(
     socket.send(JSON.stringify({ token, ...recovery } satisfies Hello));
   };
   socket.onmessage = (frame: MessageEvent<unknown>) => {
+    if (retired) return;
     let raw: unknown;
     try {
       raw = typeof frame.data === "string" ? JSON.parse(frame.data) : null;
@@ -123,7 +141,7 @@ function openSocket(
       if (!historyTurns.has(identity)) {
         historyTurns.add(identity);
         window.clearTimeout(timeout);
-        timeout = window.setTimeout(() => { socket.close(); }, 6000);
+        timeout = window.setTimeout(timedOut, 6000);
       }
     } else if (result.data.kind === "historyComplete") {
       if (!history) { socket.close(); return; }
@@ -151,12 +169,23 @@ function openSocket(
     onEvent(result.data);
   };
   socket.onclose = () => {
+    if (retired) return;
+    retired = true;
     window.clearTimeout(timeout);
     onDisconnect();
   };
-  return command => {
-    if (!ready || socket.readyState !== window.WebSocket.OPEN) return false;
-    socket.send(JSON.stringify(command));
-    return true;
+  return {
+    get caughtUp() { return ready && !history && !recovering.size; },
+    retire() {
+      retired = true;
+      window.clearTimeout(timeout);
+      socket.onopen = socket.onmessage = socket.onclose = null;
+      socket.close();
+    },
+    transmit(command) {
+      if (retired || !ready || socket.readyState !== window.WebSocket.OPEN) return false;
+      socket.send(JSON.stringify(command));
+      return true;
+    },
   };
 }

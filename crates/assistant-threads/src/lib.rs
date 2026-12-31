@@ -6,7 +6,9 @@ mod archive;
 pub use archive::History;
 mod events;
 mod follow_up;
+mod terminal;
 mod timeline;
+pub use terminal::{TerminalHead, TerminalHeads};
 
 #[cfg(test)]
 mod tests;
@@ -38,12 +40,48 @@ const TURN_ENDED: &str = "This turn is no longer running.";
 /// threads run independently. A completed turn stays replayable until that
 /// thread is deleted or accepts its next request.
 pub struct Threads {
+    heads: terminal::Heads,
     entries: HashMap<String, Thread>,
     approvals_disabled: watch::Sender<bool>,
     root: Option<PathBuf>,
 }
 
 impl Threads {
+    /// Observe cached committed terminal frontiers without reading journals.
+    #[must_use]
+    pub fn terminal_heads(&self) -> watch::Receiver<TerminalHeads> {
+        self.heads.0.subscribe()
+    }
+
+    /// Reconcile only unavailable heads. This never executes saved work.
+    /// A concurrent completion wins over the reconciled snapshot.
+    pub async fn reconcile_terminal_heads(&self) {
+        let unknown: Vec<_> = self
+            .heads
+            .0
+            .borrow()
+            .iter()
+            .filter(|(_, head)| matches!(head, TerminalHead::Unavailable(_)))
+            .map(|(id, head)| (id.clone(), head.clone()))
+            .collect();
+        for (id, captured) in unknown {
+            let Some(thread) = self.entries.get(&id) else {
+                continue;
+            };
+            if let Ok(turns) = thread.journal.turns().await {
+                let terminal = turns
+                    .into_iter()
+                    .rev()
+                    .find(|turn| turn.terminal)
+                    .map(|turn| turn.input.id);
+                self.heads.0.send_modify(|heads| {
+                    if heads.get(&id) == Some(&captured) {
+                        heads.insert(id.clone(), TerminalHead::Known(terminal));
+                    }
+                });
+            }
+        }
+    }
     /// Whether this exact identity is in the conversation registry, including cold history.
     #[must_use]
     pub fn contains(&self, thread: &str) -> bool {
@@ -69,6 +107,7 @@ impl Threads {
     #[must_use]
     pub fn memory() -> Self {
         Self {
+            heads: terminal::Heads::default(),
             entries: HashMap::new(),
             approvals_disabled: watch::Sender::new(false),
             root: None,
@@ -77,6 +116,7 @@ impl Threads {
 }
 
 struct TurnState {
+    terminal: terminal::Publisher,
     publish: watch::Sender<Timeline>,
     approvals_disabled: watch::Sender<bool>,
     recording: Recording,
@@ -240,6 +280,7 @@ impl Threads {
         let id = input.id.clone();
         let started = Instant::now();
         let mut state = TurnState {
+            terminal: self.heads.publisher(&input.thread),
             publish,
             approvals_disabled: self.approvals_disabled.clone(),
             recording,
@@ -253,7 +294,13 @@ impl Threads {
                     id,
                     message: message.into(),
                 };
-                if let Err(error) = publish_event(&mut state.recording, &state.publish, event).await
+                if let Err(error) = publish_event(
+                    &mut state.recording,
+                    &state.publish,
+                    Some(&state.terminal),
+                    event,
+                )
+                .await
                 {
                     state
                         .publish
@@ -292,6 +339,7 @@ impl Threads {
         directory: Option<PathBuf>,
     ) -> Result<Recording, &'static str> {
         if !self.entries.contains_key(&input.thread) {
+            let persistent = directory.is_some();
             let journal = if let Some(path) = directory {
                 let directory = path.clone();
                 tokio::task::spawn_blocking(move || std::fs::create_dir_all(directory))
@@ -304,6 +352,21 @@ impl Threads {
             } else {
                 Journal::memory()
             };
+            let saved = if persistent {
+                journal.turns().await?
+            } else {
+                Vec::new()
+            };
+            self.heads.set(
+                &input.thread,
+                TerminalHead::Known(
+                    saved
+                        .into_iter()
+                        .rev()
+                        .find(|turn| turn.terminal)
+                        .map(|turn| turn.input.id),
+                ),
+            );
             self.entries.insert(
                 input.thread.clone(),
                 Thread {
@@ -319,7 +382,40 @@ impl Threads {
         {
             let _ = task.await;
         }
-        history.journal.admit(input).await
+        let prior_head = self.heads.0.borrow().get(&input.thread).cloned();
+        let refresh_head = matches!(prior_head, Some(TerminalHead::Unavailable(_)))
+            || history.latest.as_ref().is_some_and(|turn| {
+                !matches!(&prior_head, Some(TerminalHead::Known(Some(id))) if id == &turn.input.id)
+            });
+        if refresh_head {
+            self.heads.set(
+                &input.thread,
+                TerminalHead::Unavailable(uuid::Uuid::new_v4().to_string()),
+            );
+        }
+        let result = history.journal.admit(input).await;
+        // Admission settles previously interrupted work. Refresh only when its
+        // previous turn lacked a confirmed head; ordinary admission stays cached.
+        if result.is_ok() && refresh_head {
+            let turns = history.journal.turns().await?;
+            self.heads.set(
+                &input.thread,
+                TerminalHead::Known(
+                    turns
+                        .into_iter()
+                        .rev()
+                        .find(|turn| turn.terminal)
+                        .map(|turn| turn.input.id),
+                ),
+            );
+        }
+        if result.is_err() {
+            self.heads.set(
+                &input.thread,
+                TerminalHead::Unavailable(uuid::Uuid::new_v4().to_string()),
+            );
+        }
+        result
     }
 
     /// Rejoin a matching turn after the given number of non-preview items.
@@ -347,6 +443,13 @@ impl Threads {
         if self.entries.get(thread).is_some_and(Thread::busy) {
             return false;
         }
+        let previous_head = self.heads.0.borrow().get(thread).cloned();
+        if previous_head.is_some() {
+            self.heads.set(
+                thread,
+                TerminalHead::Unavailable(uuid::Uuid::new_v4().to_string()),
+            );
+        }
         if let Some(mut entry) = self.entries.remove(thread) {
             if let Some(turn) = entry.latest.as_mut()
                 && let Some(task) = turn.task.take()
@@ -365,6 +468,9 @@ impl Threads {
                     }
                 }
                 Err(journal) => {
+                    if let Some(head) = previous_head {
+                        self.heads.set(thread, head);
+                    }
                     self.entries.insert(
                         thread.to_owned(),
                         Thread {
@@ -379,13 +485,19 @@ impl Threads {
             drop(latest);
         }
         if let Some(path) = path {
-            return tokio::task::spawn_blocking(move || match std::fs::remove_dir_all(path) {
-                Ok(()) => true,
-                Err(error) => error.kind() == io::ErrorKind::NotFound,
-            })
-            .await
-            .unwrap_or(false);
+            let removed =
+                tokio::task::spawn_blocking(move || match std::fs::remove_dir_all(path) {
+                    Ok(()) => true,
+                    Err(error) => error.kind() == io::ErrorKind::NotFound,
+                })
+                .await
+                .unwrap_or(false);
+            if removed {
+                self.heads.remove(thread);
+            }
+            return removed;
         }
+        self.heads.remove(thread);
         true
     }
 
@@ -632,6 +744,7 @@ async fn run_turn(
     state: TurnState,
 ) {
     let TurnState {
+        terminal,
         publish,
         approvals_disabled,
         mut recording,
@@ -671,7 +784,7 @@ async fn run_turn(
                         }
                         update => {
                             let (event, committed) = events::progress(&id, update);
-                            if let Some(event) = event && let Err(error) = publish_event(&mut recording, &publish, event).await { break Some(Err(error)); }
+                            if let Some(event) = event && let Err(error) = publish_event(&mut recording, &publish, Some(&terminal), event).await { break Some(Err(error)); }
                             if let Some(committed) = committed { let _ = committed.send(()); }
                         }
                     }
@@ -683,7 +796,7 @@ async fn run_turn(
     let elapsed_ms = elapsed_ms(started);
     let closing = events::finish(id, result, rx, elapsed_ms);
     for event in closing {
-        if let Err(error) = publish_event(&mut recording, &publish, event).await {
+        if let Err(error) = publish_event(&mut recording, &publish, Some(&terminal), event).await {
             publish.send_modify(|state| state.failure = Some(error));
             return;
         }
@@ -694,6 +807,7 @@ async fn run_turn(
 async fn publish_event(
     recording: &mut Recording,
     publish: &watch::Sender<Timeline>,
+    terminal: Option<&terminal::Publisher>,
     mut event: TurnEvent,
 ) -> Result<(), &'static str> {
     let interrupted = if let TurnEvent::Failed { id, .. } | TurnEvent::Stopped { id } = &event {
@@ -707,7 +821,22 @@ async fn publish_event(
     }
     publish.borrow().explain_failure(&mut event);
     if !event.is_provisional() {
-        recording.event(&event).await?;
+        if let Err(error) = recording.event(&event).await {
+            if let Some(terminal) = terminal {
+                terminal.unavailable();
+            }
+            return Err(error);
+        }
+        if event.is_terminal() {
+            let id = match &event {
+                TurnEvent::Answer(reply) => &reply.id,
+                TurnEvent::Failed { id, .. } | TurnEvent::Stopped { id } => id,
+                _ => unreachable!("terminal classification"),
+            };
+            if let Some(terminal) = terminal {
+                terminal.committed(id);
+            }
+        }
     }
     publish.send_modify(|state| state.push(event));
     Ok(())

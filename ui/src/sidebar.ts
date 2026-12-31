@@ -1,20 +1,28 @@
 import type { ProjectPin } from "./projects";
 import type { Chat } from "./chat";
+import type { ReadBatch } from "./read-state";
+const approvalDescriptions = new WeakMap<HTMLButtonElement, string>();
+const readDescriptions = new WeakMap<HTMLButtonElement, string>();
+function describe(button: HTMLButtonElement) {
+  const text = [approvalDescriptions.get(button), readDescriptions.get(button)].filter(Boolean).join(" · ");
+  if (text) button.setAttribute("aria-description", text);
+  else button.removeAttribute("aria-description");
+}
 
 export function markApproval(chat: Chat, approval: string | null): void {
   // A completed reply may already have set an unread description.
   if (!approval && !chat.button.classList.contains("waiting")) return;
   chat.button.classList.toggle("waiting", !!approval);
+  if (approval) approvalDescriptions.set(chat.button, approval);
+  else approvalDescriptions.delete(chat.button);
   if (approval) {
     chat.button.title = approval + " (Ctrl+Alt+A)";
-    chat.button.setAttribute("aria-description", approval);
     chat.button.setAttribute("aria-keyshortcuts", "Control+Alt+A");
   } else {
     chat.button.removeAttribute("title");
-    if (chat.button.classList.contains("unread")) chat.button.setAttribute("aria-description", "Unread");
-    else chat.button.removeAttribute("aria-description");
     chat.button.removeAttribute("aria-keyshortcuts");
   }
+  describe(chat.button);
 }
 
 export function renameDialog(dialog: HTMLDialogElement): (initial: string, save: (name: string) => void) => void {
@@ -77,11 +85,10 @@ export function sectionActivity(): (chats: { button: HTMLButtonElement; approval
   };
 }
 
-export function markUnread(button: HTMLButtonElement, unread: boolean): void {
-  if (button.classList.contains("unread") === unread) return;
-  button.classList.toggle("unread", unread);
-  if (unread) button.setAttribute("aria-description", "Unread");
-  else button.removeAttribute("aria-description");
+export function markUnread(button: HTMLButtonElement, unread: boolean, description = unread ? "Unread" : ""): void {
+  if (button.classList.contains("unread") !== unread) button.classList.toggle("unread", unread);
+  readDescriptions.set(button, description);
+  describe(button);
 }
 
 export type ChatActions = {
@@ -89,8 +96,9 @@ export type ChatActions = {
   remove: () => void;
   pinned: () => boolean;
   togglePin: () => void;
-  unread: () => boolean | undefined;
-  toggleUnread: () => void;
+  unreadReason: () => string | null;
+  markUnread: () => void;
+  unreadAction: () => { label: string; run: () => void } | undefined;
   canCopy: () => boolean;
   copyMarkdown: () => void;
   saveMarkdown: () => void;
@@ -118,6 +126,7 @@ export function sidebarRow(button: HTMLButtonElement, actions: ChatActions): HTM
 }
 
 export function chatMenu(options: HTMLButtonElement, actions: ChatActions): HTMLElement {
+  let unreadAction: ReturnType<ChatActions["unreadAction"]>;
   return menuFor(options, "Chat options", [
     { label: "Rename", shortcut: "R", select: actions.rename },
     { label: () => actions.pinned() ? "Unpin" : "Pin", shortcut: "P", select: actions.togglePin },
@@ -125,11 +134,10 @@ export function chatMenu(options: HTMLButtonElement, actions: ChatActions): HTML
     { label: () => actions.canCopy() ? "Save loaded chat as Markdown…" : null, shortcut: "S", select: actions.saveMarkdown },
     {
       label: () => {
-        const unread = actions.unread();
-        if (unread === undefined) return null;
-        return unread ? "Mark as read" : "Mark as unread";
+        unreadAction = actions.unreadAction();
+        return unreadAction?.label ?? null;
       },
-      shortcut: "U", select: actions.toggleUnread,
+      shortcut: "U", disabled: actions.unreadReason, select: () => { unreadAction?.run(); },
     },
     { label: () => actions.archived() ? "Restore and open" : "Archive", shortcut: "A", disabled: actions.archiveReason, select: actions.toggleArchive },
     { label: "Delete", shortcut: "Control+Shift+Delete", select: actions.remove, destructive: true },
@@ -138,28 +146,28 @@ export function chatMenu(options: HTMLButtonElement, actions: ChatActions): HTML
 
 type ProjectMenuActions = {
   pin: ProjectPin;
-  unread: () => HTMLButtonElement[];
+  unread: () => ReadBatch;
   remove: () => void;
 };
 
 export function projectMenu(options: HTMLButtonElement, { pin, unread, remove }: ProjectMenuActions): HTMLElement {
   // A reply arriving after this menu opens still needs the user's attention.
-  let targets: HTMLButtonElement[] = [];
+  let targets: ReadBatch | undefined;
   const menu = menuFor(options, "Project options", [
     { label: () => pin.pinned() ? "Unpin project" : "Pin project", shortcut: "P", select: pin.toggle },
     {
       label() {
         targets = unread();
-        return targets.length ? "Mark all as read" : null;
+        return targets.count ? "Mark all as read" : null;
       },
       select() {
-        for (const button of targets) markUnread(button, false);
+        targets?.run();
       },
     },
     { label: "Remove project", select: remove, destructive: true },
   ]);
   menu.addEventListener("toggle", event => {
-    if (event.newState === "closed") targets = [];
+    if (event.newState === "closed") targets = undefined;
   });
   return menu;
 }

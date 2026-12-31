@@ -497,12 +497,133 @@ pub struct HistoricalTurn {
     pub elapsed_ms: u32,
 }
 
+/// Exact terminal frontier and manual edit observed by a reader.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub struct ReadRevision {
+    /// Latest committed terminal turn, or none before any terminal.
+    pub terminal: Option<String>,
+    /// Opaque edit identity; pass back unchanged.
+    pub edit: String,
+}
+
+/// Why a chat needs attention, independent of approvals.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum ReadAttention {
+    /// All observed terminal work is acknowledged.
+    Read,
+    /// A committed result is not acknowledged.
+    Result,
+    /// The user explicitly requested a reminder.
+    Reminder,
+}
+
+/// Confirmed read state of one chat.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ReadState {
+    /// Exact conversation identity.
+    pub thread: String,
+    /// Revision for the next deliberate operation.
+    pub revision: ReadRevision,
+    /// Current attention policy.
+    pub attention: ReadAttention,
+}
+
+/// A chat whose read state is known, or explicitly unavailable.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ReadStatus {
+    /// Confirmed state; never a pending write.
+    Available {
+        /// Confirmed fields.
+        #[serde(flatten)]
+        state: ReadState,
+    },
+    /// Missing evidence must not be interpreted as read.
+    Unavailable {
+        /// Exact conversation identity.
+        thread: String,
+    },
+}
+
+/// Replacement snapshot. Omitted chats are absent, not implicitly read.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ReadSnapshot {
+    /// Current eligible chats, including explicit unavailable entries.
+    pub states: Vec<ReadStatus>,
+}
+
+/// Explicit revision-bound read intent.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum ReadOperation {
+    /// Acknowledge the captured terminal and clear its reminder.
+    Read,
+    /// Set a fresh manual reminder, even when already unread.
+    Unread,
+}
+
+/// Safe reasons a read-state operation was not confirmed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum ReadUnavailable {
+    /// Chat is absent.
+    Missing,
+    /// Committed terminal head cannot be established.
+    History,
+    /// Receipt storage is unavailable.
+    Storage,
+    /// Bounded command capacity is occupied.
+    Busy,
+}
+
+/// Acknowledgment of one attempt. Never replay automatically after uncertainty.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ReadStateResult {
+    /// Replacement succeeded; newer work may still be unread.
+    Saved {
+        /// Feedback snapshot after saving; may be stale. The state stream owns rendering.
+        state: ReadState,
+    },
+    /// Captured revision is stale. No edit was applied.
+    Changed {
+        /// Current projection; require a fresh gesture.
+        state: ReadState,
+    },
+    /// No save was confirmed.
+    Unavailable {
+        /// Safe diagnosis.
+        reason: ReadUnavailable,
+    },
+}
+
 /// Requests from the UI after the authenticated handshake.
 #[derive(Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Command {
+    /// Save an explicit read or unread mark at the observed revision.
+    SetReadState {
+        /// Fresh request identity for feedback only.
+        request: String,
+        /// Exact conversation identity.
+        thread: String,
+        /// Observed state; never substitute a refreshed revision on retry.
+        expected: ReadRevision,
+        /// Desired operation.
+        operation: ReadOperation,
+    },
     /// Inspect one installed plugin without additional Host attachment or execution.
     InspectPlugin {
         /// Fresh UUID for this attempt; also used to cancel and correlate the result.
@@ -694,6 +815,20 @@ pub enum PreviewContent {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ServerEvent {
+    /// Authoritative replacement read-state projection.
+    ReadStates {
+        /// Confirmed states, including unjoined chats.
+        snapshot: ReadSnapshot,
+    },
+    /// Feedback for one read-state attempt; the snapshot stream owns rendering.
+    ReadStateResult {
+        /// Matching request identity.
+        request: String,
+        /// Exact conversation identity.
+        thread: String,
+        /// Typed save outcome.
+        result: ReadStateResult,
+    },
     /// Read-only result for the matching plugin inspection attempt.
     PluginDetails {
         /// UUID supplied by the requester.
@@ -776,6 +911,9 @@ pub enum ServerEvent {
     },
     /// Authentication succeeded. Missed activity follows this frame.
     Ready {
+        /// Confirmed read states before history rendering.
+        #[serde(rename = "readStates")]
+        read_states: ReadSnapshot,
         /// Running turns discovered during a full transcript load.
         active: Vec<TurnKey>,
         /// Archived conversation identities, applied before rendering history.
@@ -1101,6 +1239,14 @@ mod tests {
     fn frontend_contract_is_current() {
         let mut source = String::from("// Generated from assistant-protocol/src/lib.rs.\n");
         for declaration in [
+            ReadRevision::decl(),
+            ReadAttention::decl(),
+            ReadState::decl(),
+            ReadStatus::decl(),
+            ReadSnapshot::decl(),
+            ReadOperation::decl(),
+            ReadUnavailable::decl(),
+            ReadStateResult::decl(),
             TurnKey::decl(),
             Recovery::decl(),
             Hello::decl(),

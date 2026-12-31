@@ -31,7 +31,7 @@ beforeEach(t => {
 // Start each window at Ready, just before the restored chat is selected.
 function open(turnKey = key, through = 0, restore = true) {
   const workspace = { online: true, chats: [] };
-  const sent = [], observed = [], submitted = [], queued = [], references = [], restoredPrompts = [];
+  const sent = [], observed = [], submitted = [], queued = [], references = [], restoredPrompts = [], rendered = [];
   const submission = crypto.randomUUID();
   let writable = true;
   const controller = turnController(workspace, {
@@ -47,6 +47,7 @@ function open(turnKey = key, through = 0, restore = true) {
       return chat;
     },
     transmit(command) { sent.push(command); return writable; },
+    rendered: (key, source) => rendered.push([key, source]),
     prompt: { focus() {} }, transcript: {}, messages: { append() {} }, modelFor: () => "test", refresh() {}, shouldFollow: () => false, restorePrompt: turn => { restoredPrompts.push(turn.prompt); return false; }, retractRetryDraft() {},
   });
   const input = { ...turnKey, prompt: "Check", model: "test", effort: null, project: null,
@@ -56,9 +57,25 @@ function open(turnKey = key, through = 0, restore = true) {
     restore: { input, followUp: "", queue: [], steering: null, elapsedMs: 50 },
     resume: { ...resume(through), id: turnKey.id },
   });
-  return { controller, sent, workspace, observed, submitted, submission, queued, references, restoredPrompts,
+  return { controller, sent, workspace, observed, submitted, submission, queued, references, restoredPrompts, rendered,
     failWrites() { writable = false; } };
 }
+
+test("only accepted terminal rendering notifies read state, with replay distinguished from live completion", () => {
+  const replay = open(key, 1);
+  receive(replay.controller, { kind: "stopped", id: key.id });
+  assert.deepEqual(replay.rendered, [[key, "replay"]]);
+  receive(replay.controller, { kind: "stopped", id: key.id });
+  assert.equal(replay.rendered.length, 1);
+  const liveKey = { thread: crypto.randomUUID(), id: crypto.randomUUID() }, live = open(liveKey, 0);
+  receive(live.controller, { kind: "preview", id: liveKey.id, text: "Uncommitted fragment" }, liveKey);
+  assert.deepEqual(live.rendered, []);
+  receive(live.controller, { kind: "failed", id: liveKey.id, message: "Failed" }, liveKey);
+  assert.deepEqual(live.rendered, [[liveKey, "live"]]);
+  const missingKey = { thread: crypto.randomUUID(), id: crypto.randomUUID() }, missing = open(missingKey, 0);
+  missing.controller.resumed({ key: missingKey, restore: null, resume: null });
+  assert.deepEqual(missing.rendered, [], "Lost connection alone is not a committed terminal");
+});
 
 test("direct Send keeps the saved identity while socket success and Failed never prove admission", () => {
   const { controller, workspace, sent, observed, submitted, submission } = open();

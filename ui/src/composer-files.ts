@@ -21,12 +21,13 @@ type FileEvent = Extract<Event, { kind: "mcpServers" | "fileMatches" | "folder" 
 
 export function composerFiles(
   state: Workspace, prompt: HTMLTextAreaElement, transcript: HTMLElement, find: ReturnType<typeof findInView>,
-  { actions, ensureChat, transmit, refresh, remember }: {
+  { actions, ensureChat, transmit, refresh, remember, visibilityChanged }: {
     actions: () => ComposerActions;
     ensureChat: () => Chat;
     transmit: (command: Command) => boolean;
     refresh: () => void;
     remember: () => void;
+    visibilityChanged: () => void;
   },
 ): {
   viewer: ReturnType<typeof fileViewer>;
@@ -91,7 +92,7 @@ export function composerFiles(
       viewer.revealChat();
       prompt.focus();
     },
-  });
+  }, visibilityChanged);
   const removedAttachment = attachmentUndo(selected, prompt, {
     current: () => state.active, writable: canEdit, canUndo: () => canEdit() && actions().canAttach, refresh,
   });

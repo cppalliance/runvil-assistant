@@ -135,14 +135,41 @@ Collapse Recents, Pinned or a project folder while a chat runs. The
 ring moves to its heading. **Needs approval** appears when a tool is
 waiting. Press **Ctrl+Alt+A** to reveal the chat and review the request.
 
-A blue dot marks a reply that finished while you were in another chat.
-Opening the chat clears it. Use **Mark as unread** to flag a conversation
-for later or **Mark as read** to clear it without switching. Press **U**
-in the chat menu for the same action. Use **Ctrl+Shift+U** to mark the current
-chat unread after a turn ends. These marks last for this session.
-When a folder has unread replies, its menu offers **Mark all as read**.
-This includes pinned chats and older chats under **Show more**. Replies
-that arrive after the menu opens keep their dots.
+A blue dot marks an unread result or a manual reminder. These marks survive
+restart and synchronize across windows using the same profile. Right-click
+a chat in the sidebar and choose **Mark as unread** to leave a reminder
+without switching chats. **Ctrl+Shift+U** marks the current chat after its turn
+ends. Later replies keep a manual reminder. Choose **Mark as read** to clear
+it without switching; **U** activates the displayed action in the chat menu.
+
+Deliberately opening a chat marks its observed result or reminder read once
+that result is displayed in the focused window. Restoring the previous
+selection, reconnecting, or revealing a chat after full Files view does not
+mark it read. Full Files, narrow Files overlays and modal dialogs block
+automatic reading. Press **Ctrl+Alt+B** to hide Files, then click the selected
+chat's sidebar row again or choose **Mark as read**. A new completed result
+displayed in the current exposed chat can become read automatically; a manual
+reminder prevents that. Reading a chat never approves a tool request.
+
+**Mark as read** and a project's **Mark all as read** use the versions captured
+when their menu opened. Project marking includes pinned chats and older chats
+under **Show more**. If a newer completed result or reminder arrives, that
+chat's captured change is skipped entirely and its current mark stays. Busy
+chats are also skipped while eligible captured chats proceed. Review current
+state before choosing a fresh action.
+
+Marks change after server confirmation. The bottom notice reports the latest
+explicit action: saving, saved, changed or skipped, or not confirmed.
+**Dismiss** hides it; a new action replaces it. An absent dot before state
+loads does not mean the chat is read. Unavailable state and pending writes
+are explained on the row and its disabled menu action.
+
+If saving was not confirmed, close any open dialog and choose **Reconnect**
+beside connection status, even after dismissing the notice. Reconnect is also
+available when previously confirmed state becomes unavailable. It preserves
+the current draft and does not repeat the mark. Wait until the chat's marking
+actions are available again, review its current dot, and choose a fresh action
+if needed. Recovery does not prove which lost request saved.
 
 Press **Ctrl+Shift+P** and choose **Open next unread chat: [title]** to open
 the named chat. The action appears only when another unarchived chat is
@@ -158,11 +185,13 @@ entry refreshes the choices; choose again.
 Click the sidebar bell or press **Ctrl+Alt+U** to open **Activity**.
 It lists running chats, pending approvals and unread results in this window.
 Search chat titles or filter to **Needs approval** or **Unread**. Use the
-arrow keys to focus a row and Enter to return to that chat; Escape returns
-to your draft. **Mark all chats as read** clears current unread marks,
-including chats hidden by the filters. Running work and pending approvals
-remain, and later results can become unread again. Opening Activity never
-answers an approval.
+arrow keys to focus a row and Enter to close Activity and open that chat.
+Escape closes Activity without switching while the dialog is still open.
+After opening another chat, select your original chat in the sidebar to return
+to its draft. **Mark all chats as read** captures current unread versions when
+clicked, including chats hidden by the filters. Changed or busy chats are
+skipped. Running work and pending approvals remain, and later results can
+become unread again. Opening Activity never answers an approval.
 
 When a turn finishes or needs approval while you are away, the taskbar asks
 for attention. Returning preserves your current chat and draft. Open Activity
