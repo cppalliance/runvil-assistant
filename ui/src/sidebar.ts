@@ -1,4 +1,21 @@
 import type { ProjectPin } from "./projects";
+import type { Chat } from "./chat";
+
+export function markApproval(chat: Chat, approval: string | null): void {
+  // A completed reply may already have set an unread description.
+  if (!approval && !chat.button.classList.contains("waiting")) return;
+  chat.button.classList.toggle("waiting", !!approval);
+  if (approval) {
+    chat.button.title = approval + " (Ctrl+Alt+A)";
+    chat.button.setAttribute("aria-description", approval);
+    chat.button.setAttribute("aria-keyshortcuts", "Control+Alt+A");
+  } else {
+    chat.button.removeAttribute("title");
+    if (chat.button.classList.contains("unread")) chat.button.setAttribute("aria-description", "Unread");
+    else chat.button.removeAttribute("aria-description");
+    chat.button.removeAttribute("aria-keyshortcuts");
+  }
+}
 
 export function renameDialog(dialog: HTMLDialogElement): (initial: string, save: (name: string) => void) => void {
   const form = dialog.querySelector("form");
@@ -76,6 +93,9 @@ export type ChatActions = {
   toggleUnread: () => void;
   canCopy: () => boolean;
   copyMarkdown: () => void;
+  archived: () => boolean;
+  archiveReason: () => string | null;
+  toggleArchive: () => void;
 };
 
 export function sidebarRow(button: HTMLButtonElement, actions: ChatActions): HTMLLIElement {
@@ -109,6 +129,7 @@ export function chatMenu(options: HTMLButtonElement, actions: ChatActions): HTML
       },
       shortcut: "U", select: actions.toggleUnread,
     },
+    { label: () => actions.archived() ? "Restore and open" : "Archive", shortcut: "A", disabled: actions.archiveReason, select: actions.toggleArchive },
     { label: "Delete", shortcut: "Control+Shift+Delete", select: actions.remove, destructive: true },
   ]);
 }
@@ -141,7 +162,7 @@ export function projectMenu(options: HTMLButtonElement, { pin, unread, remove }:
   return menu;
 }
 
-type Action = { label: string | (() => string | null); shortcut?: string; select: () => void; destructive?: boolean };
+type Action = { label: string | (() => string | null); shortcut?: string; select: () => void; destructive?: boolean; disabled?: () => string | null };
 
 function menuFor(options: HTMLButtonElement, label: string, actions: Action[]): HTMLElement {
   options.setAttribute("aria-haspopup", "menu");
@@ -151,7 +172,7 @@ function menuFor(options: HTMLButtonElement, label: string, actions: Action[]): 
   menu.setAttribute("role", "menu");
   menu.setAttribute("aria-label", label);
   options.popoverTargetElement = menu;
-  const items = actions.map(({ label, shortcut, select, destructive }) => {
+  const items = actions.map(({ label, shortcut, select, destructive, disabled }) => {
     const action = document.createElement("button");
     action.type = "button";
     action.setAttribute("role", "menuitem");
@@ -159,6 +180,8 @@ function menuFor(options: HTMLButtonElement, label: string, actions: Action[]): 
     if (destructive) action.className = "destructive";
     if (typeof label === "string") action.textContent = label;
     action.onclick = () => {
+      const reason = disabled?.();
+      if (reason) { action.ariaDisabled = "true"; action.ariaDescription = action.title = reason; return; }
       menu.hidePopover();
       select();
     };
@@ -184,6 +207,9 @@ function menuFor(options: HTMLButtonElement, label: string, actions: Action[]): 
   menu.onbeforetoggle = event => {
     if (event.newState !== "open") return;
     items.forEach((item, index) => {
+      const reason = actions[index]?.disabled?.();
+      item.ariaDisabled = String(!!reason);
+      item.ariaDescription = item.title = reason ?? "";
       const label = actions[index]?.label;
       if (typeof label === "function") {
         const text = label();

@@ -26,11 +26,13 @@ export type ComposerActions = {
   problem: string;
 };
 
+export type ComposerBlock = { kind: "deletion" } | { kind: "archive"; reason: string };
+
 // Buttons, menus, shortcuts and pasted input all ask the same question.
 // A queued edit temporarily owns the composer, even after the turn ends.
 export function composerActions(
   { active, online }: Workspace, pending: Pending | undefined,
-  deleting: boolean, defaultModel: string, effortProblem: string,
+  block: ComposerBlock | undefined, defaultModel: string, effortProblem: string,
 ): ComposerActions {
   const running = !!pending && pending.chat === active;
   const stopping = !!pending?.stopping;
@@ -39,24 +41,25 @@ export function composerActions(
   const editing = !!active?.queue.editing;
   const blank = !active || (!hasMessage(active.text)
     && !selection?.files.some(file => file.payload.kind === "image"));
-  const problem = deleting ? "Deletion is unconfirmed. Reconnect or try deleting this chat again."
-    : online && !running ? effortProblem : "";
+  const locked = !!block;
+  const problem = block?.kind === "deletion" ? "Deletion is unconfirmed. Reconnect or try deleting this chat again."
+    : block?.reason ?? (online && !running ? effortProblem : "");
   const canStop = online && running && !stopping;
-  const canSend = online && !running && !blocked && !problem && !blank;
+  const canSend = online && !running && !locked && !blocked && !problem && !blank;
   const showQueue = editing || (running && !stopping && !blank && !active.queue.paused);
 
   return {
-    writable: !deleting, running, problem,
+    writable: !locked, running, problem,
     send: canStop ? "stop" : editing && !running ? "hidden" : !canSend ? "disabled"
       : active.model || defaultModel ? "send" : "choose",
-    queue: !showQueue ? "hidden" : blocked || blank || deleting || (!online && !editing) ? "disabled"
+    queue: !showQueue ? "hidden" : blocked || blank || locked || (!online && !editing) ? "disabled"
       : editing ? "save" : "add",
-    canEdit: !!active && !deleting && !editing && !blocked,
-    canResume: online && !running && !problem,
-    canSteer: canStop,
-    canAttach: !deleting && selection?.kind !== "reading",
-    canShare: !running && !editing && !deleting,
-    canChoose: !deleting && !running,
+    canEdit: !!active && !locked && !editing && !blocked,
+    canResume: online && !running && !locked && !problem,
+    canSteer: canStop && !locked,
+    canAttach: !locked && selection?.kind !== "reading",
+    canShare: !running && !editing && !locked,
+    canChoose: !locked && !running,
     escapeStops: canStop && !pending.view.activity.approval,
   };
 }

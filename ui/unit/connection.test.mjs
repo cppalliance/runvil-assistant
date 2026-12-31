@@ -6,7 +6,7 @@ const { connect } = await loadSource("connection.ts");
 const key = { thread: "chat", id: "turn" };
 const resume = { id: key.id, through: 1, approval: null, steering: null };
 const ready = {
-  active: [],
+  active: [], archivedThreads: [],
   kind: "ready", approvalsDisabled: false, projects: [], unsaved: false,
   providers: [], plugins: [], models: {}, drafts: null,
 };
@@ -72,6 +72,20 @@ function session(t, jitter = [], history = false) {
     },
   };
 }
+
+test("archive confirmations stay correlated and reconnect never repeats the mutation", t => {
+  const c = session(t);
+  c.authenticate();
+  const command = { kind: "setArchive", thread: crypto.randomUUID(), archived: true };
+  assert.ok(c.transmit(command));
+  c.close();
+  c.runTimer(600);
+  c.authenticate();
+  assert.deepEqual(c.sent.filter(frame => frame.kind), [command]);
+  const event = { kind: "archiveResult", thread: command.thread, archived: true, error: null };
+  c.receive(event);
+  assert.deepEqual(c.events.at(-1), event);
+});
 
 test("Ready, settings refreshes and replayed text cannot keep reconnecting", t => {
   const c = session(t, [0, 0.5, 0.75]);

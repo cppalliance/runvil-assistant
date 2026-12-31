@@ -606,7 +606,17 @@ async function checkFormattedReply(page, prompt, fixture) {
   await question.getByRole("button", { name: "Copy message" }).click();
   await question.getByText("Copy failed", { exact: true }).waitFor();
   await question.getByRole("button", { name: "Copy message" }).waitFor();
-  assert.equal(await page.locator(".answer-actions").count(), 3);
+  assert.deepEqual(await page.locator(".answer-actions").evaluateAll(controls => controls.map(node =>
+    node.closest("article")?.querySelector(".prompt-text")?.textContent)),
+  ["Hello there", "cancel this", "next question\n2", "Can you show an example?"]);
+  const stopped = page.locator("article").filter({ has: page.locator(".prompt-text", { hasText: /^cancel this$/ }) });
+  await stopped.getByRole("note").getByText("Incomplete response. Saved for reference.", { exact: true }).waitFor();
+  assert.equal(await stopped.locator(".answer").textContent(), "Hello");
+  await stopped.locator(".activity").getByText("Stopped", { exact: true }).waitFor();
+  assert.equal(await stopped.locator(".answer-actions").count(), 1);
+  const failed = page.locator("article").filter({ has: page.locator(".prompt-text", { hasText: /^Already writing$/ }) });
+  assert.equal(await failed.count(), 1);
+  assert.equal(await failed.locator(".answer-actions").count(), 0);
   await page.setViewportSize({ width: 390, height: 720 });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   if (process.env.ASSISTANT_SCREENSHOT) {

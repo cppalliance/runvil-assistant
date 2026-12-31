@@ -9,10 +9,19 @@ async fn reopening_preserves_the_exact_uuid_identity_used_by_saved_drafts() {
     let directory = tempfile::tempdir().unwrap();
     let thread = "A3D9E227-37A1-4BED-84CF-16F982BCE231";
     let mut threads = Threads::open(directory.path()).await.unwrap();
+    assert!(!threads.contains(thread));
     let mut first = start(&mut threads, key(thread, "first")).await.unwrap();
     assert!(first.next().await.unwrap().is_terminal());
     threads.shutdown().await;
     let mut threads = Threads::open(directory.path()).await.unwrap();
+    assert!(
+        threads.contains(thread),
+        "cold history exists before selection"
+    );
+    assert!(
+        !threads.contains(&thread.to_lowercase()),
+        "identity spelling stays exact"
+    );
     let replay = threads
         .resume(&key(thread, "first"), 0)
         .expect("same saved chat identity");
@@ -22,6 +31,7 @@ async fn reopening_preserves_the_exact_uuid_identity_used_by_saved_drafts() {
     assert!(next.next().await.unwrap().is_terminal());
     assert_eq!(threads.entries.len(), 1);
     assert!(threads.forget(thread).await);
+    assert!(!threads.contains(thread));
     assert!(
         std::fs::read_dir(directory.path())
             .unwrap()

@@ -6,12 +6,13 @@ import { chatHistory } from "./chat-history";
 import type { Chat, Workspace } from "./chat";
 import { chatClipboard } from "./clipboard";
 import { composer } from "./composer";
-import { composerActions, type ComposerActions } from "./composer-actions";
+import { composerActions, type ComposerActions, type ComposerBlock } from "./composer-actions";
 import { composerFiles } from "./composer-files";
 import { connect, type Offline } from "./connection";
 import { draftStorage } from "./draft-storage";
 import { element } from "./element";
 import { findInView } from "./find";
+import { latestMessage } from "./latest-message";
 import { messageNavigation } from "./message-navigation";
 import { messageDrafts } from "./message-draft";
 import { modelControls } from "./model-controls";
@@ -43,7 +44,7 @@ const clipboard = chatClipboard(transcript, element("copy-notice", HTMLElement))
 const dismissReferenceMenu = referenceMenu(transcript, clipboard.path);
 const messages = messageNavigation(transcript, element("message-nav", HTMLElement));
 const find = findInView(element("find", HTMLElement), transcript, prompt);
-const latest = element("latest", HTMLButtonElement);
+const layout = latestMessage(transcript, prompt, element("latest", HTMLButtonElement));
 
 function transmit(command: Command): boolean {
   return connection.transmit(command);
@@ -57,6 +58,7 @@ const list = chatList(workspace, {
   select, refresh, remember, transmit,
   pending: thread => controller.all.some(turn => turn.chat.id === thread),
   copyMarkdown: clipboard.markdown,
+  storageStatus: () => drafts.status(),
   dismissReferences() {
     files.dismissMentions();
     dismissReferenceMenu();
@@ -72,14 +74,14 @@ const files = composerFiles(workspace, prompt, transcript, find, { actions, ensu
 const controller = turnController(workspace, {
   transmit, refresh, transcript, messages, prompt,
   addChat: draft => workspace.chats.find(chat => chat.id === draft.id) ?? list.add(draft),
-  shouldFollow: () => atBottom() && !find.hasMatch(),
+  shouldFollow: () => layout.atBottom() && !find.hasMatch(),
   restorePrompt: turn => editor.restorePrompt(turn),
   retractRetryDraft: turn => { editor.retractRetryDraft(turn); },
   showContext: models.showContext,
   usedModel: models.used,
   modelFor(chat) {
     const model = chat.model || models.defaultModel;
-    if (!model || list.deleting(chat.id) || models.problem(chat)) return;
+    if (!model || list.deleting(chat.id) || list.archives.block(chat.id) || models.problem(chat)) return;
     return model;
   },
 });
@@ -94,7 +96,8 @@ const activity = activityOverview(() => ({ chats: workspace.chats, live: control
 
 function actions(): ComposerActions {
   const { active } = workspace;
-  return composerActions(workspace, controller.current, !!active && list.deleting(active.id),
+  const block: ComposerBlock | undefined = active ? list.deleting(active.id) ? { kind: "deletion" } : list.archives.block(active.id) : undefined;
+  return composerActions(workspace, controller.current, block,
     models.defaultModel, controller.all.length >= MAX_RECOVERED_CHATS
       ? "64 chats are running. Finish or stop one before sending another request." : active ? models.problem(active) : "");
 }
@@ -124,27 +127,6 @@ function refresh(): void {
   } else status.textContent = !online ? history.error ?? offlineLabel : elsewhere ? "Working in another chat" : "";
 }
 
-function atBottom() {
-  return transcript.scrollHeight - transcript.clientHeight - transcript.scrollTop <= 96;
-}
-
-function syncLatest() {
-  transcript.classList.toggle("scrolled", transcript.scrollTop > 0);
-  const hidden = !!transcript.hidden || atBottom();
-  if (hidden && document.activeElement === latest) prompt.focus({ preventScroll: true });
-  latest.setAttribute("aria-hidden", String(hidden));
-  latest.tabIndex = hidden ? -1 : 0;
-}
-
-transcript.onscroll = syncLatest;
-const layout = new ResizeObserver(syncLatest);
-layout.observe(transcript);
-latest.onclick = () => {
-  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  transcript.scrollTo({ top: transcript.scrollHeight, behavior: reduce ? "instant" : "smooth" });
-  prompt.focus({ preventScroll: true });
-};
-
 function ensureChat(): Chat {
   if (workspace.active) return workspace.active;
   const chat = list.create(prompt.value, models.defaultModel);
@@ -166,7 +148,7 @@ function select(chat?: Chat, project = chat?.project ?? null, view: "chat" | "pr
   if (chat !== active) find.reset();
   if (active) {
     active.button.removeAttribute("aria-current");
-    active.scroll = atBottom() ? null : transcript.scrollTop;
+    active.scroll = layout.atBottom() ? null : transcript.scrollTop;
     layout.unobserve(active.body);
   }
   workspace.active = chat;
@@ -183,7 +165,7 @@ function select(chat?: Chat, project = chat?.project ?? null, view: "chat" | "pr
   list.reveal();
   refresh();
   transcript.scrollTop = chat?.scroll ?? transcript.scrollHeight;
-  syncLatest();
+  layout.sync();
   remember();
   const pending = controller.current;
   const approval = pending && pending.chat === chat ? pending.view.activity.approval : undefined;
@@ -201,10 +183,13 @@ function receive(event: Event) {
     retry.hidden = true;
     models.configure(event);
     list.reconcile(event.projects);
+    list.archives.ready(event.archivedThreads, event.active);
     list.reconnect();
     files.configure(event.plugins);
     drafts.restore(event.drafts, event.unsaved);
     controller.ready(event.active);
+    workspace.online = history.complete && !controller.recovering;
+    if (workspace.online) list.archives.caughtUp();
     refresh();
     return;
   }
@@ -215,6 +200,7 @@ function receive(event: Event) {
     transcript.hidden = !workspace.active?.hasTurns;
     messages.show(workspace.active?.body);
     workspace.online = !controller.recovering;
+    if (workspace.online) list.archives.caughtUp();
     refresh();
     return;
   }
@@ -222,7 +208,7 @@ function receive(event: Event) {
     const restored = controller.resumed(event);
     if (restored) drafts.recovered(restored);
     workspace.online = history.complete && !controller.recovering;
-    if (workspace.online) { controller.refreshFollowUps(); remember(); }
+    if (workspace.online) { list.archives.caughtUp(); controller.refreshFollowUps(); remember(); }
     else refresh();
     return;
   }
@@ -230,6 +216,7 @@ function receive(event: Event) {
     approvalMode.hidden = !event.disabled;
     return;
   }
+  if (event.kind === "archiveResult") { list.archives.receive(event); return; }
   if (event.kind === "mcpServers" || event.kind === "folder"
     || event.kind === "filePreview" || event.kind === "fileMatches" || event.kind === "pluginDetails") {
     files.receive(event);
@@ -246,6 +233,7 @@ function receive(event: Event) {
   }
   if (event.kind === "storage") {
     drafts.report(event.unsaved);
+    list.archives.sync();
     preferences.refresh();
     return;
   }

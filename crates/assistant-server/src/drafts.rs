@@ -1,4 +1,4 @@
-//! Store unsent drafts and the folders chosen in the native dialog.
+//! Store unsent drafts, chosen folders and archived conversation identities.
 //! Attachment bytes and completed exchanges never enter this file.
 
 use std::fs::{self, File, TryLockError};
@@ -57,6 +57,8 @@ struct State {
     appearance: Appearance,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     projects: Vec<Folder>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    archived_threads: Vec<String>,
 }
 
 impl State {
@@ -141,6 +143,14 @@ impl Store {
         {
             return Err(invalid_drafts());
         }
+        let mut archived = std::collections::HashSet::new();
+        if drafts
+            .archived_threads
+            .iter()
+            .any(|thread| !draft_id(thread).is_some_and(|id| archived.insert(id)))
+        {
+            return Err(invalid_drafts());
+        }
         Ok((
             Self {
                 root,
@@ -202,8 +212,51 @@ impl Updates {
     pub(super) fn deleted(&self, id: &str) {
         self.snapshots.send_if_modified(|state| {
             state.removed = Some(id.to_owned());
-            state.remove_item(id)
+            let before = state.archived_threads.len();
+            state.archived_threads.retain(|thread| thread != id);
+            state.remove_item(id) || before != state.archived_threads.len()
         });
+    }
+
+    pub(super) fn archived_threads(&self) -> Vec<String> {
+        self.snapshots.borrow().archived_threads.clone()
+    }
+
+    pub(super) fn is_archived(&self, thread: &str) -> bool {
+        self.snapshots
+            .borrow()
+            .archived_threads
+            .iter()
+            .any(|id| id == thread)
+    }
+
+    // Acceptance is in-memory. The existing writer reports save failure;
+    // a repeated set deliberately wakes it even when membership is unchanged.
+    pub(super) fn set_archived(&self, thread: &str, archived: bool) -> Result<(), &'static str> {
+        if draft_id(thread).is_none() {
+            return Err("Invalid conversation identity.");
+        }
+        let mut result = Err("Reconnect this window before changing archived chats.");
+        self.snapshots.send_if_modified(|state| {
+            if !Arc::ptr_eq(&state.editor, &self.editor) {
+                return false;
+            }
+            if archived && !state.archived_threads.iter().any(|id| id == thread) {
+                state.archived_threads.push(thread.to_owned());
+                if !metadata_fits(state) {
+                    state.archived_threads.pop();
+                    result = Err(
+                        "Too many saved chat settings. Restore an archived chat and try again.",
+                    );
+                    return false;
+                }
+            } else if !archived {
+                state.archived_threads.retain(|id| id != thread);
+            }
+            result = Ok(());
+            true
+        });
+        result
     }
 
     /// Only the current window can replace the complete first-message snapshot.
@@ -314,7 +367,7 @@ impl Updates {
                 return false;
             }
             let original = std::mem::replace(&mut folder.name, name.to_owned());
-            if !projects_fit(&state.projects) {
+            if !metadata_fits(state) {
                 state.projects[index].name = original;
                 return false;
             }
@@ -350,7 +403,7 @@ impl Updates {
             };
             result = Some(folder.summary());
             state.projects.push(folder);
-            if !projects_fit(&state.projects) {
+            if !metadata_fits(state) {
                 state.projects.pop();
                 result = None;
                 return false;
@@ -361,9 +414,10 @@ impl Updates {
     }
 }
 
-// Reserve the draft budget independently of project paths and labels.
-fn projects_fit(projects: &[Folder]) -> bool {
-    serde_json::to_vec(projects).is_ok_and(|data| data.len() <= 240 * 1024)
+// Reserve the draft budget independently of folder and archive metadata.
+fn metadata_fits(state: &State) -> bool {
+    serde_json::to_vec(&(&state.projects, &state.archived_threads))
+        .is_ok_and(|data| data.len() <= 240 * 1024)
 }
 
 // Add context only if the last save is still failing at shutdown. Keep
@@ -450,6 +504,92 @@ impl Profile {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn archive_membership_ignores_snapshots_and_rejects_stale_editors() {
+        let directory = tempfile::tempdir().unwrap();
+        let (old, writer) = open_started(directory.path()).await;
+        let thread = uuid::Uuid::new_v4().to_string();
+        old.set_archived(&thread, true).unwrap();
+        old.remember(Drafts::default());
+        let mut current = old.clone();
+        current.claim_drafts();
+        assert!(old.set_archived(&thread, false).is_err());
+        assert_eq!(current.archived_threads(), std::slice::from_ref(&thread));
+        current.set_archived(&thread, true).unwrap();
+        drop(old);
+        drop(current);
+        writer.await.unwrap().unwrap();
+        let (store, state) = Store::open(directory.path().into()).unwrap();
+        assert_eq!(state.archived_threads, std::slice::from_ref(&thread));
+        drop(store);
+        let (updates, writer) = open_started(directory.path()).await;
+        updates.deleted(&thread);
+        updates.remember(Drafts::default());
+        assert_eq!(updates.archived_threads(), [] as [String; 0]);
+        drop(updates);
+        writer.await.unwrap().unwrap();
+        assert_eq!(
+            Store::open(directory.path().into())
+                .unwrap()
+                .1
+                .archived_threads,
+            [] as [String; 0]
+        );
+    }
+
+    #[tokio::test]
+    async fn unchanged_archive_request_retries_a_failed_save() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("drafts.json");
+        let (mut updates, writer) = open_started(directory.path()).await;
+        let thread = uuid::Uuid::new_v4().to_string();
+        fs::create_dir(&path).unwrap();
+        updates.set_archived(&thread, true).unwrap();
+        updates.failure.changed().await.unwrap();
+        assert!(*updates.failure.borrow_and_update());
+        assert!(
+            updates.is_archived(&thread),
+            "acceptance is separate from persistence"
+        );
+        fs::remove_dir(&path).unwrap();
+        updates.set_archived(&thread, true).unwrap();
+        updates.failure.changed().await.unwrap();
+        assert!(!*updates.failure.borrow_and_update());
+        drop(updates);
+        writer.await.unwrap().unwrap();
+        assert_eq!(
+            Store::open(directory.path().into())
+                .unwrap()
+                .1
+                .archived_threads,
+            [thread]
+        );
+    }
+
+    #[tokio::test]
+    async fn archive_settings_share_the_existing_metadata_budget() {
+        let (updates, writer) = Profile::memory().start(Arc::new(|| None));
+        writer.await.unwrap().unwrap();
+        updates.snapshots.send_modify(|state| {
+            state.archived_threads = (0..7000)
+                .map(|_| uuid::Uuid::new_v4().to_string())
+                .collect();
+        });
+        let before = updates.archived_threads();
+        assert!(
+            updates
+                .set_archived(&uuid::Uuid::new_v4().to_string(), true)
+                .is_err()
+        );
+        assert_eq!(updates.archived_threads(), before);
+        assert!(updates.register(PathBuf::from("new-project")).is_err());
+        updates.set_archived(&before[0], false).unwrap();
+        assert!(
+            !updates.is_archived(&before[0]),
+            "restoring always permits reducing metadata"
+        );
+    }
 
     async fn open_started(path: &Path) -> (Updates, tokio::task::JoinHandle<io::Result<()>>) {
         Profile::open(path.to_owned())

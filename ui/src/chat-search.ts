@@ -5,6 +5,7 @@ type ChatEntry = {
   title: string;
   draft: string;
   body: HTMLElement;
+  archived?: boolean;
   choose: (row?: Element) => void;
 };
 
@@ -21,7 +22,7 @@ export function chatSearch(
     if (query && !hit && !entry.title.toLocaleLowerCase().includes(query)
       && !entry.draft.toLocaleLowerCase().includes(query)) return;
     return {
-      title: entry.title, caption: hit?.excerpt,
+      title: entry.title, caption: [entry.archived ? "Archived · Restore and open" : "", hit?.excerpt].filter(Boolean).join(" · ") || undefined,
       choose() {
         if (!dialog.open || composing) return;
         selected = () => { entry.choose(hit?.row); };

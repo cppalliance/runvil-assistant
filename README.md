@@ -269,6 +269,21 @@ Each conversation has a local Runvil journal containing its submitted turns,
 public activity and private model history. Restarting lists saved chats in the
 sidebar; select one to inspect its transcript or continue the conversation.
 
+To put away a finished chat, open its menu and choose **Archive**. Clear or
+send its draft, attachments and queued messages first; running chats stay
+visible until they finish or you stop them. Archived chats leave the sidebar
+and project counts while keeping their conversation history.
+
+Open **Archived chats**, search its titles and choose **Restore and open**.
+Regular chat search also labels archived results with that action. Restoring
+never sends a model request. Closing the restore dialog keeps your current
+selection even if confirmation arrives later.
+
+Archive membership survives restart after saving. If confirmation is lost,
+the chat stays read-only until reconnect or an explicit retry confirms its
+state. A saving warning means the accepted change may not survive closing;
+restore storage and choose **Retry saving** in Archived chats.
+
 To delete a chat, open **•••** or right-click its title and choose **Delete**.
 **Ctrl+Shift+Delete** opens the confirmation for the current chat.
 Before confirming, cancel or press Escape to keep it. Finish or stop this
@@ -991,6 +1006,8 @@ checks long clipboard text, `files` checks on-request sharing,
 `effort-refresh` checks drafts and reasoning choices during provider updates,
 `delete-ack` and `draft-identity` cover lost confirmations, identical drafts
 and reload after the first Send,
+`archive` checks explicit restore, restart, search and saving failure;
+`archive-authority` checks that streaming and pending approvals reject archive changes,
 `queue-effort` checks Stop and Resume when a level disappears,
 `image-copy` checks the clipboard at different zoom levels,
 `escape-stop` checks cancellation and controls that handle Escape first,

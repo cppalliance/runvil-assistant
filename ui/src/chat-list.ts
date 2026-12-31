@@ -1,4 +1,5 @@
 import { windowAppearance } from "./appearance";
+import { chatArchive } from "./chat-archive";
 import { newChat, type Chat, type Workspace } from "./chat";
 import { chatNumbers } from "./chat-numbers";
 import { conversationMarkdown } from "./conversation-copy";
@@ -7,7 +8,7 @@ import { projectControls, type ProjectActions, type ProjectEvent } from "./proje
 import type { Appearance, Draft, Drafts, Project, ServerEvent } from "./protocol";
 import { removalDialog } from "./removal";
 import { sidebarOptions } from "./sections";
-import { chatMenu, type ChatActions, markUnread, renameDialog, sectionActivity, sidebarRow } from "./sidebar";
+import { chatMenu, type ChatActions, markApproval, markUnread, renameDialog, sectionActivity, sidebarRow } from "./sidebar";
 
 export type SidebarShortcuts = {
   currentActions: ChatActions;
@@ -17,26 +18,11 @@ export type SidebarShortcuts = {
   dismissSidebar: () => void;
   overlayOpen: () => boolean;
   toggleTheme: () => void;
+  archives: ReturnType<typeof chatArchive>;
 };
 
-type Actions = ProjectActions & { copyMarkdown: (text: string) => Promise<void> };
+type Actions = ProjectActions & { copyMarkdown: (text: string) => Promise<void>; storageStatus: () => string };
 type ListEvent = ProjectEvent | Extract<ServerEvent, { kind: "deletion" }>;
-
-function markApproval(chat: Chat, approval: string | null) {
-  // A completed reply may already have set an unread description.
-  if (!approval && !chat.button.classList.contains("waiting")) return;
-  chat.button.classList.toggle("waiting", !!approval);
-  if (approval) {
-    chat.button.title = approval + " (Ctrl+Alt+A)";
-    chat.button.setAttribute("aria-description", approval);
-    chat.button.setAttribute("aria-keyshortcuts", "Control+Alt+A");
-  } else {
-    chat.button.removeAttribute("title");
-    if (chat.button.classList.contains("unread")) chat.button.setAttribute("aria-description", "Unread");
-    else chat.button.removeAttribute("aria-description");
-    chat.button.removeAttribute("aria-keyshortcuts");
-  }
-}
 
 export function chatList(workspace: Workspace, actions: Actions): {
   shortcuts: SidebarShortcuts;
@@ -53,6 +39,7 @@ export function chatList(workspace: Workspace, actions: Actions): {
   reconcile: (registered: Project[]) => void;
   reconnect: () => void;
   disconnected: () => void;
+  archives: ReturnType<typeof chatArchive>;
 } {
   const { select, refresh, remember } = actions;
   const sidebar = element("sidebar", HTMLElement);
@@ -116,11 +103,19 @@ export function chatList(workspace: Workspace, actions: Actions): {
   const showPinned = collapsible(pinnedHeading, pinned);
   const projects = projectControls(workspace, actions, rows, showRecents, showPinned);
   const { groups } = projects;
+  let canWrite = false;
+  const archives = chatArchive(workspace, {
+    ...actions, writable: () => canWrite, retryStorage: remember, fallback: prompt,
+    container: chat => chat.pinned ? pinnedRows : groups.find(chat.project)?.list ?? rows,
+    rowsChanged: chat => { groups.find(chat.project)?.refresh(); },
+  });
+  primary.append(archives.trigger);
 
-  const position = () => workspace.active ? workspace.chats.indexOf(workspace.active) : workspace.chats.length;
+  const visibleChats = () => workspace.chats.filter(chat => !archives.archived(chat.id));
+  const position = () => workspace.active ? visibleChats().indexOf(workspace.active) : visibleChats().length;
   function moveInSidebar(previous: boolean) {
     // The sidebar presents the newest chat first.
-    const neighbor = workspace.chats[position() + (previous ? 1 : -1)];
+    const neighbor = visibleChats()[position() + (previous ? 1 : -1)];
     if (neighbor) select(neighbor);
   }
   previousChat.onclick = () => { moveInSidebar(true); };
@@ -138,6 +133,7 @@ export function chatList(workspace: Workspace, actions: Actions): {
     if (index < 0) return;
     const [removed] = chats.splice(index, 1);
     if (!removed) return;
+    archives.forget(thread);
     removed.button.closest("li")?.remove();
     groups.find(removed.project)?.refresh();
     if (active === removed) select();
@@ -179,6 +175,9 @@ export function chatList(workspace: Workspace, actions: Actions): {
       return chat?.hasTurns && !actions.pending(chat.id) ? chat : undefined;
     }
     return {
+      archived: () => { const chat = get(); return !!chat && archives.archived(chat.id); },
+      archiveReason: () => { const chat = get(); return chat ? archives.reason(chat.id, archives.archived(chat.id)) : "No chat selected."; },
+      toggleArchive() { const chat = get(); if (chat) { if (archives.archived(chat.id)) archives.restoreAndOpen(chat.id); else archives.archive(chat.id); } },
       rename() {
         const chat = get();
         if (!chat) return;
@@ -221,15 +220,17 @@ export function chatList(workspace: Workspace, actions: Actions): {
     if (!group) chat.project = null;
     const list = chat.pinned ? pinnedRows : group?.list ?? rows;
     list.prepend(sidebarRow(chat.button, chatActions(() => chat)));
+    archives.sync();
     return chat;
   }
 
   return {
     shortcuts: {
       currentActions, moveInSidebar, toggleSidebar, dismissSidebar, openFolder: projects.openFolder,
+      archives,
       overlayOpen: () => narrow.matches && !sidebar.hidden, toggleTheme: appearance.toggleTheme,
     },
-    add,
+    add, archives,
     create(text, model) {
       const chat = add({
         id: crypto.randomUUID(), text, model, effort: null, project: workspace.project, title: null, pinned: false, plugins: null,
@@ -252,9 +253,10 @@ export function chatList(workspace: Workspace, actions: Actions): {
       if (!sidebar.hidden) active?.button.scrollIntoView({ block: "nearest" });
     },
     sync(writable, activity) {
+      canWrite = writable;
       const { active, chats } = workspace;
       const index = position();
-      previousChat.disabled = index >= chats.length - 1;
+      previousChat.disabled = index >= visibleChats().length - 1;
       nextChat.disabled = index <= 0;
       current.hidden = !active || (!active.title && !active.hasTurns);
       currentTitle.textContent = current.hidden ? "" : active?.button.textContent ?? "";
@@ -266,6 +268,7 @@ export function chatList(workspace: Workspace, actions: Actions): {
       running = activity.map(({ chat, approval }) => ({ button: chat.button, approval }));
       showSectionActivity(running);
       projects.sync(writable, current.hidden);
+      archives.sync();
     },
     appearance: () => appearance.read(groups.pinnedIds()),
     preferences: appearance,
@@ -288,6 +291,7 @@ export function chatList(workspace: Workspace, actions: Actions): {
     disconnected() {
       projects.disconnected();
       deletion.disconnected();
+      archives.disconnected();
     },
   };
 }

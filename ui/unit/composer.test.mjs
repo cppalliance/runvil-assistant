@@ -75,7 +75,7 @@ test("every route to Send, Queue, and Stop uses the current thread and approval"
   const active = chat("a", "New text");
   const state = { active, online: true };
   const pending = { chat: active, view: { activity: {} } };
-  const actions = () => composerActions(state, pending, false, "", "");
+  const actions = () => composerActions(state, pending, undefined, "", "");
   assert.equal(actions().send, "stop");
   assert.equal(actions().queue, "add");
   assert.ok(actions().escapeStops);
@@ -98,7 +98,7 @@ test("every route to Send, Queue, and Stop uses the current thread and approval"
 test("a queued edit remains editable offline, but uncertain deletion locks every input", () => {
   const active = chat("a", "Edit");
   const state = { active, online: false };
-  const actions = (deleting = false) => composerActions(state, undefined, deleting, "", "");
+  const actions = (deleting = false) => composerActions(state, undefined, deleting ? { kind: "deletion" } : undefined, "", "");
   active.queue.editing = true;
   assert.equal(actions().queue, "save");
   assert.equal(actions().send, "hidden");

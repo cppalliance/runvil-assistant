@@ -108,6 +108,7 @@ async fn ready(
         socket,
         &Event::Ready {
             active,
+            archived_threads: updates.archived_threads(),
             approvals_disabled,
             models,
             providers,
@@ -170,6 +171,9 @@ async fn admit(
     // Rename and removal take this same lock. Resolve the folder only
     // when we can start immediately, keeping its host path out of replay.
     let mut threads = chats.lock().await;
+    if updates.is_archived(&input.thread) {
+        return Err("Restore this chat before sending another message.");
+    }
     if let Some(id) = &input.project {
         let folder = updates
             .project(id)
@@ -457,6 +461,11 @@ async fn session(
             SessionCommand::Delete { thread } => {
                 delete_thread(socket, &chats, &inbox.updates, &mut joined, thread).await?;
             }
+            SessionCommand::SetArchive { thread, archived } => {
+                let event =
+                    crate::archiving::result(&chats, &inbox.updates, thread, archived).await;
+                send(socket, &event).await?;
+            }
             SessionCommand::Ask(input) => {
                 submit(
                     socket,
@@ -688,6 +697,76 @@ mod tests {
         assert_eq!(
             serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),
             expected
+        );
+    }
+
+    #[tokio::test]
+    async fn archiving_while_ask_waits_rejects_admission_without_new_history() {
+        let (updates, writer) = drafts::Profile::memory().start(Arc::new(|| None));
+        writer.await.unwrap().unwrap();
+        let chats = Arc::new(Mutex::new(Threads::memory()));
+        let thread = uuid::Uuid::new_v4().to_string();
+        let catalog = Catalog::default();
+        let mut first = admit(
+            &chats,
+            &catalog,
+            &updates,
+            TurnInput {
+                thread: thread.clone(),
+                id: "first".into(),
+                ..TurnInput::default()
+            },
+            PendingMessages::default(),
+        )
+        .await
+        .unwrap();
+        assert!(
+            first
+                .active
+                .as_mut()
+                .unwrap()
+                .next()
+                .await
+                .unwrap()
+                .is_terminal()
+        );
+        let guard = chats.lock().await;
+        let input = TurnInput {
+            thread: thread.clone(),
+            id: "late".into(),
+            ..TurnInput::default()
+        };
+        let mut ask = std::pin::pin!(admit(
+            &chats,
+            &catalog,
+            &updates,
+            input,
+            PendingMessages::default()
+        ));
+        assert!(
+            ask.as_mut()
+                .poll(&mut Context::from_waker(Waker::noop()))
+                .is_pending()
+        );
+        assert_eq!(guard.active(), []);
+        updates.set_archived(&thread, true).unwrap();
+        drop(guard);
+        assert_eq!(
+            ask.await.err(),
+            Some("Restore this chat before sending another message.")
+        );
+        let threads = chats.lock().await;
+        assert_eq!(threads.active(), []);
+        assert!(
+            threads
+                .resume(
+                    &TurnKey {
+                        thread,
+                        id: "first".into()
+                    },
+                    0
+                )
+                .is_some()
         );
     }
 

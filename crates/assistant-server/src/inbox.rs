@@ -46,6 +46,10 @@ pub(super) enum SessionCommand {
     Delete {
         thread: String,
     },
+    SetArchive {
+        thread: String,
+        archived: bool,
+    },
     Ask(Box<TurnInput>),
     AskQueued {
         input: Box<TurnInput>,
@@ -432,6 +436,10 @@ impl Inbox {
             Command::RenameProject { id, name } => SessionCommand::RenameProject { id, name },
             Command::RemoveProject { id } => SessionCommand::RemoveProject { id },
             Command::Delete { thread } => SessionCommand::Delete { thread },
+            Command::SetArchive { thread, archived } => {
+                check(thread.len() == 36 && uuid::Uuid::parse_str(&thread).is_ok())?;
+                SessionCommand::SetArchive { thread, archived }
+            }
             Command::Ask(input) => SessionCommand::Ask(Box::new(input)),
             Command::AskQueued { input, remaining } => SessionCommand::AskQueued {
                 input: Box::new(input),

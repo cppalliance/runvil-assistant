@@ -44,6 +44,12 @@ pub struct Threads {
 }
 
 impl Threads {
+    /// Whether this exact identity is in the conversation registry, including cold history.
+    #[must_use]
+    pub fn contains(&self, thread: &str) -> bool {
+        self.entries.contains_key(thread)
+    }
+
     /// Create a disposable registry, with an in-memory Runvil journal per chat.
     #[must_use]
     pub fn memory() -> Self {

@@ -1,5 +1,6 @@
 //! Verify the same loopback server, resources and socket as the desktop.
 
+mod archiving;
 mod images;
 mod independent;
 mod interrupted;

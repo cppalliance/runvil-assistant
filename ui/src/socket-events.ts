@@ -54,6 +54,7 @@ const schema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("ready"),
     active: z.array(turnKey).max(64),
+    archivedThreads: z.array(z.uuid()),
     projects: z.array(project),
     unsaved: z.boolean(),
     approvalsDisabled: z.boolean(),
@@ -74,6 +75,7 @@ const schema = z.discriminatedUnion("kind", [
       selected: z.int().nonnegative().nullable(),
     }).nullable(),
   }),
+  z.object({ kind: z.literal("archiveResult"), thread: z.uuid(), archived: z.boolean(), error: z.string().nullable() }),
   z.object({ kind: z.literal("resumed"), key: turnKey,
     resume: z.object({
       id: z.string(), approval: z.object({ step: z.uint32().positive(), request: z.uint32().positive() }).nullable(), steering: z.string().nullable(), through: z.uint32(),

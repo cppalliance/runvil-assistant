@@ -42,9 +42,14 @@ export function desktopShortcuts(
     element("no-results", HTMLElement),
     () => workspace.chats.slice().reverse().map(chat => ({
       title: chat.button.textContent || "New chat",
+      archived: sidebar.archives.archived(chat.id),
       draft: chat.text, body: chat.body,
       choose(row) {
         if (!workspace.chats.includes(chat)) return;
+        if (sidebar.archives.archived(chat.id)) {
+          sidebar.archives.restoreAndOpen(chat.id, () => { row?.scrollIntoView({ block: "start" }); });
+          return;
+        }
         select(chat);
         row?.scrollIntoView({ block: "start" });
       },

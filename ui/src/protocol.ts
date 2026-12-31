@@ -439,7 +439,15 @@ drafts: Drafts, } | { "kind": "delete",
 /**
  * Stable ID shared by the draft and its conversation.
  */
-thread: string, } | { "kind": "ask" } & TurnInput | { "kind": "askQueued",
+thread: string, } | { "kind": "setArchive",
+/**
+ * Exact conversation identity from history.
+ */
+thread: string,
+/**
+ * Desired membership in the archived chat list.
+ */
+archived: boolean, } | { "kind": "ask" } & TurnInput | { "kind": "askQueued",
 /**
  * The only message to submit.
  */
@@ -614,6 +622,10 @@ removed: boolean, } | { "kind": "ready",
  */
 active: Array<TurnKey>,
 /**
+ * Archived conversation identities, applied before rendering history.
+ */
+archivedThreads: Array<string>,
+/**
  * Whether interactive approval is disabled until process restart.
  */
 approvalsDisabled: boolean,
@@ -668,7 +680,19 @@ models: { [key in string]?: number | null } | null, } | { "kind": "storage",
 /**
  * Whether the latest save failed.
  */
-unsaved: boolean, } | { "kind": "steerRejected",
+unsaved: boolean, } | { "kind": "archiveResult",
+/**
+ * Exact conversation identity from the request.
+ */
+thread: string,
+/**
+ * Requested state, confirmed only when error is null.
+ */
+archived: boolean,
+/**
+ * Safe rejection explanation; null confirms acceptance.
+ */
+error: string | null, } | { "kind": "steerRejected",
 /**
  * Target chat and turn.
  */

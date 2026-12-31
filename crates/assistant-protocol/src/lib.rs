@@ -474,6 +474,14 @@ pub enum Command {
         /// Stable ID shared by the draft and its conversation.
         thread: String,
     },
+    /// Hide or restore an idle conversation without changing its history.
+    /// Repeating the same desired state is safe; never replay automatically.
+    SetArchive {
+        /// Exact conversation identity from history.
+        thread: String,
+        /// Desired membership in the archived chat list.
+        archived: bool,
+    },
     /// Submit a fresh turn.
     Ask(TurnInput),
     /// Submit one message while retaining the rest of the queue and draft.
@@ -651,6 +659,9 @@ pub enum ServerEvent {
     Ready {
         /// Running turns discovered during a full transcript load.
         active: Vec<TurnKey>,
+        /// Archived conversation identities, applied before rendering history.
+        #[serde(rename = "archivedThreads")]
+        archived_threads: Vec<String>,
         /// Whether interactive approval is disabled until process restart.
         #[serde(rename = "approvalsDisabled")]
         approvals_disabled: bool,
@@ -693,6 +704,17 @@ pub enum ServerEvent {
     Storage {
         /// Whether the latest save failed.
         unsaved: bool,
+    },
+    /// Correlated result of setting archive membership. A null error confirms
+    /// in-memory acceptance, not a completed disk write. Storage reports save
+    /// failures separately; repeating the same request schedules another save.
+    ArchiveResult {
+        /// Exact conversation identity from the request.
+        thread: String,
+        /// Requested state, confirmed only when error is null.
+        archived: bool,
+        /// Safe rejection explanation; null confirms acceptance.
+        error: Option<String>,
     },
     /// This instruction was rejected. The turn may already have ended.
     SteerRejected {

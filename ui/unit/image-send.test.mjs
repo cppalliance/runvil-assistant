@@ -24,7 +24,7 @@ test("image-only turns do not fill text recall with blank choices or evict prior
 test("only ready image content enables blank Send and Queue; attachment reads and errors still block", () => {
   const chat = { text: " \n\u0085", model: "model", queue: new FollowUps(), selection: { kind: "ready", files: [image] } };
   const state = { active: chat, online: true };
-  const actions = (pending, deleting = false) => composerActions(state, pending, deleting, "", "");
+  const actions = (pending, deleting = false) => composerActions(state, pending, deleting ? { kind: "deletion" } : undefined, "", "");
   assert.equal(actions().send, "send");
   assert.equal(actions(undefined, true).send, "disabled");
   const pending = { chat, view: { activity: {} } };

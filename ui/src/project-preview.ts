@@ -6,7 +6,7 @@ function summary(project: string, chats: Chat[]) {
   let count = 0, waiting = 0, unread = 0, active = 0;
   // Membership survives pinning, pagination and a collapsed folder.
   for (const chat of chats) {
-    if (chat.project !== project) continue;
+    if (chat.project !== project || !chat.button.isConnected) continue;
     count++;
     const state = chat.button.classList;
     if (state.contains("waiting")) waiting++;
