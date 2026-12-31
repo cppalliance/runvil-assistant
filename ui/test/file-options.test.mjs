@@ -28,6 +28,7 @@ test("wrap a long line and copy only the original file, even after a clipboard e
   const trigger = panel.getByRole("button", { name: "File viewer options" });
   const menu = page.getByRole("menu", { name: "File viewer options" });
   const copy = menu.getByRole("menuitem", { name: "Copy file contents" });
+  const save = menu.getByRole("menuitem", { name: "Save a copy…" });
   const wrap = menu.getByRole("menuitemcheckbox", { name: /Word wrap/ });
   const overflow = () => pre.evaluate(node => node.scrollWidth > node.clientWidth + 1);
   const checkFocus = async node => assert.ok(await node.evaluate(el => document.activeElement === el));
@@ -40,6 +41,8 @@ test("wrap a long line and copy only the original file, even after a clipboard e
   assert.ok(await panel.isVisible());
   await checkFocus(trigger);
   await trigger.press("Enter");
+  await page.keyboard.press("ArrowDown");
+  await checkFocus(save);
   await page.keyboard.press("ArrowDown");
   await checkFocus(wrap);
   await page.keyboard.press("Enter");

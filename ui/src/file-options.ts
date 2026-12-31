@@ -3,6 +3,7 @@ import { renderDiff } from "./diff-preview";
 import { renderMarkdown } from "./markdown";
 import { menuNavigation } from "./menus";
 import { fileScroll } from "./file-scroll";
+import { textSaveNotice } from "./save-text";
 import type { FileTab } from "./file-tabs";
 import type { Snapshot } from "./file-snapshot";
 import type { Instructions } from "./protocol";
@@ -23,9 +24,16 @@ export function fileOptions(
   const rich = menu?.querySelector<HTMLButtonElement>("#rich-preview");
   const wrap = menu?.querySelector<HTMLButtonElement>("#file-wrap");
   const use = menu?.querySelector<HTMLButtonElement>("#use-project-instructions");
-  if (!trigger || !notice || !menu || !wrap || !copy || !rich || !use) throw new Error("Missing file viewer options");
+  const save = menu?.querySelector<HTMLButtonElement>("#file-save");
+  const saveHost = panel.querySelector<HTMLElement>("#file-preview-pane");
+  if (!trigger || !notice || !menu || !wrap || !copy || !rich || !use || !save || !saveHost) throw new Error("Missing file viewer options");
   const clipboard = copyNotice(notice);
+  const saving = textSaveNotice(saveHost);
   const scroll = fileScroll(source, preview, currentTab);
+  let displayed: { file: Snapshot; owner: ReturnType<typeof chat>; text: string; name: string } | undefined;
+  let offered: object | undefined;
+  let saveAttempt: object | undefined;
+  const clearSave = () => { saveAttempt = undefined; saving.clear(); };
   const dismiss = () => {
     menu.hidePopover();
     trigger.focus();
@@ -47,6 +55,7 @@ export function fileOptions(
     dismiss();
   };
   copy.onclick = () => {
+    clearSave();
     dismiss();
     void clipboard.copy(source.textContent, "Copied", "Copy failed");
   };
@@ -57,16 +66,46 @@ export function fileOptions(
   let instructions: Instructions | undefined;
   // Only the project browser supplies a path. An attachment with an
   // identical filename must never become a project instruction implicitly.
-  menu.onbeforetoggle = () => {
+  menu.onbeforetoggle = event => {
+    offered = undefined;
+    if (event.newState !== "open") return;
     use.hidden = !instructions || source.hidden || !workspace.canShare();
+    const view = displayed;
+    const tab = currentTab();
+    save.hidden = !view || view.owner !== chat() || tab?.kind !== "snapshot" || tab.file !== view.file;
+    const offer = offered = {};
+    save.onclick = () => {
+      const tab = currentTab();
+      if (save.hidden || panel.hidden || !menu.matches(":popover-open") || offered !== offer || !view
+        || displayed !== view || view.owner !== chat() || tab?.kind !== "snapshot" || tab.file !== view.file) return;
+      const snapshot = { text: view.text, suggestedName: view.name };
+      clipboard.clear();
+      dismiss();
+      const attempt = saveAttempt = {};
+      void saving.save(snapshot).catch(() => {
+        if (saveAttempt === attempt) clearSave();
+      });
+    };
+  };
+  save.onkeydown = event => {
+    if ((event.key === "Enter" || event.key === " ") && (event.isComposing || event.repeat)) event.preventDefault();
   };
   use.onclick = () => {
     if (!instructions || source.hidden || !workspace.canShare()) return;
     dismiss();
     workspace.share(instructions);
   };
-  menuNavigation(menu, [copy, rich, wrap, use]);
+  menuNavigation(menu, [copy, save, rich, wrap, use]);
   return scroll.render((file?: Snapshot, path?: string) => {
+    const tab = currentTab();
+    const next = file && tab?.kind === "snapshot" && tab.file === file
+      ? { file, owner: chat(), text: file.text, name: file.name } : undefined;
+    if (displayed?.file !== next?.file || displayed?.owner !== next?.owner
+      || displayed?.text !== next?.text || displayed?.name !== next?.name) {
+      displayed = next;
+      clearSave();
+    }
+    offered = undefined;
     instructions = file && (path === "/project/AGENTS.md" || path === "/project/AGENTS.override.md")
       && file.text.trim() && new TextEncoder().encode(file.text).length <= 32 * 1024
       ? { path, text: file.text } : undefined;

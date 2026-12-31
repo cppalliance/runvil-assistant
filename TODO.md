@@ -1,19 +1,21 @@
 # Working memory
 
-## Active: save Files snapshots through the native dialog
+## Active: recover queued messages after restart
 
-A user opens an attachment, answer code or completed tool output in Files and chooses Save a copy. Save the exact original snapshot through the shared native operation; cancel leaves files unchanged, explicit retry uses a fresh chooser, and stale feedback cannot follow a changed tab or chat. Keep project and image previews outside this action. Verify native UI gestures and failure paths against the delivered saver.
+A user restarts with queued plaintext, waits for history and receipts, then explicitly resumes unused messages or reviews uncertain references. Preserve order, stable identity, unfinished edits and newer composer context. Restore paused, never replay effects or grants, and never silently drop rows when capacity is exceeded. Verify restart and both editor-handoff race orders, then configured local Allow/Deny turns.
 
 ## Parallel assignments
 
-- UI attention, worktree 1: unattended container runner is verified for delivery. Review queue recovery from its public caller surface, then propose the next independent high-value UI action without overlapping implementation paths.
-- UI composer, worktree 2: Files Save a copy is frozen in six exclusive paths. Implement completed-turn Show all/Collapse activity in seven exclusive history/disclosure/Find/test paths, preserving live approvals and explicit disclosure choices across Find.
+- UI attention, worktree 1: container delivered and queue caller review completed. Investigate an explicit next-unread-chat action after confirming Mark as unread already exists; propose ownership before implementation.
+- UI composer, worktree 2: Files Save a copy is verified for delivery. Completed-turn Show all/Collapse activity is frozen in seven exclusive history/disclosure/Find/test paths; worker native evidence passed, integration pending. Worker slots rotate through fresh documentation readers without overlapping edits.
 - Agent/inference, worktree 3: queue recovery backend and pure owner are verified. Implement approved UI recovery hooks and regressions; app wiring can proceed after export integration. Current-editor checks serialize queued admission and steering with Ready; retain bounded references separately from eight waiting rows. No attachment/quote persistence or automatic sending.
 - Coordinator: review, integration, combined checks, tracking and delivery. Serialize native windows; preserve exclusive ownership and in-flight edits during fast-forward sync. Keep all three workers active across handoffs.
 
 ## Verified state and next action
 
-Goal and recurring instruction refresh remain active. Delivered balance: twenty-one UI, eight agent-loop. Verified pushes to existing origin/master are authorized. No Actions runs were visible at latest exact-commit checks; local checks are not released builds.
+Goal and recurring instruction refresh remain active. Delivered balance: twenty-two UI, eight agent-loop. Verified pushes to existing origin/master are authorized. No Actions runs were visible at latest exact-commit checks; local checks are not released builds.
+
+Files now offers Save a copy for original text snapshots from attachments, answer code and completed tool output. Integrated full Rust checks, UI checks/units and native Files/export/smoke scenarios passed; narrow failure feedback reviewed. Project and image previews omit the action. Exact-source capture, uncertain completion, explicit retry and changed-tab/chat invalidation are covered, reusing the delivered native writer and actual Linux chooser acceptance. Fresh guide readers identified an uncertain-retry ambiguity; wording now explicitly offers a fresh dialog only after checking the destination.
 
 Return to search origin now offers an explicit Search footer and Command palette action after visiting another chat. Consecutive result visits retain the starting chat; returning preserves its draft, caret and reading position while approval focus wins. Cancellation, stale selection, archival and deletion are covered. Full Rust and UI checks and integrated native search/smoke checks passed; narrow and restored screenshots reviewed.
 
@@ -31,9 +33,9 @@ Idle plaintext recovery passed full Rust/UI, listener/drift, native restart and 
 
 ## Ranked next opportunities
 
-1. Integrate Files snapshot saving through the delivered native operation; reuse verified actual Linux chooser acceptance and exercise the Files gesture, exact-source capture and stale-feedback boundaries in the integrated native window.
-2. Complete queue recovery integration after verified current-editor admission ordering. Restore paused after receipt/history reconciliation; preserve unseen rows and unfinished edits, retain sent identity separately from the waiting rows, and keep unavailable or used-but-unreconciled entries inert. Verify restart, ownership races and configured local Allow/Deny turns.
-3. Deliver explicit completed-turn activity expansion, preserving Find ownership, unknown-outcome warnings, focus and reading position without changing live consent.
+1. Complete queue recovery integration and actual restart/ownership/local-model verification. Caller review found enabled Use-as-new could silently refuse retained idle text and capacity wording omitted other unsaved settings; shared eligibility and truthful whole-snapshot feedback are being verified.
+2. Deliver explicit completed-turn activity expansion, preserving Find ownership, unknown-outcome warnings, focus and reading position without changing live consent.
+3. Evaluate direct navigation to the next unread chat through existing menus/commands; avoid duplicating already delivered manual unread marking or Activity filtering.
 4. Keep public API gaps blocked: token-report provenance, journal fork, compacted-history resume, plural MCP readiness, model image capability and project status/diff. Never parse raw provider bodies or duplicate Runvil internals to bypass a missing capability.
 
 Use isolated hidden tests, preserve default profiles and external exit codes, and touch copied source timestamps before Cargo builds. An earlier owned browser diagnostic tab may remain after a tool stall; do not repeat browser launches or inspect unrelated tabs. Native attention evidence is API acceptance and synthetic focus, not an OS taskbar click. Respect excluded product areas and read-only sibling repositories.

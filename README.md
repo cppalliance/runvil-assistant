@@ -640,6 +640,16 @@ the panel. Choose **Copy file contents** to copy the original text,
 including its original line breaks. If copying fails, the file stays
 open so you can try again.
 
+In Files, open a text attachment, an answer’s code block, or a completed
+tool output, then choose **Save a copy…** from the options menu. Pick a
+destination in the native dialog to save the exact original text, including
+when a rendered preview is shown. Cancel leaves files unchanged. If saving
+fails, **Save again…** opens a fresh dialog. If completion cannot be confirmed,
+check the chosen file first; choose **Save again…** to open a new dialog if
+another copy is needed. Nothing retries automatically. Switching tabs or
+chats dismisses stale feedback. Project-file and image previews do not offer
+this action.
+
 Open a unified `.diff` or `.patch` from Files or an attachment to compare
 removed and added lines with their original and new line numbers.
 Click a file header to fold or expand its changes. With the header
