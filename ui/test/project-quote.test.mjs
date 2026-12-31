@@ -66,7 +66,7 @@ test("a selection from Files can start an empty project draft without sending it
   const chip = page.locator("#quotes");
   await chip.getByText("1 selection").click();
   assert.equal(await chip.locator(".quote-preview span").textContent(),
-    "“guide.txt · Line 2\nChosen line\n\nExplain this”");
+    "“/project/docs/guide.txt · Line 2\nChosen line\n\nExplain this”");
   await page.keyboard.press("Escape");
 
   await chooseModel(page);
@@ -75,7 +75,7 @@ test("a selection from Files can start an empty project draft without sending it
   await page.locator(".answer").getByText("Hello", { exact: true }).waitFor();
   assert.equal(fixture.exchanges.length, 1);
   const sent = JSON.stringify(fixture.exchanges[0].messages);
-  assert.match(sent, /What does it mean\?.*Selected text:.*guide.txt · Line 2.*Chosen line.*Explain this/);
+  assert.match(sent, /What does it mean\?.*Selected text:.*\/project\/docs\/guide.txt · Line 2.*Chosen line.*Explain this/);
   assert.equal(sent.split("Chosen line").length, 2);
   assert.doesNotMatch(sent, /Private prefix|Private tail|Attached file:/);
   fixture.finish(" there");
@@ -87,5 +87,81 @@ test("a selection from Files can start an empty project draft without sending it
   await chip.getByText("1 selection").click();
   assert.equal(await chip.locator(".quote-preview span").textContent(), "“Hello there”");
   assert.equal(fixture.exchanges.length, 1);
+  await desktop.close(true);
+});
+
+test("file quotes retain exact project paths across same-name tabs, failed reads and attachment previews", {
+  skip: process.platform !== "win32", timeout: 55000,
+}, async t => {
+  const { profile, fixture, launch } = await session(t);
+  const root = join(profile, "Project");
+  for (const folder of ["docs", "other"]) await mkdir(join(root, folder), { recursive: true });
+  await writeFile(join(root, "docs", "guide.md"), "# Guide\n\nFirst passage\n");
+  await writeFile(join(root, "other", "guide.md"), "# Guide\n\nSecond passage\n");
+  await writeFile(join(root, "late.txt"), "Delayed private text");
+  await writeFile(join(root, "broken.txt"), Buffer.from([0, 255]));
+  await mkdir(join(profile, "state"));
+  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify(savedState({
+    projects: [{ id: "demo", name: "Project", path: toNamespacedPath(root) }],
+    items: [{ project: "demo", text: "Keep draft", model: "" }], selected: 0,
+  })));
+  const desktop = await launch(), { page } = desktop;
+  let capture;
+  const held = new Promise(resolve => { capture = resolve; });
+  await page.routeWebSocket("**/socket", client => {
+    const server = client.connectToServer();
+    server.onMessage(frame => {
+      const event = JSON.parse(frame);
+      if (event.kind === "filePreview" && event.content?.text === "Delayed private text") capture(() => client.send(frame));
+      else client.send(frame);
+    });
+  });
+  await page.reload(); await page.setViewportSize({ width: 1121, height: 758 });
+  const panel = page.locator("#file-viewer"), source = panel.locator("#file-source"), preview = panel.locator("#file-preview");
+  const note = panel.getByRole("textbox", { name: "Note", exact: true });
+  const chip = page.locator("#quotes"), add = page.locator("#add-quote");
+  await page.locator("#source").setInputFiles({ name: "guide.md", mimeType: "text/plain", buffer: Buffer.from("# Local\n\nAttachment passage") });
+  await page.locator("#toggle-panel").click();
+  async function open(path) {
+    await panel.getByRole("textbox", { name: "Filter files" }).fill(path);
+    await panel.getByRole("treeitem", { name: path, exact: true }).click();
+  }
+  const expected = [];
+  async function quote(pane, text, label) {
+    await pane.getByText(text, { exact: pane === preview }).waitFor();
+    await pane.click({ position: { x: 10, y: 10 } });
+    await pane.evaluate((element, text) => {
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const index = node.data.indexOf(text);
+        if (index < 0) continue;
+        window.getSelection().setBaseAndExtent(node, index, node, index + text.length); return;
+      }
+      throw Error("Passage missing");
+    }, text);
+    await add.click(); await note.press("Enter");
+    expected.push("“" + label + "\n" + text + "”");
+    await chip.getByRole("button", { name: /selection/ }).click();
+    assert.deepEqual(await chip.locator(".quote-preview span").allTextContents(), expected);
+    await page.keyboard.press("Escape");
+  }
+  await open("docs/guide.md");
+  await quote(preview, "First passage", "/project/docs/guide.md");
+  await open("other/guide.md");
+  await panel.locator("#file-options").click(); await panel.locator("#rich-preview").click();
+  await quote(source, "Second passage", "/project/other/guide.md · Line 3");
+  await open("broken.txt");
+  await panel.locator("#file-loading").filter({ hasText: /readable|UTF-8|text|preview/i }).waitFor();
+  assert.ok(await source.isHidden()); assert.ok(await preview.isHidden()); assert.ok(await add.isHidden());
+  await open("late.txt"); const release = await held;
+  assert.ok(await source.isHidden()); assert.ok(await preview.isHidden());
+  await open("docs/guide.md"); await source.getByText(/First passage/).waitFor();
+  release();
+  // The later response cannot replace the accepted source or its path.
+  await quote(source, "First passage", "/project/docs/guide.md · Line 3");
+  await page.getByRole("button", { name: "Open file guide.md", exact: true }).click();
+  await quote(source, "Attachment passage", "guide.md · Line 3");
+  assert.equal(await page.locator("#prompt").inputValue(), "Keep draft");
+  assert.equal(fixture.exchanges.length, 0);
   await desktop.close(true);
 });

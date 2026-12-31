@@ -12,7 +12,10 @@ function place(control: HTMLElement, rect: DOMRect, bounds: DOMRect) {
 // Only source text has an exact line mapping. A rendered Markdown passage
 // may span several nodes, so give it the filename without guessing a line.
 function passageLocation(file: HTMLElement, range: Range): string {
-  const name = file.closest("aside")?.querySelector("h2")?.textContent ?? "";
+  // Project previews put their approved path in the heading tooltip. The
+  // browser clears it before loading or showing an attachment snapshot.
+  const heading = file.closest("aside")?.querySelector("h2");
+  const name = heading?.title || heading?.textContent || "";
   if (!file.matches(".file-source") || !(range.startContainer instanceof Text)) return name;
   const original = range.startContainer.data;
   let start = 1;

@@ -8,14 +8,16 @@ Acceptance: stable preassigned submission identity and explicit idle-text record
 
 ## Parallel assignments
 
-- UI attention, worktree 1: explicit completed-answer HTTP/S links, delegated Open/Copy UI and scoped native opener. Native selection diagnosis remains in progress. Ordinary tests intercept valid opens; only a coordinated opt-in test may open the owned local browser page. Keep app wiring exclusive until delivery, then hand it to idle-text recovery.
-- UI composer, worktree 2: project-scoped chat search integrated. Next quote source labels retain the approved project path, distinguish same-named files and preserve attachment filenames. Own quotes.ts and project-quote native tests only.
+- UI attention, worktree 1: completed-answer HTTP/S links are frozen after native selection, Find, quoting, failure/retry and reload checks. Integrate next, then hand app wiring to idle-text recovery. Ordinary tests verify interception before valid gestures. Earlier owned loopback requests proved native transport during a diagnostic interception failure; cleanup could not complete because the browser tool expired. Do not repeat browser launches.
+- UI composer, worktree 2: project quote labels integrated. Next remove one draft excerpt while preserving remaining excerpts, draft/caret and attachments. Own quotes.ts, composer-files.ts, new quote-actions styles and dedicated tests after sync; stylesheet import waits explicit handoff.
 - Agent/inference, worktree 3: idle-text backend and frontend owner, storage/history/controller/composer hooks and tests. Ready recovery reflects the same snapshot and uses unused/used/unavailable; raw text is retained. Only exact admitted Input or guaranteed post-Input durable events clear matching recovery text. Socket send and Failed are not admission evidence. Finish Archive/deletion edit guards, then app wiring after source-link handoff and end-to-end verification.
 - Coordinator: review, tracking, integration, combined checks and delivery. Serialize native windows, preserve exclusive ownership and in-flight work. Forking, plural MCP readiness and model image-capability distinctions remain blocked by documented public API gaps.
 
 ## Verified state and next action
 
-The goal and 30-minute instruction refresh are active. Three existing detached worktrees are synced after deliveries. Delivered feature balance: fourteen UI, five agent-loop. Prioritize idle-text recovery while integrating verified independent UI work. The user authorized pushes of verified commits to existing origin/master for this run. Earlier pushes were accepted; no Actions runs were visible at the latest exact-SHA check.
+The goal and 30-minute instruction refresh are active. Three existing detached worktrees are synced after deliveries. Delivered feature balance: fifteen UI, five agent-loop. Prioritize idle-text recovery while integrating verified independent UI work. The user authorized pushes of verified commits to existing origin/master for this run. Earlier pushes were accepted; no Actions runs were visible at the latest exact-SHA check.
+
+Project quote labels pass integrated full Rust/UI checks, all 175 UI units and five native scenarios. Source excerpts carry approved project paths and exact lines; rendered excerpts carry paths without guessed lines. Same-named files remain distinguishable, attachment filenames stay original, and stale or failed preview reads cannot relabel old contents.
 
 Project-scoped chat search passes integrated full Rust/UI checks, all 175 UI units and five native scenarios. Project names distinguish results; exact IDs filter while retaining the query. Cancel preserves draft, caret and attachment; selection sends no model request. Archive action labels remain explicit. The narrow screenshot is reviewed. Codex uses working-directory filtering; Assistant uses its existing approved project identity and loaded chat snapshot.
 
