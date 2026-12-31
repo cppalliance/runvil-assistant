@@ -45,7 +45,9 @@ pub enum Activity {
     Update {
         /// Displayable text, which can be empty for a tool request.
         text: String,
-        /// Total tokens reported by this inference, including the prompt.
+        /// Normalized token total supplied by Runvil for this inference.
+        /// It may be reported or derived from incomplete provider metadata;
+        /// this is not an aggregate across the turn.
         tokens: Option<u32>,
         /// Effective context window in tokens, if known for this deployment.
         window: Option<u32>,

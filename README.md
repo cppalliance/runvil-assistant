@@ -316,8 +316,9 @@ the selection. Plugins still apply their own permission policy.
 
 Unsent new chats reopen with the app. The local draft file holds the text,
 model names, a stable ID for each draft and which draft was selected.
-Clear the text to remove a saved draft. Unsent file attachments and follow-up
-drafts stay in memory; completed conversations use their separate journals.
+Clear the text to remove a saved draft. Unsent file attachments stay in memory.
+Eligible plain follow-up text is saved too, as described below; completed
+conversations use their separate journals.
 Saved drafts must use the current format with valid unique IDs. Unsupported
 or unreadable saved data fails startup and is left intact.
 If the app cannot locate or open its data folder or conversation journals,
@@ -399,15 +400,14 @@ Sending may start a configured local process or contact a remote endpoint. The
 model receives the selected server's tool descriptions and schemas.
 Queued follow-ups and later turns do not inherit this selection.
 
-Select the same server again in this chat to reuse its catalog. Even
-after **Stop**, each call still needs its own approval. Runvil checks
-the server settings again on selection and before dispatch. A change
-invalidates the old route. If a settings lookup fails, only the chat
-that tried to connect loses its catalog. Other chats can keep using
-theirs once Runvil verifies the same settings. After a transport failure,
-select the server again to refresh its tools in this chat. Check what
-happened before repeating a call. A refresh never repeats it for you.
-For a fresh catalog without a failure, start a new chat.
+Select the same server again to recheck its settings and obtain the catalog
+Runvil currently provides. Runvil owns discovery caching and freshness;
+starting a new chat does not force a fresh network discovery. Existing turns
+keep their captured catalogs if another selection fails. Runvil checks the
+settings again before dispatch, and a change invalidates the old route.
+Even after **Stop**, each call still needs its own approval. After a transport
+failure, select the server again. Check what happened before repeating a call;
+reselection never repeats it for you.
 
 Completed MCP calls appear in the same generic activity history as local tools.
 Expand a call to inspect its plugin-supplied permission details and output.
@@ -547,8 +547,9 @@ The model keeps the same chat history for follow-ups. If you start typing
 while the turn is running, the app also keeps up to 64 KiB of unsent text
 in memory for that turn. Reload restores the last text received by the app
 without sending it to the model. **Stop** keeps the draft in the composer.
-After a turn ends, its unsent follow-up draft and queue remain in the window
-but are not restored by a later reload or restart.
+After a turn ends, eligible plain follow-up text can be saved for reload or
+restart, as described below. Waiting messages remain in this window only;
+their queue is not restored after the turn ends.
 
 While a turn is still active, reload restores up to eight queued text messages in order, paused
 and separate from your draft. An unfinished edit restores the last saved
@@ -730,6 +731,12 @@ shortcut preserves your draft selection. It leaves the clipboard alone
 when the chat has no code blocks.
 Use **Enable word wrap** to read long lines. Links and images appear as text.
 
+Choose **View code in Files** on a completed answer's code block to read its
+exact code snapshot with Find, word wrap, Copy and full view. Closing and
+reopening the tab keeps the same snapshot. Its language label is not a file
+path; viewing it does not execute code or send another model request. Your
+draft stays in place. Partial answers and progress do not offer this action.
+
 After a turn ends, open the chat menu and choose **Copy as Markdown**
 or press **M** in that menu. Right-click another chat to copy it without
 switching. The copy includes sent messages, quoted passages, attachment
@@ -755,6 +762,11 @@ choose **Move up** or **Move down**. With the handle focused, press
 or **Esc** to cancel. Until you drop, the original order still applies.
 Files and passages move with the message. Each starts after the previous
 reply finishes, even if you switch chats. You can keep drafting in either chat.
+
+Choose **Pause queue** to keep waiting messages unsent while the current turn
+finishes. It leaves the current work and approval decisions intact, along
+with your draft and the waiting order. Choose **Resume** when ready to send
+the next message. Pausing does not make the queue survive an app restart.
 
 Use **Steer** on a queued text message to redirect the current turn. It
 takes effect after the current model response and any tool replies. You
@@ -832,9 +844,12 @@ Bookmarks stay with the chat until you delete it or close the app.
 
 Hover over the small ring next to the model or focus it with Tab to check
 context usage. It appears when Runvil knows the selected model's context
-limit and the provider reports token counts. Each model response updates
-the ring, including while you review a tool call. It shows the latest
-request's prompt and completion. Repeated prompts aren't added together.
+limit and supplies token usage. Each model response updates the ring,
+including while you review a tool call. The values describe the latest
+inference's prompt and completion as normalized by Runvil. They may be
+reported or derived from incomplete provider metadata; they are not an
+aggregate across the turn or conversation. Repeated prompts aren't added
+together.
 Reconnecting preserves this measurement. Stopping a turn or receiving an
 error restores the last completed turn's usage.
 

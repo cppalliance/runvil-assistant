@@ -1,4 +1,5 @@
-//! Keep returned answers, including partial text. Dropping an unfinished request discards its prompt.
+//! Keep returned answers, including partial text. Unreturned turns leave in-memory
+//! history unchanged; a committed checkpoint may survive interruption.
 
 use assistant_inference::{ModelSession, ModelSettings};
 use assistant_input::{Prepared, Question};

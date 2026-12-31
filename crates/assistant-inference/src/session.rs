@@ -54,7 +54,9 @@ impl ModelSession {
     /// Conversation history, tool loops and replay policy belong to the caller.
     /// The callback runs inline and must return promptly. Previews are provisional;
     /// the returned response is authoritative and supersedes them.
-    /// Dropping the future cancels local waiting, not provider effects. No automatic retry occurs.
+    /// Dropping the future cancels local waiting, not provider effects. Runvil may
+    /// retry eligible HTTP failures before a response stream is accepted. This
+    /// wrapper adds no retry, and accepted streams are not replayed.
     ///
     /// # Errors
     /// Returns fixed safe guidance on provider failure or the five-minute deadline.

@@ -52,7 +52,9 @@ partial: boolean,
  */
 elapsedMs: number,
 /**
- * Last inference usage, when the provider reports it.
+ * Normalized token total supplied by Runvil for the last inference.
+ * It may be reported or derived from incomplete provider metadata;
+ * this is not an aggregate across the turn.
  */
 tokens: number | null,
 /**
@@ -764,7 +766,9 @@ message: string, } | { "kind": "deletion",
  */
 thread: string,
 /**
- * Whether the resource is now absent.
+ * True confirms absence, including an already-absent chat. False leaves
+ * deletion unconfirmed: removal may be partial, and an earlier lost
+ * acknowledgment remains unresolved. Retrying the same chat is safe.
  */
 removed: boolean, };
 export type TurnEvent = { "kind": "toolStarted",
@@ -897,7 +901,9 @@ id: string,
  */
 text: string,
 /**
- * Total tokens for this request only, if reported.
+ * Normalized token total supplied by Runvil for this inference.
+ * It may be reported or derived from incomplete provider metadata;
+ * this is not an aggregate across the turn.
  */
 tokens: number | null,
 /**

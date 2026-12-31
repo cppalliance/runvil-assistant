@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { restoredTurn } from "./turn-recovery";
-import type { Event, Reply } from "./protocol";
+import type { Event, Reply, TurnEvent } from "./protocol";
 import { MAX_IDLE_DRAFTS } from "./protocol";
 
 const project = z.object({ id: z.string(), name: z.string() });
@@ -11,7 +11,7 @@ const update = z.object({
 const reply = update.extend({ partial: z.boolean(), elapsedMs: z.uint32() }) satisfies z.ZodType<Reply>;
 
 const turnKey = z.object({ thread: z.string(), id: z.string() });
-const turn = z.discriminatedUnion("kind", [
+const turnSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("permission"), id: z.string(), step: z.uint32().positive(), request: z.uint32().positive(),
     action: z.string(), target: z.string(), details: z.array(z.tuple([z.string(), z.string()])), automatic: z.boolean(),
@@ -37,6 +37,9 @@ const turn = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("failed"), id: z.string(), message: z.string() }),
   z.object({ kind: z.literal("stopped"), id: z.string() }),
 ]);
+
+type CoveredTurn<T extends { kind: z.output<typeof turnSchema>["kind"] }> = z.ZodType<T>;
+const turn: CoveredTurn<TurnEvent> = turnSchema;
 
 const schema = z.discriminatedUnion("kind", [
   z.object({

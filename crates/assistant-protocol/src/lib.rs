@@ -68,7 +68,9 @@ pub struct Reply {
     /// Time from turn start to completion, including waits for approval.
     #[serde(rename = "elapsedMs")]
     pub elapsed_ms: u32,
-    /// Last inference usage, when the provider reports it.
+    /// Normalized token total supplied by Runvil for the last inference.
+    /// It may be reported or derived from incomplete provider metadata;
+    /// this is not an aggregate across the turn.
     pub tokens: Option<u32>,
     /// Effective context capacity for this deployment.
     pub window: Option<u32>,
@@ -796,7 +798,9 @@ pub enum ServerEvent {
     Deletion {
         /// Conversation identifier.
         thread: String,
-        /// Whether the resource is now absent.
+        /// True confirms absence, including an already-absent chat. False leaves
+        /// deletion unconfirmed: removal may be partial, and an earlier lost
+        /// acknowledgment remains unresolved. Retrying the same chat is safe.
         removed: bool,
     },
 }
@@ -924,7 +928,9 @@ pub enum TurnEvent {
         id: String,
         /// Visible text.
         text: String,
-        /// Total tokens for this request only, if reported.
+        /// Normalized token total supplied by Runvil for this inference.
+        /// It may be reported or derived from incomplete provider metadata;
+        /// this is not an aggregate across the turn.
         tokens: Option<u32>,
         /// Effective context capacity for this deployment.
         window: Option<u32>,

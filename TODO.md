@@ -1,21 +1,23 @@
 # Working memory
 
-## Active: complete the scheduled VibeLight review
+## Active: record steering before the model can use it
 
-Review all eleven generated crate outlines from the caller's perspective, verify suspected defects against source and consumers, then compare responsibilities across the workspace.
+A user steers a running turn with a queued instruction. Its consumption must be durably recorded before the next model request can use it, so later queue recovery can distinguish consumed text from unsent text.
 
-Acceptance: every outline receives separate caller and maintenance passes, all questions are resolved or explicitly left open, and only verified improvements enter the compact cleanup plan. Keep generated material local and Rust source unchanged until review finishes. Then deliver earned corrections and resume the ranked user outcomes.
+Acceptance: reuse the existing durable Activity acknowledgment path for Steered. Storage failure, lost acknowledgment or Stop must prevent the next inference; successful commit permits it once. A public record proves recorded consumption, not provider execution. No wire/storage-format change or queue persistence in this prerequisite. Verify failure/success/cancellation, listener/native steering and configured local Allow/Deny.
 
 ## Parallel assignments
 
-- UI attention, worktree 1: code-reader delivered. Input review complete; reviewing MCP next. No implementation edits during the checkpoint.
-- UI composer, worktree 2: individual excerpt removal delivered. Reviewing assistant-chat in the prescribed read-only VibeLight checkpoint; then resume independent UI work. No shared implementation ownership during review.
-- Agent/inference, worktree 3: Pause queue delivered. Inference and journal reviews complete; reviewing plugins next. Usage provenance is blocked in GAPS; no usage implementation remains.
+- UI attention, worktree 1: implement shared save-text native/UI operation and Save loaded chat as Markdown. Native dialog chooses the destination; suggestion is only a normalized basename. Public VFS owns atomic writing. Exact origin/window ACL, one active save, typed no-selection/failure/uncertain outcomes, explicit retry. Fifteen approved paths including titlebar startup policy; no Files menu edits.
+- UI composer, worktree 2: Files Save a copy for exact text snapshots, using UI1's shared operation. Own file-options, index.html and focused unit/native fixtures only. Generation guards suppress stale status/focus; Copy/Find/draft remain independent. Six approved paths; shared save module is read-only.
+- Agent/inference, worktree 3: six-path Steered durability prerequisite after cleanup sync. Queue persistence remains design-only: stable row submission identities, paused restore and inert uncertain references; no attachments/quotes or automatic sending. Usage provenance remains blocked in GAPS.
 - Coordinator: review, integration, tracking and delivery. Serialize native windows, keep exclusive path ownership and preserve in-flight edits during fast-forward sync. Three workers remain active.
 
 ## Verified state and next action
 
-Goal and 30-minute instruction refresh remain active. Delivered feature balance: nineteen UI, seven agent-loop. Keep all three workers active across handoffs; reported readiness should lead to useful assigned prep/review or waiting for the next assignment, without ending the worker turn. VibeLight generation succeeded; all eleven indexed crates are in scope, with no exclusions. Two-stage independent reviews are active; preserve the Rust snapshot until the review completes. Verified pushes to existing origin/master are authorized for this run. No Actions runs were visible at latest exact-SHA checks; local checks are not released builds.
+Goal and 30-minute instruction refresh remain active. Delivered feature balance: nineteen UI, seven agent-loop. Keep all three workers active across handoffs. VibeLight is complete: nine small corrections, no signature/wire-format/runtime-policy change. Plugin DTO separation remains intentional and tested; admission representation ownership is deferred until a concrete second caller or transformation policy requires it. The in-memory TypeScript experiment proved omitted nested decoders escaped checking and the proposed guard catches them. Verified pushes to existing origin/master are authorized for this run. No Actions runs were visible at latest exact-SHA checks; local checks are not released builds.
+
+VibeLight corrections pass full integrated Rust checks, generated-type drift, all 208 UI units and eight native deletion/interrupted-answer/idle-recovery scenarios. All eleven outlines received both local passes and the fresh workspace comparison. Follow-up documentation checks were informed, not fresh-reader tests. Generated outlines remain local. The user guide now covers Pause queue and completed-code reading.
 
 Completed-answer code viewing passes integrated full Rust/UI checks, all 208 UI units and eight native scenarios. Exact parsed code opens in the existing Files snapshot reader with distinct same-language tabs, Find, wrap, Copy, full view and reopening. Draft/caret and replay survive; partial replies, progress and rich file previews stay inert. Snapshot labels never become paths. Extracted snapshot ownership avoids a Markdown/viewer cycle; screenshots reviewed.
 
@@ -37,9 +39,9 @@ Earlier Archive, chat names/pins, image ordering, Files reading positions, Stop 
 
 ## Ranked next opportunities
 
-1. Finish the VibeLight review and resolve verified findings.
-2. Update the user guide for Pause queue and completed-code reading after the review snapshot is closed, then choose the next independent UI outcome from observed workflows.
-3. Consider queue recovery only with sound consumption/steering semantics. Current queues are not durable.
+1. Deliver the durable steering prerequisite, then safe idle queue recovery if its receipt/history reconciliation remains sound.
+2. Deliver loaded-chat Markdown saving, then Files snapshot saving through the same native operation. Native dialog/overwrite acceptance is unverified until exercised in an isolated harness.
+3. Current queues are not durable; do not imply the prerequisite alone changes that.
 4. Keep documented public API gaps blocked: token-report provenance, journal fork, compacted-history resume, plural MCP readiness, model image capability and project status/diff. Missing token fields become zero before the public API; do not parse raw provider bodies or present those values as reported. Never duplicate Runvil internals.
 
 Keep default profiles untouched; use isolated hidden tests. Touch copied source timestamps before Cargo builds to prevent stale bundled assets. Preserve external exit codes through PowerShell finally. Prior attention evidence is native API acceptance and synthetic focus, not an OS taskbar click. Never persist grants; approval bypass resets on restart. Respect excluded product areas and read-only sibling repositories.

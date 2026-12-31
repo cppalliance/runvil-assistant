@@ -8,8 +8,10 @@ pub use listing::{FolderEntry, visible_child};
 pub use preview::{Preview, image_mime};
 pub use project::{Project, directory as is_directory};
 
-/// Whether text contains only ordinary visible characters without control or
-/// bidirectional override controls that can hide or reorder labels.
+/// Whether text excludes control characters and selected directional marks,
+/// bidirectional formatting controls, and line or paragraph separators.
+/// This is not a general Unicode visibility check: other format characters,
+/// including zero-width space, are allowed.
 #[must_use]
 pub fn is_visible(value: &str) -> bool {
     !value.chars().any(|c| {

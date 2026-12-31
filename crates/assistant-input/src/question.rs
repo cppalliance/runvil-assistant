@@ -127,6 +127,10 @@ impl Question {
     }
 
     /// Include a named text file in both the prompt and the tool workspace.
+    /// Directly shared files may total up to 64 KiB per question. For larger
+    /// files, use [`Self::with_tool_file`]. All text files share the
+    /// [`Snapshot`] limit of 1 MiB combined; files and images share an
+    /// eight-attachment limit. [`Self::prepare`] checks these limits.
     #[must_use]
     pub fn with_file(self, name: String, contents: String) -> Self {
         self.push_file(name, contents, false)
@@ -141,6 +145,8 @@ impl Question {
     }
 
     /// Include a selected passage as context for the model only.
+    /// Choose up to eight nonblank passages totaling 64 KiB, separate from
+    /// the directly shared file limit. [`Self::prepare`] validates them.
     #[must_use]
     pub fn with_quote(mut self, text: String) -> Self {
         self.quotes.push(text);
@@ -164,7 +170,9 @@ impl Question {
     ///
     /// # Errors
     /// Rejects blank text without an image, oversized text, invalid paths,
-    /// unsupported images, and conflicting or oversized file attachments.
+    /// unsupported images, conflicting or oversized file attachments,
+    /// blank or oversized quoted passages, too many quotes, and invalid
+    /// project instructions or instructions without a project.
     pub fn prepare(self) -> Result<Prepared, &'static str> {
         if self.images.is_empty() {
             crate::validate_text(&self.text)?;

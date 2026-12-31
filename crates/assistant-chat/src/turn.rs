@@ -15,7 +15,9 @@ pub struct Answer {
     /// Whether the provider stopped before reaching a normal end. The
     /// visible text is still included in the next request.
     pub partial: bool,
-    /// Total tokens reported by the last inference, including the prompt.
+    /// Normalized token total supplied by Runvil for the last inference.
+    /// It may be reported or derived from incomplete provider metadata;
+    /// this is not an aggregate across the turn.
     pub tokens: Option<u32>,
     /// Effective context window in tokens, if known for this deployment.
     pub window: Option<u32>,
