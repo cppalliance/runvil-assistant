@@ -33,7 +33,6 @@ pub use follow_up::FollowUpWriter;
 use timeline::{Cursor, Timeline};
 
 const TURN_ENDED: &str = "This turn is no longer running.";
-const TEXT_LIMIT: usize = 64 * 1024;
 
 /// Each thread owns its conversation, plugin runs and latest turn. Different
 /// threads run independently. A completed turn stays replayable until that
@@ -139,6 +138,21 @@ impl Threads {
         })
     }
 
+    fn persistent_dir(&self, thread: &str) -> Result<Option<PathBuf>, &'static str> {
+        let Some(root) = &self.root else {
+            return Ok(None);
+        };
+        let id = uuid::Uuid::parse_str(thread).map_err(|_| "Invalid conversation identifier.")?;
+        if self
+            .entries
+            .keys()
+            .any(|key| key != thread && uuid::Uuid::parse_str(key).ok() == Some(id))
+        {
+            return Err("Use this conversation's original identifier.");
+        }
+        Ok(Some(root.join(id.to_string())))
+    }
+
     /// Start one turn and retain its input and remaining drafts for a window reload.
     /// The server keeps the task alive across socket changes. Other chats can
     /// start and continue work independently; only this chat's replay is replaced.
@@ -157,23 +171,16 @@ impl Threads {
         question: Question,
         remaining: PendingMessages,
     ) -> Result<Subscription, &'static str> {
-        if self.root.is_some() {
-            let identity = uuid::Uuid::parse_str(&input.thread)
-                .map_err(|_| "Invalid conversation identifier.")?;
-            if self.entries.keys().any(|key| {
-                key != &input.thread && uuid::Uuid::parse_str(key).ok() == Some(identity)
-            }) {
-                return Err("Use this conversation's original identifier.");
-            }
-        }
+        let directory = self.persistent_dir(&input.thread)?;
         if self.entries.get(&input.thread).is_some_and(Thread::busy) {
             return Err("Wait for this reply or stop it first.");
         }
         let follow_up = FollowUp::new(remaining)?;
         if self.entries.values().filter(|thread| thread.busy()).count() >= MAX_RECOVERED_CHATS {
+            const _: () = assert!(MAX_RECOVERED_CHATS == 64);
             return Err("64 chats are already running. Stop a reply or wait for one to finish.");
         }
-        let recording = self.record_input(&input).await?;
+        let recording = self.record_input(&input, directory).await?;
         let replay = recording.replay();
         let prior = recording.prior_checkpoint().map(str::to_owned);
         let history = self.entries.get_mut(&input.thread).ok_or(STORAGE)?;
@@ -183,7 +190,7 @@ impl Threads {
         let (publish, feed) = watch::channel(Timeline::default());
         let id = input.id.clone();
         let started = Instant::now();
-        let state = TurnState {
+        let mut state = TurnState {
             publish,
             approval_mode: self.approval_mode.clone(),
             recording,
@@ -193,15 +200,27 @@ impl Threads {
             if let Some(saved) = prior
                 && let Err(message) = chat.restore_checkpoint(&saved)
             {
-                state
-                    .publish
-                    .send_modify(|state| state.failure = Some(message));
+                let event = TurnEvent::Failed {
+                    id,
+                    message: message.into(),
+                };
+                if let Err(error) = publish_event(&mut state.recording, &state.publish, event).await
+                {
+                    state
+                        .publish
+                        .send_modify(|timeline| timeline.failure = Some(error));
+                } else {
+                    let elapsed = elapsed_ms(started);
+                    state
+                        .publish
+                        .send_modify(|timeline| timeline.finished_ms = Some(elapsed));
+                }
                 return;
             }
             let (tx, rx) = mpsc::channel(128);
             let (steering, input) = mpsc::channel(Steering::LIMIT);
             let answer = chat.ask_with_steering(settings, question, tx, input);
-            run_turn(id, started, answer, rx, commands, steering, state).await;
+            Box::pin(run_turn(id, started, answer, rx, commands, steering, state)).await;
         });
         let turn = Turn {
             input: Arc::new(input),
@@ -218,12 +237,13 @@ impl Threads {
         Ok(stream)
     }
 
-    async fn record_input(&mut self, input: &TurnInput) -> Result<Recording, &'static str> {
+    async fn record_input(
+        &mut self,
+        input: &TurnInput,
+        directory: Option<PathBuf>,
+    ) -> Result<Recording, &'static str> {
         if !self.entries.contains_key(&input.thread) {
-            let journal = if let Some(root) = &self.root {
-                let id = uuid::Uuid::parse_str(&input.thread)
-                    .map_err(|_| "Invalid conversation identifier.")?;
-                let path = root.join(id.to_string());
+            let journal = if let Some(path) = directory {
                 let directory = path.clone();
                 tokio::task::spawn_blocking(move || std::fs::create_dir_all(directory))
                     .await
@@ -266,10 +286,15 @@ impl Threads {
     }
 
     /// Release an idle chat and its replay data. Repeated deletion is safe.
-    /// Returns false while work or a read is active, or on storage/removal failure.
-    /// Removal may already have started on filesystem failure; retry is safe.
-    /// Other chats are unaffected.
+    /// Returns `true` when the chat is now absent (including never-created or
+    /// already-deleted chats). Returns `false` while work or a read is active,
+    /// for invalid or differently-spelled persistent UUIDs, or on
+    /// storage/removal failure. Removal may already have started on filesystem
+    /// failure; retry is safe. Other chats are unaffected.
     pub async fn forget(&mut self, thread: &str) -> bool {
+        let Ok(path) = self.persistent_dir(thread) else {
+            return false;
+        };
         if self.entries.get(thread).is_some_and(Thread::busy) {
             return false;
         }
@@ -304,11 +329,7 @@ impl Threads {
             }
             drop(latest);
         }
-        if let Some(root) = &self.root {
-            let Ok(id) = uuid::Uuid::parse_str(thread) else {
-                return false;
-            };
-            let path = root.join(id.to_string());
+        if let Some(path) = path {
             return tokio::task::spawn_blocking(move || match std::fs::remove_dir_all(path) {
                 Ok(()) => true,
                 Err(error) => error.kind() == io::ErrorKind::NotFound,
@@ -516,13 +537,7 @@ fn validate_message(id: &str, text: &str) -> Result<(), &'static str> {
     if id.len() > 64 || id.trim().is_empty() {
         return Err("Invalid message ID.");
     }
-    if text.len() > TEXT_LIMIT {
-        return Err("Shorten your message to 64 KB or less.");
-    }
-    if text.trim().is_empty() {
-        return Err("Enter a message first.");
-    }
-    Ok(())
+    assistant_input::validate_text(text)
 }
 
 // Serialize admission with Stop and completion for every window. Never wait
@@ -632,10 +647,7 @@ async fn publish_event(
     publish: &watch::Sender<Timeline>,
     event: TurnEvent,
 ) -> Result<(), &'static str> {
-    if !matches!(
-        event,
-        TurnEvent::Preview { .. } | TurnEvent::ToolProgress { .. }
-    ) {
+    if !event.is_provisional() {
         recording.event(&event).await?;
     }
     publish.send_modify(|state| state.push(event));

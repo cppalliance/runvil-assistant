@@ -39,10 +39,7 @@ impl Recording {
     /// Storage failure blocks acknowledgment and further dispatch. A failed or
     /// cancelled write may already be committed; recovery never retries work.
     pub async fn event(&mut self, event: &TurnEvent) -> Result<(), &'static str> {
-        if matches!(
-            event,
-            TurnEvent::Preview { .. } | TurnEvent::ToolProgress { .. }
-        ) {
+        if event.is_provisional() {
             return Ok(());
         }
         self.append(Record::Event(event.clone()), None, event.is_terminal())

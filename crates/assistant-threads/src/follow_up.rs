@@ -3,10 +3,11 @@
 use std::collections::HashSet;
 use std::sync::{Arc, Weak};
 
+use assistant_input::MAX_TEXT_BYTES;
 use assistant_protocol::{PendingMessages, QueuedText, TurnKey};
 use tokio::sync::watch;
 
-use super::{Subscription, TEXT_LIMIT, validate_message};
+use super::{Subscription, validate_message};
 
 #[derive(Default)]
 pub(super) struct FollowUp {
@@ -17,7 +18,7 @@ pub(super) struct FollowUp {
 
 fn valid(text: &str, queue: &[QueuedText]) -> bool {
     let mut ids = HashSet::new();
-    text.len() <= TEXT_LIMIT
+    text.len() <= MAX_TEXT_BYTES
         && queue.len() <= 8
         && queue
             .iter()

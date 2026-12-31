@@ -38,7 +38,6 @@ impl Reviews {
             automatic: disabled,
         };
         publish_event(recording, publish, event).await?;
-        publish.send_modify(|state| state.approval = (!disabled).then_some(key));
         self.pending = Some(Pending { key, respond });
         if disabled {
             self.resolve(id, true, publish, recording).await?;
@@ -105,7 +104,6 @@ impl Reviews {
             },
         )
         .await?;
-        publish.send_modify(|state| state.approval = None);
         Ok(pending.respond.send(approved).is_ok())
     }
 }

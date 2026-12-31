@@ -5,7 +5,7 @@ use std::io;
 use std::path::Path;
 use std::sync::Arc;
 
-use assistant_journal::{Journal, STORAGE, SavedTurn};
+use assistant_journal::{Journal, READ_STORAGE, SavedTurn};
 use assistant_protocol::{HistoricalTurn, TurnKey};
 
 use crate::{Thread, Threads, Turn};
@@ -33,7 +33,7 @@ impl History {
                 {
                     continue;
                 }
-                let Some(journal) = self.current.as_ref().ok_or(STORAGE)?.upgrade() else {
+                let Some(journal) = self.current.as_ref().ok_or(READ_STORAGE)?.upgrade() else {
                     continue;
                 };
                 return journal.events(&saved).await.map(Some);
@@ -109,18 +109,19 @@ impl Threads {
             let Some(journal) = Journal::open_existing(path.join("journal.sqlite")).await? else {
                 continue;
             };
-            let journal = Arc::new(journal);
-            let saved = journal.turns().await.map_err(io::Error::other)?.pop();
-            let identity = saved
-                .as_ref()
-                .map_or(name.as_str(), |saved| saved.input.thread.as_str())
-                .to_owned();
+            let Some(saved) = journal.turns().await.map_err(io::Error::other)?.pop() else {
+                let _ = journal.close().await;
+                continue;
+            };
+            let identity = saved.input.thread.clone();
             if uuid::Uuid::parse_str(&identity).ok() != uuid::Uuid::parse_str(&name).ok() {
+                let _ = journal.close().await;
                 return Err(io::Error::other(
                     "Conversation identity does not match its directory",
                 ));
             }
-            let latest = saved.map(|saved| Turn::archived(&journal, saved));
+            let journal = Arc::new(journal);
+            let latest = Some(Turn::archived(&journal, saved));
             threads.entries.insert(
                 identity,
                 Thread {

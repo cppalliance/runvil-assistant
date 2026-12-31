@@ -401,3 +401,152 @@ async fn empty_creation_boundaries_do_not_hide_other_conversations() {
     }
     threads.shutdown().await;
 }
+
+async fn start_persistent_busy(threads: &mut Threads, request: TurnInput) {
+    let directory = threads.persistent_dir(&request.thread).unwrap();
+    let recording = threads.record_input(&request, directory).await.unwrap();
+    let replay = recording.replay();
+    let journal = Arc::clone(&threads.entries[&request.thread].journal);
+    let (_tx, rx) = mpsc::channel(2);
+    let (control, commands) = mpsc::channel(8);
+    let (steering, _input) = mpsc::channel(Steering::LIMIT);
+    let (publish, feed) = watch::channel(Timeline::default());
+    let started = Instant::now();
+    let task = tokio::spawn(run_turn(
+        request.id.clone(),
+        started,
+        pending(),
+        rx,
+        commands,
+        steering,
+        TurnState {
+            publish,
+            approval_mode: threads.approval_mode.clone(),
+            recording,
+        },
+    ));
+    let thread = threads.entries.get_mut(&request.thread).unwrap();
+    thread.latest = Some(Turn {
+        input: Arc::new(request),
+        follow_up: Arc::new(watch::Sender::new(FollowUp::default())),
+        started,
+        feed,
+        control,
+        task: Some(task),
+        replay,
+        reader: Arc::downgrade(&journal),
+    });
+}
+
+#[tokio::test]
+async fn forget_rejects_differently_spelled_uuid_while_busy_and_idle() {
+    let directory = tempfile::tempdir().unwrap();
+    let thread = "A3D9E227-37A1-4BED-84CF-16F982BCE231";
+    let lowercase = thread.to_lowercase();
+    let dir = directory.path().join(&lowercase);
+    let mut threads = Threads::open(directory.path()).await.unwrap();
+    let live = key(thread, "live");
+    start_persistent_busy(&mut threads, input(thread, "live")).await;
+
+    // While busy: differently-spelled alias must be rejected without touching disk or entries.
+    assert!(!threads.forget(&lowercase).await);
+    assert!(dir.exists());
+    assert!(dir.join("journal.sqlite").exists());
+    assert!(threads.resume(&live, 0).is_some());
+
+    // Stop the turn so the conversation becomes idle.
+    let mut sub = threads.resume(&live, 0).unwrap();
+    sub.stop(&live).await;
+    assert!(sub.next().await.unwrap().is_terminal());
+    assert!(sub.next().await.is_none());
+    drop(sub);
+
+    // While idle: differently-spelled alias must still be rejected.
+    assert!(!threads.forget(&lowercase).await);
+    assert!(dir.exists());
+    assert!(dir.join("journal.sqlite").exists());
+    assert!(threads.resume(&live, 0).is_some());
+
+    // Original spelling removes the chat and is idempotent on retry.
+    assert!(threads.forget(thread).await);
+    assert!(threads.forget(thread).await);
+    assert!(!dir.exists());
+    assert!(threads.resume(&live, 0).is_none());
+    threads.shutdown().await;
+}
+
+#[tokio::test]
+async fn failed_admit_on_uppercase_uuid_does_not_block_reopen_retry() {
+    let directory = tempfile::tempdir().unwrap();
+    let thread = "A3D9E227-37A1-4BED-84CF-16F982BCE231";
+    let mut threads = Threads::open(directory.path()).await.unwrap();
+    assert_eq!(
+        start(&mut threads, key(thread, "assistant.initialize"))
+            .await
+            .err(),
+        Some("Invalid request identifier.")
+    );
+    threads.shutdown().await;
+    let mut threads = Threads::open(directory.path()).await.unwrap();
+    assert!(threads.entries.is_empty());
+    let mut first = start(&mut threads, key(thread, "first")).await.unwrap();
+    assert!(first.next().await.unwrap().is_terminal());
+    threads.shutdown().await;
+}
+
+#[tokio::test]
+async fn invalid_checkpoint_publishes_durable_failure_across_restart() {
+    let directory = tempfile::tempdir().unwrap();
+    let thread = uuid::Uuid::new_v4().to_string();
+    let journal = disk_journal(directory.path(), &thread).await;
+    completed(&journal, &input(&thread, "first"), "{invalid json").await;
+    drop(journal);
+
+    let mut threads = Threads::open(directory.path()).await.unwrap();
+    let mut second = start(&mut threads, key(&thread, "second")).await.unwrap();
+    assert!(matches!(
+        &*second.next().await.unwrap(),
+        TurnEvent::Failed { id, message }
+            if id == "second" && message == "Saved conversation is invalid."
+    ));
+    assert!(second.next().await.is_none());
+
+    let mut history = threads.history(vec![]);
+    let mut turns = Vec::new();
+    while let Some(turn) = history.next().await.unwrap() {
+        turns.push(turn);
+    }
+    assert_eq!(
+        turns
+            .iter()
+            .map(|turn| turn.input.id.as_str())
+            .collect::<Vec<_>>(),
+        ["first", "second"]
+    );
+    assert!(matches!(
+        turns[1].events.as_slice(),
+        [TurnEvent::Failed { id, message }]
+            if id == "second" && message == "Saved conversation is invalid."
+    ));
+
+    threads.shutdown().await;
+    let mut threads = Threads::open(directory.path()).await.unwrap();
+    let mut history = threads.history(vec![]);
+    let mut reopened_turns = Vec::new();
+    while let Some(turn) = history.next().await.unwrap() {
+        reopened_turns.push(turn);
+    }
+    assert_eq!(
+        reopened_turns
+            .iter()
+            .map(|turn| turn.input.id.as_str())
+            .collect::<Vec<_>>(),
+        ["first", "second"]
+    );
+    assert!(matches!(
+        reopened_turns[1].events.as_slice(),
+        [TurnEvent::Failed { id, message }]
+            if id == "second" && message == "Saved conversation is invalid."
+    ));
+    threads.shutdown().await;
+}

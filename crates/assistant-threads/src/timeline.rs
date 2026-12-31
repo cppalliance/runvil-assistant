@@ -2,7 +2,7 @@
 //! cursor. The inference loop bounds tool steps, and a slow window only
 //! needs one copy of the latest preview instead of a queue of token deltas.
 
-use assistant_journal::{Journal, Replay};
+use assistant_journal::{Journal, READ_STORAGE, Replay};
 use std::collections::VecDeque;
 use std::sync::Arc;
 
@@ -20,7 +20,7 @@ pub(super) struct Timeline {
     clipped: bool,
     tool_progress: Option<Arc<TurnEvent>>,
     progress_revision: u64,
-    pub(super) approval: Option<ApprovalKey>,
+    approval: Option<ApprovalKey>,
     pub(super) steering: Option<QueuedText>,
     pub(super) finished_ms: Option<u32>,
 }
@@ -53,7 +53,20 @@ impl Timeline {
             }
             return;
         }
-        if event.is_terminal() {
+        if let TurnEvent::Permission {
+            step,
+            request,
+            automatic,
+            ..
+        } = &event
+        {
+            self.approval = (!*automatic).then_some(ApprovalKey {
+                step: *step,
+                request: *request,
+            });
+        } else if matches!(event, TurnEvent::PermissionResolved { .. }) {
+            self.approval = None;
+        } else if event.is_terminal() {
             self.preview = String::new();
             self.approval = None;
             self.steering = None;
@@ -62,6 +75,7 @@ impl Timeline {
             self.clipped = false;
         }
         self.ended = event.is_terminal();
+        debug_assert!(!event.is_provisional());
         self.through += 1;
     }
 
@@ -155,7 +169,7 @@ impl Cursor {
             }
             if self.seen < self.feed.borrow().through as usize {
                 let reader = self.reader.upgrade()?;
-                let loaded = match reader.read(&self.replay).await {
+                let read = match reader.read(&self.replay).await {
                     Ok(page) => {
                         for event in page.events {
                             self.scanned += 1;
@@ -164,16 +178,19 @@ impl Cursor {
                             }
                         }
                         self.replay = page.next;
-                        page.advanced || !self.buffered.is_empty()
+                        if page.advanced || !self.buffered.is_empty() {
+                            Ok(())
+                        } else {
+                            Err(READ_STORAGE)
+                        }
                     }
-                    Err(_) => false,
+                    Err(error) => Err(error),
                 };
-                if !loaded {
+                if let Err(error) = read {
                     self.failed = true;
                     return Some(Arc::new(TurnEvent::Failed {
                         id: id.into(),
-                        message: "Could not read the saved conversation. Reopen the chat to retry."
-                            .into(),
+                        message: error.into(),
                     }));
                 }
                 continue;
@@ -340,5 +357,55 @@ mod tests {
         assert_eq!(timeline.preview, "β");
         timeline.push(TurnEvent::Stopped { id: "t".into() });
         assert_eq!(timeline.preview.capacity(), 0);
+    }
+    #[test]
+    fn approval_updates_atomically_with_through_on_permission_events() {
+        let mut timeline = Timeline::default();
+        assert_eq!((timeline.through, timeline.approval), (0, None));
+        timeline.push(TurnEvent::Permission {
+            id: "t".into(),
+            step: 1,
+            request: 2,
+            action: "fixture.write".into(),
+            target: "sample".into(),
+            details: Vec::new(),
+            automatic: false,
+        });
+        assert_eq!(timeline.through, 1);
+        assert_eq!(
+            timeline.approval,
+            Some(ApprovalKey {
+                step: 1,
+                request: 2,
+            })
+        );
+        let status = timeline.status("t");
+        assert_eq!(
+            (status.through, status.approval),
+            (
+                1,
+                Some(ApprovalKey {
+                    step: 1,
+                    request: 2,
+                })
+            )
+        );
+        timeline.push(TurnEvent::PermissionResolved {
+            id: "t".into(),
+            step: 1,
+            request: 2,
+            approved: true,
+        });
+        assert_eq!((timeline.through, timeline.approval), (2, None));
+        timeline.push(TurnEvent::Permission {
+            id: "t".into(),
+            step: 2,
+            request: 1,
+            action: "fixture.write".into(),
+            target: "sample".into(),
+            details: Vec::new(),
+            automatic: true,
+        });
+        assert_eq!((timeline.through, timeline.approval), (3, None));
     }
 }
