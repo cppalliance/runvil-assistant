@@ -6,14 +6,16 @@ A user restarts with queued plaintext, waits for history and receipts, then expl
 
 ## Parallel assignments
 
-- UI attention, worktree 1: container delivered and queue caller review completed. Investigate an explicit next-unread-chat action after confirming Mark as unread already exists; propose ownership before implementation.
-- UI composer, worktree 2: Files Save a copy is verified for delivery. Completed-turn Show all/Collapse activity is frozen in seven exclusive history/disclosure/Find/test paths; worker native evidence passed, integration pending. Worker slots rotate through fresh documentation readers without overlapping edits.
+- UI attention, worktree 1: implement the approved next-unread-chat Command palette action in five exclusive navigation/shortcut/test paths. Unit checks pass; native verification is queued behind backend's final regressions. Captured targets cannot silently retarget.
+- UI composer, worktree 2: completed-turn Show all/Collapse activity is verified for delivery. Review unread navigation from its caller surface and evidence, then propose the next independent UI outcome. Worker slots rotate through fresh documentation readers without overlapping edits.
 - Agent/inference, worktree 3: queue recovery backend and pure owner are verified. Implement approved UI recovery hooks and regressions; app wiring can proceed after export integration. Current-editor checks serialize queued admission and steering with Ready; retain bounded references separately from eight waiting rows. No attachment/quote persistence or automatic sending.
 - Coordinator: review, integration, combined checks, tracking and delivery. Serialize native windows; preserve exclusive ownership and in-flight edits during fast-forward sync. Keep all three workers active across handoffs.
 
 ## Verified state and next action
 
-Goal and recurring instruction refresh remain active. Delivered balance: twenty-two UI, eight agent-loop. Verified pushes to existing origin/master are authorized. No Actions runs were visible at latest exact-commit checks; local checks are not released builds.
+Goal and recurring instruction refresh remain active. Delivered balance: twenty-three UI, eight agent-loop. Verified pushes to existing origin/master are authorized. No Actions runs were visible at latest exact-commit checks; local checks are not released builds.
+
+Completed turns now offer Show all/Collapse activity. Only that turn changes; Find preserves explicit choices, unknown-outcome warnings remain visible, and live approvals stay actionable without decisions. Existing completion folding policy remains unchanged. Full integrated Rust/UI checks and native activity/Find/real unknown-MCP/smoke scenarios passed; screenshot and fresh-reader guide checked.
 
 Files now offers Save a copy for original text snapshots from attachments, answer code and completed tool output. Integrated full Rust checks, UI checks/units and native Files/export/smoke scenarios passed; narrow failure feedback reviewed. Project and image previews omit the action. Exact-source capture, uncertain completion, explicit retry and changed-tab/chat invalidation are covered, reusing the delivered native writer and actual Linux chooser acceptance. Fresh guide readers identified an uncertain-retry ambiguity; wording now explicitly offers a fresh dialog only after checking the destination.
 
@@ -34,8 +36,8 @@ Idle plaintext recovery passed full Rust/UI, listener/drift, native restart and 
 ## Ranked next opportunities
 
 1. Complete queue recovery integration and actual restart/ownership/local-model verification. Caller review found enabled Use-as-new could silently refuse retained idle text and capacity wording omitted other unsaved settings; shared eligibility and truthful whole-snapshot feedback are being verified.
-2. Deliver explicit completed-turn activity expansion, preserving Find ownership, unknown-outcome warnings, focus and reading position without changing live consent.
-3. Evaluate direct navigation to the next unread chat through existing menus/commands; avoid duplicating already delivered manual unread marking or Activity filtering.
+2. Verify and deliver next-unread navigation with stale-target, cancel, folded-chat and approval-focus coverage; retain ordinary chat-selection behavior without a new caret store.
+3. Rank the next usable standalone UI action against WORKFLOWS and current Codex evidence, avoiding duplicate controls and blocked public capabilities.
 4. Keep public API gaps blocked: token-report provenance, journal fork, compacted-history resume, plural MCP readiness, model image capability and project status/diff. Never parse raw provider bodies or duplicate Runvil internals to bypass a missing capability.
 
 Use isolated hidden tests, preserve default profiles and external exit codes, and touch copied source timestamps before Cargo builds. An earlier owned browser diagnostic tab may remain after a tool stall; do not repeat browser launches or inspect unrelated tabs. Native attention evidence is API acceptance and synthetic focus, not an OS taskbar click. Respect excluded product areas and read-only sibling repositories.

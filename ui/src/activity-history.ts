@@ -5,6 +5,7 @@ import { renderMarkdown } from "./markdown";
 import type { TurnEvent } from "./protocol";
 import { permissionDetails, type ToolDescription } from "./tool-description";
 import { toolSummary } from "./tool-summary";
+import { activityDisclosure, isActivityBulkToggle } from "./activity-disclosure";
 
 export type Output = Extract<TurnEvent, { kind: "output" }>;
 
@@ -22,7 +23,7 @@ function details(label: string) {
   summary.textContent = label;
   group.append(summary);
   group.ontoggle = () => {
-    if (summary.hidden || !group.open || !group.isConnected) return;
+    if (summary.hidden || !group.open || !group.isConnected || isActivityBulkToggle(group)) return;
     const scroll = group.closest(".transcript");
     if (!scroll) return;
     const viewport = scroll.getBoundingClientRect();
@@ -55,6 +56,7 @@ export function activityHistory(element: HTMLElement, status: HTMLElement, sourc
   uncertainCall: (description: ToolDescription) => void;
   finish: (explanation?: string) => void;
 } {
+  const disclosures = activityDisclosure(element);
   const segment = () => {
     const section = details("");
     section.group.className = "history";
@@ -167,6 +169,7 @@ export function activityHistory(element: HTMLElement, status: HTMLElement, sourc
       target.title = status.title + "\n" + explanation;
       target.setAttribute("aria-description", explanation);
     }
+    disclosures.complete();
   }
 
   return { instruction, update, blocked, output, uncertainCall, finish };

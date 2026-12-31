@@ -1,3 +1,5 @@
+import { observeActivityDisclosure } from "./activity-disclosure";
+
 const limit = 1000;
 
 function literalPattern(query: string, matchCase: boolean, wholeWord: boolean): RegExp {
@@ -145,6 +147,9 @@ export function findInView(bar: HTMLElement, transcript: HTMLElement, editor: HT
   let active = 0;
   let capped = false;
   const expanded = new Set<HTMLDetailsElement>();
+  observeActivityDisclosure(transcript, root => {
+    for (const group of expanded) if (root.contains(group)) expanded.delete(group);
+  });
   const restore = (keep?: Node) => {
     for (const group of expanded) {
       if (keep && group.contains(keep)) continue;

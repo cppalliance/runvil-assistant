@@ -74,6 +74,12 @@ close Find, preserving disclosures you open yourself. Use Enter or
 Shift+Enter to cycle through matches, including code blocks. Escape returns
 to your draft. Find highlights up to 1,000 matches.
 
+After a turn ends, choose **Show all activity** above its activity to open
+its folded messages and tool details, or **Collapse activity** to close them.
+These controls affect only that turn, and closing Find keeps your explicit
+choice. An **Outcome unknown** warning stays visible when details are
+collapsed; check what the tool may have changed before retrying.
+
 Select part of a rendered reply and choose **Add to chat** or press
 **Ctrl+1** with the selection toolbar visible. Click the
 selection count to review the passages. Choose **Remove** beneath one excerpt,

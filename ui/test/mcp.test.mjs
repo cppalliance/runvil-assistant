@@ -530,13 +530,18 @@ test("replay a stopped MCP call with an unknown outcome and no second dispatch",
   const title = "Outcome unknown · CallDynamicTool";
   const warning = "The tool may have made changes. Check before retrying.";
   await turn.getByText(warning, { exact: true }).waitFor();
-  await turn.getByText(title, { exact: true }).click();
+  await turn.getByRole("button", { name: "Show all activity", exact: true }).click();
   const details = field(turn, "Arguments");
   await details.waitFor();
   assert.deepEqual(JSON.parse(await details.textContent()), args);
   assert.doesNotMatch(await turn.textContent(), /Welcome Ada|Calling MCP tool/);
   assert.equal(await card.count(), 0);
   assert.equal(await turn.getByRole("button", { name: /Retry|Try again|Allow|Deny/ }).count(), 0);
+  await turn.getByRole("button", { name: "Collapse activity", exact: true }).click();
+  assert.ok(await details.isHidden());
+  assert.ok(await turn.getByText(warning, { exact: true }).isVisible());
+  await turn.getByText(title, { exact: true }).click();
+  await details.waitFor();
 
   await page.evaluate(() => {
     navigator.clipboard.writeText = async text => { window.copied = text; };

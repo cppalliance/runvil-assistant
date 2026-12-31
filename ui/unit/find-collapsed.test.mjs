@@ -1,12 +1,27 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { loadSource } from "./load-source.mjs";
-const { findInView } = await loadSource("find.ts");
+import { build } from "esbuild";
+import { fileURLToPath } from "node:url";
+// Both owners must share the same gesture registry, as they do in the app bundle.
+const { outputFiles } = await build({
+  stdin: { contents: 'export { findInView } from "./find"; export { activityDisclosure } from "./activity-disclosure";',
+    resolveDir: fileURLToPath(new URL("../src/", import.meta.url)) },
+  bundle: true, platform: "node", format: "esm", write: false,
+});
+const { findInView, activityDisclosure } = await import("data:text/javascript;base64," + Buffer.from(outputFiles[0].contents).toString("base64"));
 
 class Element {
   constructor(tag = "div") { this.tag = tag; }
   children = []; listeners = new Map(); style = {}; hidden = false; value = ""; scrollTop = 0; scrollLeft = 0;
   append(...nodes) { for (const node of nodes) { node.parentElement = this; this.children.push(node); } }
+  prepend(node) { node.parentElement = this; this.children.unshift(node); }
+  get isConnected() { return true; }
+  querySelectorAll(tag) { return this.children.flatMap(child => [...(child.tag === tag ? [child] : []), ...(child.querySelectorAll?.(tag) ?? [])]); }
+  dispatchEvent(event) {
+    if (!event.target) Object.defineProperty(event, "target", { value: this });
+    this.listeners.get(event.type)?.(event);
+    if (event.bubbles) this.parentElement?.dispatchEvent(event);
+  }
   contains(node) { return this === node || this.children.some(child => child === node || child.contains?.(node)); }
   addEventListener(type, run) { this.listeners.set(type, run); }
   focus() { document.activeElement = this; } select() {} before() {} setAttribute() {}
@@ -46,7 +61,7 @@ function fixture(t) {
     getComputedStyle: node => ({ display: "block", visibility: "visible", opacity: "1", contentVisibility: "visible", ...node.style }),
     MutationObserver: class { constructor(run) { observer = run; } observe() {} disconnect() {} },
     requestAnimationFrame: run => { callbacks.push(run); return callbacks.length; }, cancelAnimationFrame() {},
-    document: { getSelection: () => null, createTreeWalker(root) {
+    document: { createElement: tag => new Element(tag), getSelection: () => null, createTreeWalker(root) {
       const nodes = [];
       function visit(node) { if (node instanceof Text) nodes.push(node); else node.children.forEach(visit); }
       visit(root); let index = 0; return { nextNode: () => nodes[index++] ?? null };
@@ -112,4 +127,20 @@ test("live removal releases temporary disclosures and file search retains visibl
   const file = new Element(); const details = f.entry("needle", file);
   f.find.open(file); f.query("needle"); assert.equal(f.controls.output.value, "0 results");
   assert.equal(details.group.open, false);
+});
+
+test("a scoped explicit activity gesture supersedes Find expansion without affecting another turn", t => {
+  const f = fixture(t), turn = new Element(), other = new Element(); f.root.append(turn, other);
+  const a = f.entry("needle alpha", turn), b = f.entry("needle beta", turn), c = f.entry("needle gamma", other);
+  activityDisclosure(turn).complete();
+  const button = turn.querySelectorAll("button")[0];
+  f.find.open(); f.query("alpha");
+  button.onclick(); f.refresh(); f.find.close();
+  assert.deepEqual([a.group.open, b.group.open, c.group.open], [true, true, false]);
+  f.find.open(); f.query("alpha"); button.onclick(); f.refresh();
+  assert.deepEqual([a.group.open, b.group.open], [false, false]);
+  f.find.close(); assert.deepEqual([a.group.open, b.group.open], [false, false]);
+  f.find.open(); f.query("gamma");
+  button.onclick(); f.find.close();
+  assert.deepEqual([a.group.open, b.group.open, c.group.open], [true, true, false]);
 });
