@@ -140,9 +140,7 @@ async fn failed_intent_output_or_checkpoint_barrier_never_releases_the_next_step
                 },
                 "output" => Activity::Output {
                     step: 1,
-                    approved: true,
-                    duration_ms: Some(1),
-                    failed: false,
+                    outcome: assistant_chat::ToolOutcome::Completed { duration_ms: 1 },
                     text: "completed effect".into(),
                     committed,
                 },

@@ -353,6 +353,7 @@ mod tests {
     use tokio::sync::oneshot;
 
     use super::*;
+    use crate::ToolOutcome;
 
     fn fixture_model() -> ModelDescriptor {
         ModelDescriptor::new(
@@ -763,10 +764,7 @@ mod tests {
     }
 
     fn instruction(request: &str, text: &str) -> Steering {
-        Steering {
-            request: request.into(),
-            text: text.into(),
-        }
+        Steering::new(request.into(), text.into()).unwrap()
     }
 
     fn usage(total: u32) -> InferenceMetrics {
@@ -1105,7 +1103,10 @@ mod tests {
         assert!(matches!(
             rx.recv().await,
             Some(Activity::Output {
-                step: 1, approved: true, failed: false, text, ..
+                step: 1,
+                outcome: ToolOutcome::Completed { .. },
+                text,
+                ..
             }) if text.contains("completed")
         ));
         assert!(rx.recv().await.is_none());
@@ -1196,7 +1197,7 @@ mod tests {
                 rx.recv().await,
                 Some(Activity::Output {
                     step: 1,
-                    approved: false,
+                    outcome: ToolOutcome::Declined,
                     ..
                 })
             ));
@@ -1297,7 +1298,7 @@ mod tests {
                 rx.recv().await,
                 Some(Activity::Output {
                     step: 1,
-                    approved: false,
+                    outcome: ToolOutcome::Declined,
                     ..
                 })
             ));
@@ -1313,9 +1314,7 @@ mod tests {
                 rx.recv().await,
                 Some(Activity::Output {
                     step: 2,
-                    approved: true,
-                    duration_ms: Some(_),
-                    failed: false,
+                    outcome: ToolOutcome::Completed { .. },
                     ..
                 })
             ));
@@ -1396,7 +1395,7 @@ mod tests {
                 assert!(matches!(
                     rx.recv().await,
                     Some(Activity::Output {
-                        approved: false,
+                        outcome: ToolOutcome::Declined,
                         ..
                     })
                 ));

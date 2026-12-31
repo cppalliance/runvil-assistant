@@ -1,6 +1,6 @@
 //! Translate Runvil activity to public items without exposing decision handles.
 
-use assistant_chat::{Activity, Answer};
+use assistant_chat::{Activity, Answer, ToolOutcome};
 use assistant_protocol::{Outcome, Reply, TurnEvent as Event};
 use tokio::sync::{mpsc, oneshot};
 
@@ -73,23 +73,20 @@ pub(super) fn progress(id: &str, update: Activity) -> (Option<Event>, Option<one
         Activity::ToolProgress { step, text } => Event::ToolProgress { id, step, text },
         Activity::Output {
             step,
-            approved,
-            failed,
-            duration_ms,
+            outcome,
             text,
             committed,
         } => {
             acknowledgment = Some(committed);
+            let (outcome, duration_ms) = match outcome {
+                ToolOutcome::Completed { duration_ms } => (Outcome::Completed, Some(duration_ms)),
+                ToolOutcome::Failed { duration_ms } => (Outcome::Failed, Some(duration_ms)),
+                ToolOutcome::Declined => (Outcome::Declined, None),
+            };
             Event::Output {
                 id,
                 step,
-                outcome: if !approved {
-                    Outcome::Declined
-                } else if failed {
-                    Outcome::Failed
-                } else {
-                    Outcome::Completed
-                },
+                outcome,
                 duration_ms,
                 text,
             }
@@ -136,9 +133,7 @@ mod tests {
         tx.try_send(Activity::Started { step: 1 }).unwrap();
         tx.try_send(Activity::Output {
             step: 1,
-            approved: true,
-            failed: false,
-            duration_ms: Some(318),
+            outcome: ToolOutcome::Completed { duration_ms: 318 },
             text: "done".into(),
             committed: oneshot::channel().0,
         })
@@ -169,5 +164,53 @@ mod tests {
             pending.try_recv(),
             Err(oneshot::error::TryRecvError::Closed)
         );
+    }
+
+    #[test]
+    fn output_progress_maps_all_tool_outcomes_and_durations() {
+        let check = |outcome| {
+            let (committed, _stored) = oneshot::channel();
+            let (event, ack) = progress(
+                "turn",
+                Activity::Output {
+                    step: 3,
+                    outcome,
+                    text: "detail".into(),
+                    committed,
+                },
+            );
+            assert!(ack.is_some());
+            event
+        };
+        assert!(matches!(
+            check(ToolOutcome::Completed { duration_ms: 42 }),
+            Some(Event::Output {
+                id,
+                step: 3,
+                outcome: Outcome::Completed,
+                duration_ms: Some(42),
+                text,
+            }) if id == "turn" && text == "detail"
+        ));
+        assert!(matches!(
+            check(ToolOutcome::Failed { duration_ms: 17 }),
+            Some(Event::Output {
+                id,
+                step: 3,
+                outcome: Outcome::Failed,
+                duration_ms: Some(17),
+                text,
+            }) if id == "turn" && text == "detail"
+        ));
+        assert!(matches!(
+            check(ToolOutcome::Declined),
+            Some(Event::Output {
+                id,
+                step: 3,
+                outcome: Outcome::Declined,
+                duration_ms: None,
+                text,
+            }) if id == "turn" && text == "detail"
+        ));
     }
 }

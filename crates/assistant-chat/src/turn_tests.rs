@@ -279,3 +279,33 @@ async fn unsolicited_calls_after_withdrawal_cannot_start_another_round() {
         "Tool limit reached. Try a smaller task."
     );
 }
+
+#[test]
+fn steering_new_validates_request_id_and_text_boundaries() {
+    assert_eq!(
+        Steering::new(String::new(), "Hello".into()).unwrap_err(),
+        "Invalid message ID."
+    );
+    assert_eq!(
+        Steering::new(" \t\r\n ".into(), "Hello".into()).unwrap_err(),
+        "Invalid message ID."
+    );
+    assert_eq!(
+        Steering::new("a".repeat(65), "Hello".into()).unwrap_err(),
+        "Invalid message ID."
+    );
+    assert!(Steering::new("req".into(), String::new()).is_err());
+    assert!(Steering::new("req".into(), " \t\r\n ".into()).is_err());
+    assert!(Steering::new("req".into(), "a".repeat(64 * 1024 + 1)).is_err());
+
+    let max_id = "a".repeat(64);
+    let max_text = "a".repeat(64 * 1024);
+    let valid = Steering::new(max_id.clone(), max_text.clone()).unwrap();
+    assert_eq!(valid.request(), max_id);
+    assert_eq!(valid.text(), max_text);
+    assert_eq!(valid.into_parts(), (max_id, max_text));
+
+    let preserved = Steering::new("msg-1".into(), "  Be brief.\n".into()).unwrap();
+    assert_eq!(preserved.request(), "msg-1");
+    assert_eq!(preserved.text(), "  Be brief.\n");
+}

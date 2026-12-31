@@ -5,6 +5,6 @@ mod conversation;
 mod inference;
 mod turn;
 
-pub use activity::Activity;
+pub use activity::{Activity, ToolOutcome};
 pub use conversation::Conversation;
 pub use turn::{Answer, Steering};

@@ -10,6 +10,23 @@ use runvil_types::{BoxFuture, ToolCall, ToolReply};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time;
 
+/// Outcome of one tool invocation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ToolOutcome {
+    /// Executed and returned a non-error result (including optional-denial fallback).
+    Completed {
+        /// Execution time excluding human review waits, in milliseconds.
+        duration_ms: u32,
+    },
+    /// Executed (or unbound) and returned a tool error.
+    Failed {
+        /// Execution time excluding human review waits, in milliseconds.
+        duration_ms: u32,
+    },
+    /// Denied by human review with an error result; no execution duration is reported.
+    Declined,
+}
+
 /// Progress and durable handoffs for a single request.
 /// Acknowledge durable handoffs only after committing them. Dropping an
 /// acknowledgment stops the turn; it never authorizes an invocation.
@@ -85,16 +102,8 @@ pub enum Activity {
         committed: oneshot::Sender<()>,
         /// The index assigned in the review.
         step: u32,
-        /// Whether the invocation was authorized or the plugin completed a
-        /// narrower operation after an optional permission was denied.
-        approved: bool,
-        /// Elapsed dispatch time in milliseconds, including failed calls.
-        /// A submillisecond call reports zero. Denied calls have no duration.
-        duration_ms: Option<u32>,
-        /// True for an approved call that returned a tool error. False also
-        /// covers denial and errors reported only in plugin text.
-        /// Check `approved` separately.
-        failed: bool,
+        /// Terminal outcome of the invocation, including execution duration when not declined.
+        outcome: ToolOutcome,
         /// The plugin output or a safe description of the failure.
         text: String,
     },
@@ -279,8 +288,7 @@ async fn emit_result(
 ) -> Result<(ToolReply, usize), &'static str> {
     // A plugin can honor a denied optional capability and finish a narrower
     // operation successfully. Its result owns the invocation's outcome.
-    let approved = result.is_ok() || !denied;
-    let duration_ms = approved.then_some(elapsed_ms);
+    let ok = result.is_ok();
     let (text, reply) = match result {
         Ok(result) => {
             let reply = result.reply(max_bytes);
@@ -291,15 +299,30 @@ async fn emit_result(
             (message, reply)
         }
     };
+    let outcome = if ok {
+        if reply.is_error {
+            ToolOutcome::Failed {
+                duration_ms: elapsed_ms,
+            }
+        } else {
+            ToolOutcome::Completed {
+                duration_ms: elapsed_ms,
+            }
+        }
+    } else if denied {
+        ToolOutcome::Declined
+    } else {
+        ToolOutcome::Failed {
+            duration_ms: elapsed_ms,
+        }
+    };
     let bytes = text.len();
     let (committed, stored) = oneshot::channel();
     progress
         .send(Activity::Output {
             committed,
             step,
-            approved,
-            duration_ms,
-            failed: approved && reply.is_error,
+            outcome,
             text,
         })
         .await
@@ -359,11 +382,9 @@ mod tests {
             committed.send(()).unwrap();
             let Some(Activity::Output {
                 step: 1,
-                approved: true,
-                failed: true,
+                outcome: ToolOutcome::Failed { .. },
                 text,
                 committed,
-                ..
             }) = rx.recv().await
             else {
                 panic!("expected the catalog refusal without a permission question");
@@ -414,9 +435,7 @@ mod tests {
         let (result, ()) =
             tokio::join!(emit_result(&tx, &call, 1, 1024, result, true, 12), async {
                 let Some(Activity::Output {
-                    approved: true,
-                    failed: false,
-                    duration_ms: Some(12),
+                    outcome: ToolOutcome::Completed { duration_ms: 12 },
                     text,
                     committed,
                     ..
@@ -435,14 +454,39 @@ mod tests {
                 &call,
                 2,
                 1024,
+                Err("execution failed".into()),
+                false,
+                27,
+            ),
+            async {
+                let Some(Activity::Output {
+                    outcome: ToolOutcome::Failed { duration_ms: 27 },
+                    text,
+                    committed,
+                    ..
+                }) = rx.recv().await
+                else {
+                    panic!("expected failure with duration");
+                };
+                assert_eq!(text, "execution failed");
+                committed.send(()).unwrap();
+            }
+        );
+        let (reply, _) = result.unwrap();
+        assert!(reply.is_error);
+        let (result, ()) = tokio::join!(
+            emit_result(
+                &tx,
+                &call,
+                3,
+                1024,
                 Err("permission denied".into()),
                 true,
                 12,
             ),
             async {
                 let Some(Activity::Output {
-                    approved: false,
-                    duration_ms: None,
+                    outcome: ToolOutcome::Declined,
                     committed,
                     ..
                 }) = rx.recv().await
@@ -546,8 +590,7 @@ mod tests {
                 };
                 decision.send(false).unwrap();
                 let Some(Activity::Output {
-                    approved: false,
-                    duration_ms: None,
+                    outcome: ToolOutcome::Declined,
                     committed,
                     ..
                 }) = rx.recv().await

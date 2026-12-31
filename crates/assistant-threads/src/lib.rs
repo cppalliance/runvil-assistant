@@ -496,7 +496,7 @@ impl Subscription {
         if !matches_turn(&self.input, key) {
             return Err(TURN_ENDED);
         }
-        validate_message(&request, &text)?;
+        let input = Steering::new(request, text)?;
         // Steering belongs to the current turn's captured tools. A queued
         // message with another selection must remain for its own next turn.
         let plugins = if let Some(row) = self
@@ -504,7 +504,7 @@ impl Subscription {
             .borrow()
             .queue
             .iter()
-            .find(|row| row.id == request)
+            .find(|row| row.id == input.request())
         {
             let same = match (&row.plugins, &self.input.plugins) {
                 (None, None) => true,
@@ -523,7 +523,7 @@ impl Subscription {
         let (admitted, result) = oneshot::channel();
         self.control
             .send(Control::Steer {
-                input: Steering { request, text },
+                input,
                 plugins,
                 admitted,
             })
@@ -553,7 +553,7 @@ fn enqueue(
         return Err("This turn has reached its steering limit.");
     }
     let permit = steering.try_reserve().map_err(|_| TURN_ENDED)?;
-    if !submitted.insert(input.request.clone()) {
+    if !submitted.insert(input.request().to_owned()) {
         return Err("This message has already been submitted.");
     }
     // The queue snapshot can arrive after admission. Keep one exact
@@ -561,8 +561,8 @@ fn enqueue(
     publish.send_modify(|state| {
         state.steering = Some(QueuedText {
             plugins,
-            id: input.request.clone(),
-            text: input.text.clone(),
+            id: input.request().to_owned(),
+            text: input.text().to_owned(),
         });
         permit.send(input);
     });

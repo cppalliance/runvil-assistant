@@ -420,7 +420,7 @@ async fn simultaneous_chats_keep_reviews_steering_and_stop_independent() {
                 .is_err()
         );
         first.steer(&a, "s".into(), "A only".into()).await.unwrap();
-        assert_eq!(input.recv().await.unwrap().text, "A only");
+        assert_eq!(input.recv().await.unwrap().text(), "A only");
         assert!(other_input.try_recv().is_err());
         first.decide(&a, approval(1), Decision::Once).await;
         assert!(first_review.await.unwrap());
@@ -438,7 +438,7 @@ async fn simultaneous_chats_keep_reviews_steering_and_stop_independent() {
         assert_eq!(second.status().approval, Some(approval(1)));
         // B still admits input and can resolve its own outstanding request.
         second.steer(&b, "s".into(), "B only".into()).await.unwrap();
-        assert_eq!(other_input.recv().await.unwrap().text, "B only");
+        assert_eq!(other_input.recv().await.unwrap().text(), "B only");
         second.decide(&b, approval(1), Decision::Deny).await;
         assert!(!second_review.await.unwrap());
         resolved(&mut second, approval(1), false).await;
@@ -914,7 +914,7 @@ async fn steering_preserves_the_review_and_only_consumed_input_replays() {
     assert!(!decision.await.unwrap());
     drop(resumed);
 
-    let Steering { request, text } = input.try_recv().unwrap();
+    let (request, text) = input.try_recv().unwrap().into_parts();
     assert!(input.try_recv().is_err());
     tx.try_send(Activity::Steered { request, text }).unwrap();
     let mut replay = threads.resume(&turn, 2).unwrap();
@@ -975,7 +975,7 @@ async fn late_steering_admission_survives_a_lost_queue_snapshot() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(accepted.request, "b");
+    assert_eq!(accepted.request(), "b");
     let (status, saved) = resumed.restore_with_status();
     assert_eq!(status.steering.as_deref(), Some("b"));
     assert_eq!((status.through, status.approval), (1, Some(approval(1))));
@@ -993,11 +993,8 @@ async fn late_steering_admission_survives_a_lost_queue_snapshot() {
     reload.decide(&turn, approval(1), Decision::Deny).await;
     assert!(!decision.await.unwrap());
     resolved(&mut reload, approval(1), false).await;
-    tx.try_send(Activity::Steered {
-        request: accepted.request,
-        text: accepted.text,
-    })
-    .unwrap();
+    let (request, text) = accepted.into_parts();
+    tx.try_send(Activity::Steered { request, text }).unwrap();
     assert!(
         matches!(&*reload.next().await.unwrap(), TurnEvent::Steered { request, .. } if request == "b")
     );
@@ -1068,7 +1065,7 @@ async fn steering_budget_counts_unique_accepted_messages_across_subscriptions() 
             .steer(&turn, request.clone(), "β".repeat(32 * 1024))
             .await
             .unwrap();
-        assert_eq!(input.try_recv().unwrap().request, request);
+        assert_eq!(input.try_recv().unwrap().request(), request);
     }
     assert!(
         window
@@ -1230,7 +1227,7 @@ async fn queued_plugin_choice_survives_recovery_and_cannot_steer_another_selecti
         .steer(&turn, same.id.clone(), same.text.clone())
         .await
         .unwrap();
-    assert_eq!(instructions.recv().await.unwrap().text, same.text);
+    assert_eq!(instructions.recv().await.unwrap().text(), same.text);
     assert_eq!(
         restored.restore_with_status().1.steering.as_deref(),
         Some("same")
@@ -1263,7 +1260,7 @@ async fn steering_selection_ignores_order_and_duplicates_but_recovers_the_exact_
         .steer(&turn, equivalent.id.clone(), equivalent.text.clone())
         .await
         .unwrap();
-    assert_eq!(instructions.recv().await.unwrap().text, equivalent.text);
+    assert_eq!(instructions.recv().await.unwrap().text(), equivalent.text);
     drop(window);
     let restored = threads.resume(&turn, 0).unwrap();
     assert_eq!(

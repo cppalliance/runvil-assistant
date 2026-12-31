@@ -74,16 +74,46 @@ impl ToolBudget {
 }
 
 /// One validated user instruction for the active turn.
+#[derive(Debug)]
 pub struct Steering {
-    /// Stable identifier used to match [`Activity::Steered`] to the queued message.
-    pub request: String,
-    /// The user's text, without attachments or tool permissions.
-    pub text: String,
+    request: String,
+    text: String,
 }
 
 impl Steering {
     /// Maximum number of additional instructions consumed across one turn.
     pub const LIMIT: usize = 8;
+
+    /// Validate a request identifier and user text for a steering instruction.
+    ///
+    /// # Errors
+    /// Returns an error if `request` is blank or exceeds 64 bytes, or if `text`
+    /// fails [`assistant_input::validate_text`].
+    pub fn new(request: String, text: String) -> Result<Self, &'static str> {
+        if request.len() > 64 || request.trim().is_empty() {
+            return Err("Invalid message ID.");
+        }
+        assistant_input::validate_text(&text)?;
+        Ok(Self { request, text })
+    }
+
+    /// Stable identifier used to match [`Activity::Steered`] to the queued message.
+    #[must_use]
+    pub fn request(&self) -> &str {
+        &self.request
+    }
+
+    /// The user's text, without attachments or tool permissions.
+    #[must_use]
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// Consume this instruction and return its validated `(request, text)` pair.
+    #[must_use]
+    pub fn into_parts(self) -> (String, String) {
+        (self.request, self.text)
+    }
 }
 
 // Use the same Runvil admission rule before optional discovery and when
@@ -171,7 +201,7 @@ pub(super) async fn run(
             }
             history
                 .push(Record::user(input.text.clone()))
-                .map_err(|_| "Progress could not be displayed.")?;
+                .map_err(|_| "Conversation could not be prepared.")?;
             instructions.push(input);
             remaining -= 1;
         }
@@ -202,7 +232,8 @@ pub(super) async fn run(
         sent = project(history)?;
         check_input(&sent, &model_id, budget, anchor.as_ref(), true)?;
         // Until the request fits, the queue still owns each instruction.
-        for Steering { request, text } in instructions {
+        for input in instructions {
+            let (request, text) = input.into_parts();
             progress
                 .send(Activity::Steered { request, text })
                 .await
