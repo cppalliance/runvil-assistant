@@ -1,17 +1,19 @@
 import type { Chat, Workspace } from "./chat";
 import { reportedUsage, type Usage } from "./context";
+import { confirmsSubmittedInput, type idleDrafts } from "./idle-drafts";
 import { finishInterruptedAnswer, showInterruptedAnswer } from "./interrupted-answer";
 import { resumeTurn, retryStop } from "./turn-replay";
 import { MAX_RECOVERED_CHATS } from "./protocol";
-import { sendTurn } from "./follow-up-sync";
+import { buildTurnInput, sendTurn } from "./follow-up-sync";
 import { samePlugins, type Outgoing, type QueuedMessage, type StartResult, type Submission } from "./follow-ups";
 import { displayTurn, rebuildTurn, showReply, type Pending } from "./pending-turn";
-import type { Command, Draft, Hello, Recovery, ServerEvent, TurnInput, TurnKey, TurnNotification } from "./protocol";
+import type { Command, Draft, Hello, Recovery, ServerEvent, TurnKey, TurnNotification } from "./protocol";
 import { markUnread } from "./sidebar";
 import { forgetTurn, interruptedTurns, rememberStop, rememberTurn } from "./turn-recovery";
 type Resumed = Extract<ServerEvent, { kind: "resumed" }>;
 type Incoming = TurnNotification | Extract<ServerEvent, { kind: "steerRejected" }>;
 type Host = {
+  idle: Pick<ReturnType<typeof idleDrafts>, "submission" | "sent" | "observed">;
   transmit: (command: Command) => boolean;
   refresh: () => void;
   addChat: (draft: Draft) => Chat;
@@ -91,17 +93,12 @@ export function turnController(workspace: Workspace, host: Host): TurnController
   function startTurn(chat: Chat, submission: Submission): StartResult {
     const model = host.modelFor(chat);
     if (turns.has(chat.id) || turns.size >= MAX_RECOVERED_CHATS || !workspace.online || !model) return "unavailable";
-    const id = crypto.randomUUID();
     const { message, fromQueue, remaining } = submission;
-    const { prompt: text, files, quotes } = message;
-    const input: TurnInput = {
-      thread: chat.id, project: chat.project, id, model, effort: chat.effort,
-      mcp: fromQueue ? null : chat.mcp ?? null, instructions: fromQueue ? null : chat.instructions ?? null,
-      prompt: text, quotes, files: files.map(file => file.payload),
-      plugins: message.plugins ? [...message.plugins] : null,
-    };
+    const id = fromQueue ? crypto.randomUUID() : host.idle.submission(chat);
+    const input = buildTurnInput(chat, submission, id, model);
     const result = sendTurn(input, submission, transmit);
     if (result !== "sent") return result;
+    host.idle.sent({ thread: chat.id, id });
     rememberTurn(input);
     attach(displayTurn(chat, message, input, remaining));
     return "sent";
@@ -145,6 +142,7 @@ export function turnController(workspace: Workspace, host: Host): TurnController
       refresh();
       return;
     }
+    if (confirmsSubmittedInput(event)) host.idle.observed(pending.key);
     if (event.kind !== "preview" && event.kind !== "toolProgress") pending.seen++;
     if (pending.replay && pending.seen > pending.replay.through) delete pending.replay;
     const follow = pending.chat === workspace.active && host.shouldFollow();
@@ -271,6 +269,7 @@ export function turnController(workspace: Workspace, host: Host): TurnController
         const chat = workspace.chats.find(chat => chat.id === event.key.thread);
         const edited = chat && recoveryDrafts.has(chat.id) && chat.text !== recoveryDrafts.get(chat.id) ? chat.text : undefined;
         pending = rebuildTurn(event.restore, host.addChat);
+        host.idle.observed(event.key);
         if (edited !== undefined) pending.chat.text = edited;
         attach(pending);
       }

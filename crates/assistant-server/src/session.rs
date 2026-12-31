@@ -7,8 +7,9 @@ use std::time::Duration;
 use assistant_inference::Catalog;
 use assistant_input::Question;
 use assistant_protocol::{
-    ApprovalKey, Attachment, Hello, MAX_RECOVERED_CHATS, PendingMessages, Recovery,
-    ServerEvent as Event, TurnEvent, TurnInput, TurnKey, TurnNotification,
+    ApprovalKey, Attachment, Hello, IdleDraftRecovery, IdleDraftState, MAX_RECOVERED_CHATS,
+    PendingMessages, Recovery, ServerEvent as Event, TurnEvent, TurnInput, TurnKey,
+    TurnNotification,
 };
 use assistant_threads::{FollowUpWriter, Subscription, Threads};
 use axum::extract::ws::{Message, WebSocket};
@@ -80,6 +81,7 @@ fn valid_recovery(hello: &Hello) -> bool {
 
 async fn ready(
     socket: &mut WebSocket,
+    chats: &Histories,
     updates: &mut Updates,
     approvals_disabled: &mut watch::Receiver<bool>,
     active: Vec<TurnKey>,
@@ -101,14 +103,38 @@ async fn ready(
             version: plugin.version().to_owned(),
         })
         .collect();
-    let (drafts, projects) = updates.initial();
+    // Capture one editor snapshot, then observe its exact submission identities
+    // under the same lock as admission. Receipt presence never removes text.
+    let (drafts, projects, archived_threads, idle_draft_recovery) = {
+        let threads = chats.lock().await;
+        let (drafts, projects) = updates.initial();
+        let mut recovery = Vec::with_capacity(drafts.idle_drafts.len());
+        for draft in &drafts.idle_drafts {
+            let key = TurnKey {
+                thread: draft.thread.clone(),
+                id: draft.submission.clone(),
+            };
+            let state = match threads.contains_submission(&key).await {
+                Ok(false) => IdleDraftState::Unused,
+                Ok(true) => IdleDraftState::Used,
+                Err(_) => IdleDraftState::Unavailable,
+            };
+            recovery.push(IdleDraftRecovery {
+                thread: draft.thread.clone(),
+                submission: draft.submission.clone(),
+                state,
+            });
+        }
+        (drafts, projects, updates.archived_threads(), recovery)
+    };
     let unsaved = *updates.failure.borrow_and_update();
     let approvals_disabled = *approvals_disabled.borrow_and_update();
     send(
         socket,
         &Event::Ready {
             active,
-            archived_threads: updates.archived_threads(),
+            archived_threads,
+            idle_draft_recovery,
             approvals_disabled,
             models,
             providers,
@@ -233,10 +259,10 @@ async fn restore_session(
     updates: &mut Updates,
     mut hello: Hello,
 ) -> Option<(VecDeque<Joined>, watch::Receiver<bool>)> {
-    updates.claim_drafts();
     let load_history = hello.history;
     let (active, recovered, mut history, mut approvals_disabled) = {
         let threads = chats.lock().await;
+        updates.claim_drafts();
         let active = if load_history {
             threads.active()
         } else {
@@ -269,7 +295,7 @@ async fn restore_session(
         let approvals_disabled = threads.approvals_disabled();
         (active, recovered, history, approvals_disabled)
     };
-    ready(socket, updates, &mut approvals_disabled, active).await?;
+    ready(socket, chats, updates, &mut approvals_disabled, active).await?;
     if load_history {
         loop {
             match history.next().await {

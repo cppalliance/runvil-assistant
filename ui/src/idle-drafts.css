@@ -1,0 +1,24 @@
+@layer chat {
+  .idle-draft {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-block: 16px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--paper);
+  }
+
+  .idle-draft > p, .idle-draft > pre { flex-basis: 100%; }
+
+  .idle-draft > pre {
+    max-block-size: 16rem;
+    margin: 0;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .idle-draft > button:disabled { color: var(--secondary); }
+}

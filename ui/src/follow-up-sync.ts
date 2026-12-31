@@ -1,7 +1,18 @@
+import type { Chat } from "./chat";
 import { samePlugins, type StartResult, type Submission } from "./follow-ups";
 import { MAX_COMMAND, type Command, type PendingMessages, type TurnInput, type TurnKey } from "./protocol";
 
 type Send = (command: Command) => boolean;
+
+export function buildTurnInput(chat: Chat, submission: Submission, id: string, model: string): TurnInput {
+  const { message, fromQueue } = submission;
+  return {
+    thread: chat.id, project: chat.project, id, model, effort: chat.effort,
+    mcp: fromQueue ? null : chat.mcp ?? null, instructions: fromQueue ? null : chat.instructions ?? null,
+    prompt: message.prompt, quotes: message.quotes, files: message.files.map(file => file.payload),
+    plugins: message.plugins ? [...message.plugins] : null,
+  };
+}
 
 // Only input goes to the model. A new document can recover the rest as
 // soon as Rust admits the turn, even if no subsequent save reaches it.

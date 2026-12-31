@@ -1,7 +1,7 @@
 import { restoredFile } from "./attachment";
 import type { Chat, Workspace } from "./chat";
 import { displayTurn, showReply } from "./pending-turn";
-import type { Draft, HistoricalTurn } from "./protocol";
+import type { Draft, HistoricalTurn, TurnKey } from "./protocol";
 import { selectedChat } from "./turn-recovery";
 import { samePlugins } from "./follow-ups";
 import { finishInterruptedAnswer, showInterruptedAnswer } from "./interrupted-answer";
@@ -10,6 +10,7 @@ import { finishInterruptedAnswer, showInterruptedAnswer } from "./interrupted-an
 // restore a queue, expose a decision callback, or resubmit an old attachment.
 export function chatHistory(
   workspace: Workspace, add: (draft: Draft) => Chat, select: (chat: Chat) => void,
+  observed: (key: TurnKey) => void,
 ): { readonly complete: boolean; readonly error: string | undefined;
   append: (turn: HistoricalTurn) => void; finish: () => void; fail: (message: string) => void } {
   let complete = false;
@@ -66,6 +67,7 @@ export function chatHistory(
       }
       Object.assign(chat, choice);
       shown.add(identity);
+      observed({ thread: input.thread, id: input.id });
     },
     finish() {
       complete = true;

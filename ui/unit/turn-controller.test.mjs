@@ -31,17 +31,19 @@ beforeEach(t => {
 // Start each window at Ready, just before the restored chat is selected.
 function open(turnKey = key, through = 0, restore = true) {
   const workspace = { online: true, chats: [] };
-  const sent = [];
+  const sent = [], observed = [], submitted = [];
+  const submission = crypto.randomUUID();
   const controller = turnController(workspace, {
+    idle: { submission: () => submission, sent: key => submitted.push(key), observed: key => observed.push(key) },
     addChat: draft => {
       const existing = workspace.chats.find(chat => chat.id === draft.id);
       if (existing) return existing;
-      const chat = { ...draft, queue: new FollowUps(), history: { record() {} }, body: { append() {} } };
+      const chat = { ...draft, button: { classList: { contains: () => false } }, queue: new FollowUps(), history: { record() {} }, body: { append() {} } };
       workspace.chats.push(chat);
       return chat;
     },
     transmit(command) { sent.push(command); return true; },
-    prompt: { focus() {} }, refresh() {}, shouldFollow: () => false, restorePrompt: () => false, retractRetryDraft() {},
+    prompt: { focus() {} }, transcript: {}, messages: { append() {} }, modelFor: () => "test", refresh() {}, shouldFollow: () => false, restorePrompt: () => false, retractRetryDraft() {},
   });
   const input = { ...turnKey, prompt: "Check", model: "test", effort: null, project: null,
     mcp: null, instructions: null, files: [], quotes: [] };
@@ -50,8 +52,23 @@ function open(turnKey = key, through = 0, restore = true) {
     restore: { input, followUp: "", queue: [], steering: null, elapsedMs: 50 },
     resume: { ...resume(through), id: turnKey.id },
   });
-  return { controller, sent, workspace };
+  return { controller, sent, workspace, observed, submitted, submission };
 }
+
+test("direct Send keeps the saved identity while socket success and Failed never prove admission", () => {
+  const { controller, workspace, sent, observed, submitted, submission } = open();
+  receive(controller, { kind: "stopped", id: key.id });
+  observed.length = 0;
+  const message = { prompt: "Next message", files: [], quotes: [], plugins: null };
+  assert.equal(controller.submit(workspace.active, message), true);
+  assert.equal(sent.at(-1).id, submission);
+  assert.deepEqual(submitted, [{ thread: key.thread, id: submission }]);
+  assert.deepEqual(observed, []);
+  const next = { thread: key.thread, id: submission };
+  receive(controller, { kind: "preview", id: submission, text: "partial" }, next);
+  receive(controller, { kind: "failed", id: submission, message: "Rejected before admission" }, next);
+  assert.deepEqual(observed, []);
+});
 
 test("a discovered active key supersedes a stale marker without releasing recovery or losing draft edits", () => {
   const { controller, workspace } = open(key, 0, false);

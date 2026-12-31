@@ -2,6 +2,7 @@
 
 mod archiving;
 mod chat_settings;
+mod idle_drafts;
 mod images;
 mod independent;
 mod interrupted;

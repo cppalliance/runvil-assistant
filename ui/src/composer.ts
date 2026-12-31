@@ -24,16 +24,18 @@ type Host = {
   sendKey: () => SendKey;
   beforeExpand: () => void;
   clearAttachmentUndo: () => void;
+  canRestoreText: (chat: Chat) => boolean;
 };
 
 export function composer(
   workspace: Workspace, prompt: HTMLTextAreaElement, controller: TurnController,
-  { actions, ensureChat, chooseModel, remember, refresh, scrollToEnd, sendKey, beforeExpand, clearAttachmentUndo }: Host,
+  { actions, ensureChat, chooseModel, remember, refresh, scrollToEnd, sendKey, beforeExpand, clearAttachmentUndo, canRestoreText }: Host,
 ): {
   sync: (available: ComposerActions) => void;
   collapseEditor: () => void;
   undoQueuedEdit: () => boolean;
   restorePrompt: (turn: Pending) => boolean;
+  restorePlainText: (chat: Chat, text: string, focus?: boolean) => boolean;
   retractRetryDraft: (turn: Pending) => void;
 } {
   const send = element("send", HTMLButtonElement);
@@ -210,6 +212,24 @@ export function composer(
     return true;
   }
 
+  function restorePlainText(chat: Chat, text: string, focus = false) {
+    if (!workspace.online || !canRestoreText(chat) || controller.all.some(turn => turn.chat === chat) || chat.text
+      || chat.selection || chat.quotes.length || chat.mcp || chat.instructions
+      || chat.queue.editing || chat.queue.messages.length || chat.queue.steering
+      || !hasMessage(text) || !fitsPrompt(text)) return false;
+    if (chat === workspace.active) {
+      clearAttachmentUndo();
+      expandedEditor.collapse();
+    }
+    chat.history.reset();
+    chat.text = text;
+    if (chat === workspace.active) {
+      prompt.value = text;
+      if (focus) prompt.focus();
+    }
+    return true;
+  }
+
   function retractRetryDraft(turn: Pending) {
     if (!turn.retryDraft) return;
     const { chat } = turn;
@@ -269,5 +289,5 @@ export function composer(
     }
   };
 
-  return { sync, collapseEditor: expandedEditor.collapse, undoQueuedEdit, restorePrompt, retractRetryDraft };
+  return { sync, collapseEditor: expandedEditor.collapse, undoQueuedEdit, restorePrompt, restorePlainText, retractRetryDraft };
 }

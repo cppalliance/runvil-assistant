@@ -224,6 +224,33 @@ title: string | null,
  * Whether the chat belongs in the pinned list when visible.
  */
 pinned: boolean, };
+export type IdleDraft = {
+/**
+ * Exact existing conversation identity; this record cannot create history.
+ */
+thread: string,
+/**
+ * Identity reserved by the client for its next explicit submission.
+ */
+submission: string,
+/**
+ * User-authored text only, excluding attachments, quotes and queue entries.
+ */
+text: string, };
+export type IdleDraftState = "unused" | "used" | "unavailable";
+export type IdleDraftRecovery = {
+/**
+ * Exact conversation identity.
+ */
+thread: string,
+/**
+ * Exact saved submission identity.
+ */
+submission: string,
+/**
+ * Receipt observation; used text stays available until input is visible.
+ */
+state: IdleDraftState, };
 export type Drafts = {
 /**
  * Unsent chats in display order.
@@ -234,6 +261,10 @@ items: Array<Draft>,
  * entries whose history has not arrived yet. Default settings may be omitted.
  */
 chatSettings: Array<ChatSettings>,
+/**
+ * Complete idle follow-up text snapshot, including entries awaiting history.
+ */
+idleDrafts: Array<IdleDraft>,
 /**
  * Index of the selected draft.
  */
@@ -644,6 +675,11 @@ active: Array<TurnKey>,
  */
 archivedThreads: Array<string>,
 /**
+ * Observations for the exact idle drafts in this frame's saved snapshot.
+ * Restore only after history and active-turn recovery have settled.
+ */
+idleDraftRecovery: Array<IdleDraftRecovery>,
+/**
  * Whether interactive approval is disabled until process restart.
  */
 approvalsDisabled: boolean,
@@ -912,3 +948,4 @@ event: TurnEvent, };
 export type Event = ServerEvent | TurnNotification;
 export const MAX_RECOVERED_CHATS = 64;
 export const MAX_COMMAND = 13631488;
+export const MAX_IDLE_DRAFTS = 64;

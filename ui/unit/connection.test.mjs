@@ -7,7 +7,7 @@ const { message: socketMessage } = await loadSource("socket-events.ts");
 const key = { thread: "chat", id: "turn" };
 const resume = { id: key.id, through: 1, approval: null, steering: null };
 const ready = {
-  active: [], archivedThreads: [],
+  active: [], archivedThreads: [], idleDraftRecovery: [],
   kind: "ready", approvalsDisabled: false, projects: [], unsaved: false,
   providers: [], plugins: [], models: {}, drafts: null,
 };
@@ -90,7 +90,7 @@ test("archive confirmations stay correlated and reconnect never repeats the muta
 
 test("Ready exposes typed cosmetic settings separately from unsent drafts", () => {
   const settings = [{ id: crypto.randomUUID(), title: "Build notes", pinned: true }];
-  const drafts = { items: [], selected: null, chatSettings: settings,
+  const drafts = { items: [], selected: null, chatSettings: settings, idleDrafts: [],
     appearance: { theme: "dark", sendKey: "enter", hidePinned: false, hideProjects: false, pinnedProjects: [] } };
   const event = { ...ready, drafts };
   assert.deepEqual(socketMessage.parse(event).drafts.chatSettings, settings);
@@ -98,6 +98,19 @@ test("Ready exposes typed cosmetic settings separately from unsent drafts", () =
     assert.equal(socketMessage.safeParse({ ...event, drafts: { ...drafts, chatSettings: invalid } }).success, false);
   }
   assert.deepEqual(socketMessage.parse({ ...event, drafts: { ...drafts, chatSettings: [] } }).drafts.items, []);
+});
+
+test("idle text recovery separates used identities from execution and preserves uncertain text", () => {
+  const draft = { thread: crypto.randomUUID(), submission: crypto.randomUUID(), text: "Keep this follow-up" };
+  const drafts = { items: [], selected: null, chatSettings: [], idleDrafts: [draft],
+    appearance: { theme: "dark", sendKey: "enter", hidePinned: false, hideProjects: false, pinnedProjects: [] } };
+  for (const state of ["unused", "used", "unavailable"]) {
+    const idleDraftRecovery = [{ thread: draft.thread, submission: draft.submission, state }];
+    const decoded = socketMessage.parse({ ...ready, drafts, idleDraftRecovery });
+    assert.deepEqual(decoded.drafts.idleDrafts, [draft]);
+    assert.deepEqual(decoded.idleDraftRecovery, idleDraftRecovery);
+  }
+  assert.equal(socketMessage.safeParse({ ...ready, drafts, idleDraftRecovery: [{ ...draft, state: "completed" }] }).success, false);
 });
 
 test("Ready, settings refreshes and replayed text cannot keep reconnecting", t => {

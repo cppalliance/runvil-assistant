@@ -57,6 +57,37 @@ test("retry restoration preserves newer plugin choices and retracts only its own
   assert.equal(cleared, 3, "Newer choices and draft text retain their own Undo");
 });
 
+test("plain recovery respects app edit blocks, active turns and newer contents without submitting", t => {
+  for (const name of ["HTMLButtonElement", "HTMLTemplateElement", "HTMLElement"]) {
+    const before = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { configurable: true, value: class {} });
+    t.after(() => { if (before) Object.defineProperty(globalThis, name, before); else delete globalThis[name]; });
+  }
+  const active = { ...chat("a", ""), hasTurns: true, queue: new FollowUps(), history: { reset() {} } };
+  const workspace = { active, online: true }, controller = { all: [] };
+  let writable = false, focused = 0, undo = 0;
+  const prompt = { value: "", focus() { focused++; } };
+  const ui = composer(workspace, prompt, controller, { canRestoreText: () => writable, clearAttachmentUndo() { undo++; } });
+  assert.equal(ui.restorePlainText(active, "Saved"), false, "Archive and deletion blocks are authoritative");
+  writable = true;
+  controller.all.push({ chat: active });
+  assert.equal(ui.restorePlainText(active, "Saved"), false);
+  controller.all.length = 0;
+  active.text = "Newer";
+  assert.equal(ui.restorePlainText(active, "Saved"), false);
+  active.text = "";
+  active.quotes = ["private quote"];
+  assert.equal(ui.restorePlainText(active, "Saved"), false);
+  active.quotes = [];
+  assert.equal(ui.restorePlainText(active, "Saved"), true);
+  assert.equal(prompt.value, "Saved");
+  assert.equal(focused, 0, "automatic restoration cannot steal focus");
+  assert.equal(undo, 1);
+  active.text = "";
+  assert.equal(ui.restorePlainText(active, "Explicit new message", true), true);
+  assert.equal(focused, 1);
+});
+
 test("draft persistence follows chat state and omits all private or already-sent input", () => {
   const first = chat("a", "One");
   const sent = { ...chat("b", "Never persist"), hasTurns: true };
@@ -65,10 +96,10 @@ test("draft persistence follows chat state and omits all private or already-sent
     instructions: { path: "private" }, quotes: ["private"] };
   const state = { chats: [first, sent, empty, selected], active: selected };
   const appearance = { pinnedProjects: ["project"], theme: "dark", sendKey: "enter", hidePinned: false, hideProjects: true };
-  const snapshot = draftSnapshot(state, appearance, []);
-  assert.deepEqual(snapshot, { items: [draft("a", "One"), draft("d", "  Keep\n")], appearance, chatSettings: [], selected: 1 });
+  const snapshot = draftSnapshot(state, appearance, [], []);
+  assert.deepEqual(snapshot, { items: [draft("a", "One"), draft("d", "  Keep\n")], appearance, chatSettings: [], idleDrafts: [], selected: 1 });
   state.active = sent;
-  assert.equal(draftSnapshot(state, appearance, []).selected, null);
+  assert.equal(draftSnapshot(state, appearance, [], []).selected, null);
 });
 
 test("every route to Send, Queue, and Stop uses the current thread and approval", () => {

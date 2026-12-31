@@ -50,6 +50,21 @@ impl Threads {
         self.entries.contains_key(thread)
     }
 
+    /// Read whether this exact conversation consumed the submission identity.
+    /// A missing conversation returns false without creating it. Presence does
+    /// not prove visible input, execution or completion; this never starts work.
+    /// The caller must keep admission serialized through its recovery decision.
+    ///
+    /// # Errors
+    /// Returns the journal's safe diagnosis for an invalid submission or an
+    /// unreadable receipt. Unknown presence must not be treated as absence.
+    pub async fn contains_submission(&self, key: &TurnKey) -> Result<bool, &'static str> {
+        match self.entries.get(&key.thread) {
+            Some(thread) => thread.journal.contains_submission(&key.id).await,
+            None => Ok(false),
+        }
+    }
+
     /// Create a disposable registry, with an in-memory Runvil journal per chat.
     #[must_use]
     pub fn memory() -> Self {

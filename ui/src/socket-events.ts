@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { restoredTurn } from "./turn-recovery";
 import type { Event, Reply } from "./protocol";
+import { MAX_IDLE_DRAFTS } from "./protocol";
 
 const project = z.object({ id: z.string(), name: z.string() });
 const update = z.object({
@@ -55,6 +56,9 @@ const schema = z.discriminatedUnion("kind", [
     kind: z.literal("ready"),
     active: z.array(turnKey).max(64),
     archivedThreads: z.array(z.uuid()),
+    idleDraftRecovery: z.array(z.object({
+      thread: z.uuid(), submission: z.uuid(), state: z.enum(["unused", "used", "unavailable"]),
+    })).max(MAX_IDLE_DRAFTS),
     projects: z.array(project),
     unsaved: z.boolean(),
     approvalsDisabled: z.boolean(),
@@ -63,6 +67,7 @@ const schema = z.discriminatedUnion("kind", [
     models: z.record(z.string(), z.string()),
     drafts: z.object({
       chatSettings: z.array(z.object({ id: z.uuid(), title: z.string().nullable(), pinned: z.boolean() })),
+      idleDrafts: z.array(z.object({ thread: z.uuid(), submission: z.uuid(), text: z.string() })).max(MAX_IDLE_DRAFTS),
       appearance: z.object({
         hidePinned: z.boolean(), hideProjects: z.boolean(), pinnedProjects: z.array(z.string()),
         theme: z.enum(["light", "dark", "system"]),

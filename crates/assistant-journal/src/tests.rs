@@ -78,6 +78,59 @@ async fn opening_missing_history_never_creates_it() {
     assert!(!path.exists());
 }
 
+#[tokio::test]
+async fn submission_presence_includes_reserved_unrecorded_and_terminal_input_without_mutation() {
+    let backend = MemoryJournal::new();
+    let runvil_journal::Admission::New(writer) = backend
+        .admit(
+            &STREAM.parse().unwrap(),
+            &"reserved".parse().unwrap(),
+            "input",
+        )
+        .unwrap()
+    else {
+        panic!("new run")
+    };
+    drop(writer);
+    let journal = Journal::from_backend(backend);
+    assert!(journal.contains_submission("reserved").await.unwrap());
+    assert!(!journal.contains_submission("absent").await.unwrap());
+    assert!(journal.turns().await.unwrap().is_empty());
+    assert_eq!(
+        journal
+            .backend
+            .unfinished(&STREAM.parse().unwrap())
+            .unwrap()
+            .len(),
+        1
+    );
+    for invalid in ["", "  ", INITIALIZATION] {
+        assert_eq!(
+            journal.contains_submission(invalid).await.err(),
+            Some("Invalid request identifier.")
+        );
+    }
+    journal.close().await.unwrap();
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("journal.sqlite");
+    let journal = Journal::open_or_create(path.clone()).await.unwrap();
+    let mut recording = journal.admit(&input("one")).await.unwrap();
+    assert!(journal.contains_submission("one").await.unwrap());
+    recording
+        .event(&TurnEvent::Stopped { id: "one".into() })
+        .await
+        .unwrap();
+    drop(recording);
+    assert!(journal.contains_submission("one").await.unwrap());
+    journal.close().await.unwrap();
+    let journal = Journal::open_existing(path).await.unwrap().unwrap();
+    assert!(journal.contains_submission("one").await.unwrap());
+    assert!(!journal.contains_submission("two").await.unwrap());
+    assert_eq!(journal.turns().await.unwrap()[0].count, 1);
+    journal.close().await.unwrap();
+}
+
 struct LostAcknowledgment(Box<runvil_journal::StreamWriter>);
 impl runvil_journal::RunWriter<runvil_journal::StreamBatch, runvil_journal::Receipt>
     for LostAcknowledgment
@@ -364,6 +417,38 @@ async fn cancelled_admit_drops_recording_before_close_proceeds() {
 }
 
 #[tokio::test]
+async fn submission_query_waits_for_cancelled_admission_without_settling_it() {
+    let (entered, notified) = tokio::sync::oneshot::channel();
+    let (release, blocked) = std::sync::mpsc::channel();
+    let journal = Journal::from_backend(BlockingAdmitJournal::new("cancelled", entered, blocked));
+    let cancelled = input("cancelled");
+    let mut admit = Box::pin(journal.admit(&cancelled));
+    tokio::select! {
+        result = &mut admit => panic!("completed before release: {:?}", result.err()),
+        result = notified => result.unwrap(),
+    }
+    drop(admit);
+    let mut query = Box::pin(journal.contains_submission("cancelled"));
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(50), &mut query)
+            .await
+            .is_err()
+    );
+    release.send(()).unwrap();
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_secs(5), query)
+            .await
+            .unwrap()
+            .unwrap()
+    );
+    let turns = journal.turns().await.unwrap();
+    assert_eq!(turns.len(), 1);
+    assert_eq!(turns[0].count, 0);
+    assert!(!turns[0].terminal, "a read cannot settle the admitted work");
+    journal.close().await.unwrap();
+}
+
+#[tokio::test]
 async fn cancelled_admit_allows_followup_admit_to_settle_turn_failed() {
     let (entered, notified) = tokio::sync::oneshot::channel();
     let (release, blocked) = std::sync::mpsc::channel();
@@ -510,6 +595,12 @@ impl StreamJournal for FailingReadJournal {
         stream: &runvil_journal::Stream,
         key: &runvil_journal::Submission,
     ) -> runvil_journal::Result<Option<runvil_journal::Status>> {
+        if self.fail_reads.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err(runvil_journal::Error::Storage {
+                run: None,
+                source: Box::new(io::Error::other("status unavailable")),
+            });
+        }
         self.inner.status(stream, key)
     }
 
@@ -567,6 +658,14 @@ async fn read_failures_report_read_storage() {
 
     // Backend read errors report READ_STORAGE across turns(), read(), and events().
     fail_reads.store(true, std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(
+        journal.contains_submission("one").await.err(),
+        Some(READ_STORAGE)
+    );
+    assert_eq!(
+        journal.contains_submission("absent").await.err(),
+        Some(READ_STORAGE)
+    );
     assert_eq!(journal.turns().await.err(), Some(READ_STORAGE));
     assert_eq!(
         journal.read(&saved[0].replay).await.err(),
@@ -575,5 +674,7 @@ async fn read_failures_report_read_storage() {
     assert_eq!(journal.events(&saved[0]).await.err(), Some(READ_STORAGE));
 
     fail_reads.store(false, std::sync::atomic::Ordering::Relaxed);
+    assert!(journal.contains_submission("one").await.unwrap());
+    assert!(!journal.contains_submission("absent").await.unwrap());
     journal.close().await.unwrap();
 }

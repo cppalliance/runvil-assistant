@@ -10,17 +10,17 @@ const input = { thread: crypto.randomUUID(), id: crypto.randomUUID(), project: n
 
 function open(existing) {
   const workspace = { chats: existing ? [existing] : [], active: existing };
-  const selected = [];
+  const selected = [], observed = [];
   const history = chatHistory(workspace, draft => {
     const chat = { ...draft, rendered: [], history: { record() {} }, queue: { untouched: true } };
     workspace.chats.push(chat);
     return chat;
-  }, chat => selected.push(chat));
-  return { workspace, selected, history };
+  }, chat => selected.push(chat), key => observed.push(key));
+  return { workspace, selected, observed, history };
 }
 
 test("cold tool history never recreates approval callbacks or queues and repeated frames are inert", () => {
-  const { workspace, selected, history } = open();
+  const { workspace, selected, observed, history } = open();
   const turn = { input, elapsedMs: 30, events: [
     { kind: "toolStarted", id: input.id, step: 1, name: "Unfamiliar" },
     { kind: "permission", id: input.id, step: 1, request: 1, action: "Publish", target: "item", details: [], automatic: false },
@@ -29,6 +29,7 @@ test("cold tool history never recreates approval callbacks or queues and repeate
   history.append(turn);
   history.append(turn); // A connection may fail before HistoryComplete.
   history.finish();
+  assert.deepEqual(observed, [{ thread: input.thread, id: input.id }], "only exact public input confirms a saved submission");
   assert.equal(history.complete, true);
   assert.equal(workspace.chats.length, 1);
   const chat = workspace.chats[0];

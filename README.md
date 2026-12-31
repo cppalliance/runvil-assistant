@@ -799,6 +799,18 @@ request’s outcome uncertain. Reconnecting never sends waiting messages.
 Only a pending turn can recover its text queue on reload. Relaunching the
 app clears the queue and never starts a model request.
 
+After a turn ends, plain follow-up text can survive a reload or restart without
+sending it. Drafts with attachments, quoted passages, queued work or selected
+MCP/project instructions are not included in this recovery. Archived chats
+keep saved text until you explicitly restore the chat. Up to 64 idle messages
+can be saved; the saving notice explains when the snapshot is too large.
+
+If a saved message may already have been sent, it stays as a separate reference.
+Choose **Copy saved message**, **Use as new message** or **Dismiss saved reference**.
+Use as new message requires an empty, idle composer and only fills it; press
+Send yourself. Newer composer text is never overwritten. While an uncertain
+reference remains, a notice explains that newer composer text is not saved.
+
 Scroll up to read an earlier message while the reply continues. The down
 arrow above the composer returns to the latest message and resumes following
 the reply. Switching chats preserves your reading position.
@@ -983,7 +995,9 @@ you cannot remove it or move pasted text into the locked draft.
 renders it, and `chat-history.ts` renders journal history without creating
 active work or approval callbacks. `draft-storage.ts` projects unsent chats and
 cosmetic chat settings into the existing workspace snapshot. `chat-settings.ts`
-retains unseen names and pins while history loads. `follow-ups.ts` owns queued edits, ordering and steering. The queue
+retains unseen names and pins while history loads. `idle-drafts.ts` reconciles
+saved follow-up text with submission receipts and exact public input, keeping
+uncertain references separate from the composer. `follow-ups.ts` owns queued edits, ordering and steering. The queue
 view renders rows and `follow-up-sync.ts` sends recoverable text to Rust.
 
 ## Check a change

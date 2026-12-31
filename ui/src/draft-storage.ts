@@ -1,16 +1,16 @@
 import { hasMessage, type Chat, type Workspace } from "./chat";
 import { element } from "./element";
 import { rememberChat, selectedChat, selectedProject } from "./turn-recovery";
-import type { Appearance, ChatSettings, Command, Drafts } from "./protocol";
+import type { Appearance, ChatSettings, Command, Drafts, IdleDraft } from "./protocol";
 import type { chatList } from "./chat-list";
 
 // Persist only unsent text and preferences. An attachment, approval, MCP
 // selection or rendered transcript must never become a draft on disk.
-export function draftSnapshot({ active, chats }: Workspace, appearance: Appearance, chatSettings: ChatSettings[]): Drafts {
+export function draftSnapshot({ active, chats }: Workspace, appearance: Appearance, chatSettings: ChatSettings[], idleDrafts: IdleDraft[]): Drafts {
   const open = chats.filter(chat => !chat.hasTurns && hasMessage(chat.text));
   const selected = active ? open.indexOf(active) : -1;
   return {
-    appearance, chatSettings,
+    appearance, chatSettings, idleDrafts,
     items: open.map(({ id, text, model, title, effort, project, pinned, plugins }) =>
       ({ id, text, model, title, effort, project, pinned, plugins })),
     selected: selected === -1 ? null : selected,
@@ -21,6 +21,7 @@ export function draftStorage(
   workspace: Workspace,
   list: Pick<ReturnType<typeof chatList>, "appearance" | "chatSettings" | "restore" | "hasProject">,
   transmit: (command: Command) => boolean, select: (chat?: Chat, project?: string | null) => void,
+  idle: { snapshot: () => IdleDraft[]; warning: () => string },
 ): {
   readonly restored: boolean;
   readonly writable: boolean;
@@ -36,10 +37,12 @@ export function draftStorage(
   let writable = false;
   let oversized = false;
   let unsaved = false;
+  let capacity = "";
 
   function draftWarning() {
     let message = "";
     if (!writable) message = "Drafts unavailable. This window will keep changes in memory.";
+    else if (capacity) message = capacity;
     else if (oversized) message = "Drafts are too large to save. Shorten or clear a draft.";
     else if (unsaved) message = "Couldn’t save drafts or chat settings. Archive changes may not survive closing. Your next edit will retry. Copy any changes before closing.";
     if (warning.textContent === message) return;
@@ -51,6 +54,7 @@ export function draftStorage(
     if (!restored) return "Connecting to saved settings. Changes apply in this window until they can be saved.";
     if (!writable) return "Storage unavailable. Settings apply in this window but cannot be saved.";
     if (!workspace.online) return "Reconnect to save settings. Your choices still apply in this window.";
+    if (capacity) return capacity;
     if (oversized) return "Drafts are too large to save settings. Shorten or clear a draft, then retry.";
     if (unsaved) return "Couldn’t save drafts or chat settings. Your choices apply in this window but are not saved. Archive changes may not survive closing. Retry saving before closing.";
     return "";
@@ -58,10 +62,11 @@ export function draftStorage(
 
   function remember() {
     if (!workspace.online || !restored || !writable) return;
-    const snapshot = draftSnapshot(workspace, list.appearance(), list.chatSettings());
+    const snapshot = draftSnapshot(workspace, list.appearance(), list.chatSettings(), idle.snapshot());
+    capacity = idle.warning();
     oversized = new TextEncoder().encode(JSON.stringify(snapshot)).length > 760 * 1024;
     draftWarning();
-    if (!oversized) transmit({ kind: "remember", drafts: snapshot });
+    if (!oversized && !capacity) transmit({ kind: "remember", drafts: snapshot });
   }
 
   function report(failed: boolean) {

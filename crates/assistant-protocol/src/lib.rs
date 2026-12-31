@@ -21,6 +21,9 @@ pub struct Hello {
 /// Completed conversations do not consume active capacity.
 pub const MAX_RECOVERED_CHATS: usize = 64;
 
+/// Maximum number of saved idle follow-up texts in one editor snapshot.
+pub const MAX_IDLE_DRAFTS: usize = 64;
+
 /// Maximum serialized size of one incoming client command frame in bytes.
 /// Prompt and quotes each allow 64 KiB, text snapshots 1 MiB before
 /// JSON escaping, plus 4 MiB of images before base64 encoding.
@@ -228,6 +231,45 @@ pub struct ChatSettings {
     pub pinned: bool,
 }
 
+/// Plain follow-up text saved while its conversation is idle. Its submission
+/// identity is allocated before Send and must never be replayed automatically.
+#[derive(Clone, Deserialize, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub struct IdleDraft {
+    /// Exact existing conversation identity; this record cannot create history.
+    pub thread: String,
+    /// Identity reserved by the client for its next explicit submission.
+    pub submission: String,
+    /// User-authored text only, excluding attachments, quotes and queue entries.
+    pub text: String,
+}
+
+/// A point-in-time receipt observation, not an execution or completion outcome.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum IdleDraftState {
+    /// No receipt existed at the recovery boundary. Never authorizes replay.
+    Unused,
+    /// The identity was consumed, possibly before any public input was recorded.
+    Used,
+    /// Storage could not establish whether the identity was consumed.
+    Unavailable,
+}
+
+/// Receipt state for an exact saved draft. Text remains in the editor snapshot.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct IdleDraftRecovery {
+    /// Exact conversation identity.
+    pub thread: String,
+    /// Exact saved submission identity.
+    pub submission: String,
+    /// Receipt observation; used text stays available until input is visible.
+    pub state: IdleDraftState,
+}
+
 /// The saved workspace summary, excluding attachment contents.
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -239,6 +281,9 @@ pub struct Drafts {
     /// entries whose history has not arrived yet. Default settings may be omitted.
     #[serde(default, rename = "chatSettings")]
     pub chat_settings: Vec<ChatSettings>,
+    /// Complete idle follow-up text snapshot, including entries awaiting history.
+    #[serde(default, rename = "idleDrafts")]
+    pub idle_drafts: Vec<IdleDraft>,
     /// Index of the selected draft.
     pub selected: Option<u32>,
     /// Persistent window preferences.
@@ -680,6 +725,10 @@ pub enum ServerEvent {
         /// Archived conversation identities, applied before rendering history.
         #[serde(rename = "archivedThreads")]
         archived_threads: Vec<String>,
+        /// Observations for the exact idle drafts in this frame's saved snapshot.
+        /// Restore only after history and active-turn recovery have settled.
+        #[serde(rename = "idleDraftRecovery")]
+        idle_draft_recovery: Vec<IdleDraftRecovery>,
         /// Whether interactive approval is disabled until process restart.
         #[serde(rename = "approvalsDisabled")]
         approvals_disabled: bool,
@@ -1001,6 +1050,9 @@ mod tests {
             PluginDetailsResult::decl(),
             Draft::decl(),
             ChatSettings::decl(),
+            IdleDraft::decl(),
+            IdleDraftState::decl(),
+            IdleDraftRecovery::decl(),
             Drafts::decl(),
             Attachment::decl(),
             Instructions::decl(),
@@ -1029,6 +1081,7 @@ mod tests {
         )
         .unwrap();
         writeln!(source, "export const MAX_COMMAND = {MAX_COMMAND};").unwrap();
+        writeln!(source, "export const MAX_IDLE_DRAFTS = {MAX_IDLE_DRAFTS};").unwrap();
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ui/src/protocol.ts");
         if std::env::var_os("UPDATE_ASSISTANT_TYPES").is_some() {
             std::fs::write(path, &source).unwrap();

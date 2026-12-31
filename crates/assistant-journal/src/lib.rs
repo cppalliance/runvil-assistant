@@ -199,6 +199,40 @@ impl Journal {
         .await
     }
 
+    /// Whether this conversation has durably reserved a submission identity.
+    /// Includes admission before its first public record, live turns and ended
+    /// turns. `true` says nothing about execution or completion. This read never
+    /// admits, resumes, or settles work.
+    ///
+    /// The read waits for this journal's already-dispatched storage operations,
+    /// including cancelled admission. `false` is only a point-in-time result;
+    /// callers must serialize any dependent recovery decision with new admission.
+    /// Never use absence as permission to replay an uncertain submission.
+    ///
+    /// # Errors
+    /// Rejects blank or reserved identities. Storage errors leave presence
+    /// unknown; defer recovery instead of treating them as absence.
+    ///
+    /// ```
+    /// # async fn example() -> Result<(), &'static str> {
+    /// let journal = assistant_journal::Journal::memory();
+    /// assert!(!journal.contains_submission("draft-1").await?);
+    /// # Ok(()) }
+    /// ```
+    pub async fn contains_submission(&self, id: &str) -> Result<bool, &'static str> {
+        if id == INITIALIZATION {
+            return Err("Invalid request identifier.");
+        }
+        let id = id.parse().map_err(|_| "Invalid request identifier.")?;
+        self.blocking(READ_STORAGE, move |journal| {
+            journal
+                .status(&STREAM.parse().map_err(|_| READ_STORAGE)?, &id)
+                .map(|status| status.is_some())
+                .map_err(|_| READ_STORAGE)
+        })
+        .await
+    }
+
     /// Read saved turn summaries without executing work or holding a Core view.
     ///
     /// # Errors

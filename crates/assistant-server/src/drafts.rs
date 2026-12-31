@@ -10,7 +10,9 @@ use serde::{Deserialize, Serialize};
 use tempfile::NamedTempFile;
 use tokio::sync::watch;
 
-use assistant_protocol::{Appearance, ChatSettings, Draft, Drafts, Project};
+use assistant_protocol::{
+    Appearance, ChatSettings, Draft, Drafts, IdleDraft, MAX_IDLE_DRAFTS, Project,
+};
 
 const LIMIT: u64 = 1024 * 1024;
 
@@ -32,6 +34,17 @@ fn valid_editor_ids(items: &[Draft], settings: &[ChatSettings]) -> bool {
         .map(|draft| draft.id.as_str())
         .chain(settings.iter().map(|chat| chat.id.as_str()))
         .all(|id| draft_id(id).is_some_and(|id| ids.insert(id)))
+}
+
+fn valid_idle_drafts(items: &[Draft], idle: &[IdleDraft]) -> bool {
+    let mut threads: std::collections::HashSet<_> =
+        items.iter().filter_map(|item| draft_id(&item.id)).collect();
+    idle.len() <= MAX_IDLE_DRAFTS
+        && idle.iter().all(|draft| {
+            draft_id(&draft.thread).is_some_and(|id| threads.insert(id))
+                && draft_id(&draft.submission).is_some()
+                && assistant_input::validate_text(&draft.text).is_ok()
+        })
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -68,6 +81,8 @@ struct State {
         skip_serializing_if = "Vec::is_empty"
     )]
     chat_settings: Vec<ChatSettings>,
+    #[serde(default, rename = "idleDrafts", skip_serializing_if = "Vec::is_empty")]
+    idle_drafts: Vec<IdleDraft>,
     selected: Option<u32>,
     appearance: Appearance,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -80,8 +95,10 @@ impl State {
     fn remove_item(&mut self, id: &str) -> bool {
         let previous = self.chat_settings.len();
         self.chat_settings.retain(|chat| chat.id != id);
+        let previous_idle = self.idle_drafts.len();
+        self.idle_drafts.retain(|draft| draft.thread != id);
         let Some(index) = self.items.iter().position(|draft| draft.id == id) else {
-            return self.chat_settings.len() != previous;
+            return self.chat_settings.len() != previous || self.idle_drafts.len() != previous_idle;
         };
         self.items.remove(index);
         self.selected = self
@@ -152,7 +169,9 @@ impl Store {
             Err(error) if error.kind() == io::ErrorKind::NotFound => State::default(),
             Err(error) => return Err(storage_error(&error)),
         };
-        if !valid_editor_ids(&drafts.items, &drafts.chat_settings) {
+        if !valid_editor_ids(&drafts.items, &drafts.chat_settings)
+            || !valid_idle_drafts(&drafts.items, &drafts.idle_drafts)
+        {
             return Err(invalid_drafts());
         }
         let mut archived = std::collections::HashSet::new();
@@ -311,6 +330,7 @@ impl Updates {
         let drafts = Drafts {
             items: state.items.clone(),
             chat_settings: state.chat_settings.clone(),
+            idle_drafts: state.idle_drafts.clone(),
             selected: state.selected,
             appearance: state.appearance.clone(),
         };
@@ -318,7 +338,9 @@ impl Updates {
     }
 
     pub(super) fn remember(&self, drafts: Drafts) {
-        if !valid_editor_ids(&drafts.items, &drafts.chat_settings) {
+        if !valid_editor_ids(&drafts.items, &drafts.chat_settings)
+            || !valid_idle_drafts(&drafts.items, &drafts.idle_drafts)
+        {
             return;
         }
         self.snapshots.send_if_modified(|state| {
@@ -326,6 +348,7 @@ impl Updates {
                 return false;
             }
             state.items = drafts.items;
+            state.idle_drafts = drafts.idle_drafts;
             state.chat_settings = drafts
                 .chat_settings
                 .into_iter()
@@ -517,6 +540,120 @@ impl Profile {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn idle_draft() -> IdleDraft {
+        IdleDraft {
+            thread: uuid::Uuid::new_v4().to_string(),
+            submission: uuid::Uuid::new_v4().to_string(),
+            text: "Keep my follow-up".into(),
+        }
+    }
+
+    #[tokio::test]
+    async fn idle_text_rejects_invalid_snapshots_atomically_and_scrubs_only_deleted_chat() {
+        let directory = tempfile::tempdir().unwrap();
+        let (updates, writer) = open_started(directory.path()).await;
+        let first = idle_draft();
+        let second = idle_draft();
+        let snapshot = Drafts {
+            idle_drafts: vec![first.clone(), second.clone()],
+            chat_settings: vec![ChatSettings {
+                id: first.thread.clone(),
+                title: Some("Title".into()),
+                pinned: true,
+            }],
+            ..Drafts::default()
+        };
+        updates.remember(snapshot.clone());
+        let expected = serde_json::to_value(updates.initial().0).unwrap();
+        let mut invalid = Vec::new();
+        let mut duplicate = snapshot.clone();
+        duplicate.idle_drafts[1].thread = first.thread.to_uppercase();
+        invalid.push(duplicate);
+        for (submission, text) in [
+            ("invalid".to_owned(), "text".to_owned()),
+            (uuid::Uuid::new_v4().to_string(), " \u{85}".into()),
+            (
+                uuid::Uuid::new_v4().to_string(),
+                "x".repeat(assistant_input::MAX_TEXT_BYTES + 1),
+            ),
+        ] {
+            let mut changed = snapshot.clone();
+            changed.idle_drafts[0].submission = submission;
+            changed.idle_drafts[0].text = text;
+            invalid.push(changed);
+        }
+        let mut too_many = snapshot.clone();
+        too_many.idle_drafts = (0..=MAX_IDLE_DRAFTS).map(|_| idle_draft()).collect();
+        invalid.push(too_many);
+        let mut overlapping = snapshot.clone();
+        overlapping.items = serde_json::from_value(
+            serde_json::json!([{"id":first.thread,"text":"Unsent","model":"test","pinned":false}]),
+        )
+        .unwrap();
+        invalid.push(overlapping);
+        for mut changed in invalid {
+            changed.chat_settings.clear();
+            updates.remember(changed);
+            assert_eq!(serde_json::to_value(updates.initial().0).unwrap(), expected);
+        }
+        updates.deleted(&first.thread);
+        updates.remember(snapshot);
+        drop(updates);
+        writer.await.unwrap().unwrap();
+        let (_, state) = Store::open(directory.path().into()).unwrap();
+        assert_eq!(state.idle_drafts.len(), 1);
+        assert_eq!(state.idle_drafts[0].thread, second.thread);
+        assert_eq!(state.idle_drafts[0].text, second.text);
+        assert!(state.chat_settings.is_empty());
+    }
+
+    #[tokio::test]
+    async fn idle_text_retries_failed_save_and_old_editor_cannot_replace_recovery_text() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("drafts.json");
+        let (mut old, writer) = open_started(directory.path()).await;
+        let mut snapshot = Drafts {
+            idle_drafts: vec![idle_draft()],
+            ..Drafts::default()
+        };
+        fs::create_dir(&path).unwrap();
+        old.remember(snapshot.clone());
+        old.failure.changed().await.unwrap();
+        assert!(*old.failure.borrow_and_update());
+        let mut current = old.clone();
+        current.claim_drafts();
+        old.remember(Drafts::default());
+        assert_eq!(current.initial().0.idle_drafts[0].text, "Keep my follow-up");
+        fs::remove_dir(&path).unwrap();
+        snapshot.idle_drafts[0].text = "Latest follow-up".into();
+        current.remember(snapshot);
+        current.failure.changed().await.unwrap();
+        assert!(!*current.failure.borrow_and_update());
+        drop(old);
+        drop(current);
+        writer.await.unwrap().unwrap();
+        let (_, state) = Store::open(directory.path().into()).unwrap();
+        assert_eq!(state.idle_drafts[0].text, "Latest follow-up");
+    }
+
+    #[test]
+    fn malformed_idle_text_is_left_intact_on_disk() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("drafts.json");
+        let mut state = State {
+            idle_drafts: vec![idle_draft()],
+            ..State::default()
+        };
+        state.idle_drafts[0].submission = "invalid".into();
+        let bytes = serde_json::to_vec(&state).unwrap();
+        fs::write(&path, &bytes).unwrap();
+        assert_eq!(
+            Store::open(directory.path().into()).err().unwrap().kind(),
+            io::ErrorKind::InvalidData
+        );
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+    }
 
     #[tokio::test]
     async fn chat_settings_keep_unseen_ids_reject_ambiguous_snapshots_and_scrub_deletions() {
@@ -852,6 +989,7 @@ mod tests {
         for text in ["early", "final"] {
             updates.remember(Drafts {
                 chat_settings: Vec::new(),
+                idle_drafts: Vec::new(),
                 selected: Some(0),
                 appearance: Appearance::default(),
                 items: vec![Draft {
@@ -900,6 +1038,7 @@ mod tests {
         let project = updates.register(root).unwrap();
         let drafts = Drafts {
             chat_settings: Vec::new(),
+            idle_drafts: Vec::new(),
             selected: Some(0),
             appearance: Appearance::default(),
             items: vec![Draft {
@@ -947,6 +1086,7 @@ mod tests {
         };
         let mut queued = Drafts {
             chat_settings: Vec::new(),
+            idle_drafts: Vec::new(),
             items: vec![row(&live), row(&old)],
             selected: Some(1),
             appearance: Appearance::default(),
@@ -1090,6 +1230,7 @@ mod tests {
         );
         updates.remember(Drafts {
             chat_settings: Vec::new(),
+            idle_drafts: Vec::new(),
             selected: Some(0),
             appearance: Appearance {
                 theme: assistant_protocol::Theme::System,

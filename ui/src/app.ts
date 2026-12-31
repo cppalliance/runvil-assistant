@@ -12,6 +12,7 @@ import { connect, type Offline } from "./connection";
 import { draftStorage } from "./draft-storage";
 import { element } from "./element";
 import { findInView } from "./find";
+import { idleDrafts } from "./idle-drafts";
 import { latestMessage } from "./latest-message";
 import { webLinks } from "./web-links";
 import { messageNavigation } from "./message-navigation";
@@ -66,15 +67,21 @@ const list = chatList(workspace, {
     dismissReferenceMenu();
   },
 });
-const drafts = draftStorage(workspace, list, transmit, select);
+const canRestoreText = (chat: Chat) => !list.deleting(chat.id) && !list.archives.archived(chat.id) && !list.archives.block(chat.id);
+const idle = idleDrafts(workspace, {
+  pending: id => controller.all.some(turn => turn.chat.id === id), writable: canRestoreText,
+  restore: (chat, text, focus) => editor.restorePlainText(chat, text, focus),
+  changed() { remember(); refresh(); },
+});
+const drafts = draftStorage(workspace, list, transmit, select, idle);
 const preferences = settings(list.preferences, drafts);
-const history = chatHistory(workspace, list.add, select);
+const history = chatHistory(workspace, list.add, select, idle.observed);
 const models = modelControls(workspace, prompt, {
   ensureChat, transmit, refresh, remember, available: () => actions().canChoose,
 });
 const files = composerFiles(workspace, prompt, transcript, find, { actions, ensureChat, transmit, refresh, remember });
 const controller = turnController(workspace, {
-  transmit, refresh, transcript, messages, prompt,
+  transmit, refresh, transcript, messages, prompt, idle,
   addChat: draft => workspace.chats.find(chat => chat.id === draft.id) ?? list.add(draft),
   shouldFollow: () => layout.atBottom() && !find.hasMatch(),
   restorePrompt: turn => editor.restorePrompt(turn),
@@ -88,7 +95,7 @@ const controller = turnController(workspace, {
   },
 });
 const editor = composer(workspace, prompt, controller, {
-  actions, ensureChat, remember, refresh, chooseModel: models.open,
+  actions, ensureChat, remember, refresh, chooseModel: models.open, canRestoreText,
   beforeExpand() { if (!find.inFile()) find.close(); },
   clearAttachmentUndo: files.clearAttachmentUndo,
   sendKey: list.preferences.sendKey,
@@ -108,6 +115,7 @@ const approvalJump = approvalShortcut(() =>
   controller.all.find(turn => turn.chat !== workspace.active && turn.view.activity.approval)?.chat, select);
 
 function refresh(): void {
+  idle.sync();
   const { online, active } = workspace;
   const pending = controller.current;
   // Start the model lookup before reporting whether the saved effort is valid.
@@ -187,6 +195,7 @@ function receive(event: Event) {
     models.configure(event);
     list.reconcile(event.projects);
     list.archives.ready(event.archivedThreads, event.active);
+    idle.ready(event.drafts, event.idleDraftRecovery);
     list.reconnect();
     files.configure(event.plugins);
     drafts.restore(event.drafts, event.unsaved);
@@ -231,6 +240,7 @@ function receive(event: Event) {
   }
   if (event.kind === "deletion" || event.kind === "projectRemoved"
     || event.kind === "projectRenamed" || event.kind === "projectPicked") {
+    if (event.kind === "deletion" && event.removed) idle.forget(event.thread);
     list.receive(event);
     return;
   }

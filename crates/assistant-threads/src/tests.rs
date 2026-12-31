@@ -48,6 +48,11 @@ async fn each_chat_retains_its_latest_replay_and_all_submitted_ids() {
     let first = key("chat", "1");
     let second = key("chat", "2");
     let other = key("other", "1");
+    assert!(!threads.contains_submission(&first).await.unwrap());
+    assert!(
+        !threads.contains("chat"),
+        "receipt reads must not create a conversation"
+    );
     assert!(threads.resume(&first, 0).is_none());
     for turn in [&first, &second, &other] {
         let mut subscription = start(&mut threads, turn.clone()).await.unwrap();
@@ -66,8 +71,26 @@ async fn each_chat_retains_its_latest_replay_and_all_submitted_ids() {
     }
     assert!(threads.resume(&first, 0).is_none());
     assert!(threads.resume(&second, 0).is_some());
+    assert!(
+        threads.contains_submission(&first).await.unwrap(),
+        "older consumed identities outlive the latest replay"
+    );
+    assert!(threads.contains_submission(&second).await.unwrap());
+    assert!(
+        !threads
+            .contains_submission(&key("chat", "missing"))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !threads
+            .contains_submission(&key("CHAT", "1"))
+            .await
+            .unwrap()
+    );
     assert!(threads.forget("chat").await);
     assert!(threads.forget("chat").await);
+    assert!(!threads.contains_submission(&first).await.unwrap());
     assert!(threads.resume(&other, 0).is_some());
     assert!(start(&mut threads, first).await.is_ok());
     let chat = Arc::downgrade(&threads.entries["chat"].conversation);
