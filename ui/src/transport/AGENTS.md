@@ -1,3 +1,3 @@
 # transport
 
-Own authenticated WebSocket framing, exhaustive Zod wire decoding (`socket-events.ts`), handshake catch-up and bounded reconnect backoff for one selected host. Leave turn state, drafts and DOM views to callers (`socket-events.ts` reuses bounded schemas from `composer/` and `turns/`). Validate every frame before dispatch, never buffer or resend commands across disconnects, and keep connections retargetable across hosts.
+Own authenticated WebSocket framing, exhaustive Zod wire decoding, handshake catch-up, bounded reconnect backoff and connection status indicators for one selected host. Leave turn lifecycles, drafts and feature views to callers. Validate every incoming frame before dispatch, reject outgoing commands immediately while offline so callers control retry, and keep connections retargetable across hosts.

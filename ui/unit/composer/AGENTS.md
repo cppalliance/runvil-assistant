@@ -1,3 +1,3 @@
-# unit/composer
+# composer
 
-Test draft editing, expanded-editor Find, attachment undo, image ordering, quote limits, prompt history, chat-instruction capture and queued/idle message recovery in memory. Leave clipboard paste, drag-drop and real file reading to `ui/test/composer/`. Verify uncertain submission receipts stay separate from active drafts and stale dialog actions never mutate another chat.
+Test prompt drafting, expanded-editor Find, attachment undo, image ordering and image-only sends, quote lists, prompt recall, per-chat instructions, plugin capture and queued or idle message recovery. Leave clipboard paste, drag-drop and real file reading to `ui/test/composer/`. Verify uncertain submission receipts stay isolated as explicit references and buffered dialog edits close cleanly when chat context changes.

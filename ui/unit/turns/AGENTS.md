@@ -1,3 +1,3 @@
-# unit/turns
+# turns
 
-Test live turn state machines, replay cursor catch-up, permission resolution, per-turn approval scope, Stop retry markers, interrupted-answer retention and activity disclosure in memory. Leave real provider fixtures and socket drops to `ui/test/turns/`. Keep area-only stubs here, move cross-area fakes to `ui/unit/` root, and verify reconnect never duplicates decisions or submissions.
+Test live turn state machines, replay cursor catch-up, permission resolution, per-turn and process approval modes, Stop retry markers, interrupted-answer retention, tool-output snapshots and activity disclosure. Leave real provider fixtures and socket drops to `ui/test/turns/`. Verify `resumed` snapshots reconcile pending state and spend a recorded Stop retry at most once at the replay boundary.

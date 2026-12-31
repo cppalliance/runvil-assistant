@@ -1,3 +1,3 @@
-# test/shell
+# shell
 
-Verify menu bar, command palette, Keyboard Shortcuts help, cross-focus Escape/Edit routing, zoom, fullscreen, taskbar attention, answer/chat copy and export actions, external links, settings and startup profile rules in WebView2. Leave area-specific shortcut gestures to `ui/test/<area>/` and whole-window smoke/concurrency gates to `ui/test/` root. Keep hidden tests free of blocking host OS dialogs.
+Verify menu bar, command palette, Keyboard Shortcuts help, cross-focus Escape and Edit routing, window and image zoom, fullscreen, taskbar attention, answer and chat copy or export, external links, settings and startup profile rules in WebView2. Leave pure state logic to `ui/unit/shell/` and real GTK Save dialogs to `ui/test/container/`. Intercept `save_text_copy` IPC after proving interception so hidden runs avoid OS modals.

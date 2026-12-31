@@ -1,3 +1,3 @@
-# unit/transcript
+# transcript
 
-Test Markdown rendering, code-reader snapshots, turn Markdown export, collapsed-activity Find restoration and window-local turn bookmarks in memory. Leave real scroll geometry and CSS highlight rendering to `ui/test/transcript/`. Bundle coupled modules together when testing shared WeakMap registries, and verify untrusted Markdown never injects active HTML or external loads.
+Test Markdown AST rendering, fenced code-reader snapshots, turn and conversation Markdown export, search excerpt matching, collapsed-activity Find restoration and window-local turn bookmarks. Leave real scroll geometry and CSS highlight rendering to `ui/test/transcript/`, and validated link actions to `ui/unit/shell/`. Verify untrusted Markdown renders raw HTML and unsafe URLs as inert literal text.

@@ -4,7 +4,7 @@ Build an interactive development environment modeled on Codex. A user works with
 
 ## Choose the work
 
-Follow the current request. During autonomous development read CONTINUITY.md and TODO.md before starting. Prioritize substantial, usable window features. Use WORKFLOWS.md and observed Codex interactions for ideas. Skip Dots, Spaces, Pets, Micro, Skydive and Sites.
+Follow the current request. During autonomous development read `CONTINUITY.md` and `TODO.md` before starting. Prioritize substantial, usable window features. Use `WORKFLOWS.md` and observed Codex interactions for ideas. Skip Dots, Spaces, Pets, Micro, Skydive and Sites.
 
 ## Consult Codex first
 
@@ -16,7 +16,7 @@ Distinguish observed behavior from inference. Judge the design against Assistant
 
 Assistant owns the user experience and application decisions. Use public Runvil facilities for reusable mechanisms. Check the version Assistant actually consumes. Keep the Runvil Engine and Harness out of the entire dependency graph. Treat other repositories as read-only.
 
-Before building substantial infrastructure, ask whether another application would need the same mechanism. If the Engine already implements it privately, request extraction. If it is generally useful and missing, request an extension. In either case leave the owner a note in GAPS.md with the blocked user action, evidence, needed guarantee and acceptance example. Stop that portion and pick independent work immediately. Never change Runvil, duplicate its internals or build a temporary substitute.
+Before building substantial infrastructure, ask whether another application would need the same mechanism. If the Engine already implements it privately, request extraction. If it is generally useful and missing, request an extension. In either case leave the owner a note in `GAPS.md` with the blocked user action, evidence, needed guarantee and acceptance example. Stop that portion and pick independent work immediately. Never change Runvil, duplicate its internals or build a temporary substitute.
 
 ## Engineering discipline
 
@@ -33,4 +33,4 @@ Start from a concrete user action. Use these rulebooks where applicable:
 
 Apply the API design rulebook in `../tools-public/rulebooks/` before design or implementation, and the relevant language and server rulebooks. Verify success, cancellation, failure and safe retry. Keep checks aligned with CI (`npm run check --prefix ui`, `npm run test:unit --prefix ui`, `cargo fmt --all --check`, `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings`, `cargo test --locked --workspace --all-features`, plus serialized `ASSISTANT_TEST_HIDDEN=1` desktop suites in `ui/test/` and real-model live turns in `ui/test/live/` when touching inference, tools or consent) and fix warnings at their source. During initial development avoid legacy compatibility layers. Keep plans and scratch logs out of Git.
 
-Keep this file stable. Change permanent instructions only on explicit request. Put each decision at the narrowest shared scope. Under `crates/`, `crates-<family>/`, `ui/src/`, `ui/unit/` and `ui/test/`, give each crate or area subdirectory an AGENTS.md with its name and one paragraph under 80 words covering responsibility, exclusions and surprising constraints. Keep shared rules and root-versus-subdirectory placement rules at the family root. Prefer durable decisions over implementation inventories.
+Keep this file stable. Change permanent instructions only on explicit request. Put each decision at the narrowest shared scope. Under `crates/`, `crates-<family>/`, `ui/src/`, `ui/unit/` and `ui/test/`, give each crate or area subdirectory an `AGENTS.md` with its name and one paragraph under 80 words covering responsibility, exclusions and surprising constraints. Keep shared rules and root-versus-subdirectory placement rules at the family root. Prefer durable decisions over implementation inventories.
