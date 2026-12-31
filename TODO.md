@@ -1,21 +1,23 @@
 # Working memory
 
-## Active: inspect reported token usage for a whole turn
+## Active: pause waiting messages without stopping current work
 
-A user inspects a completed or interrupted turn and sees reported token usage across its model calls, including calls surrounding tools. Reconnect must not double-count reports, and a later failure must retain usage already reported.
+A user pauses the queue while the current response or permission request continues. When that turn finishes, waiting messages remain unsent until explicit Resume.
 
-Acceptance: use the pinned public Runvil TokenTotals accounting mechanism; verify its cache/reasoning semantics. Record immutable cumulative snapshots once per completed response and replace snapshots on replay. Expose reported versus completed calls and unavailable metadata. Preserve the current last-response context gauge. Never infer billing or turn a missing report into zero usage. Confirm exact shared contracts and ownership before implementation.
+Acceptance: expose the existing FollowUps pause/advance gate, use distinct Pause and Resume controls, preserve newer draft and exact queue order, and never Stop/Decide/Ask as a side effect of pausing. Disable during locked queue edits/steering. Failure and reconnect remain conservative; existing restart limitations stay explicit. Verify current approval authority and no automatic dispatch until Resume.
 
 ## Parallel assignments
 
-- UI attention, worktree 1: answer links delivered. Next expose completed public tool output as an immutable Files snapshot using the existing viewer. Own activity-history and dedicated tool-output-view tests/fixture. No progress/private reconstruction, extra reads or tool reexecution.
+- UI attention, worktree 1: tool-output reader delivered. Next expose completed-answer code blocks in the same Files reader. Extract the existing snapshot button/map/type owner to avoid a Markdown/viewer cycle; update its actual callers. Own the approved snapshot/viewer/options/tabs/scroll, attachment/transcript/activity-history, snippet/Markdown/pending-turn paths and dedicated code-reader tests. No app wiring or new privileges.
 - UI composer, worktree 2: quote paths delivered. Implement individual draft excerpt removal in quotes, composer-files, new quote-actions styles and dedicated tests. Preserve remaining order, text/caret and attachments; sent/history excerpts remain read-only. App stylesheet import waits explicit handoff.
-- Agent/inference, worktree 3: idle recovery delivered. Prepare the per-turn usage contract and exact manifest, then implement after sync. Protocol/controller/renderer paths need explicit reservation; activity-history, quotes and composer-files stay UI-owned. Release app.css to UI2 after idle sync.
+- Agent/inference, worktree 3: implement Pause queue in queue-view.ts, follow-ups unit tests and a dedicated native scenario. Existing controller policy supplies dispatch gating; no Rust/wire/store changes. Token usage is blocked by public provenance loss, recorded in GAPS; no usage implementation remains.
 - Coordinator: review, integration, tracking and delivery. Serialize native windows, keep exclusive path ownership and preserve in-flight edits during fast-forward sync. Three workers remain active.
 
 ## Verified state and next action
 
-Goal and 30-minute instruction refresh remain active. Delivered feature balance: sixteen UI, six agent-loop. Integrate verified independent UI work while the next backend outcome develops. Verified pushes to existing origin/master are authorized for this run. No Actions runs were visible at the latest exact-SHA checks; local checks are not released builds.
+Goal and 30-minute instruction refresh remain active. Delivered feature balance: seventeen UI, six agent-loop. Integrate verified independent UI work while the next backend outcome develops. Verified pushes to existing origin/master are authorized for this run. No Actions runs were visible at the latest exact-SHA checks; local checks are not released builds.
+
+Tool-output viewing passes integrated full Rust/UI checks, all 200 UI units and four native scenarios. An explicit action opens exact terminal public output as a Files snapshot with Find, wrap, Copy, full view and reopen. Draft/caret and current approval authority survive reading; replay restores the same text without another model/tool request. No output name becomes a path. Existing Files behavior may refresh an approved project's tree. Desktop/narrow screenshots reviewed.
 
 Answer links pass integrated full Rust/UI checks, all 180 UI units and four native scenarios. Completed-answer HTTP/S destinations use scoped default-browser opening; Copy, failure/retry, drag selection, Find, quoting and restart preserve the draft. No eager resource loading or app navigation. Pointer-only tabindex removal preserves native selection and keyboard access; drag never opens. Desktop/narrow screenshots reviewed. Dependency graph retains Tauri versions and excludes Engine/Harness.
 
@@ -29,9 +31,9 @@ Earlier Archive, chat names/pins, image ordering, Files reading positions, Stop 
 
 ## Ranked next opportunities
 
-1. Implement reported per-turn usage with explicit incomplete reports and replay-safe snapshots.
-2. Finish individual excerpt removal and completed tool-output viewing after independent verification.
+1. Deliver manual queue pause with current work unaffected and explicit Resume.
+2. Finish individual excerpt removal and completed-answer code viewing after independent verification.
 3. Consider queue recovery only with sound consumption/steering semantics. Current queues are not durable.
-4. Keep documented public API gaps blocked: journal fork, compacted-history resume, plural MCP readiness, model image capability and project status/diff. Never duplicate Runvil internals.
+4. Keep documented public API gaps blocked: token-report provenance, journal fork, compacted-history resume, plural MCP readiness, model image capability and project status/diff. Missing token fields become zero before the public API; do not parse raw provider bodies or present those values as reported. Never duplicate Runvil internals.
 
 Keep default profiles untouched; use isolated hidden tests. Touch copied source timestamps before Cargo builds to prevent stale bundled assets. Preserve external exit codes through PowerShell finally. Prior attention evidence is native API acceptance and synthetic focus, not an OS taskbar click. Never persist grants; approval bypass resets on restart. Respect excluded product areas and read-only sibling repositories.

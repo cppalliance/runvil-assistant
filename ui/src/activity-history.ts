@@ -1,4 +1,5 @@
 import { copyButton } from "./clipboard";
+import { openFileButton } from "./file-viewer";
 import type { TurnSource } from "./conversation-copy";
 import { renderMarkdown } from "./markdown";
 import type { TurnEvent } from "./protocol";
@@ -120,6 +121,12 @@ export function activityHistory(element: HTMLElement, status: HTMLElement, sourc
     body.append(toolBlock(event.text || "No output"));
     if (event.text) body.append(copyButton(event.text, "Copy output"));
     result.append(body);
+    if (event.text) {
+      const view = openFileButton({ name: tool + " output (" + description.step.toString() + ")", text: event.text });
+      view.textContent = view.title = "View output in Files";
+      view.ariaLabel = "View output in Files";
+      result.append(view);
+    }
     item.group.append(result);
     if (event.outcome === "completed") {
       if (!batch) {
