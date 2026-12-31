@@ -740,7 +740,7 @@ async fn plugin_requests_consent_for_opaque_alias_and_keeps_arguments_unchanged(
     .unwrap();
     let questions = Arc::new(Mutex::new(Vec::new()));
     let seen = Arc::clone(&questions);
-    assert!(
+    assert_eq!(
         client
             .call_with(
                 &call,
@@ -751,7 +751,8 @@ async fn plugin_requests_consent_for_opaque_alias_and_keeps_arguments_unchanged(
                 &|_| {}
             )
             .await
-            .is_err()
+            .unwrap_err(),
+        "Permission denied for this MCP tool call."
     );
     assert_eq!(fixture.requests.lock().unwrap().len(), 2);
     {
@@ -763,4 +764,152 @@ async fn plugin_requests_consent_for_opaque_alias_and_keeps_arguments_unchanged(
     let requests = fixture.requests.lock().unwrap();
     assert_eq!(requests[2]["params"]["name"], "notes.greet");
     assert_eq!(requests[2]["params"]["arguments"], input);
+}
+
+#[tokio::test]
+async fn settings_changed_disabled_or_removed_during_review_fail_unavailable_without_calling() {
+    enum Mutation {
+        Disable,
+        Update,
+        Remove,
+    }
+
+    for mutation in [Mutation::Disable, Mutation::Update, Mutation::Remove] {
+        let fixture = Fixture::start(vec![tool("greet")]).await;
+        let client = fixture.connect("demo").await.unwrap();
+        let call = ToolCall::from_parts("id", "mcp_demo__greet", json!({"who":"Ada"})).unwrap();
+        let (asked, waiting) = tokio::sync::oneshot::channel();
+        let (approve, decision) = tokio::sync::oneshot::channel();
+        let pending = tokio::spawn(async move {
+            let channels = Mutex::new(Some((asked, decision)));
+            client
+                .call_with(
+                    &call,
+                    &move |_| {
+                        let (asked, decision) = channels.lock().unwrap().take().unwrap();
+                        asked.send(()).unwrap();
+                        Box::pin(async move { decision.await.unwrap() })
+                    },
+                    &|_| {},
+                )
+                .await
+        });
+        waiting.await.unwrap();
+
+        let before_calls = fixture
+            .requests
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|r| r["method"] == "tools/call")
+            .count();
+        let server = fixture.keys.mcp_server("demo").unwrap();
+        match mutation {
+            Mutation::Disable => {
+                server.set_enabled(false).unwrap();
+            }
+            Mutation::Update => {
+                let mut changed = fixture.settings.clone();
+                let McpTargetInput::Remote { headers, .. } = &mut changed.target else {
+                    unreachable!()
+                };
+                headers.push(McpKeyValue {
+                    key: "X-Revision".into(),
+                    value: Some("during-review".into()),
+                });
+                server.update_with(&changed, &McpEnv::empty()).unwrap();
+            }
+            Mutation::Remove => {
+                server.remove().unwrap();
+            }
+        }
+
+        approve.send(Approval::AllowOnce).unwrap();
+        assert_eq!(pending.await.unwrap().unwrap_err(), UNAVAILABLE);
+        let after_calls = fixture
+            .requests
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|r| r["method"] == "tools/call")
+            .count();
+        assert_eq!(after_calls, before_calls);
+    }
+}
+
+#[tokio::test]
+async fn concurrent_invoke_on_same_client_is_refused() {
+    let fixture = Fixture::start(vec![tool("greet")]).await;
+    let mut client = fixture.connect("demo").await.unwrap();
+    let mut builder = ToolSet::builder();
+    for tool in client.take_tools() {
+        builder.offer(tool, OfferMode::Static);
+    }
+    let catalog = builder.build().unwrap();
+    let resolve = |id, who| {
+        let call = ToolCall::from_parts(id, "mcp_demo__greet", json!({"who":who})).unwrap();
+        let Resolution::Invoke(invocation) = catalog.resolve(call).unwrap() else {
+            panic!("resolved tool")
+        };
+        invocation
+    };
+    let first_call = resolve("first", "Ada");
+    let second_call = resolve("second", "Grace");
+    let client = Arc::new(client);
+
+    let (asked, waiting) = tokio::sync::oneshot::channel();
+    let (approve, decision) = tokio::sync::oneshot::channel();
+    let in_flight = tokio::spawn({
+        let client = Arc::clone(&client);
+        async move {
+            let channels = Mutex::new(Some((asked, decision)));
+            client
+                .invoke(
+                    &first_call,
+                    &move |_| {
+                        let (asked, decision) = channels.lock().unwrap().take().unwrap();
+                        asked.send(()).unwrap();
+                        Box::pin(async move { decision.await.unwrap() })
+                    },
+                    &|_| {},
+                )
+                .await
+        }
+    });
+    waiting.await.unwrap();
+
+    let rejected = client
+        .invoke(
+            &second_call,
+            &|_| Box::pin(async { Approval::AllowOnce }),
+            &|_| {},
+        )
+        .await;
+    assert_eq!(
+        rejected.unwrap_err(),
+        "Another MCP tool call is already running in this turn."
+    );
+    assert_eq!(
+        fixture
+            .requests
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|r| r["method"] == "tools/call")
+            .count(),
+        0
+    );
+
+    approve.send(Approval::AllowOnce).unwrap();
+    assert_eq!(in_flight.await.unwrap().unwrap().text(), "Hello Ada");
+    assert_eq!(
+        fixture
+            .requests
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|r| r["method"] == "tools/call")
+            .count(),
+        1
+    );
 }

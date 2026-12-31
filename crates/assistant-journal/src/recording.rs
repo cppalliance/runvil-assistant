@@ -64,21 +64,12 @@ impl Recording {
         terminal: bool,
     ) -> Result<(), &'static str> {
         let batch = batch(&record, private, terminal)?;
-        let guard = Arc::clone(&self.gate).lock_owned().await;
         let writer = self.writer.take().ok_or(STORAGE)?;
-        let backend = Arc::clone(&self.backend);
-        let (send, receive) = tokio::sync::oneshot::channel();
-        tokio::task::spawn_blocking(move || {
-            let result = commit(backend.as_ref(), writer, &batch);
-            drop(backend);
-            // If the async caller disappeared, release its returned writer
-            // before releasing the gate that lets close remove the directory.
-            let _ = send.send(result);
-            drop(guard);
+        let (writer, result) = crate::run_gated(&self.gate, &self.backend, move |journal| {
+            commit(journal, writer, &batch)
         })
         .await
-        .map_err(|_| STORAGE)?;
-        let (writer, result) = receive.await.map_err(|_| STORAGE)?;
+        .ok_or(STORAGE)?;
         self.writer = writer;
         result.map(|_| ())
     }
@@ -113,7 +104,7 @@ pub(crate) fn commit(
 ) {
     let run = writer.id();
     match writer.commit(batch) {
-        Ok(receipt) => (Some(writer), Ok(receipt.last)),
+        Ok(receipt) => (batch.terminal.is_none().then_some(writer), Ok(receipt.last)),
         Err(Error::CommitUnknown { .. }) => {
             drop(writer);
             let writer = match journal.resume(run) {

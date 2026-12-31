@@ -34,6 +34,9 @@ use tokio::sync::Mutex;
 /// Safe storage diagnosis for a turn. A failed operation may have committed;
 /// stop dispatch and use a new request identity after inspecting recovery.
 pub const STORAGE: &str = "Could not save this conversation. No further work was started.";
+/// Safe storage diagnosis for a failed read. Reopening the chat retries
+/// without affecting saved turns.
+pub const READ_STORAGE: &str = "Could not read the saved conversation. Reopen the chat to retry.";
 const STREAM: &str = "chat";
 const INITIALIZATION: &str = "assistant.initialize";
 const PAGE_SIZE: NonZeroU32 = NonZeroU32::new(64).expect("nonzero page size");
@@ -84,6 +87,28 @@ pub struct Page {
     pub advanced: bool,
 }
 
+pub(crate) async fn run_gated<T: Send + 'static>(
+    gate: &Arc<Mutex<()>>,
+    backend: &Arc<dyn StreamJournal>,
+    work: impl FnOnce(&dyn StreamJournal) -> T + Send + 'static,
+) -> Option<T> {
+    let guard = Arc::clone(gate).lock_owned().await;
+    let backend = Arc::clone(backend);
+    let (send, receive) = tokio::sync::oneshot::channel();
+    tokio::task::spawn_blocking(move || {
+        let result = work(backend.as_ref());
+        drop(backend);
+        // If the async caller disappeared, release any returned handle before
+        // releasing the gate that lets close remove the directory or lets the
+        // next operation resume the run.
+        let _ = send.send(result);
+        drop(guard);
+    })
+    .await
+    .ok()?;
+    receive.await.ok()
+}
+
 impl Journal {
     /// Create an empty, disposable pure-Rust journal.
     #[must_use]
@@ -99,16 +124,20 @@ impl Journal {
     }
 
     /// Open or create a journal file and finish its initialization marker.
-    /// The parent directory must already exist. Existing incompatible schemas
-    /// fail without overwriting the file.
+    /// Existing journals also mark interrupted turns failed without executing
+    /// work. The parent directory must already exist. Existing incompatible
+    /// schemas fail without overwriting the file.
     ///
     /// # Errors
-    /// Returns the underlying Core or filesystem diagnosis.
+    /// Returns the underlying Core or filesystem diagnosis. Recovery may have
+    /// committed interruption records before a later error; retrying this open
+    /// is safe.
     pub async fn open_or_create(path: PathBuf) -> io::Result<Self> {
         tokio::task::spawn_blocking(move || {
             let journal =
                 Self::from_backend(SqliteJournal::open_or_create(&path).map_err(io::Error::other)?);
             recovery::initialize(journal.backend.as_ref()).map_err(io::Error::other)?;
+            recovery::settle(journal.backend.as_ref()).map_err(io::Error::other)?;
             Ok(journal)
         })
         .await
@@ -138,18 +167,12 @@ impl Journal {
 
     async fn blocking<T: Send + 'static>(
         &self,
+        error: &'static str,
         work: impl FnOnce(&dyn StreamJournal) -> Result<T, &'static str> + Send + 'static,
     ) -> Result<T, &'static str> {
-        let guard = Arc::clone(&self.gate).lock_owned().await;
-        let backend = Arc::clone(&self.backend);
-        tokio::task::spawn_blocking(move || {
-            let result = work(backend.as_ref());
-            drop(backend);
-            drop(guard);
-            result
-        })
-        .await
-        .map_err(|_| STORAGE)?
+        run_gated(&self.gate, &self.backend, work)
+            .await
+            .ok_or(error)?
     }
 
     /// Admit a fresh request and record its input before allowing execution.
@@ -170,8 +193,10 @@ impl Journal {
         input.instructions = None;
         let backend = Arc::clone(&self.backend);
         let gate = Arc::clone(&self.gate);
-        self.blocking(move |journal| recovery::admit(journal, input, backend, gate))
-            .await
+        self.blocking(STORAGE, move |journal| {
+            recovery::admit(journal, input, backend, gate)
+        })
+        .await
     }
 
     /// Read saved turn summaries without executing work or holding a Core view.
@@ -179,7 +204,10 @@ impl Journal {
     /// # Errors
     /// Returns a safe diagnosis for unreadable or inconsistent history.
     pub async fn turns(&self) -> Result<Vec<SavedTurn>, &'static str> {
-        self.blocking(recovery::saved).await
+        self.blocking(READ_STORAGE, |journal| {
+            recovery::saved(journal).map_err(|_| READ_STORAGE)
+        })
+        .await
     }
 
     /// Read at most 64 stored records for this turn. Private checkpoints never
@@ -189,29 +217,31 @@ impl Journal {
     /// Returns a safe diagnosis for missing or inconsistent history.
     pub async fn read(&self, replay: &Replay) -> Result<Page, &'static str> {
         let replay = replay.clone();
-        self.blocking(move |journal| {
+        self.blocking(READ_STORAGE, move |journal| {
             let reader = journal
-                .reader(&STREAM.parse().map_err(|_| STORAGE)?)
-                .map_err(|_| STORAGE)?;
+                .reader(&STREAM.parse().map_err(|_| READ_STORAGE)?)
+                .map_err(|_| READ_STORAGE)?;
             let page = reader
                 .read(Some(&replay.after), PAGE_SIZE)
-                .map_err(|_| STORAGE)?;
+                .map_err(|_| READ_STORAGE)?;
             let mut events = Vec::new();
+            let mut next = replay.after.clone();
             for fact in page.facts {
                 if fact.run != replay.run {
                     break;
                 }
+                next = fact.cursor;
                 if let Record::Event(event) =
-                    serde_json::from_str(&fact.value).map_err(|_| STORAGE)?
+                    serde_json::from_str(&fact.value).map_err(|_| READ_STORAGE)?
                 {
                     events.push(event);
                 }
             }
             Ok(Page {
-                advanced: replay.after != page.next,
+                advanced: replay.after != next,
                 next: Replay {
                     run: replay.run,
-                    after: page.next,
+                    after: next,
                 },
                 events,
             })
@@ -235,7 +265,7 @@ impl Journal {
             replay = page.next;
         }
         if events.len() != saved.count as usize {
-            return Err(STORAGE);
+            return Err(READ_STORAGE);
         }
         Ok(HistoricalTurn {
             input: saved.input.clone(),
@@ -246,11 +276,12 @@ impl Journal {
 
     /// Wait for dispatched storage operations, then release the journal on the
     /// blocking pool. Stop external work and drop all recordings first; this
-    /// method waits for storage only. A cancelled read or commit cannot race
-    /// successful completion.
+    /// method waits for storage only. A cancelled read, admission, or commit
+    /// cannot race successful completion.
     ///
     /// # Errors
-    /// Reports a failed blocking task. Do not remove the directory on failure.
+    /// Reports a failed blocking task or an active `Recording` handle that
+    /// still references this journal. Do not remove the directory on failure.
     pub async fn close(self) -> io::Result<()> {
         let guard = self.gate.lock_owned().await;
         tokio::task::spawn_blocking(move || {

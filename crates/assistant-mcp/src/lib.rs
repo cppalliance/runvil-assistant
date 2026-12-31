@@ -123,10 +123,13 @@ impl Client {
     }
 
     /// Execute a tool resolved against the caller's catalog, with a separate
-    /// generic decision for each plugin question.
-    /// Cancellation cannot undo a remote effect.
+    /// generic decision for each plugin question. Only one call may be in
+    /// flight per `Client` at a time; overlapping calls fail immediately
+    /// without contacting the server. Cancellation cannot undo a remote effect.
+    ///
     /// # Errors
-    /// Refuses changed settings and plugin failures.
+    /// Refuses overlapping in-flight calls, changed settings, denied
+    /// permissions, and plugin failures.
     pub async fn invoke(
         &self,
         invocation: &runvil_tools::Invocation,

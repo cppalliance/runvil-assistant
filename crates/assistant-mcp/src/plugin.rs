@@ -2,6 +2,7 @@
 //! and explicit per-turn `runvil/mcp` selection through `HostResources`.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use runvil_host::keys::{KeyStore, McpServer};
@@ -19,6 +20,7 @@ use tokio::sync::{Mutex, OnceCell};
 use crate::{Client, FAILED, UNAVAILABLE, valid_name};
 
 const CATALOG: &str = "This MCP server has no usable tools or its catalog is invalid.";
+const MCP_PACK: &str = "runvil/mcp";
 const MAX_RESULT: u64 = 64 * 1024;
 
 struct NoFiles;
@@ -52,16 +54,25 @@ fn mcp_value(server: &McpServer) -> Result<Value, &'static str> {
 }
 
 fn resources_document(value: &Value) -> Result<SecretString, &'static str> {
-    SecretString::new(json!({"runvil/mcp": value}).to_string()).map_err(|_| UNAVAILABLE)
+    SecretString::new(json!({ (MCP_PACK): value }).to_string()).map_err(|_| UNAVAILABLE)
 }
 
 fn host_resources(value: &Value) -> Result<HostResources, &'static str> {
     let mut resources = HostResources::new();
     let cloned = value.clone();
     resources
-        .provide("runvil/mcp", move || Some(cloned.clone()))
+        .provide(MCP_PACK, move || Some(cloned.clone()))
         .map_err(|_| UNAVAILABLE)?;
     Ok(resources)
+}
+
+async fn current_resources(server: McpServer) -> Result<SecretString, &'static str> {
+    tokio::task::spawn_blocking(move || {
+        let value = mcp_value(&server)?;
+        resources_document(&value)
+    })
+    .await
+    .map_err(|_| UNAVAILABLE)?
 }
 
 /// Process-wide MCP Plugin installation loaded with empty startup resources
@@ -142,7 +153,7 @@ impl ThreadPlugins {
             let pack = handle
                 .lock()
                 .await
-                .pack_with("runvil/mcp", &resources)
+                .pack_with(MCP_PACK, &resources)
                 .await
                 .map_err(|_| UNAVAILABLE)?;
             let run = Run {
@@ -189,31 +200,56 @@ impl Run {
         let _permit = self
             .dispatch
             .try_lock()
-            .map_err(|_| "The MCP server is busy or disconnected.")?;
+            .map_err(|_| "Another MCP tool call is already running in this turn.")?;
         // Approval applies only to the exact configuration used for discovery.
-        let current = tokio::task::spawn_blocking(move || {
-            let value = mcp_value(&server)?;
-            resources_document(&value)
-        })
-        .await
-        .map_err(|_| UNAVAILABLE)??;
+        let current = current_resources(server.clone()).await?;
         if current != self.resources {
             return Err(UNAVAILABLE);
         }
         let origin = ToolCallOrigin::new("chat", ToolCaller::Model);
-        let approve = |request| -> BoxFuture<'_, Approval> { review(request) };
+        let stale = AtomicBool::new(false);
+        let denied = AtomicBool::new(false);
+        let approve = |request| -> BoxFuture<'_, Approval> {
+            let server = server.clone();
+            let stale = &stale;
+            let denied = &denied;
+            let expected = &self.resources;
+            Box::pin(async move {
+                match review(request).await {
+                    Approval::Deny => {
+                        denied.store(true, Ordering::Relaxed);
+                        Approval::Deny
+                    }
+                    Approval::AllowOnce => {
+                        if current_resources(server).await.ok().as_ref() == Some(expected) {
+                            Approval::AllowOnce
+                        } else {
+                            stale.store(true, Ordering::Relaxed);
+                            Approval::Deny
+                        }
+                    }
+                }
+            })
+        };
         let context = ToolContext::new(id, &origin, &NoFiles)
             .with_approval(&approve)
             .with_output(output)
             .with_resources(current.expose_secret())
             .map_err(|_| UNAVAILABLE)?;
-        match self.pack.call(context, arguments).await {
+        let outcome = self.pack.call(context, arguments).await;
+        if stale.load(Ordering::Relaxed) {
+            return Err(UNAVAILABLE);
+        }
+        match outcome {
             Ok(value) => Ok(value),
             Err(error) if error.code == runvil_types::ErrorCode::ToolInvalidArguments => Err(
                 "The MCP server rejected the arguments. Check the tool parameters and the \
                  previous outcome before requesting a corrected call.",
             ),
-            _ => Err(FAILED),
+            Err(_) if denied.load(Ordering::Relaxed) => {
+                Err("Permission denied for this MCP tool call.")
+            }
+            Err(_) => Err(FAILED),
         }
     }
 }

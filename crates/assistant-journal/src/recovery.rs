@@ -45,15 +45,11 @@ pub(crate) fn initialize(journal: &dyn StreamJournal) -> Result<(), &'static str
     Ok(())
 }
 
-pub(crate) fn admit(
+fn latest_checkpoint(
     journal: &dyn StreamJournal,
-    input: TurnInput,
-    backend: Arc<dyn StreamJournal>,
-    gate: Arc<Mutex<()>>,
-) -> Result<Recording, &'static str> {
-    initialize(journal)?;
-    settle(journal)?;
-    let prior = saved(journal)?
+    turns: &[SavedTurn],
+) -> Result<Option<String>, &'static str> {
+    Ok(turns
         .last()
         .map(|saved| {
             journal
@@ -62,7 +58,18 @@ pub(crate) fn admit(
                 .map_err(|_| STORAGE)
         })
         .transpose()?
-        .flatten();
+        .flatten())
+}
+
+pub(crate) fn admit(
+    journal: &dyn StreamJournal,
+    input: TurnInput,
+    backend: Arc<dyn StreamJournal>,
+    gate: Arc<Mutex<()>>,
+) -> Result<Recording, &'static str> {
+    initialize(journal)?;
+    settle(journal)?;
+    let prior = latest_checkpoint(journal, &saved(journal)?)?;
     let encoded = serde_json::to_string(&input).map_err(|_| STORAGE)?;
     let writer = match journal
         .admit(
@@ -148,16 +155,7 @@ pub(crate) fn settle(journal: &dyn StreamJournal) -> Result<(), &'static str> {
         let input: TurnInput = serde_json::from_str(&head.input).map_err(|_| STORAGE)?;
         let records = saved(journal)?;
         if !records.iter().any(|saved| saved.replay.run == run) {
-            let prior = records
-                .last()
-                .map(|saved| {
-                    journal
-                        .snapshot(saved.replay.run)
-                        .map(|view| view.head().state.clone())
-                        .map_err(|_| STORAGE)
-                })
-                .transpose()?
-                .flatten();
+            let prior = latest_checkpoint(journal, &records)?;
             let (next, result) = commit(
                 journal,
                 writer,
