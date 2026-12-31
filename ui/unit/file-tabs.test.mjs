@@ -7,6 +7,8 @@ class Node {
   append(...items) { for (const item of items) { item.parent = this; this.children.push(item); } }
   remove() { this.parent.children = this.parent.children.filter(item => item !== this); }
   replaceChildren() { this.children = []; }
+  after(node) { this.menu = node; }
+  matches() { return false; }
   contains(node) { return this.children.includes(node); }
   scrollIntoView() {} focus() { document.activeElement = this; }
 }

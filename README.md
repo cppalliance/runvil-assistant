@@ -579,10 +579,16 @@ or press **Ctrl+Alt+B** to hide it and return at the same reading position.
 On narrow screens, use the shortcut to get back to the chat. Closing the
 tab or removing the attachment releases that tab and selects another if available.
 
+Right-click a tab or press **Shift+F10** while it has focus for **Close tab**,
+**Close other tabs** and **Close tabs to right**. Opening this menu keeps the
+current preview. Bulk close preserves it when possible and loads at most one
+surviving tab. Escape returns focus to the tab.
+
 Use **Ctrl+Shift+T** to reopen the most recently closed file in this chat.
 Repeat to move back through up to 25 closures. A removed attachment is
 skipped even if you add a different file with the same name.
 Reopened project tabs reread the current file and require the same project.
+After bulk close, reopening starts with the rightmost closed tab and works left.
 
 In **File viewer options**, choose **Word wrap** to fit long lines in
 the panel. Choose **Copy file contents** to copy the original text,
