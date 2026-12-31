@@ -7,6 +7,7 @@ import { projectBrowser, type ProjectWorkspace } from "./project-browser";
 import { referencePath } from "./project-reference";
 import { fileTabs } from "./file-tabs";
 import { filePaneResize } from "./file-pane-resize";
+import { fileOrigin } from "./file-origin";
 
 // A text attachment always opens the exact snapshot shown on its chip.
 // Never resolve the provider-facing path against the local machine.
@@ -55,7 +56,8 @@ export function fileViewer(
     clearSelection();
   };
   const { project } = workspace;
-  const renderFile = fileOptions(panel, source, preview, chat, clearView, workspace, () => tabs.current());
+  const origin = fileOrigin(() => tabs.current(), chat, find.close, () => { if (main.inert) collapse(); });
+  const renderFile = fileOptions(panel, source, preview, chat, clearView, workspace, () => tabs.current(), origin);
   const showFile = (file?: Snapshot, path?: string) => {
     empty.hidden = imagePanel.hidden = placeholder.hidden = true;
     imagePanel.replaceChildren();

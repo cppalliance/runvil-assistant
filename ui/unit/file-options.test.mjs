@@ -8,7 +8,7 @@ const { fileOptions } = await loadSource("file-options.ts", Object.fromEntries(
 ));
 
 function fixture(t) {
-  const state = { saves: [], copies: [], results: [], rejects: [], owner: {}, tab: undefined };
+  const state = { saves: [], copies: [], results: [], rejects: [], owner: {}, tab: undefined, origin: undefined };
   globalThis.fileOptionsFixture = state;
   t.after(() => { delete globalThis.fileOptionsFixture; });
   const node = () => ({
@@ -18,24 +18,37 @@ function fixture(t) {
     classList: { toggle() { return true; } },
   });
   const trigger = node(), notice = node(), menu = node(), copy = node(), rich = node(), wrap = node(), use = node(), save = node(), host = node();
-  const source = node(), preview = node(), panel = node();
+  const source = node(), preview = node(), panel = node(), showOrigin = node();
   menu.opened = false;
   menu.matches = () => menu.opened;
   menu.show = () => { menu.onbeforetoggle({ newState: "open" }); menu.opened = true; };
   menu.hidePopover = () => { menu.onbeforetoggle({ newState: "closed" }); menu.opened = false; };
   menu.querySelector = selector => ({ '[role="menuitem"]': copy, "#rich-preview": rich, "#file-wrap": wrap,
-    "#use-project-instructions": use, "#file-save": save })[selector];
+    "#use-project-instructions": use, "#file-save": save, "#file-show-in-chat": showOrigin })[selector];
   panel.querySelector = selector => ({ "#file-options": trigger, '[role="status"]': notice,
     "#file-menu": menu, "#file-preview-pane": host })[selector];
   const render = fileOptions(panel, source, preview, () => state.owner, () => {}, {
     canShare: () => false, share() { throw new Error("Unexpected share"); },
-  }, () => state.tab);
+  }, () => state.tab, () => state.origin);
   function show(file, kind = "snapshot") {
     state.tab = file && (kind === "snapshot" ? { kind, file } : { kind, project: "project", path: "/project/name.md" });
     render(file, kind === "project" ? "/project/name.md" : undefined);
   }
-  return { state, panel, source, preview, menu, save, copy, rich, wrap, trigger, host, show, render };
+  return { state, panel, source, preview, menu, save, copy, rich, wrap, trigger, host, show, render, showOrigin };
 }
+
+test("Show in chat participates in keyboard navigation and rejects a dismissed or replaced offer", t => {
+  const f = fixture(t), file = { name: "Answer.md", text: "Answer" }, calls = [];
+  f.show(file); f.menu.show(); assert.equal(f.showOrigin.hidden, true);
+  f.menu.hidePopover(); f.state.origin = () => { calls.push("revealed"); };
+  f.menu.show(); assert.equal(f.showOrigin.hidden, false);
+  assert.deepEqual(f.menu.actions.slice(0, 3), [f.copy, f.save, f.showOrigin]);
+  const old = f.showOrigin.onclick;
+  f.menu.hidePopover(); f.menu.show(); old(); assert.deepEqual(calls, []);
+  f.showOrigin.onclick(); assert.deepEqual(calls, ["revealed"]); assert.equal(f.menu.opened, false);
+  f.menu.show(); const previous = f.showOrigin.onclick;
+  f.show({ ...file }); f.menu.show(); previous(); assert.deepEqual(calls, ["revealed"]);
+});
 
 test("Save captures exact snapshot text independently of rendering, Find markup or display-name syntax", async t => {
   const f = fixture(t), file = { name: "../../display.md", text: "# Original\r\nα🙂\n" };

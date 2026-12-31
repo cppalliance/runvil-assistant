@@ -1,19 +1,21 @@
 # Working memory
 
-## Active: return from a Files snapshot to its exact chat source
+## Active: choose a later matching turn in chat search
 
-Choose Show in chat from File viewer options. Reveal the exact originating sent attachment, answer, code block or tool output, opening necessary folds and closing Find. Preserve the draft, file tab and preview offsets. Narrow/full Files hides to reveal chat. Omit the action for projects, unsent attachments and missing sources. Integrate the verified implementation and fresh-reader-tested guide, then run combined checks.
+Search a phrase repeated in several turns, choose the intended turn by its number and excerpt, then return to the previous draft. Keep one result per loaded matching turn, exact row identity and no implicit sends. Preserve query and project filter when a stale choice refreshes; a target lost during close safely does nothing. Implement the approved contract, verify neighboring picker behavior and test actual native selection and recovery.
 
 ## Parallel assignments
 
-- UI, worktree 1: seven Show in chat paths are verified and frozen. Source identity, stale menus, folds and wide/narrow/full layouts passed native checks. README follows Cancel delivery. A clean reader has checked the next matching-turn search interface.
-- UI, worktree 2: Cancel edit is delivered. Repeated matching-turn search has a concrete eight-path proposal and clean-reader results: one result per loaded matching turn, exact row identity, preserved query/filter on stale refresh, safe no-op if the target disappears during close. No search implementation yet.
+- UI, worktree 1: Show in chat is delivered. Prepare the next independent UI action from actual workflows and Codex evidence; no speculative implementation. Its finished worker slot supplied the clean search reader.
+- UI, worktree 2: implement the approved seven search source/test paths; README deferred. Clean reader understood stale selection and Return boundaries but put a visible turn number into search-only metadata. Clarify Entry.detail versus visible caption, and place number/excerpt in caption. Preserve all existing generic picker callers and archive restoration ownership.
 - Agent/inference, worktree 3: implement typed incomplete-answer explanations. Domain completion owns finality; one mapping adds a nullable recognized reason to the existing durable answer event. Older omitted reasons remain generic, unknown provider strings never escape, and continuation stays explicit. Approved source/test manifest excludes README until released. Fresh reader identified that filtered replies also need explicit follow-up-inclusion guidance.
 - Coordinator owns tracking, review, integration, verification and Git. Maintain three active workers, serialize native Windows runs, preserve in-flight work during fast-forward sync, and rotate finished slots into genuinely fresh readers when required.
 
 ## Verified state and next action
 
-Goal and instruction reminder remain active. Delivered balance: twenty-nine UI, ten agent-loop. Verified pushes to origin/master are authorized. Exact-commit Actions checks have returned no runs; local checks do not establish a released build. The requested top-level AGENTS edit is already committed and pushed.
+Goal and instruction reminder remain active. Delivered balance: thirty UI, ten agent-loop. Verified pushes to origin/master are authorized. Exact-commit Actions checks have returned no runs; local checks do not establish a released build. The requested top-level AGENTS edit is already committed and pushed.
+
+Show in chat reveals the exact sent snapshot origin, closes Find, opens only necessary folds and leaves them open. Current tab, snapshot, owner and chat identities are checked again on selection and deferred scrolling. It preserves the draft, tab and preview offsets; narrow/full Files hides to reveal chat. Project previews and unsent attachments omit the action. Full integrated Rust/UI and native source/options/Find/smoke checks pass; wide/full/narrow screenshots and the fresh-reader-tested guide were reviewed.
 
 Cancel edit restores the previous rich draft through the existing FollowUps owner, retaining files, passages, Plugins and caret. Original queue rows return beside surviving neighbors unless this window received exact steering-consumption confirmation. Idle queues remain paused. Offline cancellation cannot know unobserved actions in another window; reconnect and review saved-message notices before Resume. Full integrated Rust/UI and native Cancel/edit/menu/smoke checks pass. Normal/narrow screenshots and revised clean-reader guide passed. Ctrl+Z retains its original text-undo semantics; held Enter cannot submit the restored draft.
 
@@ -29,8 +31,8 @@ Latest VibeLight checkpoint covered all crates and architecture. Generated repor
 
 ## Ranked next opportunities
 
-1. Deliver Show in chat after guide integration and combined verification.
-2. Implement incomplete-answer reasons and matching-turn search within their approved boundaries.
+1. Implement matching-turn search and incomplete-answer reasons within their approved boundaries.
+2. Evaluate the next independent UI workflow against actual callers and public Runvil capabilities.
 3. Keep generic API gaps blocked: token provenance, journal fork, compacted-history resume, plural MCP readiness, model image capability and project status/diff. Do not parse private provider bodies, duplicate Runvil internals or change sibling repositories.
 
 Use hidden isolated tests and restore environment values/exit codes. Touch copied source timestamps before Cargo builds. No merge commits or new branches. Other repositories are read-only; exclude Engine/Harness from the entire dependency graph and respect excluded product areas.

@@ -15,7 +15,7 @@ export type FileSharing = {
 
 export function fileOptions(
   panel: HTMLElement, source: HTMLElement, preview: HTMLElement, chat: () => { richPreview?: boolean } | undefined, clearView: () => void,
-  workspace: FileSharing, currentTab: () => FileTab | undefined,
+  workspace: FileSharing, currentTab: () => FileTab | undefined, origin: () => (() => void) | undefined,
 ): (file?: Snapshot, path?: string) => void {
   const trigger = panel.querySelector<HTMLButtonElement>("#file-options");
   const notice = panel.querySelector<HTMLElement>('[role="status"]');
@@ -25,8 +25,9 @@ export function fileOptions(
   const wrap = menu?.querySelector<HTMLButtonElement>("#file-wrap");
   const use = menu?.querySelector<HTMLButtonElement>("#use-project-instructions");
   const save = menu?.querySelector<HTMLButtonElement>("#file-save");
+  const show = menu?.querySelector<HTMLButtonElement>("#file-show-in-chat");
   const saveHost = panel.querySelector<HTMLElement>("#file-preview-pane");
-  if (!trigger || !notice || !menu || !wrap || !copy || !rich || !use || !save || !saveHost) throw new Error("Missing file viewer options");
+  if (!trigger || !notice || !menu || !wrap || !copy || !rich || !use || !save || !show || !saveHost) throw new Error("Missing file viewer options");
   const clipboard = copyNotice(notice);
   const saving = textSaveNotice(saveHost);
   const scroll = fileScroll(source, preview, currentTab);
@@ -74,6 +75,13 @@ export function fileOptions(
     const tab = currentTab();
     save.hidden = !view || view.owner !== chat() || tab?.kind !== "snapshot" || tab.file !== view.file;
     const offer = offered = {};
+    const reveal = origin();
+    show.hidden = !reveal;
+    show.onclick = () => {
+      if (show.hidden || panel.hidden || !menu.matches(":popover-open") || offered !== offer || !reveal) return;
+      dismiss();
+      reveal();
+    };
     save.onclick = () => {
       const tab = currentTab();
       if (save.hidden || panel.hidden || !menu.matches(":popover-open") || offered !== offer || !view
@@ -87,7 +95,7 @@ export function fileOptions(
       });
     };
   };
-  save.onkeydown = event => {
+  show.onkeydown = save.onkeydown = event => {
     if ((event.key === "Enter" || event.key === " ") && (event.isComposing || event.repeat)) event.preventDefault();
   };
   use.onclick = () => {
@@ -95,7 +103,7 @@ export function fileOptions(
     dismiss();
     workspace.share(instructions);
   };
-  menuNavigation(menu, [copy, save, rich, wrap, use]);
+  menuNavigation(menu, [copy, save, show, rich, wrap, use]);
   return scroll.render((file?: Snapshot, path?: string) => {
     const tab = currentTab();
     const next = file && tab?.kind === "snapshot" && tab.file === file

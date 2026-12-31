@@ -671,6 +671,14 @@ the panel. Choose **Copy file contents** to copy the original text,
 including its original line breaks. If copying fails, the file stays
 open so you can try again.
 
+For text opened from a sent message, answer, code block or tool output,
+choose Show in chat from File viewer options to return to the place that
+opened it. The action closes Find, opens any folded sections needed to
+reveal that place, and leaves those sections open. Your draft stays
+unchanged and the file tab stays open. In a narrow window or Files full
+view, Files hides so you can see the chat; choose Files again to return to
+the preview. Project previews and unsent attachments do not offer Show in chat.
+
 In Files, open a text attachment, an answer’s code block, or a completed
 tool output, then choose **Save a copy…** from the options menu. Pick a
 destination in the native dialog to save the exact original text, including
