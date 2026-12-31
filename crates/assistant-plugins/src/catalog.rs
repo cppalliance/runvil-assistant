@@ -73,7 +73,7 @@ impl std::error::Error for PluginDetailsError {}
 /// catalog/worker failure or four-second deadline, and `TooLarge` for metadata
 /// exceeding the complete 256 KiB serialized UTF-8 budget. Retrying is read-only.
 pub async fn inspect_plugin(name: String) -> Result<PluginDetails, PluginDetailsError> {
-    crate::project::local(move || {
+    assistant_project::local(move || {
         Ok(inspect(
             &[crate::plugins::plugin_set(), assistant_mcp::plugin_set()],
             &name,

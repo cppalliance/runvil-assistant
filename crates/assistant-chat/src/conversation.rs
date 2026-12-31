@@ -1,6 +1,7 @@
 //! Keep returned answers, including partial text. Dropping an unfinished request discards its prompt.
 
 use assistant_inference::{ModelSession, ModelSettings};
+use assistant_input::Question;
 use assistant_plugins::{ThreadPlugins, Tools};
 use runvil_context::{
     Conversation as ContextConversation, InferenceResponse, Projection, Record, SharedItem,
@@ -11,7 +12,7 @@ use runvil_types::{BlockContent, InferenceStopReason, MessageRole, ModelId};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, oneshot};
 
-use crate::{Activity, Question, Steering, inference::Inference, turn};
+use crate::{Activity, Steering, inference::Inference, turn};
 
 /// History and reusable plugin handles for one chat in the current desktop session.
 /// Each question supplies its own files and optional project. Temporary files
@@ -345,7 +346,7 @@ pub(super) async fn render_tools(tools: Tools) -> Tools {
 
 #[cfg(test)]
 mod tests {
-    use assistant_plugins::Snapshot;
+    use assistant_input::Snapshot;
     use runvil_context::TokenBudget;
     use runvil_types::{
         InferenceMetrics, InferenceStopReason, MessageRole, TokenUsage, ToolCall, ToolExecutor,
@@ -808,7 +809,7 @@ mod tests {
         ];
         let mut chat = with_history(previous.clone());
         let input = Question::new("b".repeat(4100))
-            .with_project(assistant_plugins::Project::new(
+            .with_project(assistant_project::Project::new(
                 std::env::temp_dir().canonicalize().unwrap(),
             ))
             .with_project_instructions("/project/AGENTS.md".into(), "c".repeat(4000))
@@ -854,7 +855,7 @@ mod tests {
         ]);
         let input = Question::new("Check".into())
             .with_project_instructions("/project/AGENTS.md".into(), "Use tabs.\r\n".into())
-            .with_project(assistant_plugins::Project::new(
+            .with_project(assistant_project::Project::new(
                 std::env::temp_dir().canonicalize().unwrap(),
             ))
             .prepare()

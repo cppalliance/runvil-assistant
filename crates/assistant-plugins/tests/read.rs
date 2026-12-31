@@ -1,6 +1,8 @@
 //! Read results as seen by activity and the model.
 
-use assistant_plugins::{Project, Snapshot, ThreadPlugins};
+use assistant_input::Snapshot;
+use assistant_plugins::ThreadPlugins;
+use assistant_project::Project;
 use runvil_types::{ToolCall, ToolReply};
 use serde_json::json;
 

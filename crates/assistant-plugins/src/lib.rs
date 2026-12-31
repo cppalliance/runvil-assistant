@@ -1,4 +1,6 @@
 //! Plugin integration and turn-scoped files; plugins own permission policy.
+use assistant_input::Snapshot;
+use assistant_project::{Project, visible_child};
 use runvil_host::plugin::{Approval, PermissionRequest, RenderContext, ToolContext, ToolFiles};
 use runvil_host::vfs::{Access, MemoryBackend, Origin, VfsError, VfsOp, VfsOutcome, VfsRef};
 use runvil_tools::{OfferMode, Resolution, ToolSet};
@@ -7,31 +9,23 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{oneshot, watch};
 mod catalog;
-mod listing;
 mod mentions;
 mod output;
 mod plugins;
-mod preview;
-mod project;
 pub use assistant_mcp::servers as mcp_servers;
 pub use catalog::{
     PluginDetails, PluginDetailsError, PluginPackSummary, PluginToolSummary, inspect_plugin,
 };
-pub use listing::FolderEntry;
+pub use mentions::mention_files;
 pub use output::Execution;
 pub use plugins::{ThreadPlugins, installed_plugins};
-pub use preview::Preview;
-pub use project::Project;
-fn visible(value: &str) -> bool {
-    !value.chars().any(|c| c.is_control() || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
-}
 struct Files(Access);
 impl ToolFiles for Files {
     fn request(&self, op: VfsOp) -> BoxFuture<'_, Result<VfsOutcome, VfsError>> {
         Box::pin(async move {
             let mut result = self.0.perform(&op);
             if let (VfsOp::List { path }, Ok(VfsOutcome::Entries(entries))) = (&op, &mut result) {
-                entries.retain(|entry| listing::visible_child(path, entry));
+                entries.retain(|entry| visible_child(path, entry));
             }
             result
         })
@@ -92,55 +86,6 @@ async fn bounded<T>(
         }
     }
 }
-/// A turn's initial files, in selection order. The contents have no link
-/// to the originals on disk.
-#[derive(Default)]
-pub struct Snapshot {
-    files: Vec<(String, String)>,
-}
-
-impl Snapshot {
-    /// Accept a group of named UTF-8 files as a single operation.
-    ///
-    /// # Errors
-    /// Rejects invalid or ambiguous names, binary data and selections
-    /// larger than eight files or 1 MiB combined.
-    pub fn new(files: Vec<(String, String)>) -> Result<Self, &'static str> {
-        if files.len() > 8 {
-            return Err("Choose up to 8 files.");
-        }
-        let mut names = std::collections::HashSet::new();
-        let mut remaining: usize = 1024 * 1024;
-        for (name, contents) in &files {
-            if name.trim().is_empty()
-                || matches!(name.as_str(), "." | "..")
-                || name.len() > 1024
-                || name.contains(['/', '\\', ':'])
-                || !visible(name)
-            {
-                return Err("Choose a file with a valid name.");
-            }
-            if !names.insert(name.to_lowercase()) {
-                return Err("Choose files with different names.");
-            }
-            if contents.contains('\0') {
-                return Err("Choose readable UTF-8 text files.");
-            }
-            remaining = remaining
-                .checked_sub(contents.len())
-                .ok_or("Choose text files totaling 1 MB or less.")?;
-        }
-        Ok(Self { files })
-    }
-
-    /// Iterate over the original names and text, before any plugin edits.
-    pub fn files(&self) -> impl Iterator<Item = (&str, &str)> {
-        self.files
-            .iter()
-            .map(|(name, contents)| (name.as_str(), contents.as_str()))
-    }
-}
-
 /// One turn's rendered tool catalog and fresh temporary files.
 pub struct Tools {
     catalog: ToolSet,
@@ -294,10 +239,7 @@ impl Tools {
             let resources = handler.resources;
             let id = invocation.binding.id().clone();
             let vfs = self.vfs.clone();
-            let project = self
-                .project
-                .as_ref()
-                .map(|project| project.grant(project::Scope::Search("/project".into())));
+            let project = self.project.clone();
             let calls = Arc::clone(&self.run.calls);
             let arguments = serde_json::Value::Object(call.arguments.clone());
             let (mut result, response) = oneshot::channel();
@@ -307,8 +249,8 @@ impl Tools {
                     let _permit = permit;
                     tokio::runtime::Handle::current().block_on(async move {
                         let invoke = async {
-                            let workspace = if let Some(grant) = project {
-                                grant.with_temporary(vfs)?
+                            let workspace = if let Some(project) = project {
+                                project.open_with_temporary(vfs)?
                             } else {
                                 vfs
                             };
@@ -356,27 +298,6 @@ impl Tools {
 #[cfg(test)]
 mod timeout_tests {
     use super::*;
-    #[test]
-    fn attachment_snapshot_rejects_ambiguous_names_and_combined_oversize() {
-        for name in ["", " ", ".", "..", "a/b", "a\\b", "a:b", "hidden\u{202e}"] {
-            assert!(Snapshot::new(vec![(name.into(), "text".into())]).is_err());
-        }
-        assert!(
-            Snapshot::new(vec![
-                ("Note".into(), "one".into()),
-                ("note".into(), "two".into())
-            ])
-            .is_err()
-        );
-        assert!(
-            Snapshot::new(vec![
-                ("a".into(), "x".repeat(600_000)),
-                ("b".into(), "x".repeat(600_000))
-            ])
-            .is_err()
-        );
-        assert!(Snapshot::new(vec![("readable".into(), "nul\0".into())]).is_err());
-    }
     #[tokio::test(start_paused = true)]
     async fn review_callback_closure_preserves_the_result_and_remaining_deadline() {
         let (state, waiting) = watch::channel(0);

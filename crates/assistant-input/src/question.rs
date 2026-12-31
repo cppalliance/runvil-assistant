@@ -2,10 +2,12 @@
 
 use std::collections::HashSet;
 
-use assistant_plugins::Snapshot;
+use assistant_project::{Project, image_mime};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use runvil_context::SharedItem;
 use runvil_types::{BlockContent, ImageSource, MessageBlock, MessageRole};
+
+use crate::Snapshot;
 
 const IMAGE_LIMIT: usize = 4 * 1024 * 1024;
 const INVALID_IMAGE: &str = "Choose a readable PNG or JPEG image.";
@@ -15,9 +17,9 @@ const LARGE_IMAGE: &str = "Choose images totaling 4 MB or less.";
 // only inline data, and check the file signature before calling Runvil.
 fn image_size(url: &str, remaining: usize) -> Result<usize, &'static str> {
     let (header, data) = url.split_once(',').ok_or(INVALID_IMAGE)?;
-    let signature: &[u8] = match header {
-        "data:image/png;base64" => b"\x89PNG\r\n\x1a\n",
-        "data:image/jpeg;base64" => b"\xff\xd8\xff",
+    let (expected_mime, signature_len) = match header {
+        "data:image/png;base64" => ("image/png", 8),
+        "data:image/jpeg;base64" => ("image/jpeg", 3),
         _ => return Err(INVALID_IMAGE),
     };
     if data.len() > remaining.div_ceil(3) * 4 {
@@ -27,7 +29,7 @@ fn image_size(url: &str, remaining: usize) -> Result<usize, &'static str> {
     if bytes.len() > remaining {
         return Err(LARGE_IMAGE);
     }
-    if !bytes.starts_with(signature) || bytes.len() == signature.len() {
+    if image_mime(&bytes) != Some(expected_mime) || bytes.len() == signature_len {
         return Err(INVALID_IMAGE);
     }
     Ok(bytes.len())
@@ -38,7 +40,7 @@ fn image_size(url: &str, remaining: usize) -> Result<usize, &'static str> {
 pub struct Question {
     text: String,
     quotes: Vec<String>,
-    project: Option<assistant_plugins::Project>,
+    project: Option<Project>,
     instructions: Option<(String, String)>,
     mcp_server: Option<String>,
     plugins: Option<Vec<String>>,
@@ -47,12 +49,19 @@ pub struct Question {
     images: Vec<String>,
 }
 
-pub(super) struct Prepared {
+/// Validated turn input ready to append to a conversation and tool workspace.
+pub struct Prepared {
+    /// User message block sequence, including inline text, quotes, and images.
     pub message: SharedItem,
+    /// Optional reviewed project instruction snapshot for this turn only.
     pub instructions: Option<SharedItem>,
+    /// Detached text file snapshots to copy into the turn workspace.
     pub snapshot: Snapshot,
-    pub project: Option<assistant_plugins::Project>,
+    /// Optional read-only project root scoped to this turn.
+    pub project: Option<Project>,
+    /// Optional MCP server selected for discovery on this turn.
     pub mcp_server: Option<String>,
+    /// Optional explicit plugin selection (`None` selects all installed plugins).
     pub plugins: Option<Vec<String>>,
 }
 
@@ -75,7 +84,7 @@ impl Question {
 
     /// Scope requests for project files to the folder selected in the desktop.
     #[must_use]
-    pub fn with_project(mut self, project: assistant_plugins::Project) -> Self {
+    pub fn with_project(mut self, project: Project) -> Self {
         self.project = Some(project);
         self
     }
@@ -139,7 +148,12 @@ impl Question {
         self
     }
 
-    pub(super) fn prepare(self) -> Result<Prepared, &'static str> {
+    /// Validate and convert pending input into a model message and turn workspace snapshot.
+    ///
+    /// # Errors
+    /// Rejects empty or oversized messages, invalid paths, unsupported images, and
+    /// conflicting or oversized file attachments.
+    pub fn prepare(self) -> Result<Prepared, &'static str> {
         if self.text.trim().is_empty() {
             return Err("Enter a message first.");
         }
@@ -219,7 +233,7 @@ mod tests {
 
     #[test]
     fn instructions_require_a_project_root_file_and_a_bounded_text_snapshot() {
-        let project = || assistant_plugins::Project::new("unused".into());
+        let project = || Project::new("unused".into());
         let input = || Question::new("Check".into()).with_project(project());
         let path = "/project/AGENTS.md";
         assert!(input().prepare().unwrap().instructions.is_none());

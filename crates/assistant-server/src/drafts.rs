@@ -224,14 +224,14 @@ impl Updates {
         available
     }
 
-    pub(super) fn project(&self, id: &str) -> Option<assistant_plugins::Project> {
+    pub(super) fn project(&self, id: &str) -> Option<assistant_project::Project> {
         let state = self.snapshots.borrow();
         let folder = state
             .as_ref()?
             .projects
             .iter()
             .find(|folder| folder.id == id)?;
-        Some(assistant_plugins::Project::new(folder.path.clone()))
+        Some(assistant_project::Project::new(folder.path.clone()))
     }
 
     pub(super) fn initial(&self) -> (Option<Drafts>, Vec<Project>) {
@@ -297,7 +297,7 @@ impl Updates {
     /// An unavailable store or a rejected name leaves the old label intact.
     pub(super) fn rename_project(&self, id: &str, name: &str) -> Option<Project> {
         let name = name.trim();
-        if name.len() > 1024 || !assistant_plugins::Project::supports_label(name) {
+        if name.len() > 1024 || !assistant_project::Project::supports_label(name) {
             return None;
         }
         let mut result = None;
@@ -336,7 +336,7 @@ impl Updates {
             let Some(base) = path.file_name().and_then(|s| s.to_str()) else {
                 return false;
             };
-            if !assistant_plugins::Project::supports_label(base) {
+            if !assistant_project::Project::supports_label(base) {
                 return false;
             }
             let mut name = base.to_owned();

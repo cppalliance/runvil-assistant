@@ -7,7 +7,9 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+assistant-input.workspace = true
 assistant-mcp.workspace = true
+assistant-project.workspace = true
 runvil-host.workspace = true
 plugin-web.workspace = true
 plugin-std.workspace = true

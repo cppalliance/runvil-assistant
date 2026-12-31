@@ -1,4 +1,5 @@
-use assistant_plugins::{Snapshot, ThreadPlugins};
+use assistant_input::Snapshot;
+use assistant_plugins::ThreadPlugins;
 use runvil_context::{InferenceResponse, SharedItem, estimate_tokens, validate_history};
 use runvil_types::{
     BlockContent, InferenceMetrics, MessageBlock, MessageRole, TokenUsage, ToolExecutor, ToolOffer,

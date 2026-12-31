@@ -27,7 +27,7 @@ impl Project {
     /// # async fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let root = tempfile::tempdir()?;
     /// # std::fs::create_dir(root.path().join("src"))?;
-    /// # let project = assistant_plugins::Project::new(root.path().canonicalize()?);
+    /// # let project = assistant_project::Project::new(root.path().canonicalize()?);
     /// let entries = project.list_folder("/project").await?;
     /// let src = entries.iter().find(|entry| entry.name == "src").unwrap();
     /// assert!(src.directory);
@@ -40,6 +40,14 @@ impl Project {
     /// folders with more than 1,000 entries, including hidden entries.
     pub async fn list_folder(&self, path: &str) -> Result<Vec<FolderEntry>, &'static str> {
         self.with_listing(path, children).await
+    }
+
+    /// Read raw directory entries for `path` through a listing-only grant.
+    ///
+    /// # Errors
+    /// Returns an error for invalid or unavailable folders or timeouts.
+    pub async fn list_entries(&self, path: &str) -> Result<Vec<Entry>, &'static str> {
+        self.with_listing(path, |_, entries| Ok(entries)).await
     }
 
     pub(super) async fn with_listing<T: Send + 'static>(
@@ -63,7 +71,9 @@ impl Project {
     }
 }
 
-pub(super) fn visible_child(path: &str, entry: &Entry) -> bool {
+/// Whether a directory entry may be shown or traversed under `path`.
+#[must_use]
+pub fn visible_child(path: &str, entry: &Entry) -> bool {
     matches!(entry.stat.file_type, FileType::File | FileType::Directory)
         && !entry.name.contains('/')
         && project::document(&format!("{path}/{}", entry.name))

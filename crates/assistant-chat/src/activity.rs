@@ -273,7 +273,8 @@ mod tests {
     use super::*;
     #[tokio::test]
     async fn an_unbound_call_is_recorded_and_returns_the_catalog_refusal_without_review() {
-        use assistant_plugins::{Snapshot, ThreadPlugins};
+        use assistant_input::Snapshot;
+        use assistant_plugins::ThreadPlugins;
         let tools = ThreadPlugins::default()
             .turn(&Snapshot::default(), None, Some(&[]))
             .await
@@ -334,7 +335,8 @@ mod tests {
     }
     #[tokio::test]
     async fn denied_optional_permission_does_not_discard_successful_plugin_output() {
-        use assistant_plugins::{Snapshot, ThreadPlugins};
+        use assistant_input::Snapshot;
+        use assistant_plugins::ThreadPlugins;
         let tools = ThreadPlugins::default()
             .turn(
                 &Snapshot::new(vec![("note".into(), "private result".into())]).unwrap(),
@@ -399,7 +401,8 @@ mod tests {
 
     #[tokio::test]
     async fn invocation_waits_for_durable_intent_and_stops_if_it_cannot_be_saved() {
-        use assistant_plugins::{Snapshot, ThreadPlugins};
+        use assistant_input::Snapshot;
+        use assistant_plugins::ThreadPlugins;
         let tools = ThreadPlugins::default()
             .turn(&Snapshot::new(Vec::new()).unwrap(), None, None)
             .await

@@ -51,13 +51,13 @@ fn folder_event(id: String, result: Result<Vec<ProjectEntry>, &'static str>) -> 
     }
 }
 
-fn preview_event(id: String, result: Result<assistant_plugins::Preview, &'static str>) -> Event {
+fn preview_event(id: String, result: Result<assistant_project::Preview, &'static str>) -> Event {
     Event::FilePreview {
         id,
         error: result.as_ref().err().map(ToString::to_string),
         content: result.ok().map(|preview| match preview {
-            assistant_plugins::Preview::Text(text) => PreviewContent::Text { text },
-            assistant_plugins::Preview::Image { mime, bytes } => PreviewContent::Image {
+            assistant_project::Preview::Text(text) => PreviewContent::Text { text },
+            assistant_project::Preview::Image { mime, bytes } => PreviewContent::Image {
                 data: format!("data:{mime};base64,{}", STANDARD.encode(bytes)),
             },
         }),
@@ -135,7 +135,7 @@ impl Inbox {
     }
 
     // Cap pending responses as well as the underlying filesystem workers.
-    fn panel_project(&self, project: &str) -> Result<assistant_plugins::Project, &'static str> {
+    fn panel_project(&self, project: &str) -> Result<assistant_project::Project, &'static str> {
         if self.panel_slots.iter().all(|used| *used) {
             return Err("Too many requests. Try again.");
         }
@@ -148,7 +148,7 @@ impl Inbox {
         let folder = self.updates.project(project);
         self.replace(Job::Search, async move {
             let paths = match folder {
-                Some(folder) => folder.mention_files(&query).await.ok(),
+                Some(folder) => assistant_plugins::mention_files(&folder, &query).await.ok(),
                 None => None,
             };
             Reply::Event(Box::new(Event::FileMatches { id, paths }))

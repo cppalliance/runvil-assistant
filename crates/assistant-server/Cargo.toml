@@ -8,11 +8,12 @@ publish = false
 
 [dependencies]
 assistant-inference.workspace = true
+assistant-input.workspace = true
 assistant-plugins.workspace = true
+assistant-project.workspace = true
 runvil-scheduler.workspace = true
 futures-util.workspace = true
 base64.workspace = true
-assistant-chat.workspace = true
 assistant-protocol.workspace = true
 assistant-threads.workspace = true
 serde.workspace = true

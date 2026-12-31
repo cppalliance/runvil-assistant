@@ -96,8 +96,9 @@ name = "assistant-chat"
 version = "0.1.0"
 dependencies = [
  "assistant-inference",
+ "assistant-input",
  "assistant-plugins",
- "base64 0.22.1",
+ "assistant-project",
  "runvil-context",
  "runvil-host",
  "runvil-types",
@@ -114,6 +115,16 @@ dependencies = [
  "runvil-host",
  "runvil-types",
  "tokio",
+]
+
+[[package]]
+name = "assistant-input"
+version = "0.1.0"
+dependencies = [
+ "assistant-project",
+ "base64 0.22.1",
+ "runvil-context",
+ "runvil-types",
 ]
 
 [[package]]
@@ -147,7 +158,9 @@ dependencies = [
 name = "assistant-plugins"
 version = "0.1.0"
 dependencies = [
+ "assistant-input",
  "assistant-mcp",
+ "assistant-project",
  "plugin-std",
  "plugin-terminal",
  "plugin-web",
@@ -157,6 +170,15 @@ dependencies = [
  "runvil-types",
  "serde",
  "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "assistant-project"
+version = "0.1.0"
+dependencies = [
+ "runvil-host",
  "tempfile",
  "tokio",
 ]
@@ -173,9 +195,10 @@ dependencies = [
 name = "assistant-server"
 version = "0.1.0"
 dependencies = [
- "assistant-chat",
  "assistant-inference",
+ "assistant-input",
  "assistant-plugins",
+ "assistant-project",
  "assistant-protocol",
  "assistant-threads",
  "axum",
@@ -196,6 +219,7 @@ version = "0.1.0"
 dependencies = [
  "assistant-chat",
  "assistant-inference",
+ "assistant-input",
  "assistant-journal",
  "assistant-protocol",
  "runvil-host",

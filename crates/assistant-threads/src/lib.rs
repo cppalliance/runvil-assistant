@@ -16,8 +16,9 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use assistant_chat::{Activity, Answer, Conversation, Question, Steering};
+use assistant_chat::{Activity, Answer, Conversation, Steering};
 use assistant_inference::ModelSettings;
+use assistant_input::Question;
 use assistant_protocol::{
     ApprovalKey, Decision, MAX_RECOVERED_CHATS, PendingMessages, QueuedText, RestoredTurn, Resume,
     TurnEvent, TurnInput, TurnKey,

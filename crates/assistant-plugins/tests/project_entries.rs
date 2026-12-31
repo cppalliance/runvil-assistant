@@ -1,6 +1,8 @@
 //! Project tools and local suggestions must agree on which children are usable.
 
-use assistant_plugins::{Project, Snapshot, ThreadPlugins, Tools};
+use assistant_input::Snapshot;
+use assistant_plugins::{ThreadPlugins, Tools, mention_files};
+use assistant_project::{Preview, Project};
 use runvil_types::ToolCall;
 use serde_json::json;
 use std::fs;
@@ -82,7 +84,7 @@ async fn blank_components_stay_hidden_even_when_requested_by_exact_path() {
     assert_eq!(root[0].name, "Team\u{2003}Notes");
     assert_eq!(
         project.preview(visible).await.unwrap(),
-        assistant_plugins::Preview::Text("note".into())
+        Preview::Text("note".into())
     );
     assert!(project.list_folder(hidden).await.is_err());
     let paths = [
@@ -132,15 +134,15 @@ async fn glob_ignores_excluded_children_of_a_selected_subdirectory() {
 async fn mentions_keep_working_when_a_sibling_is_not_reviewable() {
     let (_dir, project) = project();
     assert_eq!(
-        project.mention_files("note.rs").await.unwrap(),
+        mention_files(&project, "note.rs").await.unwrap(),
         ["/project/src/.github/note.rs"]
     );
     assert_eq!(
-        project.mention_files(".gitignore").await.unwrap(),
+        mention_files(&project, ".gitignore").await.unwrap(),
         ["/project/src/.gitignore"]
     );
     assert_eq!(
-        project.mention_files("private").await.unwrap(),
+        mention_files(&project, "private").await.unwrap(),
         Vec::<String>::new()
     );
 }

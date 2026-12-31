@@ -4,8 +4,8 @@ use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::Duration;
 
-use assistant_chat::Question;
 use assistant_inference::Catalog;
+use assistant_input::Question;
 use assistant_protocol::{
     ApprovalKey, Attachment, Command, Hello, MAX_RECOVERED_CHATS, PendingMessages, Recovery,
     ServerEvent as Event, TurnEvent, TurnInput, TurnKey, TurnNotification,

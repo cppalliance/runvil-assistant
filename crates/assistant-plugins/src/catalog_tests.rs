@@ -164,7 +164,7 @@ async fn abandoned_local_workers_keep_capacity_bounded_until_synchronous_work_fi
         let (release, waiting) = mpsc::channel::<()>();
         let (started, entered) = oneshot::channel();
         releases.push(release);
-        tasks.push(tokio::spawn(crate::project::local(move || {
+        tasks.push(tokio::spawn(assistant_project::local(move || {
             let _ = started.send(());
             let _ = waiting.recv_timeout(Duration::from_secs(10));
             Ok(())

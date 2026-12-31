@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 assistant-chat.workspace = true
+assistant-input.workspace = true
 assistant-protocol.workspace = true
 assistant-journal.workspace = true
 assistant-inference.workspace = true

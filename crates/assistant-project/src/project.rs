@@ -10,9 +10,13 @@ use tokio::sync::Semaphore;
 const UNAVAILABLE: &str =
     "The requested project path is unavailable. Check the path and try again.";
 
-// A timed-out synchronous filesystem call can still be running. Keep the
-// permit on the worker until it exits, even if the UI closes the panel.
-pub(super) async fn local<T: Send + 'static>(
+/// Run synchronous local work on a bounded blocking worker pool with a
+/// four-second deadline. Timed-out or canceled callers keep their permit
+/// held until the underlying worker exits.
+///
+/// # Errors
+/// Returns a short error if the worker pool closes, fails, or times out.
+pub async fn local<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, &'static str> + Send + 'static,
 ) -> Result<T, &'static str> {
     static WORKERS: Semaphore = Semaphore::const_new(2);
@@ -31,6 +35,7 @@ pub(super) async fn local<T: Send + 'static>(
 
 /// The project's canonical local directory.
 /// Its physical path stays private; tools use the virtual `/project` mount.
+#[derive(Clone)]
 pub struct Project {
     root: PathBuf,
 }
@@ -48,7 +53,25 @@ impl Project {
     /// explicit direction overrides can hide or reorder the approval.
     #[must_use]
     pub fn supports_label(name: &str) -> bool {
-        !name.trim().is_empty() && crate::visible(name)
+        !name.trim().is_empty() && crate::is_visible(name)
+    }
+
+    /// Open a read-only search grant for `/project` layered over temporary
+    /// turn files.
+    ///
+    /// # Errors
+    /// Returns an error if the project root is unavailable or non-canonical.
+    pub fn open_with_temporary(&self, temporary: VfsRef) -> Result<VfsRef, &'static str> {
+        self.grant(Scope::Search("/project".into()))
+            .with_temporary(temporary)
+    }
+
+    /// Open a read-only directory listing grant confined to `path`.
+    ///
+    /// # Errors
+    /// Returns an error if `path` is invalid or the folder is unavailable.
+    pub fn open_listing(&self, path: &str) -> Result<VfsRef, &'static str> {
+        self.grant(Scope::Listing(path.to_owned())).open()
     }
 
     pub(super) fn grant(&self, scope: Scope) -> Grant {
@@ -70,7 +93,9 @@ pub(super) enum Scope {
     Search(String),
 }
 
-pub(super) fn directory(path: &str) -> bool {
+/// Whether `path` is `/project` or a valid virtual descendant under it.
+#[must_use]
+pub fn directory(path: &str) -> bool {
     path == "/project" || document(path)
 }
 

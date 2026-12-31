@@ -6,13 +6,13 @@ use std::sync::Arc;
 use std::sync::LazyLock;
 use std::time::Duration;
 
+use assistant_project::{Project, is_directory, is_visible, visible_child};
 use runvil_host::plugin::ToolContext;
 use runvil_host::vfs::{Entry, FileType, Origin};
 use runvil_types::{ToolCallOrigin, ToolCaller};
 use tokio::sync::{Semaphore, oneshot};
 
-use crate::project::{self, Project, Scope};
-use crate::{Files, listing, plugins};
+use crate::{Files, plugins};
 
 const UNAVAILABLE: &str = "Unable to search files";
 const MAX_MATCHES: usize = 12;
@@ -20,65 +20,61 @@ const MAX_MATCHES: usize = 12;
 // after cancellation. Never allow typing to create an unbounded worker pool.
 static WORKERS: LazyLock<Arc<Semaphore>> = LazyLock::new(|| Arc::new(Semaphore::new(2)));
 
-impl Project {
-    /// Look up to twelve matching project paths for a local @ mention.
-    /// A path under `/project/` looks up a name prefix in one folder. Other queries
-    /// match a literal, case-sensitive fragment using Runvil's Glob plugin.
-    /// Only virtual paths are returned. No contents are read or sent.
-    ///
-    /// # Errors
-    /// Returns a short error if the folder or plugin is unavailable, a
-    /// lookup times out, or the query is too long for a literal search.
-    pub async fn mention_files(&self, query: &str) -> Result<Vec<String>, &'static str> {
-        let absolute = query.starts_with("/project/");
-        let query = query.strip_prefix("./").unwrap_or(query);
-        if query.is_empty() || query.contains(['*', '\\', ':']) || !crate::visible(query) {
+/// Look up to twelve matching project paths for a local `@` mention.
+/// A path under `/project/` looks up a name prefix in one folder. Other queries
+/// match a literal, case-sensitive fragment using Runvil's Glob plugin.
+/// Only virtual paths are returned. No contents are read or sent.
+///
+/// # Errors
+/// Returns a short error if the folder or plugin is unavailable, a
+/// lookup times out, or the query is too long for a literal search.
+pub async fn mention_files(project: &Project, query: &str) -> Result<Vec<String>, &'static str> {
+    let absolute = query.starts_with("/project/");
+    let query = query.strip_prefix("./").unwrap_or(query);
+    if query.is_empty() || query.contains(['*', '\\', ':']) || !is_visible(query) {
+        return Ok(Vec::new());
+    }
+    if query.len() > 256 {
+        return Err(UNAVAILABLE);
+    }
+    // An explicit virtual path already names the parent. Use its typed
+    // entries so unrelated matches cannot fill the Glob result first.
+    if absolute && let Some((folder, prefix)) = query.rsplit_once('/') {
+        if !is_directory(folder) || matches!(prefix, "." | "..") {
             return Ok(Vec::new());
         }
-        if query.len() > 256 {
-            return Err(UNAVAILABLE);
-        }
-        // An explicit virtual path already names the parent. Use its typed
-        // entries so unrelated matches cannot fill the Glob result first.
-        if absolute && let Some((folder, prefix)) = query.rsplit_once('/') {
-            if !project::directory(folder) || matches!(prefix, "." | "..") {
-                return Ok(Vec::new());
-            }
-            let prefix = prefix.to_owned();
-            return self
-                .with_listing(folder, move |folder, entries| {
-                    Ok(matching_paths(folder, &prefix, entries))
-                })
-                .await
-                .map_err(|_| UNAVAILABLE);
-        }
-        let grant = self.grant(Scope::Listing("/project".into()));
-        let query = query.to_owned();
-        let (mut result, response) = oneshot::channel();
-        let lookup = async {
-            let permit = Arc::clone(&WORKERS)
-                .acquire_owned()
-                .await
-                .map_err(|_| UNAVAILABLE)?;
-            tokio::task::spawn_blocking(move || {
-                let _permit = permit;
-                if result.is_closed() {
-                    return;
-                }
-                tokio::runtime::Handle::current().block_on(async {
-                    tokio::select! {
-                        biased;
-                        () = result.closed() => (),
-                        paths = search(grant, &query) => { let _ = result.send(paths); }
-                    }
-                });
-            });
-            response.await.map_err(|_| UNAVAILABLE)?
-        };
-        tokio::time::timeout(Duration::from_secs(4), lookup)
+        let entries = project
+            .list_entries(folder)
             .await
-            .map_err(|_| UNAVAILABLE)?
+            .map_err(|_| UNAVAILABLE)?;
+        return Ok(matching_paths(folder, prefix, entries));
     }
+    let project = project.clone();
+    let query = query.to_owned();
+    let (mut result, response) = oneshot::channel();
+    let lookup = async {
+        let permit = Arc::clone(&WORKERS)
+            .acquire_owned()
+            .await
+            .map_err(|_| UNAVAILABLE)?;
+        tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            if result.is_closed() {
+                return;
+            }
+            tokio::runtime::Handle::current().block_on(async {
+                tokio::select! {
+                    biased;
+                    () = result.closed() => (),
+                    paths = search(&project, &query) => { let _ = result.send(paths); }
+                }
+            });
+        });
+        response.await.map_err(|_| UNAVAILABLE)?
+    };
+    tokio::time::timeout(Duration::from_secs(4), lookup)
+        .await
+        .map_err(|_| UNAVAILABLE)?
 }
 
 fn matching_paths(folder: &str, prefix: &str, entries: Vec<Entry>) -> Vec<String> {
@@ -88,7 +84,7 @@ fn matching_paths(folder: &str, prefix: &str, entries: Vec<Entry>) -> Vec<String
     for entry in entries {
         if entry.stat.file_type == FileType::File
             && entry.name.starts_with(prefix)
-            && listing::visible_child(folder, &entry)
+            && visible_child(folder, &entry)
         {
             names.insert((entry.name.to_lowercase(), entry.name));
             if names.len() > MAX_MATCHES {
@@ -102,9 +98,9 @@ fn matching_paths(folder: &str, prefix: &str, entries: Vec<Entry>) -> Vec<String
         .collect()
 }
 
-async fn search(grant: project::Grant, query: &str) -> Result<Vec<String>, &'static str> {
+async fn search(project: &Project, query: &str) -> Result<Vec<String>, &'static str> {
     let glob = plugins::mention_handler().await.map_err(|_| UNAVAILABLE)?;
-    let listing = grant.open().map_err(|_| UNAVAILABLE)?;
+    let listing = project.open_listing("/project").map_err(|_| UNAVAILABLE)?;
     let files = Files(
         listing
             .acquire(Origin::new("mentions"))
@@ -126,7 +122,7 @@ async fn search(grant: project::Grant, query: &str) -> Result<Vec<String>, &'sta
         .text()
         .lines()
         .filter(|path| {
-            project::directory(path)
+            is_directory(path)
                 && path
                     .strip_prefix("/project/")
                     .is_some_and(|s| s.contains(query))
@@ -167,7 +163,7 @@ mod tests {
         fs::write(root.join(".GiT"), "metadata").unwrap();
         assert!(project.list_folder("/project").await.is_err());
 
-        let matches = project.mention_files("/project/Guide").await.unwrap();
+        let matches = mention_files(&project, "/project/Guide").await.unwrap();
         assert_eq!(matches.len(), 12);
         assert_eq!(
             &matches[..3],
@@ -175,11 +171,13 @@ mod tests {
         );
         assert_eq!(matches[11], "/project/Guide-x-08");
         assert_eq!(
-            project.mention_files("/project/Guide-x-10").await.unwrap(),
+            mention_files(&project, "/project/Guide-x-10")
+                .await
+                .unwrap(),
             ["/project/Guide-x-10"]
         );
         assert_eq!(
-            project.mention_files("/project/.GiT").await.unwrap(),
+            mention_files(&project, "/project/.GiT").await.unwrap(),
             Vec::<String>::new()
         );
     }
@@ -208,7 +206,7 @@ mod tests {
         let project = Project::new(root.clone());
         for query in ["/project/Team Notes/Gui", "/project/Team Notes/Guide.md"] {
             assert_eq!(
-                project.mention_files(query).await.unwrap(),
+                mention_files(&project, query).await.unwrap(),
                 ["/project/Team Notes/Guide.md"]
             );
         }
@@ -221,7 +219,7 @@ mod tests {
             "/project/Team Notes/*",
         ] {
             assert!(
-                project.mention_files(query).await.unwrap().is_empty(),
+                mention_files(&project, query).await.unwrap().is_empty(),
                 "{query}"
             );
         }
@@ -229,7 +227,10 @@ mod tests {
             fs::write(root.join(format!("file-{i:02}.txt")), "").unwrap();
         }
         assert_eq!(
-            project.mention_files("/project/file").await.unwrap().len(),
+            mention_files(&project, "/project/file")
+                .await
+                .unwrap()
+                .len(),
             12
         );
     }
@@ -251,7 +252,7 @@ mod tests {
         }
         let project = Project::new(root);
         assert_eq!(
-            project.mention_files("note.txt").await.unwrap(),
+            mention_files(&project, "note.txt").await.unwrap(),
             [
                 "/project/note.txt",
                 "/project/source/note.txt",
@@ -259,18 +260,18 @@ mod tests {
             ]
         );
         assert_eq!(
-            project.mention_files("./source/no").await.unwrap(),
+            mention_files(&project, "./source/no").await.unwrap(),
             ["/project/source/note.txt"]
         );
         for query in [
             "missing", "other*", "NOTE", "contents", "../", ".git", "note\n", "",
         ] {
             assert_eq!(
-                project.mention_files(query).await.unwrap(),
+                mention_files(&project, query).await.unwrap(),
                 Vec::<String>::new()
             );
         }
         drop(dir);
-        assert!(project.mention_files("note").await.is_err());
+        assert!(mention_files(&project, "note").await.is_err());
     }
 }
