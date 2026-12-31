@@ -62,6 +62,17 @@ pub struct TurnKey {
     pub id: String,
 }
 
+/// A recognized provider reason for a committed incomplete answer.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum IncompleteReason {
+    /// The provider reported an output token limit.
+    TokenLimit,
+    /// The provider reported that content filtering interrupted the answer.
+    ContentFilter,
+}
+
 /// The authoritative visible answer, including partial completions.
 #[derive(Clone, Deserialize, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -72,6 +83,11 @@ pub struct Reply {
     pub text: String,
     /// Whether generation stopped before a normal end.
     pub partial: bool,
+    /// Recognized provider reason, present only for an incomplete answer.
+    /// None means no recognized reason was recorded, including older replies.
+    /// `partial` remains the authority for finality and queue behavior.
+    #[serde(default, rename = "incompleteReason")]
+    pub incomplete_reason: Option<IncompleteReason>,
     /// Time from turn start to completion, including waits for approval.
     #[serde(rename = "elapsedMs")]
     pub elapsed_ms: u32,
@@ -1088,6 +1104,7 @@ mod tests {
             TurnKey::decl(),
             Recovery::decl(),
             Hello::decl(),
+            IncompleteReason::decl(),
             Reply::decl(),
             Decision::decl(),
             ApprovalKey::decl(),
@@ -1248,6 +1265,7 @@ mod tests {
                 id: s(),
                 text: s(),
                 partial: false,
+                incomplete_reason: None,
                 elapsed_ms: 0,
                 tokens: None,
                 window: None,

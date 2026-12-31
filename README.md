@@ -523,10 +523,17 @@ Press **Enter** to send or **Shift+Enter** for a new line. The button becomes
 current chat. Escape dismisses an open menu, dialog or Find first.
 While a tool is waiting for approval, use **Stop** to cancel the turn.
 
-If you see **Incomplete**, the model stopped
-early. The next message still includes the visible reply. You can ask
-the model to continue. Follow-ups use the saved conversation history;
-an uncommitted response from a failed or canceled turn is not added.
+If you see **Incomplete**, hover over the status to read why. A reported
+token limit suggests asking for a smaller continuation. A reported content
+filter asks you to review or revise your request. When no recognized reason
+was recorded—including older saved replies—the status says no specific reason
+is available. These committed incomplete replies, including filtered replies,
+remain in follow-up context; their text and recorded reason survive restart.
+Queued messages pause, and continuation never starts automatically: review the
+reply before sending another message or choosing **Resume** to run the queued
+messages in order. Uncommitted fragments from failed or canceled turns keep
+the separate Saved for reference behavior below.
+
 If the chat reaches the model’s context limit, shorten the request,
 remove attachments or select a model with a larger context window.
 You can also start a new chat. Assistant keeps the current chat intact.

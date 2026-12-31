@@ -34,6 +34,7 @@ history: boolean,
  * Latest turn in each chat to rejoin after a lost connection.
  */
 recover: Array<Recovery>, };
+export type IncompleteReason = "tokenLimit" | "contentFilter";
 export type Reply = {
 /**
  * Originating turn.
@@ -47,6 +48,12 @@ text: string,
  * Whether generation stopped before a normal end.
  */
 partial: boolean,
+/**
+ * Recognized provider reason, present only for an incomplete answer.
+ * None means no recognized reason was recorded, including older replies.
+ * `partial` remains the authority for finality and queue behavior.
+ */
+incompleteReason: IncompleteReason | null,
 /**
  * Time from turn start to completion, including waits for approval.
  */

@@ -1,5 +1,59 @@
 //! Reopen the actual listener from one conversation journal per chat.
 use super::*;
+
+#[tokio::test]
+async fn answer_reasons_survive_listener_restart_and_keyed_replay() {
+    use assistant_journal::Journal;
+    use assistant_protocol::{TurnEvent, TurnInput};
+
+    time::timeout(Duration::from_secs(15), async {
+        let profile = tempfile::tempdir().unwrap();
+        let mut expected = std::collections::BTreeMap::new();
+        for (id, partial, reason) in [("complete", false, Value::Null), ("limit", true, json!("tokenLimit")), ("filter", true, json!("contentFilter")), ("unspecified", true, Value::Null)] {
+            let thread = uuid::Uuid::new_v4().to_string();
+            let directory = profile.path().join("chats").join(&thread);
+            std::fs::create_dir_all(&directory).unwrap();
+            let journal = Journal::open_or_create(directory.join("journal.sqlite")).await.unwrap();
+            let input = TurnInput { thread: thread.clone(), id: id.into(), prompt: "First".into(), model: "unavailable/model".into(), ..TurnInput::default() };
+            let event = json!({"kind":"answer","id":id,"text":"Retained","partial":partial,"incompleteReason":reason,"elapsedMs":17,"tokens":null,"window":null});
+            let mut recording = journal.admit(&input).await.unwrap();
+            recording.event(&serde_json::from_value::<TurnEvent>(event.clone()).unwrap()).await.unwrap();
+            drop(recording);
+            journal.close().await.unwrap();
+            expected.insert(thread, event);
+        }
+        for _ in 0..2 {
+            let server = Server::open(profile.path()).await.unwrap();
+            let origin = server.origin();
+            let address = origin.strip_prefix("http://").unwrap();
+            let token = server.window_token();
+            let (stop, stopped) = oneshot::channel();
+            let serving = tokio::spawn(server.serve(async move { let _ = stopped.await; }));
+            let (mut socket, ready) = rejoin(address, &origin, json!({"token":token,"history":true})).await;
+            assert_eq!(ready["active"], json!([]));
+            let mut histories = expected.clone();
+            for _ in 0..expected.len() {
+                let history = frame(&mut socket).await;
+                assert_eq!(history["kind"], "history");
+                let thread = history["turn"]["input"]["thread"].as_str().unwrap();
+                let event = histories.remove(thread).unwrap();
+                assert_eq!(history["turn"]["events"], json!([event]));
+            }
+            assert_eq!(frame(&mut socket).await["kind"], "historyComplete");
+            socket.close(None).await.unwrap();
+            for (thread, event) in &expected {
+                let key = json!({"thread":thread,"id":event["id"]});
+                let (mut socket, _) = rejoin(address, &origin, json!({"token":token,"recover":[{"key":key,"seen":0,"restore":true}]})).await;
+                assert_eq!(resumed(&mut socket).await["resume"]["through"], 1);
+                assert_eq!(frame(&mut socket).await, json!({"kind":"turn","key":key,"event":event}));
+                socket.close(None).await.unwrap();
+            }
+            stop.send(()).unwrap();
+            serving.await.unwrap().unwrap();
+        }
+    }).await.unwrap();
+}
+
 #[tokio::test]
 async fn restart_discovers_completed_chats_without_browser_keys_and_deletes_independently() {
     time::timeout(Duration::from_secs(20), async {

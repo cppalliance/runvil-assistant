@@ -3,6 +3,72 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { chooseModel, session } from "./desktop.mjs";
 
+for (const [reason, recorded, guidance] of [
+  ["length", "tokenLimit", "The provider reported a token limit. This reply is included in follow-ups; you can ask for a smaller continuation."],
+  ["content_filter", "contentFilter", "The provider reported that content filtering interrupted this reply. This reply is included in follow-ups; review or revise your request before sending another message."],
+  ["PRIVATE-UNKNOWN-ENDING", null, "This reply ended early. No specific reason is available. It is included in follow-ups; review it before sending another message."],
+]) {
+  test(`committed incomplete answer ${reason} retains guidance and pauses queued work across restart`, {
+    skip: process.platform !== "win32", timeout: 65000,
+  }, async t => {
+    const { fixture, launch } = await session(t);
+    let desktop = await launch(), page = desktop.page;
+    const answers = [];
+    page.on("websocket", socket => socket.on("framereceived", ({ payload }) => {
+      const wire = JSON.parse(String(payload));
+      if (wire.kind === "turn" && wire.event.kind === "answer") answers.push(wire.event);
+    }));
+    await page.reload(); await chooseModel(page);
+    await page.locator("#prompt").fill("Explain a small task"); await page.locator("#send").click();
+    await page.locator(".answer").last().getByText("Hello", { exact: true }).waitFor();
+    await page.locator("#prompt").fill("Continue the reviewed task"); await page.locator("#prompt").press("Control+Enter");
+    await page.locator("#prompt").fill("Keep my separate draft");
+    await page.locator("#source").setInputFiles({ name: "draft.txt", mimeType: "text/plain", buffer: Buffer.from("Draft attachment") });
+    await page.locator("#selected").getByRole("button", { name: "Open file draft.txt", exact: true }).waitFor();
+    await page.locator("#prompt").evaluate(node => node.setSelectionRange(2, 7, "backward"));
+    fixture.finish(" retained incomplete text", undefined, reason);
+    await page.locator(`[aria-description=${JSON.stringify(guidance)}]`).waitFor();
+    assert.deepEqual(await page.locator("#prompt").evaluate(node => [node.value, node.selectionStart, node.selectionEnd, node.selectionDirection]),
+      ["Keep my separate draft", 2, 7, "backward"]);
+    await page.locator("#selected").getByRole("button", { name: "Open file draft.txt", exact: true }).waitFor();
+    assert.equal(answers.length, 1);
+    assert.equal(answers[0].partial, true);
+    assert.equal(answers[0].incompleteReason, recorded);
+    await page.locator("#selected").getByRole("button", { name: "Remove attachment", exact: true }).click();
+
+    async function inspect(draft = "") {
+      const status = page.locator(`[aria-description=${JSON.stringify(guidance)}]`);
+      await status.waitFor();
+      assert.ok((await status.getAttribute("title")).endsWith(guidance));
+      await page.locator("#follow-ups").getByText("Queue paused", { exact: true }).waitFor();
+      await page.locator("#follow-ups").getByText("Continue the reviewed task", { exact: true }).waitFor();
+      assert.equal(await page.locator("#prompt").inputValue(), draft);
+      assert.equal(await page.getByRole("button", { name: "View answer in Files", exact: true }).count(), 0);
+      assert.equal(fixture.exchanges.length, 1, "rendering and recovery cannot continue automatically");
+      assert.doesNotMatch(await page.locator("body").innerText(), /PRIVATE-UNKNOWN-ENDING/);
+    }
+    await inspect("Keep my separate draft");
+    // Existing idle-draft persistence excludes composers with queued messages.
+    // The incomplete completion preserves the rich draft in the live window.
+    await page.reload(); await inspect();
+    await desktop.close(true);
+    desktop = await launch(); page = desktop.page;
+    await page.locator("nav .chat").first().click(); await inspect();
+    await page.setViewportSize({ width: 620, height: 760 });
+    assert.equal(await page.evaluate(() => document.body.scrollWidth <= innerWidth), true);
+    if (process.env.ASSISTANT_SCREENSHOT) await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, `incomplete-${recorded ?? "unspecified"}.png`), scale: "css" });
+    await page.getByRole("button", { name: "Resume", exact: true }).click();
+    await page.locator(".answer").last().getByText("Hello", { exact: true }).waitFor();
+    assert.equal(fixture.exchanges.length, 2);
+    assert.match(JSON.stringify(fixture.exchanges[1].messages), /Hello retained incomplete text/);
+    assert.match(JSON.stringify(fixture.exchanges[1].messages), /Continue the reviewed task/);
+    assert.doesNotMatch(JSON.stringify(fixture.exchanges[1].messages), /Keep my separate draft|Draft attachment/);
+    fixture.finish(" complete");
+    await page.getByRole("button", { name: "View answer in Files", exact: true }).waitFor();
+    await desktop.close(true);
+  });
+}
+
 test("interrupted public answer can be copied after reload and restart without entering retry context", {
   skip: process.platform !== "win32", timeout: 65000,
 }, async t => {

@@ -604,7 +604,7 @@ async fn a_missed_terminal_excludes_time_spent_waiting_for_delivery() {
             finish
                 .send(Ok(Answer {
                     text: "Complete".into(),
-                    partial: false,
+                    completion: assistant_chat::Completion::Complete,
                     tokens: None,
                     window: None,
                 }))

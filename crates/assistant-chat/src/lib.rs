@@ -7,4 +7,4 @@ mod turn;
 
 pub use activity::{Activity, ToolOutcome};
 pub use conversation::Conversation;
-pub use turn::{Answer, Steering};
+pub use turn::{Answer, Completion, Steering};

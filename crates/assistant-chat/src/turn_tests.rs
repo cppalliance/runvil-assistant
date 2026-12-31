@@ -66,6 +66,90 @@ fn summary() -> InferenceResponse {
     InferenceResponse::text("test", "Saved").unwrap()
 }
 
+struct AnswerScript {
+    id: ModelId,
+    expected: Vec<SharedItem>,
+    response: Option<InferenceResponse>,
+}
+
+impl Inference for AnswerScript {
+    fn model_id(&self) -> &ModelId {
+        &self.id
+    }
+
+    fn window(&self) -> Option<u32> {
+        None
+    }
+
+    fn request(
+        &mut self,
+        messages: &Projection,
+        _offers: &[ToolOffer],
+        _progress: &mpsc::Sender<Activity>,
+    ) -> impl Future<Output = Result<InferenceResponse, &'static str>> {
+        assert_eq!(messages.as_ref(), self.expected);
+        std::future::ready(Ok(self.response.take().expect("no automatic continuation")))
+    }
+}
+
+#[tokio::test]
+async fn typed_endings_preserve_the_answer_in_an_explicit_follow_up() {
+    for (reason, completion) in [
+        (InferenceStopReason::Stop, Completion::Complete),
+        (InferenceStopReason::Length, Completion::TokenLimit),
+        (
+            InferenceStopReason::ContentFilter,
+            Completion::ContentFilter,
+        ),
+        (
+            InferenceStopReason::Unknown("private-provider-label".into()),
+            Completion::Unspecified,
+        ),
+    ] {
+        let mut history = Conversation::default();
+        history.push(Record::user("First")).unwrap();
+        for follow_up in [false, true] {
+            let expected = if follow_up {
+                history.push(Record::user("Continue explicitly")).unwrap();
+                vec![
+                    SharedItem::user("First"),
+                    SharedItem::assistant("Retained"),
+                    SharedItem::user("Continue explicitly"),
+                ]
+            } else {
+                vec![SharedItem::user("First")]
+            };
+            let model = AnswerScript {
+                id: test_model_id(),
+                expected,
+                response: Some(
+                    InferenceResponse::new(
+                        "test",
+                        vec![SharedItem::assistant("Retained")],
+                        reason.clone(),
+                    )
+                    .unwrap(),
+                ),
+            };
+            let tools = ThreadPlugins::default()
+                .turn(&Snapshot::default(), None, None, &fixture_model(), None)
+                .await
+                .unwrap();
+            let answer = run(
+                &mut history,
+                model,
+                tools,
+                mpsc::channel(1).0,
+                mpsc::channel(1).1,
+            )
+            .await
+            .unwrap();
+            assert_eq!(answer.text, "Retained");
+            assert_eq!(answer.completion, completion);
+        }
+    }
+}
+
 async fn at_limit(
     rounds: Vec<InferenceResponse>,
     approve: impl Fn(u32) -> bool,

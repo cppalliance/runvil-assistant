@@ -70,7 +70,18 @@ export function showReply(pending: Pending, event: Reply, active: Chat | undefin
   view.row.append(answerActions(event.text, turnMarkdown(view.row), { completed: !event.partial }));
   view.activity.end(
     "Worked for " + duration(event.elapsedMs) + (event.partial ? " · Incomplete" : ""),
-    event.partial ? "This reply ended early. It’s included in follow-ups, so you can ask the model to continue." : undefined,
+    event.partial ? incompleteGuidance(event.incompleteReason) : undefined,
   );
   if (chat !== active) markUnread(chat.button, true);
+}
+
+function incompleteGuidance(reason: Reply["incompleteReason"]): string {
+  switch (reason) {
+    case "tokenLimit":
+      return "The provider reported a token limit. This reply is included in follow-ups; you can ask for a smaller continuation.";
+    case "contentFilter":
+      return "The provider reported that content filtering interrupted this reply. This reply is included in follow-ups; review or revise your request before sending another message.";
+    case null:
+      return "This reply ended early. No specific reason is available. It is included in follow-ups; review it before sending another message.";
+  }
 }

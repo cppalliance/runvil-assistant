@@ -1,7 +1,7 @@
 //! Translate Runvil activity to public items without exposing decision handles.
 
-use assistant_chat::{Activity, Answer, ToolOutcome};
-use assistant_protocol::{Outcome, Reply, TurnEvent as Event};
+use assistant_chat::{Activity, Answer, Completion, ToolOutcome};
+use assistant_protocol::{IncompleteReason, Outcome, Reply, TurnEvent as Event};
 use tokio::sync::{mpsc, oneshot};
 
 // Inference has stopped. A result may have been queued just before Stop
@@ -24,14 +24,23 @@ pub(super) fn finish(
         }
     }
     events.push(match result {
-        Some(Ok(reply)) => Event::Answer(Reply {
-            id,
-            text: reply.text,
-            partial: reply.partial,
-            elapsed_ms,
-            tokens: reply.tokens,
-            window: reply.window,
-        }),
+        Some(Ok(reply)) => {
+            let (partial, incomplete_reason) = match reply.completion {
+                Completion::Complete => (false, None),
+                Completion::TokenLimit => (true, Some(IncompleteReason::TokenLimit)),
+                Completion::ContentFilter => (true, Some(IncompleteReason::ContentFilter)),
+                Completion::Unspecified => (true, None),
+            };
+            Event::Answer(Reply {
+                id,
+                text: reply.text,
+                partial,
+                incomplete_reason,
+                elapsed_ms,
+                tokens: reply.tokens,
+                window: reply.window,
+            })
+        }
         Some(Err(message)) => Event::Failed {
             id,
             message: message.into(),
@@ -110,6 +119,40 @@ mod tests {
     use tokio::sync::oneshot;
 
     #[test]
+    fn answer_finality_and_reason_have_one_wire_mapping() {
+        for (completion, partial, reason) in [
+            (Completion::Complete, false, None),
+            (
+                Completion::TokenLimit,
+                true,
+                Some(IncompleteReason::TokenLimit),
+            ),
+            (
+                Completion::ContentFilter,
+                true,
+                Some(IncompleteReason::ContentFilter),
+            ),
+            (Completion::Unspecified, true, None),
+        ] {
+            let events = finish(
+                "turn".into(),
+                Some(Ok(Answer {
+                    text: "Retained".into(),
+                    completion,
+                    tokens: Some(17),
+                    window: Some(4096),
+                })),
+                mpsc::channel(1).1,
+                25,
+            );
+            assert!(matches!(events.as_slice(), [Event::Answer(reply)]
+                if reply.partial == partial && reply.incomplete_reason == reason
+                && reply.text == "Retained" && reply.elapsed_ms == 25
+                && reply.tokens == Some(17) && reply.window == Some(4096)));
+        }
+    }
+
+    #[test]
     fn failure_keeps_buffered_public_deltas_in_response_order() {
         let (tx, rx) = mpsc::channel(3);
         tx.try_send(Activity::Preview("superseded".into())).unwrap();
@@ -136,7 +179,7 @@ mod tests {
             "turn".into(),
             Some(Ok(Answer {
                 text: "authoritative".into(),
-                partial: false,
+                completion: Completion::Complete,
                 tokens: None,
                 window: None,
             })),
@@ -154,7 +197,7 @@ mod tests {
             Some(Err("failed")),
             Some(Ok(Answer {
                 text: "done".into(),
-                partial: false,
+                completion: Completion::Complete,
                 tokens: None,
                 window: None,
             })),

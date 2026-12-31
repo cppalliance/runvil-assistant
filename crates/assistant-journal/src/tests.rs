@@ -13,6 +13,57 @@ fn input(id: &str) -> TurnInput {
 }
 
 #[tokio::test]
+async fn incomplete_reason_and_older_omission_survive_journal_reopen() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("journal.sqlite");
+    let journal = Journal::open_or_create(path.clone()).await.unwrap();
+    for (id, reason) in [
+        ("limited", Some("tokenLimit")),
+        ("filtered", Some("contentFilter")),
+        ("old", None),
+    ] {
+        let mut recording = journal.admit(&input(id)).await.unwrap();
+        let mut event = serde_json::json!({"kind":"answer", "id":id, "text":"Retained", "partial":true, "elapsedMs":17, "tokens":null, "window":null});
+        if let Some(reason) = reason {
+            event["incompleteReason"] = reason.into();
+            recording
+                .event(&serde_json::from_value(event).unwrap())
+                .await
+                .unwrap();
+        } else {
+            // Write the actual older event shape through the public journal API.
+            let mut batch = runvil_journal::StreamBatch::new(
+                "old-answer".parse().unwrap(),
+                serde_json::json!({"record":"Event", "value":event}).to_string(),
+            );
+            batch.terminal = Some("closed".into());
+            recording.writer.take().unwrap().commit(&batch).unwrap();
+        }
+    }
+    journal.close().await.unwrap();
+    let journal = Journal::open_existing(path).await.unwrap().unwrap();
+    let turns = journal.turns().await.unwrap();
+    assert_eq!(turns.len(), 3);
+    for saved in turns {
+        let history = journal.events(&saved).await.unwrap();
+        let [TurnEvent::Answer(reply)] = history.events.as_slice() else {
+            panic!("one committed answer")
+        };
+        assert!(reply.partial);
+        assert_eq!(reply.text, "Retained");
+        assert_eq!(reply.elapsed_ms, 17);
+        let expected = match saved.input.id.as_str() {
+            "limited" => Some(assistant_protocol::IncompleteReason::TokenLimit),
+            "filtered" => Some(assistant_protocol::IncompleteReason::ContentFilter),
+            "old" => None,
+            _ => panic!("unexpected saved turn"),
+        };
+        assert_eq!(reply.incomplete_reason, expected);
+    }
+    journal.close().await.unwrap();
+}
+
+#[tokio::test]
 async fn admission_seals_once_and_never_publishes_private_or_transient_content() {
     let journal = Journal::memory();
     let mut recording = journal.admit(&input("one")).await.unwrap();

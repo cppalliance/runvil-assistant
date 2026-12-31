@@ -1,19 +1,21 @@
 # Working memory
 
-## Active: understand why a committed reply is incomplete
+## Active: remove all draft attachments with one Undo
 
-Inspect Incomplete to distinguish a reported token limit, content filter or unavailable reason. Retain the reply and reason across restart, keep queued work paused and require an explicit follow-up or Resume. Integrate the verified fourteen source/test paths and corrected guide; run combined Rust/UI/native checks and real local Allow/Deny turns before delivery.
+Remove a ready group of attachments in one action, then restore exact objects, order and sharing modes with Undo. Preserve newer message edits, selection, quotes, Plugins and instructions. Keep loading/failed selections unavailable, reject stale or locked actions, and retain existing lifecycle expiry. Finish targeted native verification, integrate the corrected guide and run combined checks.
 
 ## Parallel assignments
 
-- UI, worktree 1: implement five approved batch attachment-removal paths. The existing Undo owner retains exact file objects, order and sharing modes; newer text and selection survive Undo. Ready selections need at least two files, loading/failed omit the action and locked drafts disable it. The corrected guide and identity-bound API passed a fresh reader; README remains deferred.
+- UI, worktree 1: five batch attachment-removal paths pass source/unit/build checks. Focused native rerun remains after correcting test setup: close Files before narrowing to composer, respect native single-character text Undo, and wait for deletion-dialog close refresh. No production defect established. The corrected guide and identity-bound API passed a fresh reader; README follows inference delivery.
 - UI, worktree 2: matching-turn search is delivered. A read-only peer review checks attachment removal while a clean reader evaluates the next durable-unread contract. No unread implementation is approved yet.
-- Agent/inference, worktree 3: fourteen source/test paths for typed incomplete-answer explanations are verified and frozen. Domain completion maps once to the existing durable answer event; omitted old reasons remain generic and unknown provider strings never escape. Full worker Rust/drift/listener/UI, native failures/restart and actual local Allow/Deny passed. Live rich drafts survive completion; existing persistence still excludes idle drafts with queued rows. Guide retest must clarify that Resume runs queued messages in order. README follows search delivery.
+- Agent/inference, worktree 3: incomplete-answer reasons are delivered. Refine the backend-only unread manifest around the existing profile writer and cached terminal heads. Expected write failures discard candidates; unexpected writer exit makes state unavailable. No speculative recovery subsystem or new store. Preserve deletion rollback and retry behavior. Unread implementation still requires final contract and ownership approval.
 - Coordinator owns tracking, review, integration, verification and Git. Maintain three active workers, serialize native Windows runs, preserve in-flight work during fast-forward sync, and rotate finished slots into genuinely fresh readers when required.
 
 ## Verified state and next action
 
-Goal and instruction reminder remain active. Delivered balance: thirty-one UI, ten agent-loop. Verified pushes to origin/master are authorized. Exact-commit Actions checks have returned no runs; local checks do not establish a released build. The requested top-level AGENTS edit is already committed and pushed.
+Goal and instruction reminder remain active. Delivered balance: thirty-one UI, eleven agent-loop. Verified pushes to origin/master are authorized. Exact-commit Actions checks have returned no runs; local checks do not establish a released build. The requested top-level AGENTS edit is already committed and pushed.
+
+Incomplete replies now preserve recognized token-limit/content-filter reasons with their existing durable answer event. Unknown provider labels never escape; older omissions become generic guidance. Tooltip/accessible description explains explicit follow-up or Resume; filtered committed text remains in context, unlike reference fragments. Full integrated Rust/drift/listener/UI, native completion/failure/restart and actual local Allow/Deny passed. Rich drafts remain intact live; existing persistence still excludes idle drafts with queued rows. Narrow layout reviewed and corrected guide passed a clean retest.
 
 Matching-turn search now lists one result per matching loaded turn. Visible turn numbers lead captions, remaining readable with a long project name under narrow clipping. Exact row/chat checks preserve stale-choice recovery without redirecting to another match; generic stale option clicks cannot retarget. Full integrated Rust/UI and final native search/Return/palette/recall/catalog/smoke checks pass. Narrow assertions run even without screenshot output. Fresh-reader guide passed; archive restoration retains its existing asynchronous ownership.
 
@@ -33,9 +35,8 @@ Latest VibeLight checkpoint covered all crates and architecture. Generated repor
 
 ## Ranked next opportunities
 
-1. Deliver incomplete-answer reasons after guide integration and combined verification.
-2. Deliver batch attachment removal after integrated verification and its corrected guide.
-3. Design durable unread reminders later with acknowledged terminal frontiers, revision-bound actions and profile-write acknowledgment; no unread boolean in whole-draft snapshots. Existing public journal primitives appear sufficient, but the coordinated protocol/backend scope is not yet approved.
-4. Keep generic API gaps blocked: token provenance, journal fork, compacted-history resume, plural MCP readiness, model image capability and project status/diff. Do not parse private provider bodies, duplicate Runvil internals or change sibling repositories.
+1. Deliver batch attachment removal after integrated verification and its corrected guide.
+2. Finalize durable unread reminders with acknowledged terminal frontiers, revision-bound actions and profile-write acknowledgment. Missing receipts with terminal history initially mean unread; restore/replay never creates an acknowledgment. Visibility loss cancels undispatched opening intent. Keep latest-gesture feedback and one outstanding write per chat; no unbounded feedback history. Existing public journal primitives suffice, but implementation ownership is not yet approved.
+3. Keep generic API gaps blocked: token provenance, journal fork, compacted-history resume, plural MCP readiness, model image capability and project status/diff. Do not parse private provider bodies, duplicate Runvil internals or change sibling repositories.
 
 Use hidden isolated tests and restore environment values/exit codes. Touch copied source timestamps before Cargo builds. No merge commits or new branches. Other repositories are read-only; exclude Engine/Harness from the entire dependency graph and respect excluded product areas.

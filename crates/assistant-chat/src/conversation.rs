@@ -1274,7 +1274,7 @@ mod tests {
             )
             .await
             .unwrap();
-        assert!(answer.partial);
+        assert_eq!(answer.completion, crate::Completion::TokenLimit);
         assert_eq!(answer.window, Some(8192));
 
         let tools = chat

@@ -8,7 +8,10 @@ const update = z.object({
   id: z.string(), text: z.string(),
   tokens: z.uint32().nullable(), window: z.uint32().positive().nullable(),
 });
-const reply = update.extend({ partial: z.boolean(), elapsedMs: z.uint32() }) satisfies z.ZodType<Reply>;
+const reply = update.extend({
+  partial: z.boolean(), elapsedMs: z.uint32(),
+  incompleteReason: z.enum(["tokenLimit", "contentFilter"]).nullable().default(null),
+}) satisfies z.ZodType<Reply>;
 
 const turnKey = z.object({ thread: z.string(), id: z.string() });
 const turnSchema = z.discriminatedUnion("kind", [
@@ -33,7 +36,7 @@ const turnSchema = z.discriminatedUnion("kind", [
   update.extend({ kind: z.literal("update") }),
   z.object({ kind: z.literal("preview"), id: z.string(), text: z.string() }),
   z.object({ kind: z.literal("interruptedAnswer"), id: z.string(), text: z.string(), truncated: z.boolean() }),
-  reply.extend({ kind: z.literal("answer") }),
+  reply.extend({ kind: z.literal("answer") }).refine(value => value.partial || value.incompleteReason === null),
   z.object({ kind: z.literal("failed"), id: z.string(), message: z.string() }),
   z.object({ kind: z.literal("stopped"), id: z.string() }),
 ]);

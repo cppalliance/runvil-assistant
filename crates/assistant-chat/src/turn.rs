@@ -7,14 +7,38 @@ use tokio::sync::{mpsc, oneshot};
 
 use crate::{Activity, activity, inference::Inference};
 
+/// How a committed answer ended. Every variant retains its text in follow-ups;
+/// incomplete answers require the user to explicitly request further work.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Completion {
+    /// The provider reported a normal end.
+    Complete,
+    /// The provider reported an output token limit.
+    TokenLimit,
+    /// The provider reported that content filtering interrupted the answer.
+    ContentFilter,
+    /// No recognized reason for the incomplete answer was recorded.
+    Unspecified,
+}
+
+impl Completion {
+    fn from_stop_reason(reason: &InferenceStopReason) -> Self {
+        match reason {
+            InferenceStopReason::Stop => Self::Complete,
+            InferenceStopReason::Length => Self::TokenLimit,
+            InferenceStopReason::ContentFilter => Self::ContentFilter,
+            InferenceStopReason::ToolCalls | InferenceStopReason::Unknown(_) => Self::Unspecified,
+        }
+    }
+}
+
 /// The final visible response, which supersedes any streaming preview.
 #[derive(Debug)]
 pub struct Answer {
     /// Displayable text only.
     pub text: String,
-    /// Whether the provider stopped before reaching a normal end. The
-    /// visible text is still included in the next request.
-    pub partial: bool,
+    /// Finality and any recognized provider reason, without raw provider labels.
+    pub completion: Completion,
     /// Normalized token total supplied by Runvil for the last inference.
     /// It may be reported or derived from incomplete provider metadata;
     /// this is not an aggregate across the turn.
@@ -212,10 +236,9 @@ pub(super) async fn run(
             if text.trim().is_empty() {
                 return Err("The model returned no visible answer.");
             }
-            let partial = !matches!(response.stop_reason(), InferenceStopReason::Stop);
             return Ok(Answer {
                 text,
-                partial,
+                completion: Completion::from_stop_reason(response.stop_reason()),
                 tokens,
                 window,
             });
