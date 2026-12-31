@@ -3,7 +3,7 @@
 use assistant_plugins::Tools;
 use runvil_context::{Conversation, Projection, Record, TokenBudget, UsageAnchor};
 use runvil_types::{InferenceStopReason, ModelId, ToolCall, ToolReply};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 
 use crate::{Activity, activity, inference::Inference};
 
@@ -236,10 +236,18 @@ pub(super) async fn run(
         // Until the request fits, the queue still owns each instruction.
         for input in instructions {
             let (request, text) = input.into_parts();
+            let (committed, stored) = oneshot::channel();
             progress
-                .send(Activity::Steered { request, text })
+                .send(Activity::Steered {
+                    request,
+                    text,
+                    committed,
+                })
                 .await
                 .map_err(|_| "Progress could not be displayed.")?;
+            stored
+                .await
+                .map_err(|_| "The steering instruction's save could not be confirmed. No further model request was started.")?;
         }
     }
 }

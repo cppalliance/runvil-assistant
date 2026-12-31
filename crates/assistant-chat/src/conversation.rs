@@ -187,7 +187,8 @@ impl Conversation {
     /// A committed checkpoint can outlive cancellation before acknowledgment;
     /// restore the journal's latest checkpoint before admitting another turn.
     /// After each response and its tool replies, queued instructions enter the
-    /// next request in order. Only [`Activity::Steered`] confirms consumption;
+    /// next request in order. Only a durably recorded [`Activity::Steered`]
+    /// confirms consumption, not provider execution;
     /// late inputs or those exceeding [`Steering::LIMIT`] remain unconsumed.
     pub async fn ask_with_steering(
         &mut self,
@@ -399,7 +400,9 @@ mod tests {
                     sender.send(()).unwrap();
                     continue;
                 }
-                Activity::ToolStarted { committed, .. } | Activity::Output { committed, .. } => {
+                Activity::ToolStarted { committed, .. }
+                | Activity::Output { committed, .. }
+                | Activity::Steered { committed, .. } => {
                     let sender = std::mem::replace(committed, oneshot::channel().0);
                     sender.send(()).unwrap();
                 }
@@ -675,6 +678,99 @@ mod tests {
         assert_eq!(chat.checkpoint().unwrap(), previous);
         chat = restored(&committed).unwrap();
         assert_eq!(chat.messages().len(), 4);
+    }
+
+    #[tokio::test]
+    async fn steering_waits_for_storage_and_cancel_or_lost_ack_cannot_start_inference() {
+        for outcome in ["commit", "lost acknowledgment", "cancel"] {
+            let mut chat = Conversation::default();
+            let previous = chat.checkpoint().unwrap();
+            let tools = chat
+                .plugins
+                .turn(&test_snapshot(), None, None, &fixture_model(), None)
+                .await
+                .unwrap();
+            let prompt = chat
+                .prompt(
+                    &test_model(),
+                    SharedItem::user("Greet"),
+                    None,
+                    test_workspace(),
+                )
+                .unwrap();
+            let mut requests = Vec::new();
+            let model = Capture(
+                &mut requests,
+                Script::new([
+                    InferenceResponse::text("test", "Hello").unwrap(),
+                    InferenceResponse::text("test", "Bonjour").unwrap(),
+                ]),
+            );
+            let (tx, mut rx) = mpsc::channel(4);
+            let (steer, input) = mpsc::channel(1);
+            steer.try_send(instruction("queued", "In French")).unwrap();
+            let mut run = Box::pin(chat.execute(prompt, model, tools, tx, input));
+            assert!(
+                std::future::poll_fn(|cx| std::task::Poll::Ready(run.as_mut().poll(cx)))
+                    .await
+                    .is_pending()
+            );
+            assert!(matches!(rx.try_recv(), Ok(Activity::Update { .. })));
+            let Ok(Activity::Steered {
+                request,
+                text,
+                committed,
+            }) = rx.try_recv()
+            else {
+                panic!("expected steering storage barrier");
+            };
+            assert_eq!((request.as_str(), text.as_str()), ("queued", "In French"));
+            // Poll again while storage is withheld. The immediate scripted
+            // provider must not run ahead and reach the final checkpoint.
+            assert!(
+                std::future::poll_fn(|cx| std::task::Poll::Ready(run.as_mut().poll(cx)))
+                    .await
+                    .is_pending()
+            );
+            assert!(rx.try_recv().is_err());
+            match outcome {
+                "commit" => {
+                    committed.send(()).unwrap();
+                    assert!(
+                        std::future::poll_fn(|cx| std::task::Poll::Ready(run.as_mut().poll(cx)))
+                            .await
+                            .is_pending()
+                    );
+                    let Ok(Activity::Checkpoint { committed, .. }) = rx.try_recv() else {
+                        panic!("expected final checkpoint after steering was saved");
+                    };
+                    committed.send(()).unwrap();
+                    assert_eq!(run.await.unwrap().text, "Bonjour");
+                    assert_eq!(requests.len(), 2);
+                    assert!(
+                        requests[1]
+                            .as_ref()
+                            .contains(&SharedItem::user("In French"))
+                    );
+                }
+                "lost acknowledgment" => {
+                    drop(committed);
+                    assert!(
+                        run.await
+                            .unwrap_err()
+                            .contains("save could not be confirmed")
+                    );
+                    assert_eq!(requests.len(), 1);
+                    assert_eq!(chat.checkpoint().unwrap(), previous);
+                }
+                _ => {
+                    drop(run);
+                    assert!(committed.send(()).is_err());
+                    assert_eq!(requests.len(), 1);
+                    assert_eq!(chat.checkpoint().unwrap(), previous);
+                }
+            }
+        }
     }
 
     #[tokio::test]
@@ -1254,7 +1350,7 @@ mod tests {
         ));
         for (id, input) in [("one", "Shorter"), ("two", "In French")] {
             assert!(
-                matches!(rx.recv().await, Some(Activity::Steered { request, text }) if request == id && text == input)
+                matches!(rx.recv().await, Some(Activity::Steered { request, text, .. }) if request == id && text == input)
             );
         }
         assert!(rx.recv().await.is_none());
@@ -1308,7 +1404,7 @@ mod tests {
                 })
             ));
             assert!(
-                matches!(rx.recv().await, Some(Activity::Steered { request, text }) if request == "one" && text == "Check again")
+                matches!(rx.recv().await, Some(Activity::Steered { request, text, .. }) if request == "one" && text == "Check again")
             );
             review(&mut rx, 2, Some(31)).await.send(true).unwrap();
             assert!(matches!(

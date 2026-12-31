@@ -939,7 +939,12 @@ async fn steering_preserves_the_review_and_only_consumed_input_replays() {
 
     let (request, text) = input.try_recv().unwrap().into_parts();
     assert!(input.try_recv().is_err());
-    tx.try_send(Activity::Steered { request, text }).unwrap();
+    tx.try_send(Activity::Steered {
+        request,
+        text,
+        committed: oneshot::channel().0,
+    })
+    .unwrap();
     let mut replay = threads.resume(&turn, 2).unwrap();
     assert!(matches!(
         &*replay.next().await.unwrap(),
@@ -1017,7 +1022,12 @@ async fn late_steering_admission_survives_a_lost_queue_snapshot() {
     assert!(!decision.await.unwrap());
     resolved(&mut reload, approval(1), false).await;
     let (request, text) = accepted.into_parts();
-    tx.try_send(Activity::Steered { request, text }).unwrap();
+    tx.try_send(Activity::Steered {
+        request,
+        text,
+        committed: oneshot::channel().0,
+    })
+    .unwrap();
     assert!(
         matches!(&*reload.next().await.unwrap(), TurnEvent::Steered { request, .. } if request == "b")
     );

@@ -58,6 +58,9 @@ pub enum Activity {
         request: String,
         /// Exact user text added to the turn.
         text: String,
+        /// Confirm the durable consumption record before the next inference.
+        /// This record does not establish that the provider executed a request.
+        committed: oneshot::Sender<()>,
     },
     /// The caller must display these details before permitting one call.
     Review {

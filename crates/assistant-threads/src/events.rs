@@ -56,7 +56,14 @@ pub(super) fn progress(id: &str, update: Activity) -> (Option<Event>, Option<one
             tokens,
             window,
         },
-        Activity::Steered { request, text } => Event::Steered { id, request, text },
+        Activity::Steered {
+            request,
+            text,
+            committed,
+        } => {
+            acknowledgment = Some(committed);
+            Event::Steered { id, request, text }
+        }
         Activity::Blocked { step, reason } => Event::Blocked {
             id,
             step,
@@ -153,9 +160,11 @@ mod tests {
             })),
         ] {
             let (tx, rx) = mpsc::channel(1);
+            let (committed, mut stored) = oneshot::channel();
             tx.try_send(Activity::Steered {
                 request: "message".into(),
                 text: "Be brief.".into(),
+                committed,
             })
             .unwrap();
             let events = finish("turn".into(), result, rx, 10);
@@ -163,6 +172,10 @@ mod tests {
                 Event::Steered { id, request, text },
                 terminal,
             ] if id == "turn" && request == "message" && text == "Be brief." && terminal.is_terminal()));
+            assert!(matches!(
+                stored.try_recv(),
+                Err(oneshot::error::TryRecvError::Closed)
+            ));
         }
     }
 

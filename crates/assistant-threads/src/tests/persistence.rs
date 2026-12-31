@@ -129,8 +129,39 @@ async fn end_writer(recording: &mut Recording) {
 }
 
 #[tokio::test]
-async fn failed_intent_output_or_checkpoint_barrier_never_releases_the_next_step() {
-    for barrier in ["intent", "output", "checkpoint"] {
+async fn a_lost_steering_ack_retains_the_consumption_record_without_reexecution() {
+    let (mut threads, tx, _) = running().await;
+    let turn = key("chat", "turn");
+    let (committed, stored) = oneshot::channel();
+    drop(stored);
+    tx.send(Activity::Steered {
+        request: "queued".into(),
+        text: "Be brief".into(),
+        committed,
+    })
+    .await
+    .unwrap();
+    let mut current = threads.resume(&turn, 0).unwrap();
+    assert!(matches!(
+        &*current.next().await.unwrap(),
+        TurnEvent::Steered { request, text, .. }
+            if request == "queued" && text == "Be brief"
+    ));
+    current.stop(&turn).await;
+    assert!(matches!(
+        &*current.next().await.unwrap(),
+        TurnEvent::Stopped { .. }
+    ));
+    let historical = threads.history(vec![]).next().await.unwrap().unwrap();
+    assert!(matches!(historical.events.as_slice(), [
+        TurnEvent::Steered { request, text, .. }, TurnEvent::Stopped { .. }
+    ] if request == "queued" && text == "Be brief"));
+    threads.shutdown().await;
+}
+
+#[tokio::test]
+async fn failed_durable_barrier_never_releases_the_next_step() {
+    for barrier in ["intent", "output", "steering", "checkpoint"] {
         let journal = Arc::new(Journal::memory());
         let mut recording = recording(&journal, &input("chat", "turn")).await;
         end_writer(&mut recording).await;
@@ -152,6 +183,11 @@ async fn failed_intent_output_or_checkpoint_barrier_never_releases_the_next_step
                     step: 1,
                     outcome: assistant_chat::ToolOutcome::Completed { duration_ms: 1 },
                     text: "completed effect".into(),
+                    committed,
+                },
+                "steering" => Activity::Steered {
+                    request: "queued".into(),
+                    text: "Be brief".into(),
                     committed,
                 },
                 _ => Activity::Checkpoint {
