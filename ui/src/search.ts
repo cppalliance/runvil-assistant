@@ -1,6 +1,8 @@
 type Entry = {
   title: string;
+  // Search metadata; not rendered.
   detail?: string;
+  // Visible secondary text below the title.
   caption?: string;
   choose: () => void;
 };
@@ -11,12 +13,13 @@ export function searchResults<T extends Entry = Entry>(
   input: HTMLInputElement,
   results: HTMLElement,
   empty: HTMLElement,
-  match: (entry: T, query: string) => Entry | undefined = (entry, query) =>
+  match: (entry: T, query: string) => Entry | readonly Entry[] | undefined = (entry, query) =>
     entry.title.toLocaleLowerCase().includes(query) || entry.detail?.toLocaleLowerCase().includes(query) ? entry : undefined,
 ): (entries: T[], options?: { preserveQuery?: boolean }) => void {
   let items: T[] = [];
   let matches: Entry[] = [];
   let current = -1;
+  let generation = 0;
 
   function highlight(index: number, scroll: boolean) {
     results.children.item(current)?.setAttribute("aria-selected", "false");
@@ -38,8 +41,9 @@ export function searchResults<T extends Entry = Entry>(
   }
 
   function filter() {
+    const render = ++generation;
     const query = input.value.trim().toLocaleLowerCase();
-    matches = items.flatMap(item => { const found = match(item, query); return found ? [found] : []; });
+    matches = items.flatMap(item => match(item, query) ?? []);
     current = -1;
     results.replaceChildren();
     empty.hidden = matches.length !== 0;
@@ -54,11 +58,12 @@ export function searchResults<T extends Entry = Entry>(
         caption.textContent = item.caption;
         option.append(caption);
       }
+      const live = () => render === generation && results.children.item(index) === option;
       option.onpointermove = () => {
-        if (current !== index) highlight(index, false);
+        if (live() && current !== index) highlight(index, false);
       };
       option.onmousedown = event => { event.preventDefault(); };
-      option.onclick = () => { choose(index); };
+      option.onclick = () => { if (live()) item.choose(); };
       results.append(option);
     });
     highlight(matches.length ? 0 : -1, true);

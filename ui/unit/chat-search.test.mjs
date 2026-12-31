@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { loadSource } from "./load-source.mjs";
-const { chatSearch } = await loadSource("chat-search.ts");
+import { build } from "esbuild";
+import { fileURLToPath } from "node:url";
+// Bundle the consumer and source registry together so tests use real turn identity.
+const { outputFiles } = await build({
+  stdin: { contents: 'export { chatSearch } from "./chat-search"; export { turnSource } from "./conversation-copy";',
+    resolveDir: fileURLToPath(new URL("../src/", import.meta.url)) },
+  bundle: true, platform: "node", format: "esm", write: false,
+});
+const { chatSearch, turnSource } = await import("data:text/javascript;base64," + Buffer.from(outputFiles[0].contents).toString("base64"));
 class Nodes extends Array { item(index) { return this[index] ?? null; } }
 class Node {
   children = new Nodes(); attrs = new Map(); listeners = new Map(); value = "";
@@ -28,7 +35,7 @@ test("chat search retains recent/title/draft matching and waits for modal close 
   const entries = [
     { title: "Same title", draft: "First draft", project: null, body: { children: [] }, choose: row => calls.push(["first", row]) },
     { title: "Same title", draft: "Second draft", project: null, body: { children: [] }, choose: row => calls.push(["second", row]) },
-  ];
+  ].map(entry => ({ ...entry, identity: {} }));
   const { open } = chatSearch(dialog, input, results, empty, () => entries, input);
   open(); assert.equal(results.children.length, 2);
   input.value = "SECOND"; input.event("input"); assert.equal(results.children.length, 1);
@@ -60,7 +67,7 @@ test("project filters retain the query and exact IDs, label archived results, an
     { title: "Review", draft: "Beta draft", project: { id: "beta", name: "Same project name" }, archived: true, body: { children: [] }, choose: () => calls.push("beta") },
     { title: "Review", draft: "Loose draft", project: null, body: { children: [] }, choose: () => calls.push("loose") },
     { title: "Unrelated", draft: "Other", project: { id: "beta", name: "Same project name" }, body: { children: [] }, choose: () => calls.push("other") },
-  ];
+  ].map(entry => ({ ...entry, identity: {} }));
   const { open } = chatSearch(dialog, input, results, empty, () => entries, input);
   open(); input.value = "review"; input.event("input");
   assert.equal(results.children.length, 3);
@@ -111,4 +118,93 @@ test("Return footer waits for close, ignores stale openings and consumes held or
   assert.deepEqual(calls, [1]); dialog.onclose(); assert.deepEqual(calls, [1, 0]);
   assert.equal(document.event("keydown", { key: "Enter", repeat: true }).prevented, true);
   navigation.open(); assert.equal(footer.hidden, true);
+});
+
+function matchingFixture(t) {
+  const dialog = new Node(), input = new Node(), results = new Node(), empty = new Node(), project = new Node(), editor = new Node();
+  const calls = [], origin = { identity: {}, title: "Draft origin", draft: "Saved draft", body: new Node(), project: null };
+  const target = { identity: {}, title: "Matching chat", draft: "Target draft", body: new Node(), project: { id: "work", name: "Work" } };
+  const first = new Node(), middle = new Node(), later = new Node();
+  for (const row of [first, later]) turnSource(row, "Identical deployment failed", [], []).finish("Deployment failed again");
+  turnSource(middle, "Other prompt", [], []).finish("Other answer");
+  target.body.append(first, middle, later);
+  target.body.isConnected = first.isConnected = later.isConnected = false;
+  const state = { active: origin.identity, entries: [origin, target] };
+  editor.value = origin.draft; editor.setSelectionRange = () => {};
+  for (const entry of state.entries) entry.choose = (row, selected) => {
+    calls.push([entry.identity, row]); state.active = entry.identity; editor.value = entry.draft; selected?.();
+  };
+  dialog.querySelector = () => project;
+  globalThis.document = Object.assign(new Node(), { createElement: () => new Node(), activeElement: editor,
+    querySelector: () => dialog.open ? dialog : null });
+  t.after(() => { delete globalThis.document; });
+  dialog.showModal = () => { dialog.open = true; }; dialog.close = () => { dialog.open = false; };
+  const entries = () => state.entries.map(entry => ({ ...entry, current: entry.identity === state.active }));
+  const navigation = chatSearch(dialog, input, results, empty, entries, editor);
+  const search = () => {
+    navigation.open(); input.value = "deployment failed"; input.event("input");
+    project.value = '"work"'; project.event("change");
+  };
+  return { dialog, input, results, project, origin, target, first, middle, later, calls, state, navigation, search };
+}
+
+test("matching turns visibly distinguish identical excerpts and select the later inactive row before returning to the draft", t => {
+  const f = matchingFixture(t); f.search();
+  assert.deepEqual(Array.from(f.results.children, node => node.children[0].textContent), [
+    "Turn 1 · Work · Identical deployment failed", "Turn 3 · Work · Identical deployment failed",
+  ]);
+  f.input.event("keydown", { key: "ArrowDown" }); f.input.event("keydown", { key: "Enter" });
+  assert.deepEqual(f.calls, []); f.dialog.onclose();
+  assert.deepEqual(f.calls, [[f.target.identity, f.later]]);
+  f.navigation.returnAction().run();
+  assert.deepEqual(f.calls.at(-1), [f.origin.identity, undefined]);
+  assert.equal(f.navigation.returnAction(), undefined);
+});
+
+test("removed or reparented hits refresh the same query/filter before close and never retarget during close", t => {
+  for (const duringClose of [false, true]) {
+    const f = matchingFixture(t); f.search();
+    const stale = f.results.children[0];
+    if (duringClose) f.input.event("keydown", { key: "Enter" });
+    f.target.body.replaceChildren(f.middle, f.later);
+    const elsewhere = new Node(); elsewhere.append(f.first);
+    if (duringClose) {
+      f.dialog.onclose(); assert.equal(f.dialog.open, false);
+      assert.equal(f.navigation.returnAction(), undefined);
+    } else {
+      stale.onclick(); assert.equal(f.dialog.open, true);
+      assert.equal(f.input.value, "deployment failed"); assert.equal(f.project.value, '"work"');
+      assert.equal(f.results.children.length, 1);
+      stale.onclick(); assert.deepEqual(f.calls, []);
+      f.input.event("keydown", { key: "Enter" }); f.dialog.onclose();
+      assert.deepEqual(f.calls, [[f.target.identity, f.later]]);
+    }
+    if (duringClose) assert.deepEqual(f.calls, []);
+  }
+});
+
+test("a replaced same-named chat cannot receive an old hit, even when it contains the same row", t => {
+  const f = matchingFixture(t); f.search();
+  f.state.entries = [f.origin, { ...f.target, identity: {}, choose: () => f.calls.push("replacement") }];
+  f.results.children[1].onclick();
+  assert.equal(f.dialog.open, true); assert.deepEqual(f.calls, []);
+  f.input.event("keydown", { key: "Enter" }); f.dialog.onclose();
+  assert.deepEqual(f.calls, ["replacement"], "Only a new explicit selection can choose the replacement");
+});
+
+test("archived hits keep restoration acknowledgment and do not invent exact-row atomicity after handoff", t => {
+  const f = matchingFixture(t);
+  let restore;
+  f.target.archived = true;
+  f.target.choose = (row, selected) => {
+    f.calls.push(["restore requested", row]);
+    restore = () => { f.state.active = f.target.identity; selected(); };
+  };
+  f.search(); assert.match(f.results.children[0].children[0].textContent, /Archived · Restore and open/);
+  f.input.event("keydown", { key: "ArrowDown" }); f.input.event("keydown", { key: "Enter" }); f.dialog.onclose();
+  assert.deepEqual(f.calls, [["restore requested", f.later]]);
+  assert.equal(f.navigation.returnAction(), undefined);
+  f.target.body.replaceChildren(); restore();
+  assert.equal(f.state.active, f.target.identity);
+  assert.ok(f.navigation.returnAction(), "An acknowledged chat switch still has an origin when its hit later disappears");
 });

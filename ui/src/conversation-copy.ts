@@ -86,21 +86,27 @@ export function turnMarkdown(row: Element): string {
 
 // Search only submitted words and finished replies in currently loaded rows.
 // Progress, tool summaries and attachment contents are not message matches.
-export function conversationMatch(body: HTMLElement, query: string): { row: Element; excerpt: string } | undefined {
+// One excerpt per turn; ordinals count all recorded turns, not just matches.
+export function conversationMatches(body: HTMLElement, query: string): { row: Element; turn: number; excerpt: string }[] {
   const needle = query.trim().replace(/\s+/gu, " ").toLocaleLowerCase();
-  if (!needle) return;
+  if (!needle) return [];
+  const matches: { row: Element; turn: number; excerpt: string }[] = [];
+  let turn = 0;
   for (const row of body.children) {
     const entry = records.get(row);
     if (!entry) continue;
+    turn++;
     for (const message of [...entry.segments.map(segment => segment.question), entry.result]) {
       const text = message.replace(/\s+/gu, " ");
       const index = text.toLocaleLowerCase().indexOf(needle);
       if (index < 0) continue;
       const start = Math.max(0, index - 48);
       const end = Math.min(text.length, start + 200);
-      return { row, excerpt: (start ? "…" : "") + text.slice(start, end) + (end < text.length ? "…" : "") };
+      matches.push({ row, turn, excerpt: (start ? "…" : "") + text.slice(start, end) + (end < text.length ? "…" : "") });
+      break;
     }
   }
+  return matches;
 }
 
 export function conversationMarkdown(title: string, body: HTMLElement): string {

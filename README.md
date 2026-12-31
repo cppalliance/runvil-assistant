@@ -19,6 +19,27 @@ an excerpt and open the matching turn. Use the arrow keys and Enter to switch,
 or Escape to return to the editor. Restored conversations are searchable too;
 provisional output, tool summaries and attachment bodies are excluded.
 
+Open Search chats with Ctrl+K and enter a phrase. Each matching loaded turn
+appears separately with its chat title, turn number and excerpt; results
+within a chat run from earlier to later turns. Repeated occurrences within
+one turn share one result. Choose the turn you want. An empty query lists
+chats once each. A title or draft match appears as one chat result when no
+turn in that chat matches. Searching and choosing results keep your unsent
+draft and attachments intact and send no message.
+
+If a result disappears before you choose it, choosing its old row refreshes
+the list while keeping your query and project filter; choose a current
+result. If it disappears while Search closes, no chat switch or jump occurs;
+reopen Search, re-enter your query and reselect any project filter.
+
+Archived results use the existing Restore and open flow. Once restoration
+starts, its chat can still open if the matching turn disappears, but selection
+never substitutes a different matching turn. After search actually switches
+chats, reopen Search and choose Return to [original chat], or use Return to
+search origin in Command palette, to return to your prior draft and reading
+position. Return does not undo newer edits and is unavailable if the original
+chat is removed, archived or already current.
+
 After opening a result from Search chats, reopen Search chats and choose
 **Return to <chat title>**, or use **Return to search origin** in the Command
 palette. Consecutive result searches keep the same starting chat. Return

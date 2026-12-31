@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadSource } from "./load-source.mjs";
-const { conversationMatch, conversationMarkdown, turnMarkdown, turnSource } = await loadSource("conversation-copy.ts");
+const { conversationMatches, conversationMarkdown, turnMarkdown, turnSource } = await loadSource("conversation-copy.ts");
 
-test("loaded message search finds first exact row, steering and finished replies without searching tool or context text", () => {
+test("loaded message search returns exact recorded turns, steering and finished replies without tool or context text", () => {
   const first = {}, second = {}, unknown = {};
   const a = turnSource(first, "First question", [{ name: "attachment-marker", text: "private-bytes" }], ["quoted-marker"]);
   a.progress("provisional-marker");
@@ -13,24 +13,37 @@ test("loaded message search finds first exact row, steering and finished replies
   b.finish("Public completed REPLY marker");
   const body = { children: [unknown, first, second] };
   for (const query of ["", "  ", "attachment-marker", "private-bytes", "quoted-marker", "provisional-marker", "tool-marker"])
-    assert.equal(conversationMatch(body, query), undefined, query);
-  assert.equal(conversationMatch(body, "question").row, first);
-  assert.equal(conversationMatch(body, "two lines").row, first);
-  assert.equal(conversationMatch(body, "reply marker").row, second);
-  assert.equal(conversationMatch({ children: [second] }, "question").row, second);
-  assert.equal(conversationMatch({ children: [] }, "question"), undefined);
+    assert.deepEqual(conversationMatches(body, query), [], query);
+  assert.deepEqual(conversationMatches(body, "question").map(({ row, turn }) => [row, turn]), [[first, 1], [second, 2]]);
+  assert.equal(conversationMatches(body, "two lines")[0].row, first);
+  assert.equal(conversationMatches(body, "reply marker")[0].row, second);
+  assert.equal(conversationMatches({ children: [second] }, "question")[0].row, second);
+  assert.deepEqual(conversationMatches({ children: [] }, "question"), []);
 });
 
 test("excerpt includes a late match, is bounded, and reads the latest completed source", () => {
   const row = {}, body = { children: [row] };
   const source = turnSource(row, "Question", [], []);
-  assert.equal(conversationMatch(body, "needle"), undefined);
+  assert.deepEqual(conversationMatches(body, "needle"), []);
   source.finish("prefix ".repeat(80) + "Needle phrase" + " suffix".repeat(80));
-  const { excerpt } = conversationMatch(body, "needle phrase");
+  const { excerpt } = conversationMatches(body, "needle phrase")[0];
   assert.match(excerpt, /Needle phrase/);
   assert.ok(excerpt.startsWith("…") && excerpt.endsWith("…"));
   assert.ok(excerpt.length <= 202);
-  assert.ok(conversationMatch(body, "prefix ".repeat(60)).excerpt.length <= 202);
+  assert.ok(conversationMatches(body, "prefix ".repeat(60))[0].excerpt.length <= 202);
+});
+
+test("identical excerpts keep distinct turn identities and repeated matches within one turn appear once", () => {
+  const first = {}, unrelated = {}, later = {}, unknown = {};
+  const source = turnSource(first, "Deployment failed", [], []);
+  source.instruction("Deployment failed again"); source.finish("Deployment failed twice");
+  turnSource(unrelated, "Unrelated prompt", [], []).finish("Another answer");
+  turnSource(later, "Deployment failed", [], []).finish("Deployment failed");
+  const body = { children: [unknown, first, unrelated, unknown, later] };
+  assert.deepEqual(conversationMatches(body, "DEPLOYMENT  \n FAILED"), [
+    { row: first, turn: 1, excerpt: "Deployment failed" },
+    { row: later, turn: 3, excerpt: "Deployment failed" },
+  ]);
 });
 
 test("one-turn Markdown reuses conversation formatting without neighbors, heading or attachment bytes", () => {

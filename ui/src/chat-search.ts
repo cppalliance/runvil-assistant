@@ -1,4 +1,4 @@
-import { conversationMatch } from "./conversation-copy";
+import { conversationMatches } from "./conversation-copy";
 import { searchResults } from "./search";
 import { searchReturn, type SearchReturnAction, type SearchTarget } from "./search-return";
 
@@ -29,20 +29,35 @@ export function chatSearch(
       event.preventDefault(); event.stopImmediatePropagation();
     } else if (event.key === "Enter") handoffEnter = true;
   };
+  function live(entry: ChatEntry, row?: Element) {
+    const current = entries().find(candidate => candidate.identity === entry.identity);
+    // Inactive chats retain detached bodies. Membership, not connection, owns the hit.
+    return current && (!row || [...current.body.children].includes(row)) ? current : undefined;
+  }
   const populate = searchResults<ChatEntry>(input, results, empty, (entry, query) => {
-    const hit = query ? conversationMatch(entry.body, query) : undefined;
-    if (query && !hit && !entry.title.toLocaleLowerCase().includes(query)
+    const hits = conversationMatches(entry.body, query);
+    if (query && !hits.length && !entry.title.toLocaleLowerCase().includes(query)
       && !entry.draft.toLocaleLowerCase().includes(query)) return;
-    return {
-      title: entry.title, caption: [entry.archived ? "Archived · Restore and open" : "",
+    const result = (hit?: ReturnType<typeof conversationMatches>[number]) => ({
+      title: entry.title, caption: [hit ? "Turn " + hit.turn.toString() : "", entry.archived ? "Archived · Restore and open" : "",
         entry.project?.name ?? "No project", hit?.excerpt].filter(Boolean).join(" · "),
       choose() {
         if (!dialog.open || composing) return;
-        selected = () => { visit(entry, accepted => { entry.choose(hit?.row, accepted); }); };
+        if (!live(entry, hit?.row)) { opened = entries(); showResults(); return; }
+        const opening = visit;
+        selected = () => {
+          const current = live(entry, hit?.row);
+          if (!current || visit !== opening) return;
+          opening(current, accepted => { current.choose(hit?.row, accepted); });
+        };
         dialog.close();
       },
-    };
+    });
+    return hits.length ? hits.map(result) : result();
   });
+  const showResults = () => {
+    populate(opened.filter(entry => !project.value || JSON.stringify(entry.project?.id ?? null) === project.value), { preserveQuery: true });
+  };
   const option = (value: string, name: string) => {
     const item = document.createElement("option");
     item.value = value; item.textContent = name;
@@ -50,7 +65,7 @@ export function chatSearch(
   };
   project.onchange = () => {
     if (!dialog.open) return;
-    populate(opened.filter(entry => !project.value || JSON.stringify(entry.project?.id ?? null) === project.value), { preserveQuery: true });
+    showResults();
   };
   input.addEventListener("compositionstart", () => { composing = true; });
   input.addEventListener("compositionend", () => { composing = false; });
