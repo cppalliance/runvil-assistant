@@ -245,7 +245,7 @@ export function fileList(
   template: HTMLTemplateElement,
   editor: HTMLTextAreaElement,
   canEdit: () => boolean,
-  update: (files: Picked[]) => void,
+  update: (files: Picked[], removed?: Picked) => void,
 ): (selection?: Selection) => void {
   let displayed: Selection | undefined;
   // Keep preview buttons mounted when a pending deletion locks this draft.
@@ -265,7 +265,7 @@ export function fileList(
     const editable = () => displayed === selection && canEdit();
     const item = (label: string, index?: number) => {
       const file = index === undefined ? undefined : files[index];
-      const discard = () => { if (editable()) update(files.filter((_, i) => index !== i)); };
+      const discard = (removed?: Picked) => { if (editable()) update(files.filter((_, i) => index !== i), removed); };
       const chip = fileChip(file ?? label, () => {
         if (!editable() || !file || file.payload.kind === "image") return;
         editor.setRangeText(file.payload.text, editor.selectionStart, editor.selectionEnd, "end");
@@ -278,7 +278,7 @@ export function fileList(
         file?.payload.kind === "image" ? "Remove " + label : "Remove attachment";
       remove.setAttribute("aria-label", index === undefined ? "Dismiss" : action);
       remove.setAttribute("aria-description", label);
-      remove.onclick = discard;
+      remove.onclick = () => { discard(file); };
       const restore = chip.querySelector<HTMLButtonElement>(".restore-paste");
       if (restore) edits.push(restore);
       edits.push(remove);

@@ -23,11 +23,12 @@ type Host = {
   scrollToEnd: () => void;
   sendKey: () => SendKey;
   beforeExpand: () => void;
+  clearAttachmentUndo: () => void;
 };
 
 export function composer(
   workspace: Workspace, prompt: HTMLTextAreaElement, controller: TurnController,
-  { actions, ensureChat, chooseModel, remember, refresh, scrollToEnd, sendKey, beforeExpand }: Host,
+  { actions, ensureChat, chooseModel, remember, refresh, scrollToEnd, sendKey, beforeExpand, clearAttachmentUndo }: Host,
 ): {
   sync: (available: ComposerActions) => void;
   collapseEditor: () => void;
@@ -123,6 +124,7 @@ export function composer(
   }
 
   function clearDraft(chat: Chat) {
+    clearAttachmentUndo();
     expandedEditor.collapse();
     const pending = controller.current;
     if (pending?.chat === chat) delete pending.retryDraft;
@@ -140,6 +142,7 @@ export function composer(
   }
 
   function loadComposer(chat: Chat, message: Outgoing) {
+    clearAttachmentUndo();
     chat.history.reset();
     prompt.value = chat.text = message.prompt;
     chat.quotes = message.quotes;
@@ -196,6 +199,7 @@ export function composer(
     // Never combine it with retry text from a different, queued turn.
     if (chat.queue.editing || chat.text || chat.selection || chat.quotes.length || chat.mcp || chat.instructions
       || !samePlugins(chat.plugins, turn.plugins)) return false;
+    if (chat === workspace.active) clearAttachmentUndo();
     chat.text = turn.prompt;
     chat.plugins = turn.plugins ? [...turn.plugins] : null;
     chat.quotes = turn.quotes;
@@ -214,6 +218,7 @@ export function composer(
     if (result === "keep") return;
     delete turn.retryDraft;
     if (result === "hidden") return;
+    if (chat === workspace.active) clearAttachmentUndo();
     chat.text = "";
     chat.quotes = [];
     delete chat.selection;

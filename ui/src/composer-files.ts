@@ -1,4 +1,5 @@
 import { fileList, fileTransfers, pastedText, read, type Selection } from "./attachment";
+import { attachmentUndo } from "./attachment-undo";
 import { imagePreview } from "./image-preview";
 import { fileViewer } from "./file-viewer";
 import { projectFiles } from "./project-files";
@@ -30,6 +31,7 @@ export function composerFiles(
   viewer: ReturnType<typeof fileViewer>;
   configure: (plugins: InstalledPlugin[]) => void;
   attachPaste: (text: string) => boolean;
+  clearAttachmentUndo: () => void;
   dismissMentions: () => void;
   sync: (available: ComposerActions) => void;
   leave: (changed: boolean) => void;
@@ -89,13 +91,10 @@ export function composerFiles(
       prompt.focus();
     },
   });
-  const showFiles = fileList(selected, element("remove-file", HTMLTemplateElement), prompt, canEdit, files => {
-    if (!state.active) return;
-    if (files.length) state.active.selection = { kind: "ready", files };
-    else delete state.active.selection;
-    refresh();
-    prompt.focus();
+  const removedAttachment = attachmentUndo(selected, prompt, {
+    current: () => state.active, writable: canEdit, canUndo: () => canEdit() && actions().canAttach, refresh,
   });
+  const showFiles = fileList(selected, element("remove-file", HTMLTemplateElement), prompt, canEdit, removedAttachment.change);
 
   // Only a fresh, explicit submission can use this selection. It is never
   // persisted, inherited by a queued turn or restored on a failed turn.
@@ -153,13 +152,14 @@ export function composerFiles(
     () => state.project ? filenames.inProject(state.project) : undefined,
   );
   return {
-    viewer, attachPaste, dismissMentions: mentions.dismiss,
+    viewer, attachPaste, clearAttachmentUndo: removedAttachment.clear, dismissMentions: mentions.dismiss,
     configure(available) { plugins.configure(available); browser.configure(available); },
     sync(available) {
       const { active, online } = state;
       if (!available.writable) clearSelection();
       showQuotes(active?.quotes);
       showFiles(active?.selection);
+      removedAttachment.sync();
       viewer.sync();
       attach.disabled = !available.canAttach;
       const editing = active?.queue.editing;
@@ -169,6 +169,7 @@ export function composerFiles(
       showInstructions(editing ? null : active?.instructions?.path ?? null);
     },
     leave(changed) {
+      if (changed) removedAttachment.clear();
       mcp.close();
       plugins.close();
       browser.close();

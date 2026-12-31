@@ -86,6 +86,7 @@ const controller = turnController(workspace, {
 const editor = composer(workspace, prompt, controller, {
   actions, ensureChat, remember, refresh, chooseModel: models.open,
   beforeExpand() { if (!find.inFile()) find.close(); },
+  clearAttachmentUndo: files.clearAttachmentUndo,
   sendKey: list.preferences.sendKey,
   scrollToEnd() { transcript.scrollTop = transcript.scrollHeight; },
 });

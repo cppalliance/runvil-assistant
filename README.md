@@ -549,6 +549,11 @@ Click a thumbnail or press Enter on it to see the whole image. Use the
 left and right arrows to step through images in the same draft or message.
 Escape returns to the thumbnail.
 
+After removing a selected file or image, choose **Undo** to restore the most
+recent removal with the same content and order. Text Undo stays independent.
+Sending, queueing, changing drafts or chats, replacing attachments, reloading,
+or choosing **Dismiss** clears this temporary recovery option.
+
 Right-click a thumbnail or the image in the preview and choose **Copy image**.
 On a focused thumbnail press **Shift+F10** to open the menu with the keyboard.
 Copying puts a full-size PNG on the clipboard, even for JPEGs and zoomed

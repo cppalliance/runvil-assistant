@@ -25,21 +25,26 @@ test("retry restoration preserves newer plugin choices and retracts only its own
   }
   const active = { ...chat("a", ""), queue: new FollowUps(), plugins: [] };
   const prompt = { value: "" };
-  const ui = composer({ active }, prompt, {}, {});
+  let cleared = 0;
+  const ui = composer({ active }, prompt, {}, { clearAttachmentUndo() { cleared++; } });
   const turn = { chat: active, prompt: "Submitted", quotes: [], files: [], plugins: null };
   assert.equal(ui.restorePrompt(turn), false);
+  assert.equal(cleared, 0, "A skipped restoration leaves the current draft's Undo alone");
   assert.equal(active.text, "");
   assert.deepEqual(active.plugins, []);
   active.plugins = null;
   assert.equal(ui.restorePrompt(turn), true);
+  assert.equal(cleared, 1, "Automatic retry restoration expires Undo even with no selected files");
   turn.retryDraft = true;
   ui.retractRetryDraft(turn);
+  assert.equal(cleared, 2, "Retracting the restored retry expires its draft's Undo");
   assert.equal(active.text, "");
   assert.equal(prompt.value, "");
   assert.equal(turn.retryDraft, undefined);
   turn.plugins = ["tool"];
   active.plugins = ["tool"];
   assert.equal(ui.restorePrompt(turn), true);
+  assert.equal(cleared, 3);
   assert.notEqual(active.plugins, turn.plugins);
   active.plugins = [];
   turn.retryDraft = true;
@@ -49,6 +54,7 @@ test("retry restoration preserves newer plugin choices and retracts only its own
   active.text = "New draft";
   assert.equal(ui.restorePrompt(turn), false);
   assert.equal(active.text, "New draft");
+  assert.equal(cleared, 3, "Newer choices and draft text retain their own Undo");
 });
 
 test("draft persistence follows chat state and omits all private or already-sent input", () => {
