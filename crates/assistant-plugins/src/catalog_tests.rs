@@ -144,7 +144,7 @@ async fn current_local_and_mcp_installations_are_inspectable_without_runtime_res
         assert_eq!(details.version, plugin.version());
         assert!(serde_json::to_vec(&details).unwrap().len() <= MAX_DETAILS);
     }
-    let mcp = assistant_mcp::plugin_set();
+    let [_, mcp] = crate::plugins::installed_sets();
     let plugin = &mcp.plugins()[0];
     let details = inspect(&[mcp], plugin.name()).unwrap();
     assert_eq!(details.packs.len(), mcp.packs().count());
@@ -164,7 +164,7 @@ async fn abandoned_local_workers_keep_capacity_bounded_until_synchronous_work_fi
         let (release, waiting) = mpsc::channel::<()>();
         let (started, entered) = oneshot::channel();
         releases.push(release);
-        tasks.push(tokio::spawn(assistant_project::local(move || {
+        tasks.push(tokio::spawn(local(move || {
             let _ = started.send(());
             let _ = waiting.recv_timeout(Duration::from_secs(10));
             Ok(())

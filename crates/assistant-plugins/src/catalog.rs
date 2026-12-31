@@ -2,11 +2,33 @@
 
 use std::fmt;
 use std::sync::Arc;
+use std::time::Duration;
 
 use runvil_host::PluginSet;
 use serde::Serialize;
+use tokio::sync::Semaphore;
 
 const MAX_DETAILS: usize = 256 * 1024;
+
+async fn local<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, PluginDetailsError> + Send + 'static,
+) -> Result<T, PluginDetailsError> {
+    static WORKERS: Semaphore = Semaphore::const_new(2);
+    tokio::time::timeout(Duration::from_secs(4), async {
+        let permit = WORKERS
+            .acquire()
+            .await
+            .map_err(|_| PluginDetailsError::Unavailable)?;
+        tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            work()
+        })
+        .await
+        .map_err(|_| PluginDetailsError::Unavailable)?
+    })
+    .await
+    .map_err(|_| PluginDetailsError::Unavailable)?
+}
 
 /// A static tool description, before model rendering or remote discovery.
 #[derive(Debug, Serialize)]
@@ -73,14 +95,7 @@ impl std::error::Error for PluginDetailsError {}
 /// catalog/worker failure or four-second deadline, and `TooLarge` for metadata
 /// exceeding the complete 256 KiB serialized UTF-8 budget. Retrying is read-only.
 pub async fn inspect_plugin(name: String) -> Result<PluginDetails, PluginDetailsError> {
-    assistant_project::local(move || {
-        Ok(inspect(
-            &[crate::plugins::plugin_set(), assistant_mcp::plugin_set()],
-            &name,
-        ))
-    })
-    .await
-    .map_err(|_| PluginDetailsError::Unavailable)?
+    local(move || inspect(&crate::plugins::installed_sets(), &name)).await
 }
 
 fn inspect(sets: &[&PluginSet], name: &str) -> Result<PluginDetails, PluginDetailsError> {

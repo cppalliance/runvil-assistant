@@ -26,7 +26,9 @@ impl Execution {
             output: reply.output.into_text(),
         }
     }
-    /// Bound the final encoded text, preserving UTF-8 and the trust envelope.
+    /// Bound the final encoded text to at most `max_bytes.max(256)` bytes,
+    /// preserving UTF-8 and the trust envelope. Budgets smaller than 256 bytes
+    /// are raised to 256 bytes so the omission marker and envelope always fit.
     #[must_use]
     pub fn reply(&self, max_bytes: usize) -> ToolReply {
         ToolReply {

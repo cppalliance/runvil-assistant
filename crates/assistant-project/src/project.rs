@@ -16,7 +16,7 @@ const UNAVAILABLE: &str =
 ///
 /// # Errors
 /// Returns a short error if the worker pool closes, fails, or times out.
-pub async fn local<T: Send + 'static>(
+pub(super) async fn local<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, &'static str> + Send + 'static,
 ) -> Result<T, &'static str> {
     static WORKERS: Semaphore = Semaphore::const_new(2);

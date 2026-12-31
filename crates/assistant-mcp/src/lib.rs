@@ -16,13 +16,7 @@ use serde_json::Value;
 
 static INSTALLED: LazyLock<Installation> = LazyLock::new(Installation::default);
 
-/// Metadata from the installed plugin, without connecting to a server.
-#[must_use]
-pub fn plugin_info() -> Option<runvil_host::PluginInfo> {
-    INSTALLED.info()
-}
-
-/// Borrow the same installation used by `plugin_info` for metadata queries.
+/// Borrow the process-wide MCP plugin installation for metadata queries.
 /// This creates no additional Host attachment, run or remote connection.
 #[must_use]
 pub fn plugin_set() -> &'static runvil_host::PluginSet {

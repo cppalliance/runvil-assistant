@@ -25,7 +25,14 @@ impl ToolFiles for Files {
         Box::pin(async move {
             let mut result = self.0.perform(&op);
             if let (VfsOp::List { path }, Ok(VfsOutcome::Entries(entries))) = (&op, &mut result) {
-                entries.retain(|entry| visible_child(path, entry));
+                let dir = if path == "/" {
+                    path.as_str()
+                } else {
+                    path.trim_end_matches('/')
+                };
+                if assistant_project::is_directory(dir) {
+                    entries.retain(|entry| visible_child(dir, entry));
+                }
             }
             result
         })
@@ -86,32 +93,52 @@ async fn bounded<T>(
         }
     }
 }
+/// Turn-scoped workspace resources, without physical paths or credentials.
+#[must_use]
+pub fn workspace_context(has_project: bool, has_attachments: bool) -> String {
+    let project = if has_project {
+        "Project files under /project are read-only. "
+    } else {
+        "No project is connected. "
+    };
+    let files = if has_attachments {
+        "Temporary files contain copies of this turn's attachments. "
+    } else {
+        "Temporary files start empty. "
+    };
+    format!(
+        "Workspace for this turn. {project}{files}Temporary files from earlier turns have expired. Plugins may request permission for their operations."
+    )
+}
 /// One turn's rendered tool catalog and fresh temporary files.
 pub struct Tools {
     catalog: ToolSet,
     run: Arc<plugins::Run>,
     vfs: VfsRef,
     project: Option<Project>,
-    has_attachments: bool,
     mcp: Option<assistant_mcp::Client>,
-    mcp_run: Option<Arc<assistant_mcp::ThreadPlugins>>,
 }
 impl ThreadPlugins {
-    /// Create a fresh attachment workspace while reusing this chat's packs.
-    /// Call [`Tools::for_model`] to render and enable tools for the turn.
+    /// Create a fresh attachment workspace, reuse this chat's packs, and render
+    /// selected packs and the optional MCP server into one tool set.
+    /// STD and Web tools are static; other plugins use progressive discovery.
+    /// A disabled MCP plugin skips connection even when a server is selected.
     /// # Errors
-    /// Reports unknown selections, unavailable plugins or attachment copy failures.
-    /// None selects all installed plugins; an empty slice selects none.
+    /// Reports unknown selections, unavailable plugins or servers, invalid or
+    /// ambiguous catalogs, or attachment copy failures.
+    /// `None` selects all installed plugins; an empty slice selects none.
     /// A failed selection leaves the previous packs usable.
     pub async fn turn(
         &self,
         snapshot: &Snapshot,
         project: Option<Project>,
         plugins: Option<&[String]>,
+        model: &ModelDescriptor,
+        server: Option<String>,
     ) -> Result<Tools, &'static str> {
         let vfs = VfsRef::new(MemoryBackend::new());
         for (name, contents) in snapshot.files() {
-            if project.is_some() && name.eq_ignore_ascii_case("project") {
+            if project.is_some() && Project::conflicts_with_mount(name) {
                 return Err(
                     "Rename the attachment named project before using a project workspace.",
                 );
@@ -122,30 +149,8 @@ impl ThreadPlugins {
                 .map_err(|_| "Could not copy the attachment into the workspace.")?;
         }
         let (run, mcp_enabled) = self.run(plugins).await?;
-        Ok(Tools {
-            catalog: ToolSet::default(),
-            run,
-            vfs,
-            project,
-            has_attachments: snapshot.files().next().is_some(),
-            mcp: None,
-            mcp_run: mcp_enabled.then(|| Arc::clone(&self.mcp)),
-        })
-    }
-}
-impl Tools {
-    /// Render selected packs and the optional MCP server into one tool set.
-    /// STD and Web tools are static; other plugins use progressive discovery.
-    /// A disabled MCP plugin skips connection even when a server is selected.
-    /// # Errors
-    /// Rejects unavailable servers and invalid or ambiguous catalogs.
-    pub async fn for_model(
-        mut self,
-        model: &ModelDescriptor,
-        server: Option<String>,
-    ) -> Result<Self, &'static str> {
         let mut builder = ToolSet::builder();
-        for pack in &self.run.packs {
+        for pack in &run.packs {
             let resources = tokio::task::spawn_blocking(pack.resources)
                 .await
                 .map_err(|_| "Plugin resources unavailable.")??;
@@ -161,8 +166,8 @@ impl Tools {
                 builder.offer(tool, pack.mode);
             }
         }
-        self.mcp = if let (Some(run), Some(server)) = (&self.mcp_run, server) {
-            let mut client = run.connect(server, model).await?;
+        let mcp = if let Some(server) = server.filter(|_| mcp_enabled) {
+            let mut client = self.mcp.connect(server, model).await?;
             for tool in client.take_tools() {
                 builder.offer(tool, OfferMode::Dynamic);
             }
@@ -170,32 +175,23 @@ impl Tools {
         } else {
             None
         };
-        self.catalog = builder
+        let catalog = builder
             .build()
             .map_err(|_| "Plugin catalog contains conflicting tools.")?;
-        Ok(self)
+        Ok(Tools {
+            catalog,
+            run,
+            vfs,
+            project,
+            mcp,
+        })
     }
+}
+impl Tools {
     /// Exact schemas to supply to inference.
     #[must_use]
     pub fn offers(&self) -> &[ToolOffer] {
         self.catalog.offers()
-    }
-    /// Turn-scoped workspace resources, without physical paths or credentials.
-    #[must_use]
-    pub fn workspace_context(&self) -> String {
-        let project = if self.project.is_some() {
-            "Project files under /project are read-only. "
-        } else {
-            "No project is connected. "
-        };
-        let files = if self.has_attachments {
-            "Temporary files contain copies of this turn's attachments. "
-        } else {
-            "Temporary files start empty. "
-        };
-        format!(
-            "Workspace for this turn. {project}{files}Temporary files from earlier turns have expired. Plugins may request permission for their operations."
-        )
     }
     /// Dispatch a rendered tool with generic consent and progress callbacks.
     /// Dropping this future cancels waiting but cannot undo completed effects.

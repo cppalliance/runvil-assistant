@@ -5,7 +5,21 @@ use runvil_context::{Conversation, Projection, Record, TokenBudget, UsageAnchor}
 use runvil_types::{InferenceStopReason, ModelId, ToolCall, ToolReply};
 use tokio::sync::mpsc;
 
-use crate::{Activity, Answer, activity, inference::Inference};
+use crate::{Activity, activity, inference::Inference};
+
+/// The final visible response, which supersedes any streaming preview.
+#[derive(Debug)]
+pub struct Answer {
+    /// Displayable text only.
+    pub text: String,
+    /// Whether the provider stopped before reaching a normal end. The
+    /// visible text is still included in the next request.
+    pub partial: bool,
+    /// Total tokens reported by the last inference, including the prompt.
+    pub tokens: Option<u32>,
+    /// Effective context window in tokens, if known for this deployment.
+    pub window: Option<u32>,
+}
 
 const TOOL_LIMIT: u32 = 64;
 const ERROR_LIMIT: u32 = 12;

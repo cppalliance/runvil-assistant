@@ -11,6 +11,15 @@ fn test_model_id() -> ModelId {
     ModelId::new("local", "fixture").unwrap()
 }
 
+fn fixture_model() -> runvil_types::ModelDescriptor {
+    runvil_types::ModelDescriptor::new(
+        ModelId::new("fixture", "model").unwrap(),
+        "Fixture",
+        None,
+        None,
+    )
+}
+
 // Every script ends with a request made after tool withdrawal.
 struct Script {
     id: ModelId,
@@ -77,10 +86,11 @@ async fn at_limit(
             .unwrap(),
             None,
             None,
+            &fixture_model(),
+            None,
         )
         .await
         .unwrap();
-    let tools = crate::conversation::render_tools(tools).await;
     let (tx, mut rx) = mpsc::channel(1);
     let turn = run(&mut history, model, tools, tx, mpsc::channel(1).1);
     let review = async {

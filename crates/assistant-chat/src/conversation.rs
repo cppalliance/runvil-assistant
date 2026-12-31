@@ -1,18 +1,18 @@
 //! Keep returned answers, including partial text. Dropping an unfinished request discards its prompt.
 
 use assistant_inference::{ModelSession, ModelSettings};
-use assistant_input::Question;
+use assistant_input::{Prepared, Question};
 use assistant_plugins::{ThreadPlugins, Tools};
 use runvil_context::{
     Conversation as ContextConversation, InferenceResponse, Projection, Record, SharedItem,
     chat_has_tools, validate_history,
 };
 use runvil_host::client::{BaseUrl, Dialect};
-use runvil_types::{BlockContent, InferenceStopReason, MessageRole, ModelId};
+use runvil_types::{BlockContent, InferenceStopReason, MessageRole, ModelDescriptor, ModelId};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, oneshot};
 
-use crate::{Activity, Steering, inference::Inference, turn};
+use crate::{Activity, Answer, Steering, inference::Inference, turn};
 
 /// History and reusable plugin handles for one chat in the current desktop session.
 /// Each question supplies its own files and optional project. Temporary files
@@ -121,20 +121,6 @@ fn restore_history(items: Vec<SharedItem>) -> Result<ContextConversation, runvil
     Ok(history)
 }
 
-/// The final visible response, which supersedes any streaming preview.
-#[derive(Debug)]
-pub struct Answer {
-    /// Displayable text only.
-    pub text: String,
-    /// Whether the provider stopped before reaching a normal end. The
-    /// visible text is still included in the next request.
-    pub partial: bool,
-    /// Total tokens reported by the last inference, including the prompt.
-    pub tokens: Option<u32>,
-    /// Effective context window in tokens, if known for this deployment.
-    pub window: Option<u32>,
-}
-
 impl Conversation {
     /// Reconcile history with the journal while retaining this chat's live
     /// plugin resources. Use this after an interrupted durable handoff before
@@ -221,26 +207,56 @@ impl Conversation {
             .as_deref()
             .is_none_or(|plugins| chat_has_tools(&prior, plugins));
         let model = settings.open(has_tools).await?;
-        let tools = self
-            .plugins
-            .turn(&input.snapshot, input.project, input.plugins.as_deref())
-            .await?;
-        let prompt = self.prompt(
-            &ReplayTarget::from_model(&model),
-            input.message,
-            input.instructions,
-            &tools,
-        )?;
+        let target = ReplayTarget::from_model(&model);
+        let model_info = model.model_info().clone();
+        self.ask_opened(input, target, model, &model_info, progress, steering)
+            .await
+    }
+
+    async fn ask_opened(
+        &mut self,
+        input: Prepared,
+        target: ReplayTarget,
+        model: impl Inference,
+        model_info: &ModelDescriptor,
+        progress: mpsc::Sender<Activity>,
+        steering: mpsc::Receiver<Steering>,
+    ) -> Result<Answer, &'static str> {
+        self.check_replay_model(&target)?;
+        let workspace = assistant_plugins::workspace_context(
+            input.project.is_some(),
+            input.snapshot.files().next().is_some(),
+        );
+        let prompt = self.prompt(&target, input.message, input.instructions, workspace)?;
         // Rendering and MCP discovery may contact a server; reject the prompt first.
         let initial = prompt
             .working
             .project()
             .map_err(|_| "Conversation could not be prepared.")?;
         turn::check_input(&initial, model.model_id(), model.budget(), None, false)?;
-        let tools = tools
-            .for_model(model.model_info(), input.mcp_server)
+        let tools = self
+            .plugins
+            .turn(
+                &input.snapshot,
+                input.project,
+                input.plugins.as_deref(),
+                model_info,
+                input.mcp_server,
+            )
             .await?;
         self.execute(prompt, model, tools, progress, steering).await
+    }
+
+    fn check_replay_model(&self, target: &ReplayTarget) -> Result<(), &'static str> {
+        // Runvil requires provider data to stay intact on its original blocks.
+        if let Some(owner) = &self.replay_model
+            && owner != target
+        {
+            return Err(
+                "This chat contains private model data. Switch back to the previous model or start a new chat.",
+            );
+        }
+        Ok(())
     }
 
     fn prompt(
@@ -248,19 +264,12 @@ impl Conversation {
         model: &ReplayTarget,
         message: SharedItem,
         instructions: Option<SharedItem>,
-        tools: &Tools,
+        workspace: String,
     ) -> Result<Prompt, &'static str> {
-        // Runvil requires provider data to stay intact on its original blocks.
-        if let Some(owner) = &self.replay_model
-            && owner != model
-        {
-            return Err(
-                "This chat contains private model data. Switch back to the previous model or start a new chat.",
-            );
-        }
+        self.check_replay_model(model)?;
         let mut working = self.history.clone();
         working
-            .push(Record::user(tools.workspace_context()))
+            .push(Record::user(workspace))
             .map_err(|_| "Conversation could not be prepared.")?;
         if let Some(instructions) = instructions {
             working
@@ -334,17 +343,6 @@ impl Conversation {
 }
 
 #[cfg(test)]
-pub(super) async fn render_tools(tools: Tools) -> Tools {
-    let model = runvil_types::ModelDescriptor::new(
-        ModelId::new("fixture", "model").unwrap(),
-        "Fixture",
-        None,
-        None,
-    );
-    tools.for_model(&model, None).await.unwrap()
-}
-
-#[cfg(test)]
 mod tests {
     use assistant_input::Snapshot;
     use runvil_context::TokenBudget;
@@ -355,6 +353,15 @@ mod tests {
     use tokio::sync::oneshot;
 
     use super::*;
+
+    fn fixture_model() -> ModelDescriptor {
+        ModelDescriptor::new(
+            ModelId::new("fixture", "model").unwrap(),
+            "Fixture",
+            None,
+            None,
+        )
+    }
 
     fn restored(saved: &str) -> Result<Conversation, &'static str> {
         let mut chat = Conversation::default();
@@ -371,6 +378,10 @@ mod tests {
 
     fn test_snapshot() -> Snapshot {
         Snapshot::new(vec![("note".into(), "completed".into())]).unwrap()
+    }
+
+    fn test_workspace() -> String {
+        assistant_plugins::workspace_context(false, true)
     }
 
     // Existing turn tests inspect visible events. This durable consumer commits
@@ -404,17 +415,21 @@ mod tests {
         }
 
         // Run a scripted inference with the same turn context as a real request.
+        #[expect(
+            clippy::too_many_arguments,
+            reason = "test helper mirrors execute inputs"
+        )]
         async fn run(
             &mut self,
             message: SharedItem,
             instructions: Option<SharedItem>,
+            workspace: String,
             model: impl Inference,
             tools: Tools,
             progress: mpsc::Sender<Activity>,
             steering: mpsc::Receiver<Steering>,
         ) -> Result<Answer, &'static str> {
-            let tools = render_tools(tools).await;
-            let prompt = self.prompt(&test_model(), message, instructions, &tools)?;
+            let prompt = self.prompt(&test_model(), message, instructions, workspace)?;
             let (tx, rx) = mpsc::channel(1);
             let (result, ()) = tokio::join!(
                 self.execute(prompt, model, tools, tx, steering),
@@ -440,12 +455,11 @@ mod tests {
     ) -> Result<Answer, &'static str> {
         let tools = chat
             .plugins
-            .turn(&test_snapshot(), None, None)
+            .turn(&test_snapshot(), None, None, &fixture_model(), None)
             .await
             .unwrap();
         let question = SharedItem::user("What can you access now?");
-        let tools = render_tools(tools).await;
-        let prompt = chat.prompt(target, question, None, &tools)?;
+        let prompt = chat.prompt(target, question, None, test_workspace())?;
         let response =
             InferenceResponse::new("fixture", vec![reply], InferenceStopReason::Stop).unwrap();
         let model = Capture(requests, Script::for_model(&target.model, [response]));
@@ -575,7 +589,7 @@ mod tests {
         for question in ["First read", "Second read"] {
             let tools = chat
                 .plugins
-                .turn(&test_snapshot(), None, None)
+                .turn(&test_snapshot(), None, None, &fixture_model(), None)
                 .await
                 .unwrap();
             let model = Script::new([
@@ -586,6 +600,7 @@ mod tests {
             let turn = chat.run(
                 SharedItem::user(question),
                 None,
+                test_workspace(),
                 model,
                 tools,
                 tx,
@@ -626,12 +641,16 @@ mod tests {
         let previous = chat.checkpoint().unwrap();
         let tools = chat
             .plugins
-            .turn(&test_snapshot(), None, None)
+            .turn(&test_snapshot(), None, None, &fixture_model(), None)
             .await
             .unwrap();
-        let tools = render_tools(tools).await;
         let prompt = chat
-            .prompt(&test_model(), SharedItem::user("Second"), None, &tools)
+            .prompt(
+                &test_model(),
+                SharedItem::user("Second"),
+                None,
+                test_workspace(),
+            )
             .unwrap();
         let (tx, mut rx) = mpsc::channel(1);
         let model = Script::new([InferenceResponse::text("test", "Next").unwrap()]);
@@ -659,10 +678,9 @@ mod tests {
     #[tokio::test]
     async fn an_unsaved_tool_result_cannot_start_another_model_request() {
         let tools = ThreadPlugins::default()
-            .turn(&test_snapshot(), None, None)
+            .turn(&test_snapshot(), None, None, &fixture_model(), None)
             .await
             .unwrap();
-        let tools = render_tools(tools).await;
         let mut requests = Vec::new();
         let model = Capture(&mut requests, Script::new([read_request("first", "/note")]));
         let mut history = ContextConversation::default();
@@ -815,15 +833,25 @@ mod tests {
             .with_project_instructions("/project/AGENTS.md".into(), "c".repeat(4000))
             .prepare()
             .unwrap();
+        let workspace = assistant_plugins::workspace_context(
+            input.project.is_some(),
+            input.snapshot.files().next().is_some(),
+        );
         let tools = chat
             .plugins
-            .turn(&input.snapshot, input.project, input.plugins.as_deref())
+            .turn(
+                &input.snapshot,
+                input.project,
+                input.plugins.as_deref(),
+                &fixture_model(),
+                input.mcp_server,
+            )
             .await
             .unwrap();
         let mut requests = Vec::new();
         let model = Capture(&mut requests, Script::new([]));
         let prompt = chat
-            .prompt(&test_model(), input.message, input.instructions, &tools)
+            .prompt(&test_model(), input.message, input.instructions, workspace)
             .unwrap();
         let sent = prompt.working.project().unwrap();
         // The draft and history fit until the workspace is included.
@@ -860,9 +888,19 @@ mod tests {
             ))
             .prepare()
             .unwrap();
+        let workspace = assistant_plugins::workspace_context(
+            input.project.is_some(),
+            input.snapshot.files().next().is_some(),
+        );
         let tools = chat
             .plugins
-            .turn(&input.snapshot, input.project, input.plugins.as_deref())
+            .turn(
+                &input.snapshot,
+                input.project,
+                input.plugins.as_deref(),
+                &fixture_model(),
+                input.mcp_server,
+            )
             .await
             .unwrap();
         let mut requests = Vec::new();
@@ -876,7 +914,15 @@ mod tests {
         let (tx, mut rx) = mpsc::channel(4);
         let (steer, pending) = mpsc::channel(1);
         steer.try_send(instruction("one", "Explain")).unwrap();
-        let turn = chat.run(input.message, input.instructions, model, tools, tx, pending);
+        let turn = chat.run(
+            input.message,
+            input.instructions,
+            workspace,
+            model,
+            tools,
+            tx,
+            pending,
+        );
         let decline = async { review(&mut rx, 1, None).await.send(false).unwrap() };
         let (answer, ()) = tokio::join!(turn, decline);
         assert_eq!(answer.unwrap().text, "Checked");
@@ -944,9 +990,19 @@ mod tests {
             (Question::new("Read it again".into()), false),
         ] {
             let input = question.prepare().unwrap();
+            let workspace = assistant_plugins::workspace_context(
+                input.project.is_some(),
+                input.snapshot.files().next().is_some(),
+            );
             let tools = chat
                 .plugins
-                .turn(&input.snapshot, input.project, input.plugins.as_deref())
+                .turn(
+                    &input.snapshot,
+                    input.project,
+                    input.plugins.as_deref(),
+                    &fixture_model(),
+                    input.mcp_server,
+                )
                 .await
                 .unwrap();
             let model = Script::new([
@@ -954,7 +1010,15 @@ mod tests {
                 InferenceResponse::text("test", "Checked").unwrap(),
             ]);
             let (tx, mut rx) = mpsc::channel(2);
-            let turn = chat.run(input.message, None, model, tools, tx, mpsc::channel(1).1);
+            let turn = chat.run(
+                input.message,
+                None,
+                workspace,
+                model,
+                tools,
+                tx,
+                mpsc::channel(1).1,
+            );
             let approve = async { review(&mut rx, 1, None).await.send(true).unwrap() };
             let (answer, ()) = tokio::join!(turn, approve);
             answer.unwrap();
@@ -976,7 +1040,7 @@ mod tests {
         let mut chat = with_history(previous.clone());
         let tools = chat
             .plugins
-            .turn(&test_snapshot(), None, None)
+            .turn(&test_snapshot(), None, None, &fixture_model(), None)
             .await
             .unwrap();
         let (tx, mut rx) = mpsc::channel(2);
@@ -986,7 +1050,15 @@ mod tests {
             .unwrap();
         let model = Script::new([read_request("first", "/note")]);
         let decision = tokio::select! {
-            result = chat.run(SharedItem::user("Second"), None, model, tools, tx, pending) => {
+            result = chat.run(
+                SharedItem::user("Second"),
+                None,
+                test_workspace(),
+                model,
+                tools,
+                tx,
+                pending,
+            ) => {
                 panic!("finished before approval: {result:?}");
             }
             decision = review(&mut rx, 1, None) => decision,
@@ -1002,7 +1074,7 @@ mod tests {
         let mut chat = with_history(previous.clone());
         let tools = chat
             .plugins
-            .turn(&test_snapshot(), None, None)
+            .turn(&test_snapshot(), None, None, &fixture_model(), None)
             .await
             .unwrap();
         let mut requests = Vec::new();
@@ -1014,6 +1086,7 @@ mod tests {
         let turn = chat.run(
             SharedItem::user("Run it"),
             None,
+            test_workspace(),
             model,
             tools,
             tx,
@@ -1043,7 +1116,7 @@ mod tests {
         let mut chat = Conversation::default();
         let tools = chat
             .plugins
-            .turn(&test_snapshot(), None, None)
+            .turn(&test_snapshot(), None, None, &fixture_model(), None)
             .await
             .unwrap();
         let mut requests = Vec::new();
@@ -1055,7 +1128,15 @@ mod tests {
             .try_send(instruction("one", &"long ".repeat(4000)))
             .unwrap();
         let error = chat
-            .run(SharedItem::user("Start"), None, model, tools, tx, pending)
+            .run(
+                SharedItem::user("Start"),
+                None,
+                test_workspace(),
+                model,
+                tools,
+                tx,
+                pending,
+            )
             .await
             .unwrap_err();
         assert!(error.contains("next model request"));
@@ -1076,13 +1157,14 @@ mod tests {
         .unwrap();
         let tools = chat
             .plugins
-            .turn(&test_snapshot(), None, None)
+            .turn(&test_snapshot(), None, None, &fixture_model(), None)
             .await
             .unwrap();
         let answer = chat
             .run(
                 SharedItem::user("First"),
                 None,
+                test_workspace(),
                 Script::new([partial]),
                 tools,
                 mpsc::channel(1).0,
@@ -1095,13 +1177,14 @@ mod tests {
 
         let tools = chat
             .plugins
-            .turn(&test_snapshot(), None, None)
+            .turn(&test_snapshot(), None, None, &fixture_model(), None)
             .await
             .unwrap();
         let (tx, mut rx) = mpsc::channel(1);
         let turn = chat.run(
             SharedItem::user("Second"),
             None,
+            test_workspace(),
             Script::new([read_request("first", "/note")]),
             tools,
             tx,
@@ -1131,7 +1214,7 @@ mod tests {
         let mut chat = Conversation::default();
         let tools = chat
             .plugins
-            .turn(&test_snapshot(), None, None)
+            .turn(&test_snapshot(), None, None, &fixture_model(), None)
             .await
             .unwrap();
         let (tx, mut rx) = mpsc::channel(4);
@@ -1145,7 +1228,15 @@ mod tests {
         };
         let model = Script::new([response("Hello", 10), response("Salut", 17)]);
         let answer = chat
-            .run(SharedItem::user("Greet"), None, model, tools, tx, pending)
+            .run(
+                SharedItem::user("Greet"),
+                None,
+                test_workspace(),
+                model,
+                tools,
+                tx,
+                pending,
+            )
             .await
             .unwrap();
         assert_eq!(answer.text, "Salut");
@@ -1178,7 +1269,7 @@ mod tests {
         let mut chat = Conversation::default();
         let tools = chat
             .plugins
-            .turn(&test_snapshot(), None, None)
+            .turn(&test_snapshot(), None, None, &fixture_model(), None)
             .await
             .unwrap();
         let (tx, mut rx) = mpsc::channel(1);
@@ -1188,7 +1279,15 @@ mod tests {
             read_request("second", "/note").with_metrics(usage(31)),
             InferenceResponse::text("test", "Done").unwrap(),
         ]);
-        let turn = chat.run(SharedItem::user("Check"), None, model, tools, tx, pending);
+        let turn = chat.run(
+            SharedItem::user("Check"),
+            None,
+            test_workspace(),
+            model,
+            tools,
+            tx,
+            pending,
+        );
         let user = async {
             let first = review(&mut rx, 1, Some(12)).await;
             steer.try_send(instruction("one", "Check again")).unwrap();
@@ -1273,7 +1372,7 @@ mod tests {
         let mut chat = Conversation::default();
         let tools = chat
             .plugins
-            .turn(&test_snapshot(), None, None)
+            .turn(&test_snapshot(), None, None, &fixture_model(), None)
             .await
             .unwrap();
         let (tx, mut rx) = mpsc::channel(4);
@@ -1281,6 +1380,7 @@ mod tests {
         let turn = chat.run(
             SharedItem::user("Check"),
             None,
+            test_workspace(),
             CheckBudget(test_model().model),
             tools,
             tx,
@@ -1312,7 +1412,7 @@ mod tests {
         let mut chat = Conversation::default();
         let tools = chat
             .plugins
-            .turn(&test_snapshot(), None, None)
+            .turn(&test_snapshot(), None, None, &fixture_model(), None)
             .await
             .unwrap();
         let (tx, mut rx) = mpsc::channel(Steering::LIMIT + 3);
@@ -1325,7 +1425,15 @@ mod tests {
             InferenceResponse::text("test", "Last").unwrap(),
         ]);
         let answer = chat
-            .run(SharedItem::user("Start"), None, model, tools, tx, pending)
+            .run(
+                SharedItem::user("Start"),
+                None,
+                test_workspace(),
+                model,
+                tools,
+                tx,
+                pending,
+            )
             .await
             .unwrap();
         assert_eq!(answer.text, "Last");
@@ -1340,6 +1448,56 @@ mod tests {
         }
         assert!(rx.recv().await.is_none());
         assert_eq!(chat.messages().len(), Steering::LIMIT + 3);
+    }
+
+    #[tokio::test]
+    async fn mismatched_replay_model_rejects_before_plugin_turn_runs() {
+        let mut chat = Conversation {
+            replay_model: Some(test_model()),
+            ..Conversation::default()
+        };
+        let other = ReplayTarget {
+            model: ModelId::new("other", "fixture").unwrap(),
+            ..test_model()
+        };
+        let invalid_plugins = Question::new("Continue".into())
+            .with_plugins(vec!["missing-plugin".into()])
+            .prepare()
+            .unwrap();
+        let error = chat
+            .ask_opened(
+                invalid_plugins,
+                other,
+                Script::new([]),
+                &fixture_model(),
+                mpsc::channel(1).0,
+                mpsc::channel(1).1,
+            )
+            .await
+            .unwrap_err();
+        assert!(error.contains("Switch back"), "{error}");
+
+        // The same invalid plugin selection reaches `self.plugins.turn` when
+        // the replay target matches.
+        let invalid_plugins = Question::new("Continue".into())
+            .with_plugins(vec!["missing-plugin".into()])
+            .prepare()
+            .unwrap();
+        let plugin_error = chat
+            .ask_opened(
+                invalid_plugins,
+                test_model(),
+                Script::new([]),
+                &fixture_model(),
+                mpsc::channel(1).0,
+                mpsc::channel(1).1,
+            )
+            .await
+            .unwrap_err();
+        assert!(
+            plugin_error.contains("Selected plugin unavailable"),
+            "{plugin_error}"
+        );
     }
 
     #[tokio::test]

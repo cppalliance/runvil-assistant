@@ -34,9 +34,6 @@ pub async fn mention_files(project: &Project, query: &str) -> Result<Vec<String>
     if query.is_empty() || query.contains(['*', '\\', ':']) || !is_visible(query) {
         return Ok(Vec::new());
     }
-    if query.len() > 256 {
-        return Err(UNAVAILABLE);
-    }
     // An explicit virtual path already names the parent. Use its typed
     // entries so unrelated matches cannot fill the Glob result first.
     if absolute && let Some((folder, prefix)) = query.rsplit_once('/') {
@@ -48,6 +45,9 @@ pub async fn mention_files(project: &Project, query: &str) -> Result<Vec<String>
             .await
             .map_err(|_| UNAVAILABLE)?;
         return Ok(matching_paths(folder, prefix, entries));
+    }
+    if query.len() > 256 {
+        return Err(UNAVAILABLE);
     }
     let project = project.clone();
     let query = query.to_owned();
@@ -273,5 +273,33 @@ mod tests {
         }
         drop(dir);
         assert!(mention_files(&project, "note").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn long_absolute_prefix_succeeds_while_oversized_literal_query_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let segment = "nested-folder-segment-0123456789-abcdefghij";
+        let mut disk = root.clone();
+        let mut virtual_dir = String::from("/project");
+        for i in 0..7 {
+            let part = format!("{segment}-{i}");
+            disk.push(&part);
+            virtual_dir.push('/');
+            virtual_dir.push_str(&part);
+        }
+        fs::create_dir_all(&disk).unwrap();
+        fs::write(disk.join("target.txt"), "found").unwrap();
+        let expected = format!("{virtual_dir}/target.txt");
+        assert!(expected.len() > 256);
+
+        let project = Project::new(root);
+        let query = format!("{virtual_dir}/tar");
+        assert!(query.len() > 256);
+        assert_eq!(mention_files(&project, &query).await.unwrap(), [expected]);
+        assert_eq!(
+            mention_files(&project, &"a".repeat(257)).await,
+            Err(UNAVAILABLE)
+        );
     }
 }

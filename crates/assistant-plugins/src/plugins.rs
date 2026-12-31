@@ -15,8 +15,8 @@ static LOCAL: LazyLock<AttachedPlugins> = LazyLock::new(|| {
         .build();
     set.attach()
 });
-pub(super) fn plugin_set() -> &'static PluginSet {
-    LOCAL.plugin_set()
+pub(super) fn installed_sets() -> [&'static PluginSet; 2] {
+    [LOCAL.plugin_set(), assistant_mcp::plugin_set()]
 }
 pub(super) type Resources = fn() -> Result<String, &'static str>;
 #[expect(
@@ -76,12 +76,10 @@ pub(super) async fn mention_handler() -> Result<&'static Handler, &'static str> 
 /// The first call loads installed plugin code synchronously.
 #[must_use]
 pub fn installed_plugins() -> Vec<runvil_host::PluginInfo> {
-    LOCAL
-        .plugin_set()
-        .plugins()
-        .iter()
+    installed_sets()
+        .into_iter()
+        .flat_map(|set| set.plugins().iter())
         .map(|plugin| plugin.info())
-        .chain(assistant_mcp::plugin_info())
         .collect()
 }
 
@@ -91,6 +89,7 @@ struct Selection {
 }
 impl Selection {
     fn resolve(names: Option<&[String]>) -> Result<Self, &'static str> {
+        let [local, mcp] = installed_sets();
         let installed = installed_plugins();
         if let Some(names) = names
             && names
@@ -101,14 +100,13 @@ impl Selection {
         }
         let selected = |name: &str| names.is_none_or(|names| names.iter().any(|item| item == name));
         Ok(Self {
-            local: LOCAL
-                .plugin_set()
+            local: local
                 .plugins()
                 .iter()
                 .filter(|plugin| selected(plugin.name()))
                 .map(|plugin| plugin.name().to_owned())
                 .collect(),
-            mcp: assistant_mcp::plugin_info().is_some_and(|plugin| selected(plugin.name())),
+            mcp: mcp.plugins().iter().any(|plugin| selected(plugin.name())),
         })
     }
 }
@@ -232,7 +230,10 @@ mod tests {
         drop((first, second));
 
         let other = ThreadPlugins::default().run(None).await.unwrap().0;
-        let turn = chat.turn(&Snapshot::default(), None, None).await.unwrap();
+        let turn = chat
+            .turn(&Snapshot::default(), None, None, &fixture_model(), None)
+            .await
+            .unwrap();
         for ((pack, handler), peer) in packs
             .iter()
             .zip(turn.run.packs.iter())
@@ -249,28 +250,29 @@ mod tests {
     #[tokio::test]
     async fn selected_packs_preserve_active_turns_and_reject_unknown_names_without_replacement() {
         let chat = ThreadPlugins::default();
+        let model = fixture_model();
         let files = Snapshot::new(vec![("note.txt".into(), "captured".into())]).unwrap();
-        let first = chat
-            .turn(&files, None, None)
-            .await
-            .unwrap()
-            .for_model(&fixture_model(), None)
-            .await
-            .unwrap();
+        let first = chat.turn(&files, None, None, &model, None).await.unwrap();
         let names: Vec<_> = installed_plugins()
             .iter()
             .map(|plugin| plugin.name().to_owned())
             .collect();
-        let same = chat.turn(&files, None, Some(&names)).await.unwrap();
+        let same = chat
+            .turn(&files, None, Some(&names), &model, None)
+            .await
+            .unwrap();
         assert!(Arc::ptr_eq(&first.run, &same.run));
         assert!(
-            chat.turn(&files, None, Some(&["missing-plugin".into()]))
+            chat.turn(&files, None, Some(&["missing-plugin".into()]), &model, None)
                 .await
                 .is_err()
         );
-        let unchanged = chat.turn(&files, None, None).await.unwrap();
+        let unchanged = chat.turn(&files, None, None, &model, None).await.unwrap();
         assert!(Arc::ptr_eq(&first.run, &unchanged.run));
-        let empty = chat.turn(&files, None, Some(&[])).await.unwrap();
+        let empty = chat
+            .turn(&files, None, Some(&[]), &model, None)
+            .await
+            .unwrap();
         assert_eq!(empty.offers().len(), 0);
         assert!(!Arc::ptr_eq(&first.run, &empty.run));
         let call = runvil_types::ToolCall::from_parts(
@@ -294,30 +296,33 @@ mod tests {
         let previous = Arc::downgrade(&first.run);
         drop((first, same, unchanged));
         assert!(previous.upgrade().is_none());
-        let restored = chat
-            .turn(&files, None, None)
-            .await
-            .unwrap()
-            .for_model(&fixture_model(), None)
-            .await
-            .unwrap();
+        let restored = chat.turn(&files, None, None, &model, None).await.unwrap();
         assert_ne!(restored.offers().len(), 0);
         assert!(!Arc::ptr_eq(
             &empty.run,
-            &chat.turn(&files, None, Some(&[])).await.unwrap().run
+            &chat
+                .turn(&files, None, Some(&[]), &model, None)
+                .await
+                .unwrap()
+                .run
         ));
     }
 
     #[tokio::test]
     async fn one_selected_plugin_uses_its_actual_metadata_and_pack_catalog() {
         let chat = ThreadPlugins::default();
+        let model = fixture_model();
         for plugin in LOCAL.plugin_set().plugins() {
             let chosen = vec![plugin.name().to_owned()];
             let turn = chat
-                .turn(&Snapshot::default(), None, Some(&chosen))
-                .await
-                .unwrap()
-                .for_model(&fixture_model(), None)
+                .turn(
+                    &Snapshot::default(),
+                    None,
+                    Some(&chosen),
+                    &model,
+                    // Invalid server name would fail immediately if MCP were enabled.
+                    Some(String::new()),
+                )
                 .await
                 .unwrap();
             assert_eq!(turn.run.packs.len(), plugin.packs().len());
@@ -338,7 +343,7 @@ mod tests {
                         .all(|tool| runvil_tools::DiscoveryTool::of(tool.id()).is_some())
                 );
             }
-            assert!(turn.mcp_run.is_none());
+            assert!(turn.mcp.is_none());
         }
     }
 
@@ -356,11 +361,14 @@ mod tests {
         );
         let chat = ThreadPlugins::default();
         let tools = chat
-            .turn(&Snapshot::default(), Some(project), Some(&[]))
-            .await
-            .unwrap()
-            // This invalid server would fail immediately if discovery were attempted.
-            .for_model(&model, Some(String::new()))
+            .turn(
+                &Snapshot::default(),
+                Some(project),
+                Some(&[]),
+                &model,
+                // This invalid server would fail immediately if discovery were attempted.
+                Some(String::new()),
+            )
             .await
             .unwrap();
         assert_eq!(tools.offers().len(), 0);
@@ -513,11 +521,9 @@ mod tests {
             None,
         );
         let tools = chat
-            .turn(&Snapshot::default(), None, Some(&[]))
+            .turn(&Snapshot::default(), None, Some(&[]), &model, None)
             .await
             .unwrap();
-        assert_eq!(tools.offers(), []);
-        let tools = tools.for_model(&model, None).await.unwrap();
         (tools, effects)
     }
     #[tokio::test]

@@ -6,5 +6,5 @@ mod inference;
 mod turn;
 
 pub use activity::Activity;
-pub use conversation::{Answer, Conversation};
-pub use turn::Steering;
+pub use conversation::Conversation;
+pub use turn::{Answer, Steering};

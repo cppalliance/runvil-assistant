@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 
 use assistant_plugins::{Callbacks, Tools};
 use runvil_host::plugin::{Approval, PermissionRequest};
-use runvil_types::{ToolCall, ToolReply};
-use tokio::sync::{mpsc, oneshot};
+use runvil_types::{BoxFuture, ToolCall, ToolReply};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time;
 
 /// Progress and durable handoffs for a single request.
@@ -141,6 +141,9 @@ async fn record_invocation(
         .map_err(|_| "Tool start could not be saved. No tool was dispatched.")
 }
 
+type ApproveCallback = Arc<dyn Fn(PermissionRequest) -> BoxFuture<'static, Approval> + Send + Sync>;
+type OutputCallback = Arc<dyn Fn(&str) + Send + Sync>;
+
 pub(super) async fn review(
     progress: &mpsc::Sender<Activity>,
     tools: &Tools,
@@ -148,67 +151,105 @@ pub(super) async fn review(
     step: u32,
     max_bytes: usize,
 ) -> Result<(ToolReply, usize), &'static str> {
+    run_reviewed(progress, call, step, max_bytes, |approve, output| {
+        tools.run_with(
+            call,
+            Callbacks::new(move |request| approve(request), move |text| output(text)),
+        )
+    })
+    .await
+}
+
+async fn run_reviewed<F, Fut>(
+    progress: &mpsc::Sender<Activity>,
+    call: &ToolCall,
+    step: u32,
+    max_bytes: usize,
+    dispatch: F,
+) -> Result<(ToolReply, usize), &'static str>
+where
+    F: FnOnce(ApproveCallback, OutputCallback) -> Fut,
+    Fut: Future<Output = Result<assistant_plugins::Execution, String>>,
+{
     record_invocation(progress, call, step).await?;
     let denied = Arc::new(AtomicBool::new(false));
-    let failure = Arc::new(Mutex::new(None));
+    let (abort_tx, mut abort_rx) = watch::channel(None);
     let waiting = Arc::new(Mutex::new(Duration::ZERO));
     let sequence = AtomicU32::new(0);
     let events = progress.clone();
     let sink = progress.clone();
     let declined = Arc::clone(&denied);
-    let lost = Arc::clone(&failure);
     let wait_time = Arc::clone(&waiting);
-    let callbacks = Callbacks::new(
-        move |permission| {
-            let request = sequence.fetch_add(1, Ordering::Relaxed) + 1;
-            let events = events.clone();
-            let declined = Arc::clone(&declined);
-            let lost = Arc::clone(&lost);
-            let wait_time = Arc::clone(&wait_time);
-            Box::pin(async move {
-                let start = Instant::now();
-                let (decision, receive) = oneshot::channel();
-                let result = async {
-                    events
-                        .send(Activity::Review {
-                            step,
-                            request,
-                            permission,
-                            decision,
-                        })
-                        .await
-                        .map_err(|_| "Approval unavailable.")?;
-                    await_approval(
-                        &events,
+    let approve: ApproveCallback = Arc::new(move |permission| {
+        let request = sequence.fetch_add(1, Ordering::Relaxed) + 1;
+        let events = events.clone();
+        let declined = Arc::clone(&declined);
+        let abort_tx = abort_tx.clone();
+        let wait_time = Arc::clone(&wait_time);
+        Box::pin(async move {
+            let start = Instant::now();
+            let (decision, receive) = oneshot::channel();
+            let result = async {
+                events
+                    .send(Activity::Review {
                         step,
-                        receive,
-                        time::Instant::now() + Duration::from_secs(300),
-                    )
+                        request,
+                        permission,
+                        decision,
+                    })
                     .await
-                }
-                .await;
-                *wait_time.lock().expect("review duration") += start.elapsed();
-                if result == Ok(true) {
+                    .map_err(|_| "Approval unavailable.")?;
+                await_approval(
+                    &events,
+                    step,
+                    receive,
+                    time::Instant::now() + Duration::from_secs(300),
+                )
+                .await
+            }
+            .await;
+            match result {
+                Ok(true) => {
+                    *wait_time.lock().expect("review duration") += start.elapsed();
                     Approval::AllowOnce
-                } else {
+                }
+                Ok(false) => {
+                    *wait_time.lock().expect("review duration") += start.elapsed();
                     declined.store(true, Ordering::Relaxed);
-                    if let Err(reason) = result {
-                        *lost.lock().expect("review failure") = Some(reason);
-                    }
                     Approval::Deny
                 }
-            })
-        },
-        move |text| {
-            let _ = sink.try_send(Activity::ToolProgress {
-                step,
-                text: text.to_owned(),
-            });
-        },
-    );
+                Err(reason) => {
+                    abort_tx.send_if_modified(|current| {
+                        if current.is_none() {
+                            *current = Some(reason);
+                            true
+                        } else {
+                            false
+                        }
+                    });
+                    std::future::pending::<Approval>().await
+                }
+            }
+        })
+    });
+    let output: OutputCallback = Arc::new(move |text| {
+        let _ = sink.try_send(Activity::ToolProgress {
+            step,
+            text: text.to_owned(),
+        });
+    });
     let start = Instant::now();
-    let result = tools.run_with(call, callbacks).await;
-    if let Some(reason) = *failure.lock().expect("review failure") {
+    let run = dispatch(approve, output);
+    let abort = async {
+        let _ = abort_rx.wait_for(Option::is_some).await;
+        *abort_rx.borrow()
+    };
+    let result = tokio::select! {
+        biased;
+        Some(reason) = abort => return Err(reason),
+        result = run => result,
+    };
+    if let Some(reason) = *abort_rx.borrow() {
         return Err(reason);
     }
     let elapsed = start
@@ -271,15 +312,30 @@ async fn emit_result(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn fixture_model() -> runvil_types::ModelDescriptor {
+        runvil_types::ModelDescriptor::new(
+            runvil_types::ModelId::new("fixture", "model").unwrap(),
+            "Fixture",
+            None,
+            None,
+        )
+    }
+
     #[tokio::test]
     async fn an_unbound_call_is_recorded_and_returns_the_catalog_refusal_without_review() {
         use assistant_input::Snapshot;
         use assistant_plugins::ThreadPlugins;
         let tools = ThreadPlugins::default()
-            .turn(&Snapshot::default(), None, Some(&[]))
+            .turn(
+                &Snapshot::default(),
+                None,
+                Some(&[]),
+                &fixture_model(),
+                None,
+            )
             .await
             .unwrap();
-        let tools = crate::conversation::render_tools(tools).await;
         let call = ToolCall::from_parts("outer-id", "UnknownTool", serde_json::json!({})).unwrap();
         let expected = tools
             .run_with(
@@ -342,10 +398,11 @@ mod tests {
                 &Snapshot::new(vec![("note".into(), "private result".into())]).unwrap(),
                 None,
                 None,
+                &fixture_model(),
+                None,
             )
             .await
             .unwrap();
-        let tools = crate::conversation::render_tools(tools).await;
         let call = ToolCall::from_parts("id", "Read", serde_json::json!({"path":"/note"})).unwrap();
         let result = tools
             .run_with(
@@ -404,10 +461,15 @@ mod tests {
         use assistant_input::Snapshot;
         use assistant_plugins::ThreadPlugins;
         let tools = ThreadPlugins::default()
-            .turn(&Snapshot::new(Vec::new()).unwrap(), None, None)
+            .turn(
+                &Snapshot::new(Vec::new()).unwrap(),
+                None,
+                None,
+                &fixture_model(),
+                None,
+            )
             .await
             .unwrap();
-        let tools = crate::conversation::render_tools(tools).await;
         let call = ToolCall::from_parts("id", "Read", serde_json::json!({"path":"/note"})).unwrap();
         let (tx, mut rx) = mpsc::channel(1);
         let run = review(&tx, &tools, &call, 1, 1024);
@@ -422,6 +484,82 @@ mod tests {
         assert!(rx.try_recv().is_err());
         drop(committed);
         assert!(run.await.unwrap_err().contains("No tool was dispatched"));
+        assert!(rx.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn dropping_review_decision_aborts_immediately_without_post_denial_work() {
+        let call = ToolCall::from_parts("id", "Archive", serde_json::json!({})).unwrap();
+        let post_denial = Arc::new(AtomicBool::new(false));
+        let ran_after_first = Arc::clone(&post_denial);
+        let (tx, mut rx) = mpsc::channel(4);
+        let (result, ()) = tokio::join!(
+            run_reviewed(&tx, &call, 1, 1024, |approve, _output| async move {
+                let first = approve(PermissionRequest::new("archive.prepare", "winter")).await;
+                ran_after_first.store(true, Ordering::SeqCst);
+                if first == Approval::Deny {
+                    let _ = approve(PermissionRequest::new("archive.fallback", "local")).await;
+                }
+                Err("should not continue after canceled review".into())
+            }),
+            async {
+                let Some(Activity::ToolStarted { committed, .. }) = rx.recv().await else {
+                    panic!("expected durable invocation intent");
+                };
+                committed.send(()).unwrap();
+                let Some(Activity::Review {
+                    step: 1,
+                    request: 1,
+                    decision,
+                    ..
+                }) = rx.recv().await
+                else {
+                    panic!("expected first review");
+                };
+                drop(decision);
+            }
+        );
+        assert_eq!(result.unwrap_err(), "Approval canceled.");
+        assert!(!post_denial.load(Ordering::SeqCst));
+        assert!(rx.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn explicit_denial_returns_deny_so_optional_permission_fallback_can_run() {
+        let call = ToolCall::from_parts("id", "Archive", serde_json::json!({})).unwrap();
+        let saw_deny = Arc::new(AtomicBool::new(false));
+        let recorded = Arc::clone(&saw_deny);
+        let (tx, mut rx) = mpsc::channel(4);
+        let (result, ()) = tokio::join!(
+            run_reviewed(&tx, &call, 1, 1024, |approve, _output| async move {
+                let decision = approve(PermissionRequest::new("archive.publish", "public")).await;
+                recorded.store(decision == Approval::Deny, Ordering::SeqCst);
+                Err("permission denied".into())
+            }),
+            async {
+                let Some(Activity::ToolStarted { committed, .. }) = rx.recv().await else {
+                    panic!("expected durable invocation intent");
+                };
+                committed.send(()).unwrap();
+                let Some(Activity::Review { decision, .. }) = rx.recv().await else {
+                    panic!("expected review");
+                };
+                decision.send(false).unwrap();
+                let Some(Activity::Output {
+                    approved: false,
+                    duration_ms: None,
+                    committed,
+                    ..
+                }) = rx.recv().await
+                else {
+                    panic!("expected denial output");
+                };
+                committed.send(()).unwrap();
+            }
+        );
+        assert!(saw_deny.load(Ordering::SeqCst));
+        let (reply, _) = result.unwrap();
+        assert!(reply.is_error);
         assert!(rx.try_recv().is_err());
     }
 }

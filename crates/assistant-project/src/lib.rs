@@ -6,7 +6,7 @@ mod project;
 
 pub use listing::{FolderEntry, visible_child};
 pub use preview::{Preview, image_mime};
-pub use project::{Project, directory as is_directory, local};
+pub use project::{Project, directory as is_directory};
 
 /// Whether text contains only ordinary visible characters without control or
 /// bidirectional override controls that can hide or reorder labels.

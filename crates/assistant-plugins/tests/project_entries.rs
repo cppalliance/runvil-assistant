@@ -29,10 +29,13 @@ fn project() -> (tempfile::TempDir, Project) {
 async fn tools() -> (tempfile::TempDir, Tools) {
     let (dir, project) = project();
     let tools = ThreadPlugins::default()
-        .turn(&Snapshot::default(), Some(project), None)
-        .await
-        .unwrap()
-        .for_model(&fixture_model(), None)
+        .turn(
+            &Snapshot::default(),
+            Some(project),
+            None,
+            &fixture_model(),
+            None,
+        )
         .await
         .unwrap();
     (dir, tools)
@@ -68,6 +71,36 @@ async fn list_dir_keeps_valid_siblings_of_excluded_directories() {
 }
 
 #[tokio::test]
+async fn list_dir_on_workspace_root_shows_temporary_attachments_and_project_mount() {
+    let (_dir, project) = project();
+    let files = Snapshot::new(vec![
+        ("copied.txt".into(), "copy".into()),
+        ("file.".into(), "dot".into()),
+    ])
+    .unwrap();
+    let tools = ThreadPlugins::default()
+        .turn(&files, Some(project), None, &fixture_model(), None)
+        .await
+        .unwrap();
+    let root_call =
+        ToolCall::from_parts("list-root", "ListDir", json!({"target_directory":"/"})).unwrap();
+    let root_output = run(&tools, &root_call).await.unwrap().output;
+    for name in ["copied.txt", "file.", "project"] {
+        assert!(root_output.contains(name), "{root_output}");
+    }
+    let project_call = ToolCall::from_parts(
+        "list-project",
+        "ListDir",
+        json!({"target_directory":"/project"}),
+    )
+    .unwrap();
+    let project_output = run(&tools, &project_call).await.unwrap().output;
+    for excluded in [".GiT", "private", "unsafe", "sample text"] {
+        assert!(!project_output.contains(excluded), "{project_output}");
+    }
+}
+
+#[tokio::test]
 async fn blank_components_stay_hidden_even_when_requested_by_exact_path() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().canonicalize().unwrap();
@@ -96,10 +129,13 @@ async fn blank_components_stay_hidden_even_when_requested_by_exact_path() {
     }
 
     let tools = ThreadPlugins::default()
-        .turn(&Snapshot::default(), Some(project), None)
-        .await
-        .unwrap()
-        .for_model(&fixture_model(), None)
+        .turn(
+            &Snapshot::default(),
+            Some(project),
+            None,
+            &fixture_model(),
+            None,
+        )
         .await
         .unwrap();
     let call = |name, args| ToolCall::from_parts("file", name, args).unwrap();
