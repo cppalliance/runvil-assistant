@@ -57,7 +57,7 @@ async function attach(profile, app, port) {
 }
 
 // Keep each response open until the test observes the partial answer or cancels.
-async function provider(t) {
+export async function provider(t) {
   const exchanges = [];
   const listings = [];
   let commands = [];

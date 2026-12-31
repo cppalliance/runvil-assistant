@@ -1,0 +1,26 @@
+services:
+  gui-test:
+    container_name: runvil-assistant-gui-test
+    image: runvil-assistant-gui-test:local
+    build:
+      context: .
+    init: true
+    shm_size: 2gb
+    cpus: 8
+    mem_limit: 24g
+    command: ["${GUI_TEST_SUITE:-smoke}"]
+    volumes:
+      - type: bind
+        source: ${GUI_TEST_SOURCE}
+        target: /source
+        read_only: true
+      - type: bind
+        source: ${GUI_TEST_OUTPUT}
+        target: /outputs
+      - work:/work
+      - cargo:/usr/local/cargo
+volumes:
+  work:
+    name: runvil-assistant-gui-work
+  cargo:
+    name: runvil-assistant-gui-cargo
