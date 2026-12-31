@@ -646,9 +646,12 @@ that attachment name works like any other file name.
 Plugins can use the supplied copies according to their own permission policy, and returned tool output goes to the model. Removing another file leaves the **On request** label in place.
 Files without this label send their full text with your prompt.
 
-For screenshots choose a vision model. Sending includes selected images as
-Runvil image blocks. Image filenames
-stay in the window. The provider may reject images on unsupported models.
+For screenshots choose a vision model. You can send or queue an image with
+an empty Message field; the app sends the image blocks without adding
+placeholder text. Image filenames stay in the window. The provider may
+reject images on unsupported models. A rejected image remains available
+with your restored draft so you can change the model, remove the image or
+retry explicitly.
 
 Hover over your message or tab to **Copy message** for the original prompt,
 including line breaks. Attached files are excluded.

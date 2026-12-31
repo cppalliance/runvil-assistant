@@ -8,6 +8,7 @@ import { turnSource } from "./conversation-copy";
 import { quoteChip } from "./quotes";
 import { sentPrompt } from "./project-reference";
 import { messageDraftButton } from "./message-draft";
+import { hasMessage } from "./chat";
 
 // A chat owns its transcript nodes. Switching away detaches them, so
 // ongoing replies cannot overwrite the selected chat or move its scroll.
@@ -59,7 +60,7 @@ function userMessage({ prompt, files, quotes }: Pick<Outgoing, "prompt" | "files
   message.className = "user-message";
   const controls = document.createElement("div");
   controls.className = "question-actions";
-  controls.append(copyButton(prompt, "Copy message"));
+  if (hasMessage(prompt)) controls.append(copyButton(prompt, "Copy message"));
   const draft = messageDraftButton(prompt);
   if (draft) controls.append(draft);
   message.append(question, controls);

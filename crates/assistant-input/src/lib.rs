@@ -17,6 +17,10 @@ pub fn validate_text(text: &str) -> Result<(), &'static str> {
     if text.trim().is_empty() {
         return Err("Enter a message first.");
     }
+    validate_text_size(text)
+}
+
+fn validate_text_size(text: &str) -> Result<(), &'static str> {
     if text.len() > MAX_TEXT_BYTES {
         return Err("Shorten your message to 64 KB or less.");
     }

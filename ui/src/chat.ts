@@ -1,5 +1,5 @@
 import type { Selection } from "./attachment";
-import { FollowUps } from "./follow-ups";
+import { FollowUps, type Outgoing } from "./follow-ups";
 import { PromptHistory } from "./prompt-history";
 import type { Draft, Instructions } from "./protocol";
 import type { Usage } from "./context";
@@ -50,4 +50,11 @@ export function hasMessage(text: string): boolean {
 
 export function labelDraft(chat: Chat): void {
   chat.button.textContent = chat.title || chat.text.replace(/^[\s\u0085]+/u, "").split("\n")[0]?.trimEnd() || "New chat";
+}
+
+// Image-only input has no draft text from which to derive a first-turn title.
+// The same fallback applies when history restores its original attachments.
+export function labelMessage(chat: Chat, message: Pick<Outgoing, "prompt" | "files">): void {
+  if (!chat.hasTurns && !chat.title && !hasMessage(message.prompt)
+    && message.files.some(file => file.payload.kind === "image")) chat.button.textContent = "Image message";
 }

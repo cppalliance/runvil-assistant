@@ -163,10 +163,14 @@ impl Question {
     /// Validate and convert pending input into a model message and turn workspace snapshot.
     ///
     /// # Errors
-    /// Rejects empty or oversized messages, invalid paths, unsupported images, and
-    /// conflicting or oversized file attachments.
+    /// Rejects blank text without an image, oversized text, invalid paths,
+    /// unsupported images, and conflicting or oversized file attachments.
     pub fn prepare(self) -> Result<Prepared, &'static str> {
-        crate::validate_text(&self.text)?;
+        if self.images.is_empty() {
+            crate::validate_text(&self.text)?;
+        } else {
+            crate::validate_text_size(&self.text)?;
+        }
         if self.quotes.len() > 8 || self.quotes.iter().map(String::len).sum::<usize>() > 64 * 1024 {
             return Err("Choose up to 8 passages totaling 64 KB or less.");
         }
@@ -192,7 +196,11 @@ impl Question {
             None
         };
         let snapshot = Snapshot::new(self.files)?;
-        let mut blocks = vec![MessageBlock::text(self.text)];
+        let mut blocks = if self.text.trim().is_empty() {
+            Vec::new()
+        } else {
+            vec![MessageBlock::text(self.text)]
+        };
         for quote in self.quotes {
             if quote.trim().is_empty() {
                 return Err("Select some text first.");
@@ -351,6 +359,60 @@ mod tests {
         ] {
             assert_eq!(image_size(invalid, IMAGE_LIMIT), Err(INVALID_IMAGE));
         }
+    }
+
+    #[test]
+    fn image_only_input_keeps_order_without_inventing_text_or_bypassing_limits() {
+        let jpeg = "data:image/jpeg;base64,/9j/4A==";
+        let png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+        for text in ["", " \n\t\u{85}"] {
+            let prepared = Question::new(text.into())
+                .with_image(png.into())
+                .with_image(jpeg.into())
+                .prepare()
+                .unwrap();
+            assert_eq!(prepared.message.visible_text(), "");
+            assert_eq!(prepared.message.blocks.len(), 2);
+            for (block, expected) in prepared.message.blocks.iter().zip([png, jpeg]) {
+                assert_eq!(
+                    block.kind,
+                    BlockContent::Image(ImageSource {
+                        url: expected.into()
+                    })
+                );
+            }
+            assert_eq!(prepared.snapshot.files().count(), 0);
+            assert!(crate::validate_text(text).is_err());
+            assert!(Question::new(text.into()).prepare().is_err());
+            assert!(
+                Question::new(text.into())
+                    .with_file("note.txt".into(), "Only text".into())
+                    .prepare()
+                    .is_err()
+            );
+            assert!(
+                Question::new(text.into())
+                    .with_quote("Only quote".into())
+                    .prepare()
+                    .is_err()
+            );
+        }
+        let too_long = Question::new(" ".repeat(crate::MAX_TEXT_BYTES + 1)).with_image(png.into());
+        assert_eq!(
+            too_long.prepare().err(),
+            Some("Shorten your message to 64 KB or less.")
+        );
+        assert_eq!(
+            Question::new(String::new())
+                .with_image("invalid".into())
+                .prepare()
+                .err(),
+            Some(INVALID_IMAGE)
+        );
+        let too_many = (0..9).fold(Question::new(String::new()), |question, _| {
+            question.with_image(jpeg.into())
+        });
+        assert_eq!(too_many.prepare().err(), Some(TOO_MANY_FILES));
     }
 
     #[test]

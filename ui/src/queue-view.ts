@@ -1,6 +1,7 @@
 import type { FollowUps, QueuedMessage } from "./follow-ups";
 import { menuNavigation } from "./menus";
 import { reorderMessages } from "./queue-reorder";
+import { hasMessage } from "./chat";
 
 function summary(message: string) {
   return message.length > 80 ? message.slice(0, 79) + "…" : message;
@@ -144,10 +145,13 @@ export function queueView(
       if (!text || !send || !sending || !remove || !grip) throw new Error("Missing queue row controls");
       const context = message.files.map(file => file.name);
       if (message.quotes.length) context.push(message.quotes.length.toString() + " selected");
-      text.textContent = [...context, message.prompt].join(" · ");
-      previewMessage(text, message.prompt, index + 1);
+      const words = hasMessage(message.prompt) ? [message.prompt] : [];
+      const label = [...context, ...words].join(" · ");
+      const preview = words[0] ?? label;
+      text.textContent = label;
+      previewMessage(text, preview, index + 1);
       grip.hidden = queue.messages.length < 2;
-      grip.setAttribute("aria-label", "Reorder queued message " + (index + 1).toString() + ": " + summary(message.prompt));
+      grip.setAttribute("aria-label", "Reorder queued message " + (index + 1).toString() + ": " + summary(preview));
       const editable = () => queue.steering !== message && canEdit();
       const syncEdit = messageActions(row, index, messages.length, current, editable, () => { edit(message); }, to => {
         if (row.isConnected) move(message, to, "[aria-haspopup]");

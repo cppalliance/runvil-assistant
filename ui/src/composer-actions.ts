@@ -37,7 +37,8 @@ export function composerActions(
   const selection = active?.selection;
   const blocked = !!selection && selection.kind !== "ready";
   const editing = !!active?.queue.editing;
-  const blank = !active || !hasMessage(active.text);
+  const blank = !active || (!hasMessage(active.text)
+    && !selection?.files.some(file => file.payload.kind === "image"));
   const problem = deleting ? "Deletion is unconfirmed. Reconnect or try deleting this chat again."
     : online && !running ? effortProblem : "";
   const canStop = online && running && !stopping;

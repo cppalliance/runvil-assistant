@@ -5,8 +5,10 @@ export class PromptHistory {
   #index: number | undefined;
 
   record(text: string): void {
-    this.#sent.push(text);
-    if (this.#sent.length > 20) this.#sent.shift();
+    if (/[^\s\u0085]/u.test(text)) {
+      this.#sent.push(text);
+      if (this.#sent.length > 20) this.#sent.shift();
+    }
     this.reset();
   }
 

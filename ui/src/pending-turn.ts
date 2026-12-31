@@ -1,5 +1,5 @@
 import { restoredFile } from "./attachment";
-import type { Chat } from "./chat";
+import { labelMessage, type Chat } from "./chat";
 import { answerActions } from "./clipboard";
 import { reportedUsage } from "./context";
 import { turnMarkdown } from "./conversation-copy";
@@ -44,6 +44,7 @@ export function displayTurn(
     followUp: new FollowUpSync(key, remaining),
   };
   if (recovery && interruptedStop(key)) pending.stopping = "restored";
+  labelMessage(chat, message);
   chat.hasTurns = true;
   chat.body.append(view.row);
   return pending;
