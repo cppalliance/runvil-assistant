@@ -1,9 +1,16 @@
+// Scope: Modal settings dialog controls, preference select bindings, storage-error retry button, and focus return.
+// Excludes: Preference state ownership (appearance.ts) and draft-storage persistence (chats/draft-storage.ts).
 import type { windowAppearance } from "./appearance";
 import type { draftStorage } from "../chats/draft-storage";
 import { element } from "./element";
 
+type SettingsPreferences = Pick<
+  ReturnType<typeof windowAppearance>,
+  "theme" | "sendKey" | "taskbarAttention" | "setTheme" | "setSendKey" | "setTaskbarAttention"
+>;
+
 export function settings(
-  preferences: Pick<ReturnType<typeof windowAppearance>, "theme" | "sendKey" | "taskbarAttention" | "setTheme" | "setSendKey" | "setTaskbarAttention">,
+  preferences: SettingsPreferences,
   storage: Pick<ReturnType<typeof draftStorage>, "status" | "remember">,
 ): { open: () => void; refresh: () => void } {
   const dialog = element("settings", HTMLDialogElement);
@@ -37,11 +44,19 @@ export function settings(
     if (value === "all" || value === "approvals" || value === "off") preferences.setTaskbarAttention(value);
     refresh();
   };
-  retry.onclick = () => { storage.remember(); refresh(); };
-  element("close-settings", HTMLButtonElement).onclick = () => { dialog.close(); };
+  retry.onclick = () => {
+    storage.remember();
+    refresh();
+  };
+  element("close-settings", HTMLButtonElement).onclick = () => {
+    dialog.close();
+  };
   dialog.onclose = () => {
-    if (previous?.isConnected && previous.getClientRects().length) previous.focus({ preventScroll: true });
-    else element("prompt", HTMLTextAreaElement).focus({ preventScroll: true });
+    if (previous?.isConnected && previous.getClientRects().length) {
+      previous.focus({ preventScroll: true });
+    } else {
+      element("prompt", HTMLTextAreaElement).focus({ preventScroll: true });
+    }
     previous = null;
   };
   return {

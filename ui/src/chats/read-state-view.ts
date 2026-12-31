@@ -1,19 +1,31 @@
+// Scope: DOM read-state projection, chat unread menu actions, read-state notice banner, and window/dialog visibility observers.
+// Excludes: Revision-bound read-state controller (read-state.ts) and button aria-description assembly (sidebar.ts).
 import type { Chat, Workspace } from "./chat";
 import { readStateController, type ReadStates, type ReadStateHost } from "./read-state";
 import { markUnread, type ChatActions } from "./sidebar";
 
-export function chatReadActions(get: () => Chat | undefined, state: Pick<ReadStates, "state" | "mark" | "captureRead">):
-Pick<ChatActions, "unreadReason" | "unreadAction" | "markUnread"> {
+export function chatReadActions(
+  get: () => Chat | undefined,
+  state: Pick<ReadStates, "state" | "mark" | "captureRead">,
+): Pick<ChatActions, "unreadReason" | "unreadAction" | "markUnread"> {
   return {
-    unreadReason: () => { const chat = get(); return chat ? state.state(chat.id).disabledReason : null; },
+    unreadReason: () => {
+      const chat = get();
+      return chat ? state.state(chat.id).disabledReason : null;
+    },
     unreadAction() {
       const chat = get();
       if (!chat) return;
-      const unread = chat.button.classList.contains("unread"), batch = unread ? state.captureRead([chat.id]) : undefined;
-      return { label: unread ? "Mark as read" : "Mark as unread", run() {
-        if (get() !== chat) return;
-        if (batch) batch.run(); else state.mark(chat.id, "unread");
-      } };
+      const unread = chat.button.classList.contains("unread");
+      const batch = unread ? state.captureRead([chat.id]) : undefined;
+      return {
+        label: unread ? "Mark as read" : "Mark as unread",
+        run() {
+          if (get() !== chat) return;
+          if (batch) batch.run();
+          else state.mark(chat.id, "unread");
+        },
+      };
     },
     markUnread() {
       const chat = get();
@@ -24,7 +36,12 @@ Pick<ChatActions, "unreadReason" | "unreadAction" | "markUnread"> {
 
 // Content readiness belongs to rendered(key). A selected chat can be exposed
 // while its empty transcript is still hidden during history loading.
-export function readViewVisible(chat: Chat | undefined, transcript: HTMLElement, main: HTMLElement, overlay: boolean): boolean {
+export function readViewVisible(
+  chat: Chat | undefined,
+  transcript: HTMLElement,
+  main: HTMLElement,
+  overlay: boolean,
+): boolean {
   return !!chat && transcript.contains(chat.body) && main.checkVisibility() && !main.inert
     && !document.hidden && document.hasFocus() && !overlay && !document.querySelector("dialog[open]");
 }
@@ -55,20 +72,35 @@ export function readStateView(workspace: Workspace, transcript: HTMLElement, hos
   document.body.append(notice);
   const controller = readStateController({
     ...host,
-    view: () => ({ thread: workspace.active?.id ?? null, visible: readViewVisible(workspace.active, transcript, main, host.overlay()) }),
+    view: () => ({
+      thread: workspace.active?.id ?? null,
+      visible: readViewVisible(workspace.active, transcript, main, host.overlay()),
+    }),
     label: thread => workspace.chats.find(chat => chat.id === thread)?.button.textContent || "Chat",
-    changed() { sync(); host.refresh(); },
+    changed() {
+      sync();
+      host.refresh();
+    },
   });
   dismiss.onclick = controller.dismissNotice;
-  host.retry.onclick = () => { host.reconnect(); host.prompt.focus(); };
+  host.retry.onclick = () => {
+    host.reconnect();
+    host.prompt.focus();
+  };
   function sync() {
     controller.sync();
     for (const chat of workspace.chats) {
       const state = controller.state(chat.id);
-      const attention = state.attention === "reminder" ? "Marked unread" : state.attention === "result" ? "Unread" : "";
-      const status = state.pending ? "Saving read state" : state.unconfirmed ? "Read state not confirmed"
-        : state.availability === "ready" ? "" : state.disabledReason;
-      markUnread(chat.button, state.attention === "result" || state.attention === "reminder", [attention, status].filter(Boolean).join(" · "));
+      const attention = state.attention === "reminder"
+        ? "Marked unread"
+        : state.attention === "result" ? "Unread" : "";
+      const status = state.pending
+        ? "Saving read state"
+        : state.unconfirmed
+          ? "Read state not confirmed"
+          : state.availability === "ready" ? "" : state.disabledReason;
+      const unread = state.attention === "result" || state.attention === "reminder";
+      markUnread(chat.button, unread, [attention, status].filter(Boolean).join(" · "));
     }
     const current = controller.notice;
     notice.hidden = !current;
@@ -89,6 +121,8 @@ export function readStateView(workspace: Workspace, transcript: HTMLElement, hos
   // Native modal dialogs can open without refreshing the composer. Observe
   // only their open state so they cancel waiting intent before the next event.
   const dialogs = new MutationObserver(sync);
-  for (const dialog of document.querySelectorAll("dialog")) dialogs.observe(dialog, { attributes: true, attributeFilter: ["open"] });
+  for (const dialog of document.querySelectorAll("dialog")) {
+    dialogs.observe(dialog, { attributes: true, attributeFilter: ["open"] });
+  }
   return { ...controller, get notice() { return controller.notice; }, sync };
 }

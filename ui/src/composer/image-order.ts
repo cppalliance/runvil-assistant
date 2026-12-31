@@ -1,3 +1,5 @@
+// Scope: Composer thumbnail slot reordering across ready image attachments while preserving text attachment snapshots.
+// Excludes: Image context-menu UI (image-copy.ts), attachment chip rendering (attachment.ts), and removal Undo (attachment-undo.ts).
 import type { Picked } from "./attachment";
 import type { Chat } from "../chats/chat";
 
@@ -6,7 +8,9 @@ export type ImageOrder = { earlier?: () => void; later?: () => void };
 // Capture the draft and exact image when its menu opens. Only image slots
 // move; text sharing modes, stored bytes and the text editor stay untouched.
 export function imageOrder(
-  root: HTMLElement, current: () => Chat | undefined, writable: () => boolean,
+  root: HTMLElement,
+  current: () => Chat | undefined,
+  writable: () => boolean,
   change: (files: Picked[]) => void,
 ): (image: HTMLImageElement) => ImageOrder | undefined {
   return image => {

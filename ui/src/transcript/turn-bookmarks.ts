@@ -1,3 +1,6 @@
+// Scope: Modal Bookmarked turns dialog listing window-local bookmarked rows with stale-bookmark and stale-row guards.
+// Excludes: Per-turn bookmark toggle and marker rail (message-navigation.ts), Go to turn number dialog (go-to-turn.ts), and origin focus/scroll capture (navigation-origin.ts).
+
 import { turnMessages } from "./conversation-copy";
 import { element } from "../shell/element";
 import { captureNavigationOrigin } from "./navigation-origin";
@@ -8,10 +11,13 @@ export type BookmarkedTurnsAction = { id: string; run: () => void };
 
 // Each opening retains exact rows and conversation numbers. Choosing an entry
 // navigates immediately; neither success nor cancellation edits the composer.
-export function turnBookmarks(transcript: HTMLElement, host: {
-  current: () => Chat | undefined;
-  goTo: (row: HTMLElement, leave: () => void) => boolean;
-}): { action: () => BookmarkedTurnsAction | undefined; sync: () => void } {
+export function turnBookmarks(
+  transcript: HTMLElement,
+  host: {
+    current: () => Chat | undefined;
+    goTo: (row: HTMLElement, leave: () => void) => boolean;
+  },
+): { action: () => BookmarkedTurnsAction | undefined; sync: () => void } {
   const dialog = element("turn-bookmarks", HTMLDialogElement);
   const list = element("turn-bookmarks-list", HTMLOListElement);
   const empty = element("turn-bookmarks-empty", HTMLElement);
@@ -29,7 +35,8 @@ export function turnBookmarks(transcript: HTMLElement, host: {
       if (!(row instanceof HTMLElement) || !messages) return [];
       turn++;
       return row.hasAttribute("data-bookmarked")
-        ? [{ row, turn, prompt: messages.prompts[0] ?? "" }] : [];
+        ? [{ row, turn, prompt: messages.prompts[0] ?? "" }]
+        : [];
     });
   }
 
@@ -87,7 +94,9 @@ export function turnBookmarks(transcript: HTMLElement, host: {
       heading.textContent = `Turn ${String(target.turn)}`;
       prompt.textContent = target.prompt || "(No message text)";
       button.append(heading, prompt);
-      button.onclick = () => { choose(button); };
+      button.onclick = () => {
+        choose(button);
+      };
       item.append(button);
       list.append(item);
       entries.set(button, target);
@@ -97,9 +106,16 @@ export function turnBookmarks(transcript: HTMLElement, host: {
   }
 
   cancel.onclick = cancelList;
-  dialog.addEventListener("cancel", event => { event.preventDefault(); if (!composing) cancelList(); });
-  dialog.addEventListener("compositionstart", () => { composing = true; });
-  dialog.addEventListener("compositionend", () => { composing = false; });
+  dialog.addEventListener("cancel", event => {
+    event.preventDefault();
+    if (!composing) cancelList();
+  });
+  dialog.addEventListener("compositionstart", () => {
+    composing = true;
+  });
+  dialog.addEventListener("compositionend", () => {
+    composing = false;
+  });
   document.addEventListener("keydown", event => {
     if (event.key !== "Enter" && event.key !== "Escape" && event.key !== " ") return;
     if (!event.repeat) held.delete(event.key);
@@ -107,16 +123,40 @@ export function turnBookmarks(transcript: HTMLElement, host: {
     event.preventDefault();
     event.stopImmediatePropagation();
     held.add(event.key);
-    if (event.repeat || event.isComposing || composing || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
-    if (event.key === "Escape" || event.target === cancel) cancelList();
-    else if (event.target instanceof HTMLButtonElement) choose(event.target);
+    if (
+      event.repeat ||
+      event.isComposing ||
+      composing ||
+      event.ctrlKey ||
+      event.altKey ||
+      event.metaKey ||
+      event.shiftKey
+    ) {
+      return;
+    }
+    if (event.key === "Escape" || event.target === cancel) {
+      cancelList();
+    } else if (event.target instanceof HTMLButtonElement) {
+      choose(event.target);
+    }
   }, true);
-  document.addEventListener("keyup", event => { held.delete(event.key); }, true);
+  document.addEventListener("keyup", event => {
+    held.delete(event.key);
+  }, true);
   return {
     action() {
       const chat = host.current();
-      if (chat) return { id: chat.id, run: () => { open(chat); } };
+      if (chat) {
+        return {
+          id: chat.id,
+          run: () => {
+            open(chat);
+          },
+        };
+      }
     },
-    sync() { if (snapshot) valid(); },
+    sync() {
+      if (snapshot) valid();
+    },
   };
 }

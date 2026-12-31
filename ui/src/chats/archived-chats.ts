@@ -1,3 +1,5 @@
+// Scope: Archived chats modal picker dialog, title search, and confirmed restore-and-open focus handoff.
+// Excludes: Archive protocol state, composer input blocking, and sidebar row parking (chat-archive.ts).
 type ArchivedChat = { id: string; title: string };
 
 // Persistence owns membership and safe retry. This view selects a chat only
@@ -9,7 +11,12 @@ export function archivedChats(host: {
   storageStatus: () => string;
   retryStorage: () => void;
   fallback: HTMLElement;
-}): { trigger: HTMLButtonElement; open: () => void; sync: () => void; restoreAndOpen: (id: string, after?: () => void) => void } {
+}): {
+  trigger: HTMLButtonElement;
+  open: () => void;
+  sync: () => void;
+  restoreAndOpen: (id: string, after?: () => void) => void;
+} {
   const trigger = document.createElement("button");
   trigger.type = "button";
   trigger.textContent = "Archived chats";
@@ -109,10 +116,16 @@ export function archivedChats(host: {
     error.hidden = true;
     sync();
     let failure: string | null;
-    try { failure = await host.restore(id); }
-    catch { failure = "Couldn’t restore this chat. Reconnect and try again."; }
+    try {
+      failure = await host.restore(id);
+    } catch {
+      failure = "Couldn’t restore this chat. Reconnect and try again.";
+    }
     pending = false;
-    if (attempt !== opening || !isOpen()) { sync(); return; }
+    if (attempt !== opening || !isOpen()) {
+      sync();
+      return;
+    }
     if (failure) {
       error.textContent = failure;
       error.hidden = false;
@@ -140,13 +153,20 @@ export function archivedChats(host: {
     opening++;
     const target = selected;
     selected = undefined;
-    if (target) { host.select(target.id); target.after?.(); }
-    else (previous?.isConnected ? previous : host.fallback).focus({ preventScroll: true });
+    if (target) {
+      host.select(target.id);
+      target.after?.();
+    } else {
+      (previous?.isConnected ? previous : host.fallback).focus({ preventScroll: true });
+    }
     previous = undefined;
   };
   close.onclick = () => { dialog.close(); };
   trigger.onclick = open;
-  retry.onclick = () => { host.retryStorage(); sync(); };
+  retry.onclick = () => {
+    host.retryStorage();
+    sync();
+  };
   query.oninput = sync;
   query.addEventListener("compositionstart", () => { composing = true; });
   query.addEventListener("compositionend", () => { composing = false; });
@@ -156,14 +176,19 @@ export function archivedChats(host: {
     const item = target instanceof HTMLButtonElement && rows.contains(target) ? target : undefined;
     if (target !== query && !item) return;
     if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) {
-      if (event.key === "Enter") { event.preventDefault(); event.stopImmediatePropagation(); }
+      if (event.key === "Enter") {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
       return;
     }
     if (event.key === "Escape") {
-      event.preventDefault(); event.stopImmediatePropagation();
+      event.preventDefault();
+      event.stopImmediatePropagation();
       if (!event.isComposing && !composing) dialog.close();
     } else if (event.key === "Enter") {
-      event.preventDefault(); event.stopImmediatePropagation();
+      event.preventDefault();
+      event.stopImmediatePropagation();
       if (item && !event.isComposing && !composing && !event.repeat) {
         handoffEnter = true;
         item.click();
@@ -171,16 +196,33 @@ export function archivedChats(host: {
     } else if (!event.isComposing && !composing && !pending) {
       const choices = Array.from(rows.querySelectorAll("button"));
       const index = item ? choices.indexOf(item) : -1;
-      const next = event.key === "ArrowDown" ? choices[Math.min(index + 1, choices.length - 1)]
-        : event.key === "ArrowUp" ? index <= 0 ? item ? query : choices.at(-1) : choices[index - 1] : undefined;
-      if (next) { event.preventDefault(); next.focus(); }
+      const next = event.key === "ArrowDown"
+        ? choices[Math.min(index + 1, choices.length - 1)]
+        : event.key === "ArrowUp"
+          ? (index <= 0 ? (item ? query : choices.at(-1)) : choices[index - 1])
+          : undefined;
+      if (next) {
+        event.preventDefault();
+        next.focus();
+      }
     }
   }, true);
   document.addEventListener("keydown", event => {
     if (event.key !== "Enter") return;
     if (!event.repeat) handoffEnter = false;
-    else if (handoffEnter && !dialog.open) { event.preventDefault(); event.stopImmediatePropagation(); }
+    else if (handoffEnter && !dialog.open) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
   }, true);
   document.addEventListener("keyup", event => { if (event.key === "Enter") handoffEnter = false; }, true);
-  return { trigger, open, sync, restoreAndOpen(id, after) { open(); if (dialog.open) void restore(id, after); } };
+  return {
+    trigger,
+    open,
+    sync,
+    restoreAndOpen(id, after) {
+      open();
+      if (dialog.open) void restore(id, after);
+    },
+  };
 }

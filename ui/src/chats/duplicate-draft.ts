@@ -1,3 +1,5 @@
+// Scope: Exact-source unsent draft duplication eligibility, rich-input cloning, and one-shot menu action identity.
+// Excludes: Duplicate-draft notice and caret wiring (draft-actions.ts) and persistent draft storage (draft-storage.ts).
 import { hasMessage, type Chat, type Workspace } from "./chat";
 import type { Draft } from "../protocol";
 
@@ -24,7 +26,10 @@ export function duplicateDrafts(workspace: Workspace, host: {
 
   return () => {
     const source = workspace.active;
-    if (!eligible(source)) { offered = undefined; return; }
+    if (!eligible(source)) {
+      offered = undefined;
+      return;
+    }
     if (offered?.source === source && !offered.used) return offered.action;
     const offer = { source, used: false, action: { id: crypto.randomUUID(), run } };
     offered = offer;
@@ -34,8 +39,17 @@ export function duplicateDrafts(workspace: Workspace, host: {
       if (offered !== offer || !eligible(source)) return;
       const { text, model, effort, maxTokens, maxToolCalls, chatInstructions, project, plugins } = source;
       const draft: Draft = {
-        id: crypto.randomUUID(), text, model, effort, maxTokens, maxToolCalls, chatInstructions: chatInstructions ?? null, project,
-        plugins: plugins ? [...plugins] : null, title: null, pinned: false,
+        id: crypto.randomUUID(),
+        text,
+        model,
+        effort,
+        maxTokens,
+        maxToolCalls,
+        chatInstructions: chatInstructions ?? null,
+        project,
+        plugins: plugins ? [...plugins] : null,
+        title: null,
+        pinned: false,
       };
       const selection = source.selection ? {
         kind: "ready" as const,

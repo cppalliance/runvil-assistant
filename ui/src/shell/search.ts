@@ -1,3 +1,5 @@
+// Scope: Shared searchable listbox filtering, active-descendant keyboard/pointer selection, and preview notification.
+// Excludes: Dialog open/close lifecycles and domain-specific search ranking (chats/chat-search.ts, models/model-catalog.ts).
 type Entry = {
   title: string;
   // Search metadata; not rendered.
@@ -16,8 +18,11 @@ export function searchResults<T extends Entry = Entry>(
   input: HTMLInputElement,
   results: HTMLElement,
   empty: HTMLElement,
-  match: (entry: T, query: string) => Entry | readonly Entry[] | undefined = (entry, query) =>
-    entry.title.toLocaleLowerCase().includes(query) || entry.detail?.toLocaleLowerCase().includes(query) ? entry : undefined,
+  match: (entry: T, query: string) => Entry | readonly Entry[] | undefined = (entry, query) => {
+    const matchesTitle = entry.title.toLocaleLowerCase().includes(query);
+    const matchesDetail = entry.detail?.toLocaleLowerCase().includes(query);
+    return matchesTitle || matchesDetail ? entry : undefined;
+  },
   previewChanged?: (preview: (() => void) | undefined) => void,
 ): (entries: T[], options?: { preserveQuery?: boolean }) => void {
   let items: T[] = [];
@@ -68,8 +73,12 @@ export function searchResults<T extends Entry = Entry>(
       option.onpointermove = () => {
         if (live() && current !== index) highlight(index, false);
       };
-      option.onmousedown = event => { event.preventDefault(); };
-      option.onclick = () => { if (live()) item.choose(); };
+      option.onmousedown = event => {
+        event.preventDefault();
+      };
+      option.onclick = () => {
+        if (live()) item.choose();
+      };
       results.append(option);
     });
     highlight(matches.length ? 0 : -1, true);

@@ -1,12 +1,18 @@
+// Scope: Single-step Undo status banner for explicit single or bulk attachment removals on the active draft.
+// Excludes: Attachment validation, reading, and chip list rendering (attachment.ts) and coordinator wiring (composer-files.ts).
 import type { Picked, Selection } from "./attachment";
 import type { Chat } from "../chats/chat";
 
 // Keep only the most recent explicit removal from this window's current
 // draft. References share already-validated bytes; nothing is persisted.
 export function attachmentUndo(
-  selected: HTMLElement, prompt: HTMLTextAreaElement,
+  selected: HTMLElement,
+  prompt: HTMLTextAreaElement,
   { current, writable, canUndo, refresh }: {
-    current: () => Chat | undefined; writable: () => boolean; canUndo: () => boolean; refresh: () => void;
+    current: () => Chat | undefined;
+    writable: () => boolean;
+    canUndo: () => boolean;
+    refresh: () => void;
   },
 ): {
   change: (files: Picked[], removed?: Picked) => void;
@@ -44,7 +50,10 @@ export function attachmentUndo(
     refresh();
     prompt.focus({ preventScroll: true });
   };
-  dismiss.onclick = () => { clear(); prompt.focus({ preventScroll: true }); };
+  dismiss.onclick = () => {
+    clear();
+    prompt.focus({ preventScroll: true });
+  };
   return {
     clear,
     removeAll(chat, selection) {

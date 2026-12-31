@@ -1,3 +1,6 @@
+// Scope: Server-owned approval-disabled warning banner and single-flight re-enable request state.
+// Excludes: Per-request tool approval cards and turn-scoped approval banners (activity.ts) and decision dispatch guards (turn-controller.ts).
+
 import type { Command, ServerEvent } from "../protocol";
 
 type ModeEvent = Extract<ServerEvent, { kind: "approvalMode" | "enableApprovalsResult" }>;
@@ -9,11 +12,14 @@ type ApprovalMode = {
 };
 
 // Mode belongs to the server. A lost reply is reconciled by Ready, never replayed.
-export function approvalMode(banner: HTMLElement, host: {
-  online: () => boolean;
-  running: () => boolean;
-  transmit: (command: Command) => boolean;
-}): ApprovalMode {
+export function approvalMode(
+  banner: HTMLElement,
+  host: {
+    online: () => boolean;
+    running: () => boolean;
+    transmit: (command: Command) => boolean;
+  },
+): ApprovalMode {
   const label = document.createElement("span");
   label.textContent = "Approvals disabled";
   const enable = document.createElement("button");

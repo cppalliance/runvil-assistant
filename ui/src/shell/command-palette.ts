@@ -1,3 +1,5 @@
+// Scope: Modal command-palette dialog filtering, IME/Enter handoff, and focus/selection restoration.
+// Excludes: Command inventory wiring (shortcuts.ts) and generic listbox search rendering (search.ts).
 import { searchResults } from "./search";
 
 export type PaletteCommand = {
@@ -9,7 +11,9 @@ export type PaletteCommand = {
 
 // A picker over existing callbacks, not an alternate command dispatcher.
 export function commandPalette(
-  dialog: HTMLDialogElement, entries: () => readonly PaletteCommand[], fallback: HTMLElement,
+  dialog: HTMLDialogElement,
+  entries: () => readonly PaletteCommand[],
+  fallback: HTMLElement,
 ): () => void {
   const input = dialog.querySelector("input");
   const results = dialog.querySelector<HTMLElement>('[role="listbox"]');
@@ -28,34 +32,51 @@ export function commandPalette(
   };
   function showCommands() {
     populate(entries().filter(entry => entry.run).map(entry => ({
-      title: entry.title, caption: entry.keys,
+      title: entry.title,
+      caption: entry.keys,
       choose() {
         if (!dialog.open || composing) return;
-        if (!entries().find(current => current.id === entry.id)?.run) { showCommands(); return; }
+        if (!entries().find(current => current.id === entry.id)?.run) {
+          showCommands();
+          return;
+        }
         selected = entry.id;
         dialog.close();
       },
     })));
   }
-  input.addEventListener("compositionstart", () => { composing = true; });
-  input.addEventListener("compositionend", () => { composing = false; });
+  input.addEventListener("compositionstart", () => {
+    composing = true;
+  });
+  input.addEventListener("compositionend", () => {
+    composing = false;
+  });
   input.addEventListener("keydown", event => {
     if (event.key === "Enter" && (event.repeat || composing)) {
       event.preventDefault();
       event.stopImmediatePropagation();
-    } else if (event.key === "Enter") handoffEnter = true;
+    } else if (event.key === "Enter") {
+      handoffEnter = true;
+    }
   }, true);
   document.addEventListener("keydown", event => {
     if (event.key !== "Enter") return;
-    if (!event.repeat) handoffEnter = false;
-    else if (handoffEnter && !dialog.open) {
+    if (!event.repeat) {
+      handoffEnter = false;
+    } else if (handoffEnter && !dialog.open) {
       event.preventDefault();
       event.stopImmediatePropagation();
     }
   }, true);
-  document.addEventListener("keyup", event => { if (event.key === "Enter") handoffEnter = false; }, true);
-  dialog.oncancel = event => { if (composing) event.preventDefault(); };
-  close.onclick = () => { dialog.close(); };
+  document.addEventListener("keyup", event => {
+    if (event.key === "Enter") handoffEnter = false;
+  }, true);
+  dialog.oncancel = event => {
+    if (composing) event.preventDefault();
+  };
+  close.onclick = () => {
+    dialog.close();
+  };
   dialog.onclose = () => {
     if (dialog.open) return;
     const command = selected;
@@ -73,13 +94,20 @@ export function commandPalette(
     previous = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
     const origin = previous;
     restoreSelection = undefined;
-    if ((origin instanceof HTMLInputElement || origin instanceof HTMLTextAreaElement)
-      && origin.selectionStart !== null && origin.selectionEnd !== null) {
+    if (
+      (origin instanceof HTMLInputElement || origin instanceof HTMLTextAreaElement)
+      && origin.selectionStart !== null
+      && origin.selectionEnd !== null
+    ) {
       const { value, selectionStart, selectionEnd, selectionDirection } = origin;
       // Native close can reset selection before the next dialog captures its opener.
       restoreSelection = () => {
-        if (origin.isConnected && document.activeElement === origin && origin.value === value
-          && !origin.closest("[inert], :disabled")) {
+        if (
+          origin.isConnected
+          && document.activeElement === origin
+          && origin.value === value
+          && !origin.closest("[inert], :disabled")
+        ) {
           origin.setSelectionRange(selectionStart, selectionEnd, selectionDirection ?? undefined);
         }
       };

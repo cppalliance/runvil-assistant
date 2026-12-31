@@ -1,3 +1,5 @@
+// Scope: Activity overview modal dialog, bell badge count, typed activity row filtering, and taskbar attention sync.
+// Excludes: Authoritative turn state (turns/turn-controller.ts) and revision-bound read-state storage (read-state.ts).
 import type { Chat } from "./chat";
 import { element } from "../shell/element";
 import type { Pending } from "../turns/pending-turn";
@@ -23,7 +25,9 @@ export function activityRows(chats: readonly Chat[], live: readonly Live[], onli
     const unread = chat.button.classList.contains("unread");
     if (!turn && !unread) return [];
     const waiting = !!turn?.review && !turn.stopping;
-    const state = turn ? turn.stopping ? "Stopping" : waiting ? "Needs approval" : "Running" : chat.lastOutcome ?? "Unread";
+    const state = turn
+      ? (turn.stopping ? "Stopping" : waiting ? "Needs approval" : "Running")
+      : (chat.lastOutcome ?? "Unread");
     const label = turn && !online ? "Reconnecting · " + state : state;
     return [{ chat, label, unread, waiting }];
   }).sort((a, b) => Number(b.waiting) - Number(a.waiting));
@@ -92,7 +96,9 @@ export function activityOverview(
     const waiting = all.filter(item => item.waiting).length;
     count.textContent = String(unread + all.filter(item => item.waiting && !item.unread).length);
     count.hidden = !unread && !waiting;
-    bell.ariaLabel = "Activity" + (unread ? ", " + unread.toString() + " unread" : "") + (waiting ? ", " + waiting.toString() + " need approval" : "");
+    bell.ariaLabel = "Activity"
+      + (unread ? ", " + unread.toString() + " unread" : "")
+      + (waiting ? ", " + waiting.toString() + " need approval" : "");
     read.disabled = !unread;
     empty.hidden = items.length !== 0;
     empty.textContent = all.length ? "No chats match this search and filter." : noActivity;
@@ -114,7 +120,10 @@ export function activityOverview(
         button.append(document.createElement("strong"), document.createElement("span"));
         button.onclick = () => {
           if (!dialog.open || !button?.isConnected || !rows.contains(button)
-            || !snapshot().chats.includes(item.chat)) { sync(); return; }
+            || !snapshot().chats.includes(item.chat)) {
+            sync();
+            return;
+          }
           restoreFocus = false;
           dialog.close();
           select(item.chat);
@@ -143,7 +152,10 @@ export function activityOverview(
     }
   }
   function toggle() {
-    if (dialog.open) { dialog.close(); return; }
+    if (dialog.open) {
+      dialog.close();
+      return;
+    }
     if (document.querySelector("dialog[open]")) return;
     previous = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
     restoreFocus = true;
@@ -160,7 +172,10 @@ export function activityOverview(
   };
   close.onclick = () => { dialog.close(); };
   bell.onclick = toggle;
-  read.onclick = () => { readActivity(snapshot().chats, readStates); sync(); };
+  read.onclick = () => {
+    readActivity(snapshot().chats, readStates);
+    sync();
+  };
   query.oninput = sync;
   filter.onchange = sync;
   query.addEventListener("compositionstart", () => { composing = true; });
@@ -192,7 +207,7 @@ export function activityOverview(
     const index = item ? choices.indexOf(item) : -1;
     let next: HTMLButtonElement | HTMLInputElement | undefined;
     if (event.key === "ArrowDown") next = choices[Math.min(index + 1, choices.length - 1)];
-    else if (event.key === "ArrowUp") next = index <= 0 ? item ? query : choices.at(-1) : choices[index - 1];
+    else if (event.key === "ArrowUp") next = index <= 0 ? (item ? query : choices.at(-1)) : choices[index - 1];
     else if (item && event.key === "Home") next = choices[0];
     else if (item && event.key === "End") next = choices.at(-1);
     else return;
@@ -210,6 +225,10 @@ export function activityOverview(
   document.addEventListener("keyup", event => { if (event.key === "Enter") handoffEnter = false; }, true);
   // Sidebar menus already own unread changes. Observe their rendering without
   // introducing another unread store or intercepting their actions.
-  new MutationObserver(sync).observe(element("sidebar", HTMLElement), { subtree: true, attributes: true, attributeFilter: ["class"] });
+  new MutationObserver(sync).observe(element("sidebar", HTMLElement), {
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["class"],
+  });
   return { sync, toggle, isOpen: () => dialog.open };
 }

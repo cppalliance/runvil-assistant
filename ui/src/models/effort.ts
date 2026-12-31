@@ -1,3 +1,5 @@
+// Scope: Reasoning-effort label formatting, capability cache, and the #effort selector state machine.
+// Excludes: Model selection coordination (model-controls.ts) and recent-model menu presentation (recent-models.ts).
 export function effortLabel(level: string): string {
   if (level === "xhigh") return "Extra high";
   return level.charAt(0).toUpperCase() + level.slice(1);
@@ -23,13 +25,16 @@ export function effortPicker(
   let selector = "";
   let selected: string | null = null;
   let inspecting: string | undefined;
+
   function supports(model: string, level: string) {
     return known.get(model)?.includes(level) ?? false;
   }
+
   function checkSelection() {
     inspecting = selector && !known.has(selector) ? selector : undefined;
     if (inspecting && !inspect(inspecting)) inspecting = undefined;
   }
+
   function render() {
     const choices = known.get(selector) ?? [];
     picker.hidden = !selector || (!choices.length && !selected);
@@ -42,17 +47,24 @@ export function effortPicker(
     picker.replaceChildren(new Option("Default", ""), ...options);
     picker.value = selected ?? "";
   }
+
   function clear() {
     inspecting = undefined;
     known.clear();
     render();
   }
-  picker.onchange = () => { change(picker.value || null); };
+
+  picker.onchange = () => {
+    change(picker.value || null);
+  };
+
   return {
     supports,
     problem(model, level) {
       if (level === null || supports(model, level)) return "";
-      return model === inspecting ? "Checking reasoning effort…" : "Choose an available reasoning effort or Default.";
+      return model === inspecting
+        ? "Checking reasoning effort…"
+        : "Choose an available reasoning effort or Default.";
     },
     clear,
     reload() {
@@ -78,7 +90,9 @@ export function effortPicker(
           if (!first.done) known.delete(first.value);
         }
         known.set(model, levels);
-      } else known.delete(model);
+      } else {
+        known.delete(model);
+      }
       render();
     },
   };

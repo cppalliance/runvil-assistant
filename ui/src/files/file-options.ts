@@ -1,3 +1,5 @@
+// Scope: Files panel #file-menu actions (copy, save, show in chat, rich preview, word wrap, and one-turn AGENTS.md sharing) and source-versus-rendered view switching.
+// Excludes: Diff and Markdown DOM parsers (diff-preview.ts, transcript/markdown.ts), scroll offset persistence (file-scroll.ts), and snapshot-origin lookup (file-origin.ts).
 import { copyNotice } from "../shell/clipboard";
 import { renderDiff } from "./diff-preview";
 import { renderMarkdown } from "../transcript/markdown";
@@ -14,8 +16,14 @@ export type FileSharing = {
 };
 
 export function fileOptions(
-  panel: HTMLElement, source: HTMLElement, preview: HTMLElement, chat: () => { richPreview?: boolean } | undefined, clearView: () => void,
-  workspace: FileSharing, currentTab: () => FileTab | undefined, origin: () => (() => void) | undefined,
+  panel: HTMLElement,
+  source: HTMLElement,
+  preview: HTMLElement,
+  chat: () => { richPreview?: boolean } | undefined,
+  clearView: () => void,
+  workspace: FileSharing,
+  currentTab: () => FileTab | undefined,
+  origin: () => (() => void) | undefined,
 ): (file?: Snapshot, path?: string) => void {
   const trigger = panel.querySelector<HTMLButtonElement>("#file-options");
   const notice = panel.querySelector<HTMLElement>('[role="status"]');
@@ -27,18 +35,26 @@ export function fileOptions(
   const save = menu?.querySelector<HTMLButtonElement>("#file-save");
   const show = menu?.querySelector<HTMLButtonElement>("#file-show-in-chat");
   const saveHost = panel.querySelector<HTMLElement>("#file-preview-pane");
-  if (!trigger || !notice || !menu || !wrap || !copy || !rich || !use || !save || !show || !saveHost) throw new Error("Missing file viewer options");
+  if (!trigger || !notice || !menu || !wrap || !copy || !rich || !use || !save || !show || !saveHost) {
+    throw new Error("Missing file viewer options");
+  }
   const clipboard = copyNotice(notice);
   const saving = textSaveNotice(saveHost);
   const scroll = fileScroll(source, preview, currentTab);
   let displayed: { file: Snapshot; owner: ReturnType<typeof chat>; text: string; name: string } | undefined;
   let offered: object | undefined;
   let saveAttempt: object | undefined;
-  const clearSave = () => { saveAttempt = undefined; saving.clear(); };
+
+  const clearSave = () => {
+    saveAttempt = undefined;
+    saving.clear();
+  };
+
   const dismiss = () => {
     menu.hidePopover();
     trigger.focus();
   };
+
   let render: typeof renderMarkdown | undefined;
   const setRich = (enabled: boolean) => {
     clearView();
@@ -49,21 +65,27 @@ export function fileOptions(
     source.hidden = wrap.hidden = rendered;
     rich.setAttribute("aria-checked", String(rendered));
   };
+
   rich.onclick = () => {
     const current = chat();
-    scroll.view(() => { setRich(preview.hidden === true); });
+    scroll.view(() => {
+      setRich(preview.hidden === true);
+    });
     if (current && !rich.hidden) current.richPreview = !preview.hidden;
     dismiss();
   };
+
   copy.onclick = () => {
     clearSave();
     dismiss();
     void clipboard.copy(source.textContent, "Copied", "Copy failed");
   };
+
   wrap.onclick = () => {
     wrap.setAttribute("aria-checked", String(source.classList.toggle("wrapped")));
     dismiss();
   };
+
   let instructions: Instructions | undefined;
   // Only the project browser supplies a path. An attachment with an
   // identical filename must never become a project instruction implicitly.
@@ -83,9 +105,20 @@ export function fileOptions(
       reveal();
     };
     save.onclick = () => {
-      const tab = currentTab();
-      if (save.hidden || panel.hidden || !menu.matches(":popover-open") || offered !== offer || !view
-        || displayed !== view || view.owner !== chat() || tab?.kind !== "snapshot" || tab.file !== view.file) return;
+      const activeTab = currentTab();
+      if (
+        save.hidden
+        || panel.hidden
+        || !menu.matches(":popover-open")
+        || offered !== offer
+        || !view
+        || displayed !== view
+        || view.owner !== chat()
+        || activeTab?.kind !== "snapshot"
+        || activeTab.file !== view.file
+      ) {
+        return;
+      }
       const snapshot = { text: view.text, suggestedName: view.name };
       clipboard.clear();
       dismiss();
@@ -95,28 +128,40 @@ export function fileOptions(
       });
     };
   };
+
   show.onkeydown = save.onkeydown = event => {
-    if ((event.key === "Enter" || event.key === " ") && (event.isComposing || event.repeat)) event.preventDefault();
+    if ((event.key === "Enter" || event.key === " ") && (event.isComposing || event.repeat)) {
+      event.preventDefault();
+    }
   };
+
   use.onclick = () => {
     if (!instructions || source.hidden || !workspace.canShare()) return;
     dismiss();
     workspace.share(instructions);
   };
+
   menuNavigation(menu, [copy, save, show, rich, wrap, use]);
+
   return scroll.render((file?: Snapshot, path?: string) => {
     const tab = currentTab();
     const next = file && tab?.kind === "snapshot" && tab.file === file
-      ? { file, owner: chat(), text: file.text, name: file.name } : undefined;
-    if (displayed?.file !== next?.file || displayed?.owner !== next?.owner
-      || displayed?.text !== next?.text || displayed?.name !== next?.name) {
+      ? { file, owner: chat(), text: file.text, name: file.name }
+      : undefined;
+    if (
+      displayed?.file !== next?.file
+      || displayed?.owner !== next?.owner
+      || displayed?.text !== next?.text
+      || displayed?.name !== next?.name
+    ) {
       displayed = next;
       clearSave();
     }
     offered = undefined;
-    instructions = file && (path === "/project/AGENTS.md" || path === "/project/AGENTS.override.md")
-      && file.text.trim() && new TextEncoder().encode(file.text).length <= 32 * 1024
-      ? { path, text: file.text } : undefined;
+    const isInstructionsFile = path === "/project/AGENTS.md" || path === "/project/AGENTS.override.md";
+    instructions = file && isInstructionsFile && file.text.trim() && new TextEncoder().encode(file.text).length <= 32 * 1024
+      ? { path, text: file.text }
+      : undefined;
     if (menu.matches(":popover-open")) menu.hidePopover();
     clipboard.clear();
     // Copy always reads the unchanged source. Limit synchronous parsing

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadSource } from "../load-source.mjs";
 
-const { toolLimit } = await loadSource("models/tool-limit.ts");
+const { toolLimit } = await loadSource("models/numeric-limit.ts");
 const { draftSnapshot } = await loadSource("chats/draft-storage.ts");
 const { restoredTurn } = await loadSource("turns/turn-recovery.ts");
 class Node {

@@ -1,3 +1,5 @@
+// Scope: #file-viewer split/overlay/full-view coordinator, closed-tab reopen history, focus routing, and .open-file / .file-reference click handling.
+// Excludes: Tab strip DOM (file-tabs.ts), project preview loading (project-browser.ts), viewer options menu (file-options.ts), go-to-line bar (go-to-line.ts), and pane resize handles (file-pane-resize.ts).
 import { fileOptions, type FileSharing } from "./file-options";
 import { lookupSnapshot, type Snapshot } from "./file-snapshot";
 import { draftMentions } from "../composer/draft-mentions";
@@ -14,11 +16,16 @@ import { fileOrigin } from "./file-origin";
 type ProjectPanel = ProjectWorkspace & FileSharing;
 type ViewerChat = { richPreview?: boolean; project: string | null; body: HTMLElement };
 type CurrentChat = () => ViewerChat | undefined;
-type ClosedTab = { kind: "snapshot"; file: WeakRef<Snapshot> } | { kind: "project"; project: string; path: string };
+type ClosedTab =
+  | { kind: "snapshot"; file: WeakRef<Snapshot> }
+  | { kind: "project"; project: string; path: string };
 
 export function fileViewer(
-  panel: HTMLElement, chat: CurrentChat, find: Pick<ReturnType<typeof findInView>, "inFile" | "releaseFile" | "close">,
-  clearSelection: () => void, workspace: ProjectPanel,
+  panel: HTMLElement,
+  chat: CurrentChat,
+  find: Pick<ReturnType<typeof findInView>, "inFile" | "releaseFile" | "close">,
+  clearSelection: () => void,
+  workspace: ProjectPanel,
   visibilityChanged: () => void = () => {},
 ): {
   sync: () => void;
@@ -47,7 +54,12 @@ export function fileViewer(
   const trigger = document.getElementById("toggle-panel");
   const prompt = document.querySelector<HTMLTextAreaElement>("#prompt");
   const mentions = prompt && draftMentions(prompt);
-  if (!strip || !full || !title || !close || !source || !preview || !imagePanel || !empty || !openProject || !placeholder || !previewPane || !tree || !main || !sidebar || !trigger) throw new Error("Missing file viewer");
+  if (
+    !strip || !full || !title || !close || !source || !preview || !imagePanel
+    || !empty || !openProject || !placeholder || !previewPane || !tree || !main || !sidebar || !trigger
+  ) {
+    throw new Error("Missing file viewer");
+  }
   const resize = filePaneResize(panel);
   const clearLine = goToLine(panel, source, find);
   const clearView = () => {
@@ -57,39 +69,53 @@ export function fileViewer(
     clearSelection();
   };
   const { project } = workspace;
-  const origin = fileOrigin(() => tabs.current(), chat, find.close, () => { if (main.inert) collapse(); });
+  const origin = fileOrigin(() => tabs.current(), chat, find.close, () => {
+    if (main.inert) collapse();
+  });
   const renderFile = fileOptions(panel, source, preview, chat, clearView, workspace, () => tabs.current(), origin);
   const showFile = (file?: Snapshot, path?: string) => {
     empty.hidden = imagePanel.hidden = placeholder.hidden = true;
     imagePanel.replaceChildren();
     renderFile(file, path);
   };
-  const content = () => !imagePanel.hidden ? imagePanel : source.hidden ? preview : source;
+  const content = () => (!imagePanel.hidden ? imagePanel : source.hidden ? preview : source);
   let owner: HTMLButtonElement | undefined;
   let returnTo: HTMLElement = trigger;
+
   function unlink() {
     owner?.setAttribute("aria-expanded", "false");
     owner = undefined;
   }
+
   function link(button: HTMLButtonElement) {
     unlink();
     owner = returnTo = button;
     button.setAttribute("aria-expanded", String(!panel.hidden));
   }
+
   const browser = projectBrowser(panel, title, workspace, {
-    showFile, content, onBrowse: unlink,
-    open: (project, path) => { tabs.open({ kind: "project", project, path }); },
+    showFile,
+    content,
+    onBrowse: unlink,
+    open: (projectId, path) => {
+      tabs.open({ kind: "project", project: projectId, path });
+    },
     showImage(image) {
       showFile();
       imagePanel.append(image);
       imagePanel.hidden = false;
     },
   });
+
   const focusFile = () => {
-    const target = !empty.hidden ? (openProject.disabled ? empty : openProject)
-      : owner && lookupSnapshot(owner) ? content() : browser.control() ?? content();
+    const target = !empty.hidden
+      ? (openProject.disabled ? empty : openProject)
+      : owner && lookupSnapshot(owner)
+        ? content()
+        : browser.control() ?? content();
     target.focus({ preventScroll: true });
   };
+
   // Opening the Edit menu temporarily moves focus out of either pane.
   let focused = false;
   let previewFocused = true;
@@ -100,8 +126,12 @@ export function fileViewer(
       else if (previewPane.contains(event.target)) previewFocused = true;
     }
   });
-  main.addEventListener("focusin", () => { focused = false; });
-  sidebar.addEventListener("focusin", () => { focused = false; });
+  main.addEventListener("focusin", () => {
+    focused = false;
+  });
+  sidebar.addEventListener("focusin", () => {
+    focused = false;
+  });
   const overlay = matchMedia("(width < 940px)");
   // Selection changes rebuild all draft chips. Match the original snapshot,
   // never a filename or path. History must not keep removed files alive.
@@ -122,12 +152,14 @@ export function fileViewer(
     owner?.setAttribute("aria-expanded", String(visible));
     layout();
   };
+
   const setFull = (enabled: boolean) => {
     if (enabled) panel.dataset.fullView = "";
     else delete panel.dataset.fullView;
     full.ariaLabel = full.title = enabled ? "Exit full view" : "Enter full view";
     full.ariaPressed = String(enabled);
   };
+
   const closeView = (restore: boolean) => {
     tabs.clear();
     setFull(false);
@@ -139,16 +171,22 @@ export function fileViewer(
     if (restore) returnTo.focus({ preventScroll: true });
     returnTo = trigger;
   };
+
   const tabs = fileTabs(strip, {
     activate(tab) {
       unlink();
-      if (tab.kind === "project") browser.start(tab.project, tab.path);
-      else {
+      if (tab.kind === "project") {
+        browser.start(tab.project, tab.path);
+      } else {
         const id = project();
-        if (id) browser.start(id); else browser.release();
-        link(tab.owner); title.textContent = tab.file.name; showFile(tab.file);
+        if (id) browser.start(id);
+        else browser.release();
+        link(tab.owner);
+        title.textContent = tab.file.name;
+        showFile(tab.file);
       }
-      display(true); focusFile();
+      display(true);
+      focusFile();
     },
     closed(tab) {
       const current = chat();
@@ -157,8 +195,11 @@ export function fileViewer(
       history.push(tab.kind === "snapshot" ? { kind: "snapshot", file: new WeakRef(tab.file) } : tab);
       closed.set(current, history.slice(-25));
     },
-    empty: () => { closeView(true); },
+    empty: () => {
+      closeView(true);
+    },
   });
+
   // Temporarily hiding a tab keeps its DOM, including the scroll offsets.
   const collapse = () => {
     const restore = panel.contains(document.activeElement);
@@ -166,11 +207,13 @@ export function fileViewer(
     display(false);
     if (restore) returnTo.focus({ preventScroll: true });
   };
+
   const toggle = () => {
     if (!owner && !browser.active() && empty.hidden) {
       const id = project();
-      if (id) browser.start(id);
-      else {
+      if (id) {
+        browser.start(id);
+      } else {
         showFile();
         title.textContent = "Files";
         empty.hidden = false;
@@ -183,37 +226,47 @@ export function fileViewer(
     else collapse();
     return true;
   };
+
   const fullView = () => {
     const enabled = panel.hidden === true || panel.dataset.fullView === undefined;
     if (panel.hidden) toggle();
     setFull(enabled);
     layout();
   };
+
   full.onclick = fullView;
   trigger.onclick = toggle;
-  close.onclick = () => { tabs.close(); };
+  close.onclick = () => {
+    tabs.close();
+  };
+
   panel.onkeydown = event => {
     if (event.isComposing || event.defaultPrevented || panel.querySelector(":popover-open")) return;
     if (event.ctrlKey && !event.metaKey && !event.altKey && event.key === "Tab") {
       // A menu may already have closed on Tab before this event bubbles here.
-      if (panel.hidden || event.target instanceof Element && event.target.closest("[popover], dialog")) return;
+      if (panel.hidden || (event.target instanceof Element && event.target.closest("[popover], dialog"))) return;
       event.preventDefault();
       event.stopPropagation();
       if (!event.repeat) tabs.selectAdjacent(event.shiftKey ? "previous" : "next");
       return;
     }
-    const shortcut = event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey
+    const shortcut = event.ctrlKey
+      && !event.metaKey
+      && !event.shiftKey
+      && !event.altKey
       && (event.code === "KeyW" || event.key === "F4");
     if (!shortcut && (event.key !== "Escape" || find.inFile())) return;
     event.preventDefault();
     event.stopPropagation();
     if (!event.repeat) tabs.close();
   };
+
   const openTab = (button: HTMLButtonElement) => {
     const file = lookupSnapshot(button);
     if (!file) return;
     tabs.open({ kind: "snapshot", file, owner: button });
   };
+
   document.addEventListener("click", event => {
     if (!(event.target instanceof Element)) return;
     const button = event.target.closest("button");
@@ -232,14 +285,17 @@ export function fileViewer(
   });
 
   return {
-    toggle, fullView,
+    toggle,
+    fullView,
     search() {
       if (panel.hidden) toggle();
       const id = project();
       if (id) {
         if (browser.active() !== id) browser.start(id);
         browser.search();
-      } else focusFile();
+      } else {
+        focusFile();
+      }
     },
     reopen() {
       const current = chat();
@@ -250,7 +306,8 @@ export function fileViewer(
         const previous = history.pop();
         if (previous?.kind === "project") {
           if (previous.project !== project()) continue;
-          tabs.open(previous); break;
+          tabs.open(previous);
+          break;
         }
         const file = previous?.file.deref();
         if (!file || (owner && lookupSnapshot(owner) === file && !panel.hidden)) continue;
@@ -278,12 +335,26 @@ export function fileViewer(
       const id = project();
       if (!empty.hidden && id) {
         browser.start(id);
-        if (!panel.hidden) { layout(); focusFile(); }
+        if (!panel.hidden) {
+          layout();
+          focusFile();
+        }
       }
     },
-    leaveProject() { if (browser.active() || tabs.current()) closeView(false); },
-    revealChat() { if (main.inert) collapse(); },
-    searchTarget: () => !panel.hidden && empty.hidden && imagePanel.hidden && content().checkVisibility()
-      && previewFocused && (focused || main.inert) ? content() : undefined,
+    leaveProject() {
+      if (browser.active() || tabs.current()) closeView(false);
+    },
+    revealChat() {
+      if (main.inert) collapse();
+    },
+    searchTarget: () =>
+      !panel.hidden
+      && empty.hidden
+      && imagePanel.hidden
+      && content().checkVisibility()
+      && previewFocused
+      && (focused || main.inert)
+        ? content()
+        : undefined,
   };
 }

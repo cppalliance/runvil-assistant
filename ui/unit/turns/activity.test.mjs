@@ -4,11 +4,27 @@ import { loadSource } from "../load-source.mjs";
 import { Node } from "./plain-activity.mjs";
 
 const { activity } = await loadSource("turns/activity.ts", {
-  "./activity-history": "./turns/plain-activity.mjs", "./activity-indicator": "./turns/plain-activity.mjs",
+  "./activity-history": "./turns/plain-activity.mjs",
 });
 beforeEach(t => {
-  globalThis.document = { createElement: tag => new Node(tag) };
-  t.after(() => { delete globalThis.document; });
+  const names = ["document", "IntersectionObserver"];
+  const previous = new Map(names.map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
+  globalThis.IntersectionObserver = class {
+    observe() {}
+    disconnect() {}
+  };
+  globalThis.document = {
+    hidden: true,
+    createElement: tag => new Node(tag),
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  t.after(() => {
+    for (const [name, descriptor] of previous) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else delete globalThis[name];
+    }
+  });
 });
 const request = number => ({ kind: "permission", id: "turn", step: 1, request: number,
   action: "Publish <draft>", target: "Unfamiliar target", details: [["Scope", "One"], ["Scope", "Two"]], automatic: false });

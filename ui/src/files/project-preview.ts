@@ -1,9 +1,14 @@
+// Scope: #project-preview hover/focus popover card, live chat status counts, pin button, and inline project-rename input.
+// Excludes: Rename protocol transmission and warnings (project-controls.ts) and sidebar folder lists (projects.ts).
 import type { ProjectPin } from "./projects";
 
 type Chat = { project: string | null; button: HTMLButtonElement };
 
 function summary(project: string, chats: Chat[]) {
-  let count = 0, waiting = 0, unread = 0, active = 0;
+  let count = 0;
+  let waiting = 0;
+  let unread = 0;
+  let active = 0;
   // Membership survives pinning, pagination and a collapsed folder.
   for (const chat of chats) {
     if (chat.project !== project || !chat.button.isConnected) continue;
@@ -21,7 +26,11 @@ function summary(project: string, chats: Chat[]) {
 }
 
 // One preview for the whole sidebar. Only count chats for an open card.
-export function projectPreview(card: HTMLElement, chats: () => Chat[], rename: (id: string, label: string) => void): {
+export function projectPreview(
+  card: HTMLElement,
+  chats: () => Chat[],
+  rename: (id: string, label: string) => void,
+): {
   track: (button: HTMLButtonElement, id: string, pin: ProjectPin) => void;
   refresh: () => void;
 } {
@@ -37,11 +46,13 @@ export function projectPreview(card: HTMLElement, chats: () => Chat[], rename: (
     clearTimeout(timer);
     if (card.matches(":popover-open")) card.hidePopover();
   };
+
   pinButton.onclick = () => {
     const pin = current?.pin;
     close();
     pin?.toggle();
   };
+
   const finish = (save: boolean) => {
     if (!current || input.hidden) return;
     const id = current.id;
@@ -50,6 +61,7 @@ export function projectPreview(card: HTMLElement, chats: () => Chat[], rename: (
     name.hidden = false;
     if (save && next && next !== name.textContent) rename(id, next);
   };
+
   name.onclick = () => {
     clearTimeout(timer);
     input.value = name.textContent;
@@ -58,7 +70,11 @@ export function projectPreview(card: HTMLElement, chats: () => Chat[], rename: (
     input.focus({ preventScroll: true });
     input.select();
   };
-  input.onblur = () => { finish(true); };
+
+  input.onblur = () => {
+    finish(true);
+  };
+
   input.onkeydown = event => {
     if (event.isComposing || (event.key !== "Enter" && event.key !== "Escape")) return;
     event.preventDefault();
@@ -66,16 +82,21 @@ export function projectPreview(card: HTMLElement, chats: () => Chat[], rename: (
     finish(event.key === "Enter");
     name.focus();
   };
+
   card.onbeforetoggle = event => {
     if (event.newState !== "closed") return;
     finish(true);
     current?.button.removeAttribute("aria-describedby");
     current = undefined;
   };
+
   const refresh = () => {
     if (!current) return;
     const { button, id } = current;
-    if (!button.checkVisibility()) { close(); return; }
+    if (!button.checkVisibility()) {
+      close();
+      return;
+    }
     const label = button.textContent.trim();
     if (name.textContent !== label) name.textContent = label;
     const text = summary(id, chats());
@@ -85,18 +106,27 @@ export function projectPreview(card: HTMLElement, chats: () => Chat[], rename: (
     const right = innerWidth - card.offsetWidth - 8;
     const bottom = innerHeight - card.offsetHeight - 8;
     const beside = row.right + 3 <= right;
-    const top = beside ? row.top + 1 : row.bottom + 3 <= bottom ? row.bottom + 3 : row.top - card.offsetHeight - 3;
+    const top = beside
+      ? row.top + 1
+      : row.bottom + 3 <= bottom
+        ? row.bottom + 3
+        : row.top - card.offsetHeight - 3;
     card.style.left = Math.max(8, Math.min(beside ? row.right + 3 : row.left, right)).toString() + "px";
     card.style.top = Math.max(8, Math.min(top, bottom)).toString() + "px";
   };
+
   const leave = () => {
     clearTimeout(timer);
     timer = window.setTimeout(() => {
       if (!card.matches(":focus-within")) close();
     }, 150);
   };
-  card.onpointerenter = () => { clearTimeout(timer); };
+
+  card.onpointerenter = () => {
+    clearTimeout(timer);
+  };
   card.onpointerleave = leave;
+
   // Focusing and selecting a long name can scroll the input itself.
   const outside = (event: Event) => {
     if (event.target instanceof Node && !card.contains(event.target)) close();
@@ -131,7 +161,9 @@ export function projectPreview(card: HTMLElement, chats: () => Chat[], rename: (
       timer = window.setTimeout(show, 240);
     };
     button.onpointerleave = leave;
-    button.onfocus = () => { if (button.matches(":focus-visible")) show(); };
+    button.onfocus = () => {
+      if (button.matches(":focus-visible")) show();
+    };
     button.onblur = event => {
       if (!(event.relatedTarget instanceof Node && card.contains(event.relatedTarget))) close();
     };

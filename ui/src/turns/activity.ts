@@ -1,13 +1,84 @@
-import { activityHistory, type Output } from "./activity-history";
-import { activityIndicator } from "./activity-indicator";
-import type { TurnSource } from "../transcript/conversation-copy";
+// Scope: Live tool-running cards, interactive permission prompts, per-turn approval scope notices, and elapsed status indicator for one turn.
+// Excludes: Completed tool-call disclosures and progress history (activity-history.ts) and protocol decision transport (turn-controller.ts).
+
 import type { Decision, Resume, TurnEvent } from "../protocol";
+import type { TurnSource } from "../transcript/conversation-copy";
+import { activityHistory, type Output } from "./activity-history";
 import { permissionDetails, type Permission, type ToolDescription } from "./tool-description";
 
 type Decide = (decision: Decision) => boolean;
 type ToolStarted = Extract<TurnEvent, { kind: "toolStarted" }>;
 
-export function activity(model: string, inProject: boolean, source: TurnSource, elapsed: () => string): {
+function activityIndicator(model: string, elapsed: () => string) {
+  const status = document.createElement("p");
+  status.className = "activity";
+  status.title = model;
+  let visible = false;
+  let thinking = false;
+  let timer: number | undefined;
+  let stopping = false;
+
+  // Measure from turn start, including time spent in another chat or
+  // behind a hidden window. A timer is readable without announcing ticks.
+  function tick() {
+    const time = elapsed();
+    if (time === "0s") return;
+    status.role = "timer";
+    status.textContent = "Working for " + time;
+  }
+
+  function refresh() {
+    clearInterval(timer);
+    const active = thinking && visible && !document.hidden;
+    status.classList.toggle("thinking", active);
+    if (!active) return;
+    tick();
+    timer = window.setInterval(tick, 1000);
+  }
+
+  const observer = new IntersectionObserver(([entry]) => {
+    visible = entry?.isIntersecting ?? false;
+    refresh();
+  });
+  observer.observe(status);
+  document.addEventListener("visibilitychange", refresh);
+
+  // A running tool card supplies its own status.
+  function show(label?: string | null) {
+    const message = stopping ? "Stopping…" : label;
+    thinking = message === undefined;
+    status.hidden = message === null;
+    status.role = "status";
+    status.textContent = message === null ? "" : (message ?? "Thinking");
+    refresh();
+  }
+
+  function stop() {
+    stopping = true;
+    show();
+  }
+
+  function resume(label?: string) {
+    stopping = false;
+    show(label);
+  }
+
+  function finish(label: string) {
+    observer.disconnect();
+    document.removeEventListener("visibilitychange", refresh);
+    resume(label);
+  }
+
+  show();
+  return { status, show, finish, stop, resume };
+}
+
+export function activity(
+  model: string,
+  inProject: boolean,
+  source: TurnSource,
+  elapsed: () => string,
+): {
   element: HTMLElement;
   readonly approval: HTMLElement | undefined;
   toolStarted: (event: ToolStarted, live: boolean) => void;
@@ -28,12 +99,14 @@ export function activity(model: string, inProject: boolean, source: TurnSource, 
   const element = document.createElement("div");
   const indicator = activityIndicator(model, elapsed);
   const history = activityHistory(element, indicator.status, source, inProject);
-  let pending: {
-    description: ToolDescription;
-    running: boolean;
-    question?: { event: Permission; decide: Decide | undefined };
-    progress: string;
-  } | undefined;
+  let pending:
+    | {
+        description: ToolDescription;
+        running: boolean;
+        question?: { event: Permission; decide: Decide | undefined };
+        progress: string;
+      }
+    | undefined;
   let approval: HTMLElement | undefined;
   let card: HTMLElement | undefined;
   let scopeRecorded = false;
@@ -48,8 +121,10 @@ export function activity(model: string, inProject: boolean, source: TurnSource, 
     scopeNotice = document.createElement("aside");
     const status = document.createElement("p");
     status.role = "status";
-    status.textContent = state === "active" ? "Approvals allowed for this turn."
-      : "Connection lost. Reconnect to confirm this turn’s approval scope.";
+    status.textContent =
+      state === "active"
+        ? "Approvals allowed for this turn."
+        : "Connection lost. Reconnect to confirm this turn’s approval scope.";
     scopeNotice.append(status);
     if (state === "active") {
       const ending = document.createElement("p");
@@ -84,7 +159,11 @@ export function activity(model: string, inProject: boolean, source: TurnSource, 
   function toolStarted(event: ToolStarted, live: boolean) {
     if (pending?.description.step === event.step) return;
     dismiss();
-    pending = { description: { step: event.step, tool: event.name, permissions: [] }, running: true, progress: "" };
+    pending = {
+      description: { step: event.step, tool: event.name, permissions: [] },
+      running: true,
+      progress: "",
+    };
     if (live) showRunning();
   }
 
@@ -103,11 +182,15 @@ export function activity(model: string, inProject: boolean, source: TurnSource, 
     actions.className = "dialog-actions";
     const turnHelp = document.createElement("p");
     turnHelp.id = "turn-approval-help-" + crypto.randomUUID();
-    turnHelp.textContent = "Allow remaining approvals for this turn covers this request and all later tool approval requests in this turn. Other chats and future turns keep their existing approval settings.";
-    for (const [label, decision] of [
-      ["Deny", "deny"], ["Allow once", "once"], ["Allow remaining approvals for this turn", "turn"],
+    turnHelp.textContent =
+      "Allow remaining approvals for this turn covers this request and all later tool approval requests in this turn. Other chats and future turns keep their existing approval settings.";
+    const choices = [
+      ["Deny", "deny"],
+      ["Allow once", "once"],
+      ["Allow remaining approvals for this turn", "turn"],
       ["Disable approvals until restart", "disableApprovals"],
-    ] as const) {
+    ] as const;
+    for (const [label, decision] of choices) {
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = label;
@@ -171,17 +254,30 @@ export function activity(model: string, inProject: boolean, source: TurnSource, 
   }
 
   return {
-    element, get approval() { return approval; },
-    toolStarted, permission, permissionResolved, started, toolProgress, output,
+    element,
+    get approval() {
+      return approval;
+    },
+    toolStarted,
+    permission,
+    permissionResolved,
+    started,
+    toolProgress,
+    output,
     approvalsForTurn(_event, live) {
       scopeRecorded = true;
       if (live) showScope("active");
     },
-    stop() { dismiss(); indicator.stop(); },
+    stop() {
+      dismiss();
+      indicator.stop();
+    },
     suspend() {
       dismiss();
       if (scopeState !== "none") showScope("unknown");
-      indicator.resume(scopeState === "unknown" ? "" : "Connection lost. The request may have completed.");
+      indicator.resume(
+        scopeState === "unknown" ? "" : "Connection lost. The request may have completed.",
+      );
     },
     resume(scope, live) {
       dismiss();
@@ -203,6 +299,8 @@ export function activity(model: string, inProject: boolean, source: TurnSource, 
       pending = undefined;
       history.finish(explanation);
     },
-    update: history.update, instruction: history.instruction, blocked: history.blocked,
+    update: history.update,
+    instruction: history.instruction,
+    blocked: history.blocked,
   };
 }

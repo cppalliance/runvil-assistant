@@ -1,3 +1,5 @@
+// Scope: Inline @/project/... range highlights, click hit-testing, and screen-reader link targets on the prompt textarea.
+// Excludes: Reference syntax parsing (files/project-reference.ts), @ autocomplete menu (files/file-mentions.ts), and file preview tabs (files/file-viewer.ts).
 import { projectReferences, referenceButton } from "../files/project-reference";
 
 // WebView2 152+ can style and hit-test ranges inside a native textarea.

@@ -1,3 +1,5 @@
+// Scope: Bounded listFolder, previewFile, and cancelFiles socket request/response queue for the Files panel.
+// Excludes: Filename search transport (file-search.ts) and Files panel preview/tree DOM (project-browser.ts, project-tree.ts).
 import type { Command, PreviewContent, ProjectEntry, ServerEvent } from "../protocol";
 
 type Response = Extract<ServerEvent, { kind: "folder" | "filePreview" }>;
@@ -12,6 +14,7 @@ export function projectFiles(send: (command: Command) => boolean): {
   cancel: () => void;
 } {
   const pending = new Map<string, (event?: Response) => void>();
+
   function request(kind: Request["kind"], project: string, path: string): Promise<Response> {
     const id = crypto.randomUUID();
     return new Promise((resolve, reject) => {
@@ -34,19 +37,27 @@ export function projectFiles(send: (command: Command) => boolean): {
   return {
     async list(project, path) {
       const event = await request("listFolder", project, path);
-      if (event.kind !== "folder" || !event.entries) throw new Error(event.error ?? "Load failed");
+      if (event.kind !== "folder" || !event.entries) {
+        throw new Error(event.error ?? "Load failed");
+      }
       return event.entries;
     },
     async preview(project, path) {
       const event = await request("previewFile", project, path);
-      if (event.kind !== "filePreview" || event.content === null) throw new Error(event.error ?? "Unable to preview this file.");
+      if (event.kind !== "filePreview" || event.content === null) {
+        throw new Error(event.error ?? "Unable to preview this file.");
+      }
       return event.content;
     },
-    receive(event) { pending.get(event.id)?.(event); },
+    receive(event) {
+      pending.get(event.id)?.(event);
+    },
     cancel() {
       if (!pending.size) return;
       send({ kind: "cancelFiles" });
-      pending.forEach(finish => { finish(); });
+      for (const finish of pending.values()) {
+        finish();
+      }
     },
   };
 }

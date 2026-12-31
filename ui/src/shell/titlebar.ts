@@ -1,3 +1,5 @@
+// Scope: Custom Tauri window title bar controls (minimize, maximize/restore, close) and native decoration fallback.
+// Excludes: Desktop menu bar (menus.ts), fullscreen state (window-fullscreen.ts), and webview zoom (window-zoom.ts).
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
@@ -27,13 +29,26 @@ async function titlebar(host: HTMLElement) {
     host.hidden = true;
   };
   const run = (action: () => Promise<void>) => {
-    void action().catch(fallback).catch(() => { close.title = "Use Alt+F4 to close"; });
+    void action().catch(fallback).catch(() => {
+      close.title = "Use Alt+F4 to close";
+    });
   };
-  minimize.onclick = () => { run(() => desktop.minimize()); };
-  maximize.onclick = () => { run(async () => { await desktop.toggleMaximize(); await update(); }); };
-  close.onclick = () => { run(() => desktop.close()); };
+  minimize.onclick = () => {
+    run(() => desktop.minimize());
+  };
+  maximize.onclick = () => {
+    run(async () => {
+      await desktop.toggleMaximize();
+      await update();
+    });
+  };
+  close.onclick = () => {
+    run(() => desktop.close());
+  };
   await update();
   await desktop.setDecorations(false);
   host.hidden = false;
-  window.addEventListener("resize", () => { if (!host.hidden) run(update); });
+  window.addEventListener("resize", () => {
+    if (!host.hidden) run(update);
+  });
 }

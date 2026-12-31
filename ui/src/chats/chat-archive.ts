@@ -1,10 +1,18 @@
+// Scope: Archive membership state machine, archive eligibility checks, composer archive locks, and sidebar row parking.
+// Excludes: Archived chats modal picker dialog UI (archived-chats.ts) and permanent chat deletion (removal.ts).
 import { archivedChats } from "./archived-chats";
 import type { Chat, Workspace } from "./chat";
 import type { Command, ServerEvent, TurnKey } from "../protocol";
 import type { ComposerBlock } from "../composer/composer-actions";
 
 type Result = Extract<ServerEvent, { kind: "archiveResult" }>;
-type Change = { archived: boolean; uncertain: boolean; unconfirmed: boolean; timer: number; resolve: (error: string | null) => void };
+type Change = {
+  archived: boolean;
+  uncertain: boolean;
+  unconfirmed: boolean;
+  timer: number;
+  resolve: (error: string | null) => void;
+};
 type Archives = {
   trigger: HTMLButtonElement;
   archived: (id: string) => boolean;
@@ -26,12 +34,16 @@ export function archiveBlocker(chat: Chat, busy: boolean): string | null {
   if (!chat.hasTurns) return "Send a message before archiving this chat.";
   if (chat.selection?.kind === "reading") return "Wait for attachments to finish loading before archiving.";
   if (chat.text.length) return "Send or clear this chat’s draft before archiving it.";
-  if (chat.selection && (chat.selection.files.length || chat.selection.kind !== "ready")) return "Remove this chat’s attachments before archiving it.";
+  if (chat.selection && (chat.selection.files.length || chat.selection.kind !== "ready")) {
+    return "Remove this chat’s attachments before archiving it.";
+  }
   if (chat.quotes.length) return "Remove this chat’s quoted passages before archiving it.";
   if (chat.mcp) return "Clear this chat’s pending MCP server selection before archiving it.";
   if (chat.instructions) return "Remove this chat’s pending project instructions before archiving it.";
   if (chat.queue.references.length) return "Review or dismiss this chat’s saved queued messages before archiving it.";
-  if (chat.queue.messages.length || chat.queue.editing || chat.queue.steering) return "Finish or remove this chat’s queued messages before archiving it.";
+  if (chat.queue.messages.length || chat.queue.editing || chat.queue.steering) {
+    return "Finish or remove this chat’s queued messages before archiving it.";
+  }
   return null;
 }
 
@@ -71,10 +83,17 @@ export function chatArchive(workspace: Workspace, host: {
   const chat = (id: string) => workspace.chats.find(item => item.id === id);
   const archived = (id: string) => members.has(id) && !host.pending(id) && !recovering.has(id);
   const picker = archivedChats({
-    entries: () => workspace.chats.filter(item => archived(item.id)).map(item => ({ id: item.id, title: item.button.textContent || "New chat" })),
+    entries: () => workspace.chats
+      .filter(item => archived(item.id))
+      .map(item => ({ id: item.id, title: item.button.textContent || "New chat" })),
     restore: id => change(id, false),
-    select(id) { const target = chat(id); if (target && !archived(id)) host.select(target); },
-    storageStatus: host.storageStatus, retryStorage: host.retryStorage, fallback: host.fallback,
+    select(id) {
+      const target = chat(id);
+      if (target && !archived(id)) host.select(target);
+    },
+    storageStatus: host.storageStatus,
+    retryStorage: host.retryStorage,
+    fallback: host.fallback,
   });
 
   function reason(id: string, restore = false): string | null {
@@ -109,8 +128,12 @@ export function chatArchive(workspace: Workspace, host: {
         host.rowsChanged(current);
       } else if (saved) {
         const container = host.container(current);
-        if (saved.place.parentElement === container) saved.place.replaceWith(saved.row);
-        else { saved.place.remove(); container.prepend(saved.row); }
+        if (saved.place.parentElement === container) {
+          saved.place.replaceWith(saved.row);
+        } else {
+          saved.place.remove();
+          container.prepend(saved.row);
+        }
         saved.row.hidden = false;
         parked.delete(current.id);
         host.rowsChanged(current);
@@ -136,7 +159,13 @@ export function chatArchive(workspace: Workspace, host: {
     const old = changes.get(id);
     if (old) clearTimeout(old.timer);
     return new Promise(resolve => {
-      const current: Change = { archived: value, uncertain: false, unconfirmed: old?.unconfirmed ?? false, timer: 0, resolve };
+      const current: Change = {
+        archived: value,
+        uncertain: false,
+        unconfirmed: old?.unconfirmed ?? false,
+        timer: 0,
+        resolve,
+      };
       changes.set(id, current);
       current.timer = window.setTimeout(() => { uncertain(id, current); }, 5000);
       host.refresh();
@@ -157,24 +186,40 @@ export function chatArchive(workspace: Workspace, host: {
     const result = await change(id, true);
     if (version !== noticeVersion || !result) return;
     failed = id;
-    message.textContent = "Couldn’t confirm archiving “" + (chat(id)?.button.textContent || "this chat") + "”. " + result;
+    const label = chat(id)?.button.textContent || "this chat";
+    message.textContent = "Couldn’t confirm archiving “" + label + "”. " + result;
     notice.hidden = false;
     sync();
   }
-  retry.onclick = () => { if (failed) void archive(failed); };
-  dismiss.onclick = () => { noticeVersion++; failed = undefined; notice.hidden = true; };
+  retry.onclick = () => {
+    if (failed) void archive(failed);
+  };
+  dismiss.onclick = () => {
+    noticeVersion++;
+    failed = undefined;
+    notice.hidden = true;
+  };
 
   return {
-    trigger: picker.trigger, archived, reason, sync,
+    trigger: picker.trigger,
+    archived,
+    reason,
+    sync,
     caughtUp() { recovering.clear(); },
     open: picker.open,
     restoreAndOpen: picker.restoreAndOpen,
     archive(id: string) { void archive(id); },
     block(id: string): { kind: "archive"; reason: string } | undefined {
       const pending = changes.get(id);
-      if (pending) return { kind: "archive", reason: pending.uncertain ? "Archive change is unconfirmed. Reconnect or retry it before editing this chat."
-        : pending.archived ? "Archiving this chat…" : "Restoring this chat…" };
-      if (archived(id)) return { kind: "archive", reason: "Restore this archived chat before editing or sending a message." };
+      if (pending) {
+        const reason = pending.uncertain
+          ? "Archive change is unconfirmed. Reconnect or retry it before editing this chat."
+          : pending.archived ? "Archiving this chat…" : "Restoring this chat…";
+        return { kind: "archive", reason };
+      }
+      if (archived(id)) {
+        return { kind: "archive", reason: "Restore this archived chat before editing or sending a message." };
+      }
     },
     ready(ids: string[], active: TurnKey[]) {
       members = new Set(ids);
@@ -196,21 +241,34 @@ export function chatArchive(workspace: Workspace, host: {
       if (result.error && pending.unconfirmed) pending.uncertain = true;
       else changes.delete(result.thread);
       if (!result.error) {
-        if (result.archived) members.add(result.thread); else members.delete(result.thread);
-        if (failed === result.thread) { noticeVersion++; failed = undefined; notice.hidden = true; }
+        if (result.archived) members.add(result.thread);
+        else members.delete(result.thread);
+        if (failed === result.thread) {
+          noticeVersion++;
+          failed = undefined;
+          notice.hidden = true;
+        }
         const current = chat(result.thread);
-        if (result.archived && current && workspace.active === current && !pending.uncertain) host.select(undefined, current.project);
+        if (result.archived && current && workspace.active === current && !pending.uncertain) {
+          host.select(undefined, current.project);
+        }
       }
       pending.resolve(result.error);
       sync();
       host.refresh();
     },
-    disconnected() { for (const [id, current] of changes) uncertain(id, current); },
+    disconnected() {
+      for (const [id, current] of changes) uncertain(id, current);
+    },
     forget(id: string) {
       members.delete(id);
       recovering.delete(id);
       const pending = changes.get(id);
-      if (pending) { clearTimeout(pending.timer); pending.resolve("This chat was deleted."); changes.delete(id); }
+      if (pending) {
+        clearTimeout(pending.timer);
+        pending.resolve("This chat was deleted.");
+        changes.delete(id);
+      }
       parked.get(id)?.place.remove();
       parked.delete(id);
     },

@@ -1,3 +1,5 @@
+// Scope: Coordinator for the prompt textarea, Send/Queue/Stop controls, follow-up queue actions, prompt recall, and draft restoration.
+// Excludes: Attachment/file/plugin wiring (composer-files.ts), capability policy computation (composer-actions.ts), and FollowUps state (follow-ups.ts).
 import { element } from "../shell/element";
 import { hasMessage, labelDraft, type Chat, type Workspace } from "../chats/chat";
 import { composerContents, fitsPrompt, samePlugins, type Outgoing, type QueuedMessage } from "./follow-ups";
@@ -11,7 +13,6 @@ import { promptRecall } from "./prompt-recall";
 import { composerExpand } from "./composer-expand";
 import { queuedEdit } from "./queued-edit";
 import { chatInstructions } from "./chat-instructions";
-import { composerControls } from "./composer-controls";
 
 type Host = {
   actions: () => ComposerActions;
@@ -27,9 +28,50 @@ type Host = {
   queued: SavedQueueActions;
 };
 
+// Render the shared Send/Queue policy without dispatching either action.
+function composerControls(
+  send: HTMLButtonElement,
+  queue: HTMLButtonElement,
+  sendKey: () => SendKey,
+): (available: ComposerActions) => void {
+  const notice = element("effort-notice", HTMLElement);
+  return ({ running, escapeStops: shortcut, problem, send: sendAction, queue: queueAction }) => {
+    const action = running ? "Stop" : "Send";
+    const gesture = sendKey() === "ctrlEnter" ? "Ctrl+Enter" : "Enter";
+    send.title = shortcut ? "Stop (Esc)" : running ? action : `Send (${gesture})`;
+    send.setAttribute("aria-label", action);
+    if (shortcut) send.setAttribute("aria-keyshortcuts", "Escape");
+    else if (!running) send.setAttribute("aria-keyshortcuts", gesture === "Enter" ? "Enter" : "Control+Enter");
+    else send.removeAttribute("aria-keyshortcuts");
+    send.classList.toggle("stop", running);
+    send.hidden = sendAction === "hidden";
+    send.disabled = sendAction === "hidden" || sendAction === "disabled";
+    queue.hidden = queueAction === "hidden";
+    queue.disabled = queueAction === "disabled";
+    if (notice.textContent !== problem) {
+      notice.textContent = problem;
+      notice.hidden = !problem;
+    }
+  };
+}
+
 export function composer(
-  workspace: Workspace, prompt: HTMLTextAreaElement, controller: TurnController,
-  { actions, ensureChat, chooseModel, remember, refresh, scrollToEnd, sendKey, beforeExpand, clearAttachmentUndo, canRestoreText, queued }: Host,
+  workspace: Workspace,
+  prompt: HTMLTextAreaElement,
+  controller: TurnController,
+  {
+    actions,
+    ensureChat,
+    chooseModel,
+    remember,
+    refresh,
+    scrollToEnd,
+    sendKey,
+    beforeExpand,
+    clearAttachmentUndo,
+    canRestoreText,
+    queued,
+  }: Host,
 ): {
   sync: (available: ComposerActions) => void;
   collapseEditor: () => void;
@@ -41,15 +83,22 @@ export function composer(
   const send = element("send", HTMLButtonElement);
   const queue = element("queue", HTMLButtonElement);
   const showQueue = queueView(
-    element("follow-ups", HTMLElement), element("follow-up", HTMLTemplateElement), prompt,
+    element("follow-ups", HTMLElement),
+    element("follow-up", HTMLTemplateElement),
+    prompt,
     {
-      refresh: controller.refreshFollowUps, canEdit: () => actions().canEdit, edit: editQueued,
-      steer: controller.steerQueued, resume: controller.resumeQueue,
+      refresh: controller.refreshFollowUps,
+      canEdit: () => actions().canEdit,
+      edit: editQueued,
+      steer: controller.steerQueued,
+      resume: controller.resumeQueue,
       writable: () => actions().writable,
       steerReason: message => controller.current && !samePlugins(message.plugins, controller.current.plugins)
         ? "Next turn only: this message uses different plugins." : "",
       references: queuedReferenceActions(workspace, {
-        ...queued, writable: canRestoreText, busy: chat => controller.all.some(turn => turn.chat === chat),
+        ...queued,
+        writable: canRestoreText,
+        busy: chat => controller.all.some(turn => turn.chat === chat),
         restore(chat, text) {
           showText(chat, text, true);
           refresh();
@@ -61,16 +110,26 @@ export function composer(
   const showControls = composerControls(send, queue, sendKey);
   const recallPrompts = promptRecall(prompt, () => workspace.active, () => actions().writable);
   const expandedEditor = composerExpand(prompt, {
-    current: () => workspace.active, writable: () => actions().writable,
+    current: () => workspace.active,
+    writable: () => actions().writable,
     editingQueued: () => !!workspace.active?.queue.editing,
-    startDraft() { beforeExpand(); ensureChat(); },
+    startDraft() {
+      beforeExpand();
+      ensureChat();
+    },
   });
   const editControls = queuedEdit(queue, prompt, {
-    current: () => workspace.active, writable: () => actions().writable, finish: finishQueuedEdit,
+    current: () => workspace.active,
+    writable: () => actions().writable,
+    finish: finishQueuedEdit,
   });
   const guidance = chatInstructions(workspace, {
-    ensureChat, available: () => actions().writable && !workspace.active?.queue.editing,
-    changed() { remember(); refresh(); },
+    ensureChat,
+    available: () => actions().writable && !workspace.active?.queue.editing,
+    changed() {
+      remember();
+      refresh();
+    },
   });
 
   function sync(available: ComposerActions) {
@@ -104,10 +163,17 @@ export function composer(
     const chat = workspace.active;
     if (!chat) return;
     switch (actions().send) {
-      case "hidden": case "disabled": return;
-      case "stop": controller.stopTurn(); return;
-      case "choose": chooseModel(); return;
-      case "send": break;
+      case "hidden":
+      case "disabled":
+        return;
+      case "stop":
+        controller.stopTurn();
+        return;
+      case "choose":
+        chooseModel();
+        return;
+      case "send":
+        break;
     }
     const message = draft(chat);
     if (!message || !controller.submit(chat, message)) return;
@@ -285,5 +351,12 @@ export function composer(
     }
   };
 
-  return { sync, collapseEditor: expandedEditor.collapse, undoQueuedEdit: editControls.undo, restorePrompt, restorePlainText, retractRetryDraft };
+  return {
+    sync,
+    collapseEditor: expandedEditor.collapse,
+    undoQueuedEdit: editControls.undo,
+    restorePrompt,
+    restorePlainText,
+    retractRetryDraft,
+  };
 }

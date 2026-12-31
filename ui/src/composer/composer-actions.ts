@@ -1,3 +1,5 @@
+// Scope: Shared capability policy (ComposerActions, ComposerBlock) and submit-key matching for Send, Queue, Stop, and draft controls.
+// Excludes: Control DOM updates and event dispatch (composer.ts, composer-files.ts).
 import { hasMessage, type Workspace } from "../chats/chat";
 import type { Pending } from "../turns/pending-turn";
 import type { SendKey } from "../protocol";
@@ -31,8 +33,11 @@ export type ComposerBlock = { kind: "deletion" } | { kind: "archive"; reason: st
 // Buttons, menus, shortcuts and pasted input all ask the same question.
 // A queued edit temporarily owns the composer, even after the turn ends.
 export function composerActions(
-  { active, online }: Workspace, pending: Pending | undefined,
-  block: ComposerBlock | undefined, defaultModel: string, effortProblem: string,
+  { active, online }: Workspace,
+  pending: Pending | undefined,
+  block: ComposerBlock | undefined,
+  defaultModel: string,
+  effortProblem: string,
 ): ComposerActions {
   const running = !!pending && pending.chat === active;
   const stopping = !!pending?.stopping;
@@ -50,7 +55,9 @@ export function composerActions(
   const showQueue = editing || (running && !stopping && !blank && !active.queue.paused);
 
   return {
-    writable: !locked, running, problem,
+    writable: !locked,
+    running,
+    problem,
     send: canStop ? "stop" : editing && !running ? "hidden" : !canSend ? "disabled"
       : active.model || defaultModel ? "send" : "choose",
     queue: !showQueue ? "hidden" : blocked || blank || locked || (!online && !editing) ? "disabled"

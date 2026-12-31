@@ -1452,7 +1452,7 @@ uncertain references separate from the composer. `composer/queued-drafts.ts` ret
 waiting text and uncertain submissions separately from the eight visible
 waiting rows. `composer/conversation-recovery.ts` loads both text owners before the
 first save and forwards exact input evidence. `composer/follow-ups.ts` owns queued
-edits, ordering and steering; `turns/turn-submission.ts` preserves captured queue
+edits, ordering and steering; `turns/turn-controller.ts` preserves captured queue
 identities when sending. The queue view renders rows and explicit reference
 controls, while `composer/follow-up-sync.ts` sends recoverable text to Rust.
 
@@ -1468,7 +1468,8 @@ npm test --prefix ui -- paste
 ```
 
 The unit tests run UI logic in memory without building or launching the desktop.
-The UI check includes a 300-line limit for handwritten TypeScript modules.
+The UI check verifies that every handwritten TypeScript module declares its
+`Scope` and `Excludes` boundary at the top of the file (`ui/src/AGENTS.md`).
 Rust generates `protocol.ts`, which is excluded from this check.
 The linter checks exported function signatures. The TypeScript compiler
 checks every generated server event kind has a matching runtime decoder.

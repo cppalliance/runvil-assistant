@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { loadSource } from "../load-source.mjs";
-const { editMenu } = await loadSource("shell/edit-menu.ts");
+const { editMenu } = await loadSource("shell/menus.ts");
 
 function fixture(t) {
   class Input {

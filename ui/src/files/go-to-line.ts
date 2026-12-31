@@ -1,3 +1,5 @@
+// Scope: #go-to-line Ctrl+L bar lifecycle, line-offset calculation, CSS Highlight marking, and scroll-on-cancel restoration.
+// Excludes: Text Find highlights (transcript/find.ts) and source/preview pane management (file-options.ts, file-viewer.ts).
 import type { findInView } from "../transcript/find";
 
 function lineIndex(text: string, count: number): number | undefined {
@@ -11,7 +13,9 @@ function lineIndex(text: string, count: number): number | undefined {
 // Navigate the visible source snapshot only. Never split or replace the text
 // node used for Find, native selection, Copy file contents and file notes.
 export function goToLine(
-  panel: HTMLElement, source: HTMLElement, find: Pick<ReturnType<typeof findInView>, "inFile" | "close">,
+  panel: HTMLElement,
+  source: HTMLElement,
+  find: Pick<ReturnType<typeof findInView>, "inFile" | "close">,
 ): () => void {
   const bar = panel.querySelector<HTMLElement>("#go-to-line");
   const input = bar?.querySelector("input");
@@ -22,7 +26,9 @@ export function goToLine(
   let starts: number[] = [];
   let top = 0;
   let left = 0;
-  const unmark = () => { CSS.highlights.delete("file-line"); };
+  const unmark = () => {
+    CSS.highlights.delete("file-line");
+  };
   const hide = () => {
     starts = [];
     bar.hidden = true;
@@ -53,8 +59,11 @@ export function goToLine(
     const hit = range.getClientRects()[0];
     source.scrollLeft = 0;
     // The final empty line may have no layout box.
-    if (!hit) source.scrollTop = source.scrollHeight;
-    else source.scrollTop += hit.top + hit.height / 2 - source.getBoundingClientRect().top - source.clientHeight / 2;
+    if (!hit) {
+      source.scrollTop = source.scrollHeight;
+    } else {
+      source.scrollTop += hit.top + hit.height / 2 - source.getBoundingClientRect().top - source.clientHeight / 2;
+    }
     return true;
   };
   input.oninput = () => {
@@ -63,31 +72,52 @@ export function goToLine(
   };
   close.onclick = cancel;
   bar.addEventListener("focusout", event => {
-    if (bar.hidden || !document.hasFocus() || (event.relatedTarget instanceof Node && bar.contains(event.relatedTarget))) return;
+    if (bar.hidden || !document.hasFocus() || (event.relatedTarget instanceof Node && bar.contains(event.relatedTarget))) {
+      return;
+    }
     hide();
     unmark();
   });
   bar.onkeydown = event => {
     if (event.isComposing || event.defaultPrevented) return;
-    if (event.key === "Escape") cancel();
-    else if (event.key === "Enter" && event.target === input) {
+    if (event.key === "Escape") {
+      cancel();
+    } else if (event.key === "Enter" && event.target === input) {
       if (show()) {
         hide();
         source.focus({ preventScroll: true });
-      } else input.ariaInvalid = "true";
-    } else return;
+      } else {
+        input.ariaInvalid = "true";
+      }
+    } else {
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
   };
   source.addEventListener("pointerdown", unmark);
   source.addEventListener("blur", unmark);
   panel.addEventListener("keydown", event => {
-    if (event.code !== "KeyL" || !event.ctrlKey || event.altKey || event.metaKey || event.shiftKey
-      || event.isComposing || event.defaultPrevented || !source.checkVisibility()
-      || document.querySelector("dialog[open], :popover-open")) return;
+    if (
+      event.code !== "KeyL"
+      || !event.ctrlKey
+      || event.altKey
+      || event.metaKey
+      || event.shiftKey
+      || event.isComposing
+      || event.defaultPrevented
+      || !source.checkVisibility()
+      || document.querySelector("dialog[open], :popover-open")
+    ) {
+      return;
+    }
     const target = document.activeElement;
-    if (event.target !== target || (target !== source && !bar.contains(target)
-      && !(find.inFile() && target?.closest("#find")))) return;
+    if (
+      event.target !== target
+      || (target !== source && !bar.contains(target) && !(find.inFile() && target?.closest("#find")))
+    ) {
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
     if (event.repeat) return;
@@ -105,5 +135,8 @@ export function goToLine(
     input.focus({ preventScroll: true });
     input.select();
   });
-  return () => { hide(); unmark(); };
+  return () => {
+    hide();
+    unmark();
+  };
 }

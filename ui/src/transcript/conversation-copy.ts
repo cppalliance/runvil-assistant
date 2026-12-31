@@ -1,3 +1,6 @@
+// Scope: Per-turn public text registry, single-turn and full-conversation Markdown export, and loaded-message search excerpts.
+// Excludes: Rendered Markdown DOM construction (markdown.ts), clipboard/save execution (shell/clipboard.ts, shell/save-text.ts), and chat search modal UI (chats/chat-search.ts).
+
 import type { Picked } from "../composer/attachment";
 import type { Outcome } from "../protocol";
 import type { ToolDescription } from "../turns/tool-description";
@@ -16,7 +19,9 @@ function clean(text: string): string {
 
 function code(text: string): string {
   let width = 1;
-  for (const match of text.matchAll(/`+/gu)) width = Math.max(width, match[0].length + 1);
+  for (const match of text.matchAll(/`+/gu)) {
+    width = Math.max(width, match[0].length + 1);
+  }
   const fence = "`".repeat(width);
   const line = text.replace(/[\r\n]+/gu, " ");
   const pad = line.startsWith("`") || line.endsWith("`") ? " " : "";
@@ -24,8 +29,10 @@ function code(text: string): string {
 }
 
 function insideDetails(text: string): string {
-  return text.replace(/<\/?details(?=[\s>])[^>]*>/giu,
-    tag => tag.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;"));
+  return text.replace(
+    /<\/?details(?=[\s>])[^>]*>/giu,
+    tag => tag.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;"),
+  );
 }
 
 export type TurnSource = {
@@ -37,33 +44,47 @@ export type TurnSource = {
 };
 
 export function turnSource(
-  row: HTMLElement, prompt: string, files: Picked[], quotes: string[], instructions?: string,
+  row: HTMLElement,
+  prompt: string,
+  files: Picked[],
+  quotes: string[],
+  instructions?: string,
 ): TurnSource {
   const parts: string[] = [];
   if (instructions) parts.push("Project instructions " + code(instructions));
-  for (const quote of quotes) parts.push(clean(quote).replace(/^/gmu, "> "));
+  for (const quote of quotes) {
+    parts.push(clean(quote).replace(/^/gmu, "> "));
+  }
   if (files.length) {
     const names = files.map(file => "- " + code(file.name));
     parts.push("User context", "Attachments:\n" + names.join("\n"));
   }
   let updates: string[] = [];
-  const record: TurnText = { segments: [{ question: clean(prompt), context: parts, updates }], result: "" };
+  const record: TurnText = {
+    segments: [{ question: clean(prompt), context: parts, updates }],
+    result: "",
+  };
   records.set(row, record);
   return {
     instruction(text) {
       updates = [];
       record.segments.push({ question: clean(text), context: [], updates });
     },
-    progress(text) { updates.push(insideDetails(clean(text))); },
+    progress(text) {
+      updates.push(insideDetails(clean(text)));
+    },
     tool({ tool, permissions }, outcome) {
-      const label = (outcome === "completed" ? "" : outcome === "declined" ? "Declined " : "Failed ") + code(tool);
+      const prefix = outcome === "completed" ? "" : outcome === "declined" ? "Declined " : "Failed ";
+      const label = prefix + code(tool);
       const targets = permissions.map(({ request }) => code(request.target)).join(", ");
       updates.push("- " + label + insideDetails(targets ? " " + targets : ""));
     },
     uncertainCall(title, warning) {
       updates.push(code(title) + ". " + warning);
     },
-    finish(text) { record.result = clean(text); },
+    finish(text) {
+      record.result = clean(text);
+    },
   };
 }
 
@@ -88,7 +109,11 @@ export function turnMarkdown(row: Element): string {
 // tools and supplied context are excluded. Unknown rows have no public source.
 export function turnMessages(row: Element): { readonly prompts: readonly string[]; readonly reply: string } | undefined {
   const entry = records.get(row);
-  return entry && { prompts: entry.segments.map(segment => segment.question), reply: entry.result };
+  if (!entry) return undefined;
+  return {
+    prompts: entry.segments.map(segment => segment.question),
+    reply: entry.result,
+  };
 }
 
 // Search only submitted words and finished replies in currently loaded rows.
@@ -109,7 +134,8 @@ export function conversationMatches(body: HTMLElement, query: string): { row: El
       if (index < 0) continue;
       const start = Math.max(0, index - 48);
       const end = Math.min(text.length, start + 200);
-      matches.push({ row, turn, excerpt: (start ? "…" : "") + text.slice(start, end) + (end < text.length ? "…" : "") });
+      const excerpt = (start ? "…" : "") + text.slice(start, end) + (end < text.length ? "…" : "");
+      matches.push({ row, turn, excerpt });
       break;
     }
   }

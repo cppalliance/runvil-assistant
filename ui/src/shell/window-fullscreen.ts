@@ -1,3 +1,5 @@
+// Scope: Native Tauri window fullscreen state, F11 shortcut handling, and nonblocking failure notice.
+// Excludes: Title bar maximize/restore controls (titlebar.ts) and webview zoom scaling (window-zoom.ts).
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
@@ -25,7 +27,9 @@ export function windowFullscreen(notice: HTMLElement): WindowFullscreen {
       dialog.addEventListener("close", () => {
         if (notice.parentElement === dialog) home?.append(notice);
       }, { once: true });
-    } else if (!dialog && notice.parentElement !== home) home?.append(notice);
+    } else if (!dialog && notice.parentElement !== home) {
+      home?.append(notice);
+    }
     notice.hidden = false;
   }
 
@@ -51,19 +55,39 @@ export function windowFullscreen(notice: HTMLElement): WindowFullscreen {
   }
 
   const fullscreen: WindowFullscreen = {
-    get active() { return active; },
-    get available() { return native && !running; },
-    toggle() { void update(true); },
-    onChange(callback) { changed = callback; },
+    get active() {
+      return active;
+    },
+    get available() {
+      return native && !running;
+    },
+    toggle() {
+      void update(true);
+    },
+    onChange(callback) {
+      changed = callback;
+    },
     handleKey(event) {
-      if (event.defaultPrevented || event.isComposing || event.key !== "F11"
-        || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.getModifierState("AltGraph")) return false;
+      if (
+        event.defaultPrevented
+        || event.isComposing
+        || event.key !== "F11"
+        || event.ctrlKey
+        || event.metaKey
+        || event.altKey
+        || event.shiftKey
+        || event.getModifierState("AltGraph")
+      ) {
+        return false;
+      }
       event.preventDefault();
       if (!event.repeat) fullscreen.toggle();
       return true;
     },
   };
-  window.addEventListener("resize", () => { void update(false); });
+  window.addEventListener("resize", () => {
+    void update(false);
+  });
   void update(false);
   return fullscreen;
 }

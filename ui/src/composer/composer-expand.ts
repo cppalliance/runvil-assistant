@@ -1,3 +1,5 @@
+// Scope: Expanded prompt editor layout toggle (#expand-prompt, Ctrl+Shift+E, Escape collapse) and draftFind availability.
+// Excludes: Modal find-in-draft search dialog (draft-find.ts) and core prompt editing/submission (composer.ts).
 import { element } from "../shell/element";
 import { draftFind } from "./draft-find";
 
@@ -6,7 +8,10 @@ import { draftFind } from "./draft-find";
 export function composerExpand(
   prompt: HTMLTextAreaElement,
   { current, writable, editingQueued, startDraft }: {
-    current: () => object | undefined; writable: () => boolean; editingQueued: () => boolean; startDraft: () => void;
+    current: () => object | undefined;
+    writable: () => boolean;
+    editingQueued: () => boolean;
+    startDraft: () => void;
   },
 ): { sync: () => void; collapse: () => void } {
   const view = element("view", HTMLElement);

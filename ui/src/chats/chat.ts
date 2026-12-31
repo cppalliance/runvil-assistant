@@ -1,3 +1,5 @@
+// Scope: Chat and Workspace records, initial chat construction, non-blank message detection, and button title derivation.
+// Excludes: Sidebar row menus and badges (sidebar.ts), turn execution state (turns/), and draft persistence (draft-storage.ts).
 import type { Selection } from "../composer/attachment";
 import { FollowUps, type Outgoing } from "../composer/follow-ups";
 import { PromptHistory } from "../composer/prompt-history";
@@ -36,8 +38,13 @@ export function newChat(draft: Draft): Chat {
   button.textContent = "New chat";
   const chat: Chat = {
     ...draft,
-    button, body: document.createElement("div"), scroll: null, hasTurns: false,
-    queue: new FollowUps(), history: new PromptHistory(), quotes: [],
+    button,
+    body: document.createElement("div"),
+    scroll: null,
+    hasTurns: false,
+    queue: new FollowUps(),
+    history: new PromptHistory(),
+    quotes: [],
   };
   labelDraft(chat);
   return chat;

@@ -1,11 +1,13 @@
-import { copyButton } from "../shell/clipboard";
+// Scope: Completed tool-call disclosures, consecutive tool-batch summaries, progress messages, file-viewer output snapshots, and uncertain-call warnings.
+// Excludes: Live running cards, permission prompts, and status timers (activity.ts) and bulk disclosure toggle ownership (activity-disclosure.ts).
+
 import { openFileButton } from "../files/file-snapshot";
+import type { TurnEvent } from "../protocol";
+import { copyButton } from "../shell/clipboard";
 import type { TurnSource } from "../transcript/conversation-copy";
 import { renderMarkdown } from "../transcript/markdown";
-import type { TurnEvent } from "../protocol";
-import { permissionDetails, type ToolDescription } from "./tool-description";
-import { toolSummary } from "./tool-summary";
 import { activityDisclosure, isActivityBulkToggle } from "./activity-disclosure";
+import { permissionDetails, type ToolDescription } from "./tool-description";
 
 export type Output = Extract<TurnEvent, { kind: "output" }>;
 
@@ -35,6 +37,17 @@ function details(label: string) {
   return { group, summary };
 }
 
+// Keep one disclosure while successful calls arrive. Names belong to plugins.
+function toolSummary(summary: HTMLElement): (name: string) => void {
+  const counts = new Map<string, number>();
+  return name => {
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+    summary.textContent = [...counts]
+      .map(([tool, count]) => tool + (count > 1 ? " × " + count.toString() : ""))
+      .join(", ");
+  };
+}
+
 function toolGroup() {
   const { group, summary } = details("");
   group.className = "tool-group";
@@ -48,7 +61,12 @@ function toolGroup() {
 
 // Successful tools share a disclosure until a message or a failed or declined call
 // breaks the group. Copy follows the same order without including result text.
-export function activityHistory(element: HTMLElement, status: HTMLElement, source: TurnSource, inProject: boolean): {
+export function activityHistory(
+  element: HTMLElement,
+  status: HTMLElement,
+  source: TurnSource,
+  inProject: boolean,
+): {
   instruction: (message: HTMLElement) => void;
   update: (text: string) => void;
   blocked: (reason: string) => void;
@@ -112,8 +130,14 @@ export function activityHistory(element: HTMLElement, status: HTMLElement, sourc
     const item = details(prefix[event.outcome] + " · " + tool);
     for (const { request, approved } of permissions) {
       const decision = document.createElement("p");
-      decision.textContent = approved === undefined ? "Permission requested"
-        : !approved ? "Permission denied" : request.automatic ? "Approved automatically" : "Permission approved";
+      decision.textContent =
+        approved === undefined
+          ? "Permission requested"
+          : !approved
+            ? "Permission denied"
+            : request.automatic
+              ? "Approved automatically"
+              : "Permission approved";
       item.group.append(decision, permissionDetails(request, inProject));
     }
     const result = document.createElement("div");
@@ -124,7 +148,10 @@ export function activityHistory(element: HTMLElement, status: HTMLElement, sourc
     if (event.text) body.append(copyButton(event.text, "Copy output"));
     result.append(body);
     if (event.text) {
-      const view = openFileButton({ name: tool + " output (" + description.step.toString() + ")", text: event.text });
+      const view = openFileButton({
+        name: tool + " output (" + description.step.toString() + ")",
+        text: event.text,
+      });
       view.textContent = view.title = "View output in Files";
       view.ariaLabel = "View output in Files";
       result.append(view);
@@ -145,7 +172,9 @@ export function activityHistory(element: HTMLElement, status: HTMLElement, sourc
   function uncertainCall({ tool, permissions }: ToolDescription) {
     const item = details("Outcome unknown · " + tool);
     item.group.className = "history";
-    for (const { request } of permissions) item.group.append(permissionDetails(request, inProject));
+    for (const { request } of permissions) {
+      item.group.append(permissionDetails(request, inProject));
+    }
     const note = document.createElement("p");
     note.role = "status";
     note.textContent = "The tool may have made changes. Check before retrying.";

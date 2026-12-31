@@ -1,3 +1,5 @@
+// Scope: Client appearance, send-key, and taskbar-attention preference state plus root theme synchronization.
+// Excludes: Settings dialog UI (settings.ts), host draft persistence (chats/draft-storage.ts), and native taskbar alerts (window-attention.ts).
 import type { Appearance, SendKey, TaskbarAttention, Theme } from "../protocol";
 
 export function windowAppearance(pinned: HTMLElement, projects: HTMLElement, save: () => void): {
@@ -30,7 +32,9 @@ export function windowAppearance(pinned: HTMLElement, projects: HTMLElement, sav
     changed,
     read: pinnedProjects => ({
       pinnedProjects,
-      theme, sendKey, taskbarAttention,
+      theme,
+      sendKey,
+      taskbarAttention,
       hidePinned: !!pinned.hidden,
       hideProjects: !!projects.hidden,
     }),

@@ -1,16 +1,26 @@
+// Scope: Sidebar chat list coordinator wiring chat lifecycle, pin state, deletion, archive, export, and project controls.
+// Excludes: Sidebar DOM widgets (sidebar.ts), project folder trees (files/project-controls.ts), and draft storage (draft-storage.ts).
 import { windowAppearance } from "../shell/appearance";
 import { chatArchive } from "./chat-archive";
 import { chatSettings } from "./chat-settings";
 import { newChat, type Chat, type Workspace } from "./chat";
-import { chatNumbers } from "./chat-numbers";
 import { chatReadActions } from "./read-state-view";
 import { chatExports, type ChatExportHost } from "./chat-export";
 import { element } from "../shell/element";
 import { projectControls, type ProjectActions, type ProjectEvent } from "../files/project-controls";
 import type { Appearance, ChatSettings, Draft, Drafts, Project, ServerEvent } from "../protocol";
 import { removalDialog } from "./removal";
-import { collapsible, sidebarOptions } from "./sections";
-import { chatMenu, type ChatActions, markApproval, renameDialog, sectionActivity, sidebarRow } from "./sidebar";
+import {
+  chatMenu,
+  type ChatActions,
+  chatNumbers,
+  collapsible,
+  markApproval,
+  renameDialog,
+  sectionActivity,
+  sidebarOptions,
+  sidebarRow,
+} from "./sidebar";
 
 export type SidebarShortcuts = {
   currentActions: ChatActions;
@@ -72,10 +82,18 @@ export function chatList(workspace: Workspace, actions: Actions): {
 
   chatNumbers(sidebar);
   const appearance = windowAppearance(
-    element("pinned-group", HTMLElement), element("project-group", HTMLElement), () => { remember(); refresh(); },
+    element("pinned-group", HTMLElement),
+    element("project-group", HTMLElement),
+    () => {
+      remember();
+      refresh();
+    },
   );
   sidebarOptions(
-    element("sidebar-options", HTMLButtonElement), optionsMenu, element("sections-menu", HTMLElement), appearance.changed,
+    element("sidebar-options", HTMLButtonElement),
+    optionsMenu,
+    element("sections-menu", HTMLElement),
+    appearance.changed,
   );
 
   function setSidebar(open: boolean) {
@@ -103,7 +121,10 @@ export function chatList(workspace: Workspace, actions: Actions): {
   const { groups } = projects;
   let canWrite = false;
   const archives = chatArchive(workspace, {
-    ...actions, writable: () => canWrite, retryStorage: remember, fallback: prompt,
+    ...actions,
+    writable: () => canWrite,
+    retryStorage: remember,
+    fallback: prompt,
     container: chat => chat.pinned ? pinnedRows : groups.find(chat.project)?.list ?? rows,
     rowsChanged: chat => { groups.find(chat.project)?.refresh(); },
   });
@@ -176,9 +197,20 @@ export function chatList(workspace: Workspace, actions: Actions): {
     }
     return {
       ...exports.actions(get),
-      archived: () => { const chat = get(); return !!chat && archives.archived(chat.id); },
-      archiveReason: () => { const chat = get(); return chat ? archives.reason(chat.id, archives.archived(chat.id)) : "No chat selected."; },
-      toggleArchive() { const chat = get(); if (chat) { if (archives.archived(chat.id)) archives.restoreAndOpen(chat.id); else archives.archive(chat.id); } },
+      archived: () => {
+        const chat = get();
+        return !!chat && archives.archived(chat.id);
+      },
+      archiveReason: () => {
+        const chat = get();
+        return chat ? archives.reason(chat.id, archives.archived(chat.id)) : "No chat selected.";
+      },
+      toggleArchive() {
+        const chat = get();
+        if (!chat) return;
+        if (archives.archived(chat.id)) archives.restoreAndOpen(chat.id);
+        else archives.archive(chat.id);
+      },
       rename() {
         const chat = get();
         if (!chat) return;
@@ -217,16 +249,32 @@ export function chatList(workspace: Workspace, actions: Actions): {
 
   return {
     shortcuts: {
-      currentActions, moveInSidebar, toggleSidebar, dismissSidebar, openFolder: projects.openFolder,
+      currentActions,
+      moveInSidebar,
+      toggleSidebar,
+      dismissSidebar,
+      openFolder: projects.openFolder,
       projectName: id => groups.find(id)?.name,
       archives,
-      overlayOpen: () => narrow.matches && !sidebar.hidden, toggleTheme: appearance.toggleTheme,
+      overlayOpen: () => narrow.matches && !sidebar.hidden,
+      toggleTheme: appearance.toggleTheme,
     },
-    add, archives, chatSettings: saved.snapshot,
+    add,
+    archives,
+    chatSettings: saved.snapshot,
     create(text, model) {
       const chat = add({
-        id: crypto.randomUUID(), text, model, effort: null, maxTokens: null, maxToolCalls: null, chatInstructions: null,
-        project: workspace.project, title: null, pinned: false, plugins: null,
+        id: crypto.randomUUID(),
+        text,
+        model,
+        effort: null,
+        maxTokens: null,
+        maxToolCalls: null,
+        chatInstructions: null,
+        project: workspace.project,
+        title: null,
+        pinned: false,
+        plugins: null,
       });
       const group = groups.find(chat.project);
       if (group) group.reveal();

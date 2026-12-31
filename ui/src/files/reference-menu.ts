@@ -1,3 +1,5 @@
+// Scope: Transcript .file-reference context menu (Open file and Copy path) for pointer and keyboard invocation.
+// Excludes: Reference button creation and WeakMap registry (project-reference.ts) and generic menu navigation (shell/menus.ts).
 import { menuNavigation, showContextMenu } from "../shell/menus";
 import { referencePath } from "./project-reference";
 
@@ -11,6 +13,7 @@ export function referenceMenu(root: HTMLElement, copyPath: (path: string) => Pro
   menu.onbeforetoggle = event => {
     if (event.newState === "closed") owner = undefined;
   };
+
   function dismiss() {
     if (menu.matches(":popover-open")) menu.hidePopover();
   }
@@ -30,8 +33,13 @@ export function referenceMenu(root: HTMLElement, copyPath: (path: string) => Pro
     };
     return action;
   }
-  const open = item("Open file", button => { button.click(); });
-  const copy = item("Copy path", (_, path) => { void copyPath(path); });
+
+  const open = item("Open file", button => {
+    button.click();
+  });
+  const copy = item("Copy path", (_, path) => {
+    void copyPath(path);
+  });
   open.autofocus = true;
   menu.append(open, copy);
   menuNavigation(menu, [open, copy]);
@@ -48,10 +56,13 @@ export function referenceMenu(root: HTMLElement, copyPath: (path: string) => Pro
     owner = button;
     showContextMenu(menu, event instanceof MouseEvent ? event : button.getBoundingClientRect());
   }
+
   root.addEventListener("contextmenu", show);
   root.addEventListener("keydown", event => {
     if (event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
-    if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) show(event);
+    if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+      show(event);
+    }
   });
   return dismiss;
 }

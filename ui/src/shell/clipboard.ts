@@ -1,7 +1,12 @@
+// Scope: Clipboard text writes, status notices, copy buttons, and completed-answer action toolbars.
+// Excludes: Image clipboard writes (composer/image-copy.ts), native file exports (save-text.ts), and Markdown serialization.
 import { openFileButton } from "../files/file-snapshot";
 
 // Copy the original source. Rendered controls and attachments stay out.
-const squares = "M5.34 5.29V3.96a2 2 0 0 1 2-2H12a2 2 0 0 1 2 2v4.66a2 2 0 0 1-2 2h-1.34M4 5.29h4.66a2 2 0 0 1 2 2v4.67a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7.29a2 2 0 0 1 2-2Z";
+const squares = [
+  "M5.34 5.29V3.96a2 2 0 0 1 2-2H12a2 2 0 0 1 2 2v4.66a2 2 0 0 1-2 2h-1.34",
+  "M4 5.29h4.66a2 2 0 0 1 2 2v4.67a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7.29a2 2 0 0 1 2-2Z",
+].join("");
 const check = "M4 8.66 7 11.59 12 4.33";
 
 type ClipboardWrite = string | (() => Promise<void>);
@@ -50,7 +55,8 @@ export function chatClipboard(transcript: HTMLElement, notice: HTMLElement): {
 } {
   const { clear, copy } = copyNotice(notice);
   function latestAnswer() {
-    const controls = [...transcript.querySelectorAll(".answer-actions")].reverse()
+    const controls = [...transcript.querySelectorAll(".answer-actions")]
+      .reverse()
       .find(node => node.isConnected && completedAnswers.has(node));
     return controls ? completedAnswers.get(controls) : undefined;
   }
@@ -75,7 +81,11 @@ export function chatClipboard(transcript: HTMLElement, notice: HTMLElement): {
       const last = blocks[blocks.length - 1];
       if (last) await copy(last.textContent, "Copied code block to clipboard", "Copy failed");
     },
-    markdown: text => copy(text, "Copied conversation as Markdown", "Failed to copy conversation as Markdown"),
+    markdown: text => copy(
+      text,
+      "Copied conversation as Markdown",
+      "Failed to copy conversation as Markdown",
+    ),
     path: path => copy(path, "Copied path", "Copy failed"),
     url: url => copy(url, "Copied link", "Failed to copy link"),
   };
@@ -116,14 +126,22 @@ export function copyButton(value: string, label: string): HTMLButtonElement {
     clearTimeout(timer);
     display(await write(value) ? "Copied" : "Copy failed");
     writing = false;
-    timer = window.setTimeout(() => { display(""); }, 2000);
+    timer = window.setTimeout(() => {
+      display("");
+    }, 2000);
   }
-  button.onclick = () => { void copy(); };
+  button.onclick = () => {
+    void copy();
+  };
   display("");
   return button;
 }
 
-export function answerActions(source: string, markdown: string, options: { completed?: boolean } = {}): HTMLElement {
+export function answerActions(
+  source: string,
+  markdown: string,
+  options: { completed?: boolean } = {},
+): HTMLElement {
   const controls = document.createElement("div");
   controls.className = "answer-actions";
   controls.append(copyButton(source, "Copy"));

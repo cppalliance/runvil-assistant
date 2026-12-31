@@ -1,3 +1,5 @@
+// Scope: Global keyboard shortcut dispatch and shell command wiring across menus, command palette, chat search, and help.
+// Excludes: Modal dialog lifecycles (command-palette.ts, keyboard-help.ts), menu popup UI (menus.ts), and feature command implementations.
 import type { Chat, Workspace } from "../chats/chat";
 import type { SidebarShortcuts } from "../chats/chat-list";
 import { element } from "./element";
@@ -45,22 +47,34 @@ export function desktopShortcuts(
   const { currentActions } = sidebar;
   const prompt = element("prompt", HTMLTextAreaElement);
   const switcher = element("switcher", HTMLDialogElement);
-  const create = () => { select(); };
+  const create = () => {
+    select();
+  };
   const searchNavigation = chatSearch(
     switcher,
     element("query", HTMLInputElement),
     element("results", HTMLElement),
     element("no-results", HTMLElement),
     () => workspace.chats.slice().reverse().map(chat => ({
-      identity: chat, current: workspace.active === chat,
+      identity: chat,
+      current: workspace.active === chat,
       title: chat.button.textContent || "New chat",
-      project: chat.project === null ? null : { id: chat.project, name: sidebar.projectName(chat.project) ?? "Unavailable project" },
+      project: chat.project === null
+        ? null
+        : {
+            id: chat.project,
+            name: sidebar.projectName(chat.project) ?? "Unavailable project",
+          },
       archived: sidebar.archives.archived(chat.id),
-      draft: chat.text, body: chat.body,
+      draft: chat.text,
+      body: chat.body,
       choose(row, selected) {
         if (!workspace.chats.includes(chat)) return;
         if (sidebar.archives.archived(chat.id)) {
-          sidebar.archives.restoreAndOpen(chat.id, () => { row?.scrollIntoView({ block: "start" }); selected?.(); });
+          sidebar.archives.restoreAndOpen(chat.id, () => {
+            row?.scrollIntoView({ block: "start" });
+            selected?.();
+          });
           return;
         }
         select(chat);
@@ -79,93 +93,181 @@ export function desktopShortcuts(
   const chooseModel = element("choose", HTMLButtonElement);
   const openProject = element("add-project", HTMLButtonElement);
   const showKeyboardHelp = keyboardHelp(element("keyboard", HTMLDialogElement));
-  const commands = commandPalette(element("command-palette", HTMLDialogElement), () => {
-    const back = searchNavigation.returnAction();
-    const unread = nextUnreadCommand(workspace, sidebar.archives.archived, select);
-    const answer = actions.copyLastAnswer();
-    const duplicate = actions.duplicateDraft();
-    const goToTurn = actions.messages.goToTurn();
-    const bookmarks = actions.messages.bookmarkedTurns();
-    return [
-    { id: "new", title: "New chat", keys: "Ctrl+N", run: create },
-    ...(duplicate ? [{ id: "duplicate:" + duplicate.id, title: "Duplicate unsent draft", run: duplicate.run }] : []),
-    { id: "search", title: "Search chats", keys: "Ctrl+K", run: search },
-    { id: "search-return", title: "Return to search origin" + (back ? ": " + back.title : ""), run: back?.run },
-    { id: "find", title: "Find in current view", keys: "Ctrl+F", run: openFind },
-    { id: "go-to-turn:" + (goToTurn?.id ?? "unavailable"), title: "Go to turn…", run: goToTurn?.run },
-    { id: "bookmarked-turns:" + (bookmarks?.id ?? "unavailable"), title: "Bookmarked turns…", run: bookmarks?.run },
-    ...(answer ? [{ id: "copy-last-answer:" + answer.id, title: "Copy last completed answer", run: () => { void answer.run(); } }] : []),
-    { id: "files", title: "Toggle Files", keys: "Ctrl+Alt+B", run: () => { viewer.toggle(); } },
-    { id: "file-search", title: "Search project files", keys: "Ctrl+P", run: viewer.search },
-    { id: "files-full", title: "Toggle Files full view", keys: "Ctrl+Shift+F", run: viewer.fullView },
-    { id: "activity", title: "Activity", keys: "Ctrl+Alt+U", run: actions.activity.toggle },
-    ...(unread ? [unread] : []),
-    { id: "settings", title: "Settings", keys: "Ctrl+,", run: actions.settings },
-    { id: "model", title: "Choose model", keys: "Ctrl+Shift+M", run: chooseModel.disabled ? undefined : actions.models.choose },
-    { id: "project", title: "Open project", keys: "Ctrl+O", run: openProject.disabled ? undefined : sidebar.openFolder },
-    { id: "zoom-in", title: "Zoom in", keys: "Ctrl+=", run: actions.zoom.canIncrease ? () => { actions.zoom.step(1); } : undefined },
-    { id: "zoom-out", title: "Zoom out", keys: "Ctrl+-", run: actions.zoom.canDecrease ? () => { actions.zoom.step(-1); } : undefined },
-    { id: "zoom-reset", title: "Reset zoom", keys: "Ctrl+0", run: actions.zoom.reset },
-    { id: "fullscreen", title: "Toggle full screen", keys: "F11", run: actions.fullscreen.available ? actions.fullscreen.toggle : undefined },
-    { id: "sidebar", title: "Toggle sidebar", keys: "Ctrl+B", run: sidebar.toggleSidebar },
-    { id: "theme", title: "Toggle theme", run: sidebar.toggleTheme },
-    { id: "keyboard-help", title: "Keyboard Shortcuts", keys: "Ctrl+/", run: showKeyboardHelp },
-    ];
-  }, prompt);
+  const commands = commandPalette(
+    element("command-palette", HTMLDialogElement),
+    () => {
+      const back = searchNavigation.returnAction();
+      const unread = nextUnreadCommand(workspace, sidebar.archives.archived, select);
+      const answer = actions.copyLastAnswer();
+      const duplicate = actions.duplicateDraft();
+      const goToTurn = actions.messages.goToTurn();
+      const bookmarks = actions.messages.bookmarkedTurns();
+      return [
+        { id: "new", title: "New chat", keys: "Ctrl+N", run: create },
+        ...(duplicate
+          ? [{ id: "duplicate:" + duplicate.id, title: "Duplicate unsent draft", run: duplicate.run }]
+          : []),
+        { id: "search", title: "Search chats", keys: "Ctrl+K", run: search },
+        {
+          id: "search-return",
+          title: "Return to search origin" + (back ? ": " + back.title : ""),
+          run: back?.run,
+        },
+        { id: "find", title: "Find in current view", keys: "Ctrl+F", run: openFind },
+        {
+          id: "go-to-turn:" + (goToTurn?.id ?? "unavailable"),
+          title: "Go to turn…",
+          run: goToTurn?.run,
+        },
+        {
+          id: "bookmarked-turns:" + (bookmarks?.id ?? "unavailable"),
+          title: "Bookmarked turns…",
+          run: bookmarks?.run,
+        },
+        ...(answer
+          ? [{
+              id: "copy-last-answer:" + answer.id,
+              title: "Copy last completed answer",
+              run: () => { void answer.run(); },
+            }]
+          : []),
+        { id: "files", title: "Toggle Files", keys: "Ctrl+Alt+B", run: () => { viewer.toggle(); } },
+        { id: "file-search", title: "Search project files", keys: "Ctrl+P", run: viewer.search },
+        { id: "files-full", title: "Toggle Files full view", keys: "Ctrl+Shift+F", run: viewer.fullView },
+        { id: "activity", title: "Activity", keys: "Ctrl+Alt+U", run: actions.activity.toggle },
+        ...(unread ? [unread] : []),
+        { id: "settings", title: "Settings", keys: "Ctrl+,", run: actions.settings },
+        {
+          id: "model",
+          title: "Choose model",
+          keys: "Ctrl+Shift+M",
+          run: chooseModel.disabled ? undefined : actions.models.choose,
+        },
+        {
+          id: "project",
+          title: "Open project",
+          keys: "Ctrl+O",
+          run: openProject.disabled ? undefined : sidebar.openFolder,
+        },
+        {
+          id: "zoom-in",
+          title: "Zoom in",
+          keys: "Ctrl+=",
+          run: actions.zoom.canIncrease ? () => { actions.zoom.step(1); } : undefined,
+        },
+        {
+          id: "zoom-out",
+          title: "Zoom out",
+          keys: "Ctrl+-",
+          run: actions.zoom.canDecrease ? () => { actions.zoom.step(-1); } : undefined,
+        },
+        { id: "zoom-reset", title: "Reset zoom", keys: "Ctrl+0", run: actions.zoom.reset },
+        {
+          id: "fullscreen",
+          title: "Toggle full screen",
+          keys: "F11",
+          run: actions.fullscreen.available ? actions.fullscreen.toggle : undefined,
+        },
+        { id: "sidebar", title: "Toggle sidebar", keys: "Ctrl+B", run: sidebar.toggleSidebar },
+        { id: "theme", title: "Toggle theme", run: sidebar.toggleTheme },
+        { id: "keyboard-help", title: "Keyboard Shortcuts", keys: "Ctrl+/", run: showKeyboardHelp },
+      ];
+    },
+    prompt,
+  );
   element("create", HTMLButtonElement).onclick = create;
   element("search", HTMLButtonElement).onclick = search;
-  element("close-search", HTMLButtonElement).onclick = () => { switcher.close(); };
+  element("close-search", HTMLButtonElement).onclick = () => {
+    switcher.close();
+  };
   desktopMenus(
-    element("menus", HTMLElement), prompt,
-    showKeyboardHelp, element("edit-notice", HTMLElement),
+    element("menus", HTMLElement),
+    prompt,
+    showKeyboardHelp,
+    element("edit-notice", HTMLElement),
     {
       ...actions.editor,
       duplicateDraft: actions.duplicateDraft,
       chatId: () => workspace.active?.id,
-      create, search, find: openFind, searchFiles: viewer.search,
+      create,
+      search,
+      find: openFind,
+      searchFiles: viewer.search,
       goToTurn: actions.messages.goToTurn,
       bookmarkedTurns: actions.messages.bookmarkedTurns,
       openFolder: sidebar.openFolder,
       canOpenFolder: () => !openProject.disabled,
-      files: () => { viewer.toggle(); },
+      files: () => {
+        viewer.toggle();
+      },
       fullView: viewer.fullView,
       activity: actions.activity.toggle,
       sidebar: sidebar.toggleSidebar,
       toggleTheme: sidebar.toggleTheme,
       settings: actions.settings,
       commands,
-      zoom: actions.zoom, fullscreen: actions.fullscreen,
+      zoom: actions.zoom,
+      fullscreen: actions.fullscreen,
     },
   );
 
   // Observe Escape before a nested control can dismiss itself or move focus.
   // A second press immediately after dismissal should not cancel the turn.
+  const openOverlaySelector = [
+    "dialog[open]",
+    ":popover-open",
+    "#drop-target:not([hidden])",
+    "#context:not(.dismissed):is(:hover, :focus-within)",
+  ].join(", ");
   let ignoreStopUntil = 0;
   window.addEventListener("keydown", event => {
     if (event.key !== "Escape" || !actions.turn()) return;
-    const nested = event.target instanceof Element && event.target.closest("#file-viewer, #message-nav, select, .moving");
-    if (event.repeat || event.timeStamp < ignoreStopUntil || nested || find.isOpen() || sidebar.overlayOpen()
-      || document.querySelector("dialog[open], :popover-open, #drop-target:not([hidden]), #context:not(.dismissed):is(:hover, :focus-within)")) {
+    const nested = event.target instanceof Element
+      && event.target.closest("#file-viewer, #message-nav, select, .moving");
+    if (
+      event.repeat
+      || event.timeStamp < ignoreStopUntil
+      || nested
+      || find.isOpen()
+      || sidebar.overlayOpen()
+      || document.querySelector(openOverlaySelector)
+    ) {
       ignoreStopUntil = event.timeStamp + 500;
     }
   }, true);
 
   document.addEventListener("keydown", event => {
-    if (event.defaultPrevented || event.isComposing || event.getModifierState("AltGraph")
-      || (event.ctrlKey && event.metaKey)) return;
+    if (
+      event.defaultPrevented
+      || event.isComposing
+      || event.getModifierState("AltGraph")
+      || (event.ctrlKey && event.metaKey)
+    ) {
+      return;
+    }
     if (actions.fullscreen.handleKey(event) || actions.zoom.handleKey(event)) {
       document.querySelector<HTMLElement>(".app-menu:popover-open")?.hidePopover();
       return;
     }
-    if ((event.ctrlKey || event.metaKey) && event.altKey && !event.shiftKey
+    if (
+      (event.ctrlKey || event.metaKey)
+      && event.altKey
+      && !event.shiftKey
       && event.code === "KeyU"
-      && (!document.querySelector("dialog[open], :popover-open") || actions.activity.isOpen())) {
+      && (!document.querySelector("dialog[open], :popover-open") || actions.activity.isOpen())
+    ) {
       event.preventDefault();
       if (!event.repeat) actions.activity.toggle();
       return;
     }
-    const selectionFind = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.code === "KeyF";
-    if (document.querySelector(selectionFind ? "dialog[open], :popover-open:not(#add-quote)" : "dialog[open], :popover-open")) return;
+    const selectionFind = (event.ctrlKey || event.metaKey)
+      && !event.altKey
+      && !event.shiftKey
+      && event.code === "KeyF";
+    const blockingSurface = selectionFind
+      ? "dialog[open], :popover-open:not(#add-quote)"
+      : "dialog[open], :popover-open";
+    if (document.querySelector(blockingSurface)) return;
     const primary = event.ctrlKey || event.metaKey;
     const plainEscape = event.key === "Escape" && !primary && !event.shiftKey && !event.altKey;
     const { active } = workspace;
@@ -212,10 +314,16 @@ export function desktopShortcuts(
     }
     if (event.altKey) {
       if (primary || event.shiftKey) return;
-      if (event.code === "KeyM") once(actions.models.recent);
-      else if ((event.key === "ArrowUp" || event.key === "ArrowDown")
-        && !(event.target instanceof HTMLSelectElement) && !find.isOpen()
-        && actions.messages.move(event.key === "ArrowDown")) event.preventDefault();
+      if (event.code === "KeyM") {
+        once(actions.models.recent);
+      } else if (
+        (event.key === "ArrowUp" || event.key === "ArrowDown")
+        && !(event.target instanceof HTMLSelectElement)
+        && !find.isOpen()
+        && actions.messages.move(event.key === "ArrowDown")
+      ) {
+        event.preventDefault();
+      }
       return;
     }
     if (!primary) return;
@@ -228,10 +336,16 @@ export function desktopShortcuts(
           once(commands);
           break;
         case "KeyM":
-          if (event.ctrlKey) once(() => { if (!chooseModel.disabled) actions.models.choose(); });
+          if (event.ctrlKey) {
+            once(() => {
+              if (!chooseModel.disabled) actions.models.choose();
+            });
+          }
           break;
         case "Semicolon":
-          once(() => { void actions.copyLastCode(); });
+          once(() => {
+            void actions.copyLastCode();
+          });
           break;
         case "KeyT":
           once(viewer.reopen);
@@ -248,12 +362,22 @@ export function desktopShortcuts(
       }
       return;
     }
-    if (event.code === "Comma") once(actions.settings);
-    else if (event.code === "KeyF") once(openFind);
-    else if (event.code === "KeyP") once(viewer.search);
-    else if (event.code === "KeyO") once(() => { if (!openProject.disabled) sidebar.openFolder(); });
-    else if (event.code === "KeyK") once(search);
-    else if (event.code === "KeyB") once(sidebar.toggleSidebar);
-    else if (event.code === "KeyN") once(create);
+    if (event.code === "Comma") {
+      once(actions.settings);
+    } else if (event.code === "KeyF") {
+      once(openFind);
+    } else if (event.code === "KeyP") {
+      once(viewer.search);
+    } else if (event.code === "KeyO") {
+      once(() => {
+        if (!openProject.disabled) sidebar.openFolder();
+      });
+    } else if (event.code === "KeyK") {
+      once(search);
+    } else if (event.code === "KeyB") {
+      once(sidebar.toggleSidebar);
+    } else if (event.code === "KeyN") {
+      once(create);
+    }
   });
 }

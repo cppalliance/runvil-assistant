@@ -1,3 +1,5 @@
+// Scope: Coordinator wiring the #picker model dialog, saved/recent choices, effort selector, context meter, and generation/tool limits.
+// Excludes: Leaf implementations for catalog browsing (model-catalog.ts), effort state (effort.ts), quick menu (recent-models.ts), context gauge (context.ts), and limit modals (numeric-limit.ts).
 import type { Workspace, Chat } from "../chats/chat";
 import type { Command, Event } from "../protocol";
 import { element } from "../shell/element";
@@ -5,12 +7,18 @@ import { modelCatalog } from "./model-catalog";
 import { effortPicker } from "./effort";
 import { recentModels } from "./recent-models";
 import { contextMeter, type Usage } from "./context";
-import { generationLimit } from "./generation-limit";
-import { toolLimit } from "./tool-limit";
+import { generationLimit, toolLimit } from "./numeric-limit";
 
 export function modelControls(
-  state: Workspace, prompt: HTMLTextAreaElement,
-  { ensureChat, transmit, refresh, remember, available }: {
+  state: Workspace,
+  prompt: HTMLTextAreaElement,
+  {
+    ensureChat,
+    transmit,
+    refresh,
+    remember,
+    available,
+  }: {
     ensureChat: () => Chat;
     transmit: (command: Command) => boolean;
     refresh: () => void;
@@ -39,33 +47,53 @@ export function modelControls(
   let saved: Partial<Record<string, string>> = {};
   const recent = new Set<string>();
   const choices = element("choices", HTMLElement);
-  const limitHost = { ensureChat, available, changed() { remember(); refresh(); } };
+  const limitHost = {
+    ensureChat,
+    available,
+    changed() {
+      remember();
+      refresh();
+    },
+  };
   const generation = generationLimit(state, limitHost);
   const tools = toolLimit(state, limitHost);
 
-  const effort = effortPicker(element("effort", HTMLSelectElement), model => transmit({ kind: "inspect", model }), level => {
-    if (!available()) return;
-    const active = ensureChat();
-    active.effort = level;
-    remember();
-    refresh();
-  });
+  const effort = effortPicker(
+    element("effort", HTMLSelectElement),
+    selector => transmit({ kind: "inspect", model: selector }),
+    level => {
+      if (!available()) return;
+      const active = ensureChat();
+      active.effort = level;
+      remember();
+      refresh();
+    },
+  );
 
-  const quickModels = recentModels(element("recent-models", HTMLElement), prompt, effort.supports, useModel, () => {
-    if (!available()) return;
-    const roles = Object.values(saved).filter((s): s is string => !!s);
-    return {
-      model: state.active?.model || defaultModel,
-      level: state.active?.effort ?? null,
-      alternatives: [...recent].reverse().concat(roles, catalog.selectors()),
-    };
-  });
+  const quickModels = recentModels(
+    element("recent-models", HTMLElement),
+    prompt,
+    effort.supports,
+    useModel,
+    () => {
+      if (!available()) return;
+      const roles = Object.values(saved).filter((selector): selector is string => !!selector);
+      return {
+        model: state.active?.model || defaultModel,
+        level: state.active?.effort ?? null,
+        alternatives: [...recent].reverse().concat(roles, catalog.selectors()),
+      };
+    },
+  );
 
   function useModel(selector: string, level?: string | null) {
     if (!available()) return;
     const active = ensureChat();
-    if (level !== undefined) active.effort = level;
-    else if ((active.model || defaultModel) !== selector) active.effort = null;
+    if (level !== undefined) {
+      active.effort = level;
+    } else if ((active.model || defaultModel) !== selector) {
+      active.effort = null;
+    }
     active.model = selector;
     recent.delete(selector);
     recent.add(selector);
@@ -102,14 +130,20 @@ export function modelControls(
       label.textContent = roles.join(", ") || "Recent";
       button.append(name, label);
       button.setAttribute("aria-pressed", String(selector === model.value));
-      button.onclick = () => { useModel(selector); };
+      button.onclick = () => {
+        useModel(selector);
+      };
       choices.append(button);
     }
     picker.showModal();
-    const choice = choices.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')
-      ?? choices.querySelector("button");
-    if (choice) choice.focus();
-    else model.select();
+    const choice =
+      choices.querySelector<HTMLButtonElement>('button[aria-pressed="true"]') ??
+      choices.querySelector("button");
+    if (choice) {
+      choice.focus();
+    } else {
+      model.select();
+    }
   }
 
   choices.onkeydown = event => {
@@ -121,20 +155,32 @@ export function modelControls(
     buttons[(current + delta + buttons.length) % buttons.length]?.focus();
   };
 
-  choose.onclick = () => { if (available()) openPicker(); };
-  element("cancel", HTMLButtonElement).onclick = () => { picker.close(); };
+  choose.onclick = () => {
+    if (available()) openPicker();
+  };
+  element("cancel", HTMLButtonElement).onclick = () => {
+    picker.close();
+  };
   element("model-form", HTMLFormElement).onsubmit = event => {
     event.preventDefault();
     if (!model.value.trim()) return;
     useModel(model.value.trim());
   };
+
   function problem(chat: Chat) {
     return effort.problem(chat.model || defaultModel, chat.effort);
   }
+
   return {
-    get defaultModel() { return defaultModel; },
-    problem, used: quickModels.used, showContext,
-    open() { if (available()) openPicker(); },
+    get defaultModel() {
+      return defaultModel;
+    },
+    problem,
+    used: quickModels.used,
+    showContext,
+    open() {
+      if (available()) openPicker();
+    },
     openRecent: quickModels.open,
     show(usage) {
       generation.sync();

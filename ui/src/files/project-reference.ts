@@ -1,3 +1,6 @@
+// Scope: /project/... path validation, Markdown reference escaping and parsing, WeakMap-backed .file-reference buttons, and sent-prompt reference rendering.
+// Excludes: Inline textarea mention highlights (composer/draft-mentions.ts), @ autocomplete menu (file-mentions.ts), and transcript reference context menu (reference-menu.ts).
+
 // Suggestions and sent messages use the same escaping, including literal
 // spaces in the path, which ordinary Markdown links cannot represent.
 type Reference = { name: string; icon: string; markdown: string };

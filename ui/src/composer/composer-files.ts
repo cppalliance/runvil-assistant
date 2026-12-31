@@ -1,3 +1,5 @@
+// Scope: Coordinator wiring composer attachments, quotes, image preview/order, file viewer, @ mentions, and MCP/plugin pickers.
+// Excludes: Core prompt submission/queue editing (composer.ts) and leaf attachment, file-viewer, or model-picker implementations.
 import { fileList, fileTransfers, pastedText, read, type Selection } from "./attachment";
 import { attachmentUndo } from "./attachment-undo";
 import { imagePreview } from "./image-preview";
@@ -20,7 +22,10 @@ import type { Command, Event, InstalledPlugin } from "../protocol";
 type FileEvent = Extract<Event, { kind: "mcpServers" | "fileMatches" | "folder" | "filePreview" | "pluginDetails" }>;
 
 export function composerFiles(
-  state: Workspace, prompt: HTMLTextAreaElement, transcript: HTMLElement, find: ReturnType<typeof findInView>,
+  state: Workspace,
+  prompt: HTMLTextAreaElement,
+  transcript: HTMLElement,
+  find: ReturnType<typeof findInView>,
   { actions, ensureChat, transmit, refresh, remember, visibilityChanged }: {
     actions: () => ComposerActions;
     ensureChat: () => Chat;
@@ -157,12 +162,20 @@ export function composerFiles(
   }
 
   const mentions = fileMentions(
-    prompt, element("file-mentions", HTMLElement), element("file-match", HTMLTemplateElement),
+    prompt,
+    element("file-mentions", HTMLElement),
+    element("file-match", HTMLTemplateElement),
     () => state.project ? filenames.inProject(state.project) : undefined,
   );
   return {
-    viewer, attachPaste, clearAttachmentUndo: removedAttachment.clear, dismissMentions: mentions.dismiss,
-    configure(available) { plugins.configure(available); browser.configure(available); },
+    viewer,
+    attachPaste,
+    clearAttachmentUndo: removedAttachment.clear,
+    dismissMentions: mentions.dismiss,
+    configure(available) {
+      plugins.configure(available);
+      browser.configure(available);
+    },
     sync(available) {
       const { active, online } = state;
       if (!available.writable) clearSelection();

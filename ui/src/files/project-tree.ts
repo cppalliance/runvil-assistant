@@ -1,5 +1,8 @@
+// Scope: #project-files WAI-ARIA directory tree, filename filter/search list, roving keyboard navigation, path reveal, and row context menu.
+// Excludes: Active project preview loading and image decoding (project-browser.ts), socket RPC queues (project-files.ts, file-search.ts), and generic menu helpers (shell/menus.ts).
+import { copyNotice } from "../shell/clipboard";
+import { menuNavigation, showContextMenu } from "../shell/menus";
 import type { FileSearch } from "./file-search";
-import { projectTreeMenu } from "./project-tree-menu";
 import type { ProjectEntry as Entry } from "../protocol";
 
 function icon(viewBox: string, ...paths: string[]): SVGSVGElement {
@@ -15,11 +18,24 @@ function icon(viewBox: string, ...paths: string[]): SVGSVGElement {
   return svg;
 }
 
-const folder = icon("0 0 12 12",
-  "M8.71875 4.715625c0.15-0.159375 0.4125-0.159375 0.5625 0 0.159375 0.159375 0.159375 0.4125 0 0.571875l-2.821875 2.821875c-0.253125 0.253125-0.665625 0.253125-0.91875 0l-2.821875-2.821875c-0.159375-0.159375-0.159375-0.4125 0-0.571875 0.15-0.159375 0.4125-0.159375 0.5625 0l2.71875 2.71875 2.71875-2.71875z");
-const file = icon("0 0 16 16",
-  "M8 1v3a3 3 0 0 0 3 3h3v5.5a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 2 12.5v-9A2.5 2.5 0 0 1 4.5 1z",
-  "M9.5 1a.5.5 0 0 1 .354.146l4 4A.5.5 0 0 1 14 5.5V6h-3a2 2 0 0 1-2-2V1z");
+let folderIcon: SVGSVGElement | undefined;
+let fileIcon: SVGSVGElement | undefined;
+
+function glyph(directory: boolean): Node {
+  if (directory) {
+    folderIcon ??= icon(
+      "0 0 12 12",
+      "M8.71875 4.715625c0.15-0.159375 0.4125-0.159375 0.5625 0 0.159375 0.159375 0.159375 0.4125 0 0.571875l-2.821875 2.821875c-0.253125 0.253125-0.665625 0.253125-0.91875 0l-2.821875-2.821875c-0.159375-0.159375-0.159375-0.4125 0-0.571875 0.15-0.159375 0.4125-0.159375 0.5625 0l2.71875 2.71875 2.71875-2.71875z",
+    );
+    return folderIcon.cloneNode(true);
+  }
+  fileIcon ??= icon(
+    "0 0 16 16",
+    "M8 1v3a3 3 0 0 0 3 3h3v5.5a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 2 12.5v-9A2.5 2.5 0 0 1 4.5 1z",
+    "M9.5 1a.5.5 0 0 1 .354.146l4 4A.5.5 0 0 1 14 5.5V6h-3a2 2 0 0 1-2-2V1z",
+  );
+  return fileIcon.cloneNode(true);
+}
 
 function notice(text: string, role = "status"): HTMLElement {
   const message = document.createElement("p");
@@ -39,8 +55,83 @@ function item(path: string, name: string, level: number, directory: boolean, fir
   row.title = row.dataset.path = path;
   const label = document.createElement("span");
   label.textContent = name;
-  row.append((directory ? folder : file).cloneNode(true), label);
+  row.append(glyph(directory), label);
   return row;
+}
+
+export function projectTreeMenu(
+  tree: HTMLElement,
+  addToChat: (path: string) => void,
+  signal: AbortSignal,
+): HTMLElement {
+  const menu = document.createElement("div");
+  menu.className = "chat-menu";
+  menu.role = "menu";
+  menu.ariaLabel = "File actions";
+  menu.popover = "auto";
+  const add = document.createElement("button");
+  add.type = "button";
+  add.role = "menuitem";
+  add.autofocus = true;
+  add.textContent = "Add to chat";
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.role = "menuitem";
+  copy.textContent = "Copy project path";
+  const statusNotice = document.createElement("p");
+  statusNotice.className = "project-path-notice";
+  statusNotice.role = "status";
+  tree.append(statusNotice);
+  const clipboard = copyNotice(statusNotice);
+  menu.append(add, copy);
+  menuNavigation(menu, [add, copy]);
+  tree.after(menu);
+
+  function showMenu(row: HTMLButtonElement, event: MouseEvent | KeyboardEvent) {
+    const path = row.dataset.path;
+    if (!path || !row.checkVisibility() || signal.aborted) return;
+    event.preventDefault();
+    if (menu.matches(":popover-open")) menu.hidePopover();
+    clipboard.clear();
+    add.hidden = row.ariaExpanded !== null;
+    add.autofocus = !add.hidden;
+    copy.autofocus = add.hidden;
+    // Escape returns focus to the file, including after a right-click.
+    row.focus({ preventScroll: true });
+    const current = () => !signal.aborted && tree.contains(row) && row.checkVisibility() && row.dataset.path === path;
+    add.onclick = () => {
+      if (!menu.matches(":popover-open")) return;
+      menu.hidePopover();
+      if (!add.hidden && current()) addToChat(path);
+    };
+    copy.onclick = () => {
+      if (!menu.matches(":popover-open")) return;
+      menu.hidePopover();
+      if (current()) {
+        void clipboard.copy(path, "Copied project path", "Copy failed. Try again.");
+      }
+    };
+    showContextMenu(menu, event instanceof MouseEvent ? event : row.getBoundingClientRect());
+  }
+
+  tree.addEventListener("contextmenu", event => {
+    const row = event.target instanceof Element && event.target.closest("button");
+    if (row) showMenu(row, event);
+  }, { signal });
+
+  tree.addEventListener("keydown", event => {
+    if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
+    if (event.target instanceof HTMLButtonElement) showMenu(event.target, event);
+  }, { signal });
+
+  signal.addEventListener("abort", () => {
+    add.onclick = copy.onclick = null;
+    clipboard.clear();
+    statusNotice.remove();
+    menu.remove();
+  }, { once: true });
+  return menu;
 }
 
 // Only explicit file activation opens a preview. Navigating and expanding
@@ -51,7 +142,12 @@ export function projectTree(
   search: FileSearch,
   open: (path: string) => void,
   addToChat: (path: string) => void,
-): { search: () => void; reveal: (path: string) => Promise<void>; dispose: () => void } {
+): {
+  control: () => HTMLElement | undefined;
+  search: () => void;
+  reveal: (path: string) => Promise<void>;
+  dispose: () => void;
+} {
   const filter = root.querySelector("input");
   const clear = root.querySelector<HTMLButtonElement>(".file-filter button");
   if (!filter || !clear) throw new Error("Missing file filter");
@@ -69,7 +165,9 @@ export function projectTree(
   const menu = projectTreeMenu(tree, addToChat, signal);
   const missing = notice("File not found in this folder.");
   let navigation = 0;
-  filter.addEventListener("blur", () => { navigation++; }, { signal });
+  filter.addEventListener("blur", () => {
+    navigation++;
+  }, { signal });
 
   // Keep the expanded folders, roving tab stop and scroll position while
   // showing matching paths, including when returning from a preview.
@@ -93,17 +191,23 @@ export function projectTree(
       if (paths === undefined) {
         filter.value = "";
         update();
-      } else if (!paths) matches.replaceChildren(notice("Unable to search files", "alert"));
-      else if (!paths.length) matches.replaceChildren(notice("No matching files"));
-      else matches.replaceChildren(...paths.map((path, index) =>
-        item(path, path.slice("/project/".length), 1, false, index === 0)));
+      } else if (!paths) {
+        matches.replaceChildren(notice("Unable to search files", "alert"));
+      } else if (!paths.length) {
+        matches.replaceChildren(notice("No matching files"));
+      } else {
+        const rows = paths.map((path, index) => item(path, path.slice("/project/".length), 1, false, index === 0));
+        matches.replaceChildren(...rows);
+      }
     });
   };
+
   const reset = () => {
     filter.value = "";
     update();
     filter.focus();
   };
+
   filter.addEventListener("input", update, { signal });
   clear.addEventListener("click", reset, { signal });
   root.addEventListener("keydown", event => {
@@ -112,8 +216,14 @@ export function projectTree(
       event.preventDefault();
       event.stopPropagation();
       reset();
-    } else if (event.target === filter && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey
-      && (event.key === "ArrowDown" || event.key === "Enter")) {
+    } else if (
+      event.target === filter
+      && !event.ctrlKey
+      && !event.metaKey
+      && !event.altKey
+      && !event.shiftKey
+      && (event.key === "ArrowDown" || event.key === "Enter")
+    ) {
       const row = (matches.hidden ? folders : matches).querySelector("button");
       event.preventDefault();
       if (!row || event.repeat || (event.key === "Enter" && matches.hidden)) return;
@@ -184,7 +294,9 @@ export function projectTree(
       await ensureLoaded(group, parent, level + 1);
       if (current !== navigation || document.activeElement !== filter || root.closest("[hidden]")) return;
       const target = parent + "/" + name;
-      const row = Array.from(group.children).find(el => el instanceof HTMLButtonElement && el.dataset.path === target);
+      const row = Array.from(group.children).find(
+        el => el instanceof HTMLButtonElement && el.dataset.path === target,
+      );
       if (row instanceof HTMLButtonElement) {
         if (target === path && row.ariaExpanded === null) {
           select(row);
@@ -217,7 +329,9 @@ export function projectTree(
       if (!(branch instanceof HTMLElement)) return;
       row.ariaExpanded = String(branch.hidden);
       branch.hidden = !branch.hidden;
-      if (!branch.hidden) void ensureLoaded(branch, path, Number(row.ariaLevel) + 1);
+      if (!branch.hidden) {
+        void ensureLoaded(branch, path, Number(row.ariaLevel) + 1);
+      }
       return;
     }
     select(row);
@@ -233,9 +347,17 @@ export function projectTree(
 
   tree.addEventListener("keydown", event => {
     const row = event.target;
-    if (!(row instanceof HTMLButtonElement) || event.defaultPrevented || event.isComposing
-      || event.ctrlKey || event.altKey || event.metaKey) return;
-    if (event.shiftKey) return;
+    if (
+      !(row instanceof HTMLButtonElement)
+      || event.defaultPrevented
+      || event.isComposing
+      || event.ctrlKey
+      || event.altKey
+      || event.metaKey
+      || event.shiftKey
+    ) {
+      return;
+    }
     // Buttons provide native Enter and Space activation.
     if (event.key === "Enter" || event.key === " ") {
       if (event.repeat) event.preventDefault();
@@ -244,29 +366,43 @@ export function projectTree(
     const rows = Array.from(tree.querySelectorAll<HTMLButtonElement>("button:not([hidden] *)"));
     const index = rows.indexOf(row);
     switch (event.key) {
-      case "Home": rows[0]?.focus(); break;
-      case "End": rows.at(-1)?.focus(); break;
-      case "ArrowDown": rows[index + 1]?.focus(); break;
-      case "ArrowUp": rows[index - 1]?.focus(); break;
+      case "Home":
+        rows[0]?.focus();
+        break;
+      case "End":
+        rows.at(-1)?.focus();
+        break;
+      case "ArrowDown":
+        rows[index + 1]?.focus();
+        break;
+      case "ArrowUp":
+        rows[index - 1]?.focus();
+        break;
       case "ArrowRight":
-        if (row.ariaExpanded === "false") row.click();
-        else if (row.ariaExpanded === "true") row.nextElementSibling?.querySelector("button")?.focus();
+        if (row.ariaExpanded === "false") {
+          row.click();
+        } else if (row.ariaExpanded === "true") {
+          row.nextElementSibling?.querySelector("button")?.focus();
+        }
         break;
       case "ArrowLeft": {
         const group = row.parentElement;
-        if (row.ariaExpanded === "true") row.click();
-        else if (group?.role === "group" && group.previousElementSibling instanceof HTMLButtonElement) {
+        if (row.ariaExpanded === "true") {
+          row.click();
+        } else if (group?.role === "group" && group.previousElementSibling instanceof HTMLButtonElement) {
           group.previousElementSibling.focus();
         }
         break;
       }
-      default: return;
+      default:
+        return;
     }
     event.preventDefault();
     event.stopPropagation();
   }, { signal });
 
   void ensureLoaded(folders, "/project", 1);
+
   const dispose = () => {
     navigation++;
     cancel?.();
@@ -275,13 +411,19 @@ export function projectTree(
     controller.abort();
     tree.remove();
   };
+
   return {
+    control: () => {
+      if (signal.aborted) return undefined;
+      return root.querySelector<HTMLElement>('[tabindex="0"]:not([hidden] *)') ?? filter;
+    },
     search() {
       if (signal.aborted) return;
       navigation++;
       filter.focus();
       filter.select();
     },
-    reveal, dispose,
+    reveal,
+    dispose,
   };
 }

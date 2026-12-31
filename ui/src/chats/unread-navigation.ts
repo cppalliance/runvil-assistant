@@ -1,3 +1,5 @@
+// Scope: Exact-target next-unread-chat command selection in newest-first workspace order with wraparound.
+// Excludes: Global shortcuts and command palette UI (shell/shortcuts.ts, shell/command-palette.ts) and read state (read-state.ts).
 import type { Chat, Workspace } from "./chat";
 import type { PaletteCommand } from "../shell/command-palette";
 

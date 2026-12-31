@@ -1,13 +1,20 @@
+// Scope: Transcript message marker rail, hover/focus message preview, per-turn bookmark toggle, and previous/next prompt navigation.
+// Excludes: Modal Go to turn dialog (go-to-turn.ts), Bookmarked turns dialog (turn-bookmarks.ts), and jump-to-bottom button (latest-message.ts).
+
 import { turnMessages } from "./conversation-copy";
 import { goToTurn, type GoToTurnAction } from "./go-to-turn";
 import { turnBookmarks, type BookmarkedTurnsAction } from "./turn-bookmarks";
 
 // Keep the markers outside the conversation log so a preview never
 // becomes a new message, search result or quote selection.
-export function messageNavigation(transcript: HTMLElement, rail: HTMLElement, host: {
-  current: () => { id: string; body: HTMLElement } | undefined;
-  reveal: () => void;
-}): {
+export function messageNavigation(
+  transcript: HTMLElement,
+  rail: HTMLElement,
+  host: {
+    current: () => { id: string; body: HTMLElement } | undefined;
+    reveal: () => void;
+  },
+): {
   show: (body?: HTMLElement) => void;
   append: (row: HTMLElement) => void;
   move: (next: boolean) => boolean;
@@ -25,7 +32,10 @@ export function messageNavigation(transcript: HTMLElement, rail: HTMLElement, ho
   const ribbon = document.createElementNS("http://www.w3.org/2000/svg", "path");
   icon.setAttribute("viewBox", "0 0 16 16");
   icon.setAttribute("aria-hidden", "true");
-  ribbon.setAttribute("d", "M5.8 2h4.4A2.8 2.8 0 0 1 13 4.8v7.275a1.5 1.5 0 0 1-2.25 1.3l-2-1.15a1.5 1.5 0 0 0-1.5 0l-2 1.15A1.5 1.5 0 0 1 3 12.075V4.8A2.8 2.8 0 0 1 5.8 2Z");
+  ribbon.setAttribute(
+    "d",
+    "M5.8 2h4.4A2.8 2.8 0 0 1 13 4.8v7.275a1.5 1.5 0 0 1-2.25 1.3l-2-1.15a1.5 1.5 0 0 0-1.5 0l-2 1.15A1.5 1.5 0 0 1 3 12.075V4.8A2.8 2.8 0 0 1 5.8 2Z",
+  );
   icon.append(ribbon);
   bookmark.type = "button";
   bookmark.className = "icon bookmark";
@@ -58,38 +68,53 @@ export function messageNavigation(transcript: HTMLElement, rail: HTMLElement, ho
   }
   new ResizeObserver(position).observe(transcript);
 
-  const visible = new IntersectionObserver(entries => {
-    for (const entry of entries) {
-      const button = markers.get(entry.target);
-      if (!button) continue;
-      if (entry.isIntersecting) button.setAttribute("aria-current", "true");
-      else button.removeAttribute("aria-current");
-    }
-    const first = list.querySelector<HTMLButtonElement>("[aria-current]");
-    if (first && !selected && !rail.hidden) {
-      if (first.offsetTop < list.scrollTop) list.scrollTop = first.offsetTop;
-      const bottom = first.offsetTop + first.offsetHeight;
-      if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
-    }
-  }, { root: transcript, rootMargin: "-16px 0px 0px" });
+  const visible = new IntersectionObserver(
+    entries => {
+      for (const entry of entries) {
+        const button = markers.get(entry.target);
+        if (!button) continue;
+        if (entry.isIntersecting) {
+          button.setAttribute("aria-current", "true");
+        } else {
+          button.removeAttribute("aria-current");
+        }
+      }
+      const first = list.querySelector<HTMLButtonElement>("[aria-current]");
+      if (first && !selected && !rail.hidden) {
+        if (first.offsetTop < list.scrollTop) {
+          list.scrollTop = first.offsetTop;
+        }
+        const bottom = first.offsetTop + first.offsetHeight;
+        if (bottom > list.scrollTop + list.clientHeight) {
+          list.scrollTop = bottom - list.clientHeight;
+        }
+      }
+    },
+    { root: transcript, rootMargin: "-16px 0px 0px" },
+  );
 
   function jump(question: Element, via: "click" | "drag" | "keyboard") {
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     question.scrollIntoView({ block: "start", behavior: reduce || via === "drag" ? "instant" : "smooth" });
     if (via === "keyboard" || reduce) return;
     const flash = "color-mix(in srgb, var(--ink) 14%, transparent)";
-    question.animate([
-      { backgroundColor: flash },
-      { backgroundColor: flash, offset: 0.35 },
-      { backgroundColor: "var(--panel)" },
-    ], { duration: 1400, easing: "ease-out" });
+    question.animate(
+      [
+        { backgroundColor: flash },
+        { backgroundColor: flash, offset: 0.35 },
+        { backgroundColor: "var(--panel)" },
+      ],
+      { duration: 1400, easing: "ease-out" },
+    );
   }
 
   // Exact targets never fall back to another row when history is replaced.
   function goTo(row: HTMLElement, leave: () => void): boolean {
     const chat = host.current();
     const question = row.querySelector<HTMLElement>(".question");
-    if (!chat || row.parentElement !== chat.body || !transcript.contains(chat.body) || !turnMessages(row) || !question) return false;
+    if (!chat || row.parentElement !== chat.body || !transcript.contains(chat.body) || !turnMessages(row) || !question) {
+      return false;
+    }
     leave();
     dismiss();
     host.reveal();
@@ -159,13 +184,15 @@ export function messageNavigation(transcript: HTMLElement, rail: HTMLElement, ho
     // A transcript row survives chat switches. The markers are transient.
     function syncBookmark() {
       const saved = row.hasAttribute("data-bookmarked");
+      const actionLabel = saved ? "Remove bookmark" : "Bookmark turn";
       button.toggleAttribute("data-bookmarked", saved);
       button.ariaLabel = saved ? label + ", bookmarked turn" : label;
       promptBookmark.ariaPressed = String(saved);
-      promptBookmark.textContent = saved ? "Remove bookmark" : "Bookmark turn";
+      promptBookmark.textContent = actionLabel;
       if (selected === button) {
         bookmark.ariaPressed = String(saved);
-        bookmark.ariaLabel = bookmark.title = saved ? "Remove bookmark" : "Bookmark turn";
+        bookmark.ariaLabel = actionLabel;
+        bookmark.title = actionLabel;
       }
     }
     syncBookmark();
@@ -176,8 +203,10 @@ export function messageNavigation(transcript: HTMLElement, rail: HTMLElement, ho
     }
     promptBookmark.onclick = toggleBookmark;
     promptBookmark.onkeydown = event => {
-      if ((event.key === "Enter" || event.key === " ")
-        && (event.repeat || event.isComposing || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey)) event.preventDefault();
+      const activation = event.key === "Enter" || event.key === " ";
+      const modified =
+        event.repeat || event.isComposing || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey;
+      if (activation && modified) event.preventDefault();
     };
 
     function reveal() {
@@ -219,8 +248,12 @@ export function messageNavigation(transcript: HTMLElement, rail: HTMLElement, ho
     visible.observe(question);
   }
 
-  bookmark.onblur = event => { if (event.relatedTarget !== selected) dismiss(); };
-  rail.onpointerleave = () => { if (!drag && !bookmark.matches(":focus-visible")) dismiss(); };
+  bookmark.onblur = event => {
+    if (event.relatedTarget !== selected) dismiss();
+  };
+  rail.onpointerleave = () => {
+    if (!drag && !bookmark.matches(":focus-visible")) dismiss();
+  };
   rail.onkeydown = event => {
     if (event.key !== "Escape" || !selected) return;
     event.stopPropagation();

@@ -1,3 +1,5 @@
+// Scope: Image context menu (.image-actions) for copying lossless PNG bytes to the clipboard and invoking thumbnail slot moves.
+// Excludes: Modal #image-preview lightbox navigation/zoom (image-preview.ts), image slot mutation (image-order.ts), and text clipboard helpers (shell/clipboard.ts).
 import { copyIcon, copyNotice } from "../shell/clipboard";
 import { menuNavigation, showContextMenu } from "../shell/menus";
 import type { ImageOrder } from "./image-order";

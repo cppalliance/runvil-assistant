@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadSource } from "../load-source.mjs";
-const { searchReturn } = await loadSource("chats/search-return.ts");
+const { searchReturn } = await loadSource("chats/chat-search.ts");
 
 function fixture(t) {
   const editor = { value: "Draft A", selectionStart: 2, selectionEnd: 5, selectionDirection: "backward",

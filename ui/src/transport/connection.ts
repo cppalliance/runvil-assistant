@@ -1,3 +1,6 @@
+// Scope: Authenticated WebSocket lifecycle, handshake catch-up validation, and bounded reconnect backoff.
+// Excludes: Wire-frame Zod schemas (socket-events.ts), status banner DOM rendering (connection-status.ts), and caller turn or draft state (app.ts, turns/, chats/).
+
 import { message } from "./socket-events";
 import type { Command, Event, Hello } from "../protocol";
 
@@ -8,7 +11,11 @@ declare global {
 }
 
 type Send = (command: Command) => boolean;
-type Socket = { transmit: Send; retire: () => void; readonly caughtUp: boolean };
+type Socket = {
+  transmit: Send;
+  retire: () => void;
+  readonly caughtUp: boolean;
+};
 type Recovery = Omit<Hello, "token">;
 export type Offline = "waiting" | "connecting" | "disconnected";
 
@@ -34,7 +41,9 @@ export function connect(
       // refreshes must not refill the budget on a flapping connection.
       remaining ??= delays;
       readySince = window.performance.now();
-      for (const preview of previews.values()) preview.length = 0;
+      for (const preview of previews.values()) {
+        preview.length = 0;
+      }
     } else if (event.kind === "resumed" && !event.resume) {
       previews.delete(JSON.stringify([event.key.thread, event.key.id]));
     } else if (event.kind === "turn") {
@@ -48,10 +57,17 @@ export function connect(
           remaining = delays;
         }
         previews.set(key, preview);
-      } else if (item.kind === "update" || item.kind === "answer" || item.kind === "failed" || item.kind === "stopped") {
+      } else if (
+        item.kind === "update"
+        || item.kind === "answer"
+        || item.kind === "failed"
+        || item.kind === "stopped"
+      ) {
         previews.delete(key);
         remaining = delays;
-      } else remaining = delays;
+      } else {
+        remaining = delays;
+      }
     }
     onEvent(event);
   }
@@ -59,7 +75,9 @@ export function connect(
   function closed() {
     current = undefined;
     // An idle window can stay healthy without receiving a turn event.
-    if (readySince !== undefined && window.performance.now() - readySince >= 30_000) remaining = delays;
+    if (readySince !== undefined && window.performance.now() - readySince >= 30_000) {
+      remaining = delays;
+    }
     readySince = undefined;
     const [delay, ...later] = remaining ?? [];
     if (delay === undefined) {
@@ -68,7 +86,9 @@ export function connect(
     }
     remaining = later;
     const generation = ++retryGeneration;
-    timer = window.setTimeout(() => { if (generation === retryGeneration) start(); }, delay * (0.8 + Math.random() * 0.4));
+    timer = window.setTimeout(() => {
+      if (generation === retryGeneration) start();
+    }, delay * (0.8 + Math.random() * 0.4));
     onOffline("waiting");
   }
 
@@ -102,8 +122,12 @@ function openSocket(
   let retired = false;
   let history = recovery.history;
   const historyTurns = new Set<string>();
-  const recovering = new Map(recovery.recover.map(item => [JSON.stringify([item.key.thread, item.key.id]), item]));
-  const timedOut = () => { if (!retired) socket.close(); };
+  const recovering = new Map(
+    recovery.recover.map(item => [JSON.stringify([item.key.thread, item.key.id]), item]),
+  );
+  const timedOut = () => {
+    if (!retired) socket.close();
+  };
   let timeout = window.setTimeout(timedOut, 6000);
   socket.onopen = () => {
     if (retired) return;
@@ -130,12 +154,20 @@ function openSocket(
     }
     if (result.data.kind === "ready") {
       for (const key of result.data.active) {
+        if (!history) {
+          socket.close();
+          return;
+        }
         const identity = JSON.stringify([key.thread, key.id]);
-        if (!history) { socket.close(); return; }
-        if (!recovering.has(identity)) recovering.set(identity, { key, seen: 0, restore: true });
+        if (!recovering.has(identity)) {
+          recovering.set(identity, { key, seen: 0, restore: true });
+        }
       }
     } else if (result.data.kind === "history") {
-      if (!history) { socket.close(); return; }
+      if (!history) {
+        socket.close();
+        return;
+      }
       const { thread, id } = result.data.turn.input;
       const identity = JSON.stringify([thread, id]);
       if (!historyTurns.has(identity)) {
@@ -144,7 +176,10 @@ function openSocket(
         timeout = window.setTimeout(timedOut, 6000);
       }
     } else if (result.data.kind === "historyComplete") {
-      if (!history) { socket.close(); return; }
+      if (!history) {
+        socket.close();
+        return;
+      }
       history = false;
     } else if (result.data.kind === "historyError" && !history) {
       socket.close();
@@ -153,9 +188,12 @@ function openSocket(
       const { key, resume, restore } = result.data;
       const identity = JSON.stringify([key.thread, key.id]);
       const requested = recovering.get(identity);
-      if (!requested || (resume && (resume.id !== key.id || resume.through < requested.seen))
-          || (!!restore !== (requested.restore && !!resume))
-          || (restore && (restore.input.id !== key.id || restore.input.thread !== key.thread))) {
+      if (
+        !requested
+        || (resume && (resume.id !== key.id || resume.through < requested.seen))
+        || (!!restore !== (requested.restore && !!resume))
+        || (restore && (restore.input.id !== key.id || restore.input.thread !== key.thread))
+      ) {
         socket.close();
         return;
       }
@@ -175,11 +213,15 @@ function openSocket(
     onDisconnect();
   };
   return {
-    get caughtUp() { return ready && !history && !recovering.size; },
+    get caughtUp() {
+      return ready && !history && !recovering.size;
+    },
     retire() {
       retired = true;
       window.clearTimeout(timeout);
-      socket.onopen = socket.onmessage = socket.onclose = null;
+      socket.onopen = null;
+      socket.onmessage = null;
+      socket.onclose = null;
       socket.close();
     },
     transmit(command) {

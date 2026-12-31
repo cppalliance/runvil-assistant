@@ -1,3 +1,6 @@
+// Scope: Top-level client composition wiring workspace state, host transport, and area coordinators.
+// Excludes: Feature DOM construction, parsing, modal keyboard loops, and native Tauri calls (delegated to shell/, transport/, turns/, composer/, chats/, files/, models/, transcript/).
+
 import { chatList } from "./chats/chat-list";
 import { activityOverview } from "./chats/activity-overview";
 import { approvalMode } from "./turns/approval-mode";
@@ -44,7 +47,13 @@ const clipboard = chatClipboard(transcript, element("copy-notice", HTMLElement))
 const saveNotice = textSaveNotice(document.body);
 const dismissWebLinks = webLinks(transcript, clipboard.url);
 const dismissReferenceMenu = referenceMenu(transcript, clipboard.path);
-const messages = messageNavigation(transcript, element("message-nav", HTMLElement), { current: () => workspace.active, reveal() { editor.collapseEditor(); files.viewer.revealChat(); } });
+const messages = messageNavigation(transcript, element("message-nav", HTMLElement), {
+  current: () => workspace.active,
+  reveal() {
+    editor.collapseEditor();
+    files.viewer.revealChat();
+  },
+});
 const find = findInView(element("find", HTMLElement), transcript, prompt);
 const layout = latestMessage(transcript, prompt, element("latest", HTMLButtonElement));
 
@@ -55,12 +64,35 @@ function transmit(command: Command): boolean {
 function remember(): void {
   drafts.remember();
 }
-const readStates = readStateView(workspace, transcript, { transmit, refresh,
-  caughtUp: () => workspace.online, historyError: () => history.error, overlay: () => list.shortcuts.overlayOpen(), retry, prompt, reconnect: () => { connection.reconnect(); } });
-const select: typeof renderSelection = (chat, project, view) => { readStates.select(chat?.id ?? null, "open", () => { renderSelection(chat, project, view); }); };
-const restoreSelection: typeof select = (chat, project, view) => { readStates.select(chat?.id ?? null, "restore", () => { renderSelection(chat, project, view); }); };
+
+const readStates = readStateView(workspace, transcript, {
+  transmit,
+  refresh,
+  caughtUp: () => workspace.online,
+  historyError: () => history.error,
+  overlay: () => list.shortcuts.overlayOpen(),
+  retry,
+  prompt,
+  reconnect: () => {
+    connection.reconnect();
+  },
+});
+const select: typeof renderSelection = (chat, project, view) => {
+  readStates.select(chat?.id ?? null, "open", () => {
+    renderSelection(chat, project, view);
+  });
+};
+const restoreSelection: typeof select = (chat, project, view) => {
+  readStates.select(chat?.id ?? null, "restore", () => {
+    renderSelection(chat, project, view);
+  });
+};
 const list = chatList(workspace, {
-  select, refresh, remember, transmit, readStates,
+  select,
+  refresh,
+  remember,
+  transmit,
+  readStates,
   pending: thread => controller.all.some(turn => turn.chat.id === thread),
   copyMarkdown: clipboard.markdown,
   save: saveNotice,
@@ -70,27 +102,64 @@ const list = chatList(workspace, {
     dismissReferenceMenu();
   },
 });
-const canRestoreText = (chat: Chat) => !list.deleting(chat.id) && !list.archives.archived(chat.id) && !list.archives.block(chat.id);
+const canRestoreText = (chat: Chat) =>
+  !list.deleting(chat.id) && !list.archives.archived(chat.id) && !list.archives.block(chat.id);
 const recovery = conversationRecovery(workspace, {
-  pending: id => controller.all.some(turn => turn.chat.id === id), writable: canRestoreText,
-  settled: id => history.complete && !history.error && !controller.recovering && !controller.all.some(turn => turn.chat.id === id),
+  pending: id => controller.all.some(turn => turn.chat.id === id),
+  writable: canRestoreText,
+  settled: id =>
+    history.complete && !history.error && !controller.recovering && !controller.all.some(turn => turn.chat.id === id),
   restoreText: (chat, text, focus) => editor.restorePlainText(chat, text, focus),
-  restoreDrafts: (value, unsaved) => { drafts.restore(value, unsaved); },
-  changed() { remember(); refresh(); },
+  restoreDrafts: (value, unsaved) => {
+    drafts.restore(value, unsaved);
+  },
+  changed() {
+    remember();
+    refresh();
+  },
 });
 const drafts = draftStorage(workspace, list, transmit, restoreSelection, recovery.idle, recovery.queued);
 const preferences = settings(list.preferences, drafts);
-const history = chatHistory(workspace, list.add, restoreSelection, key => { recovery.observed(key); readStates.rendered(key, "history"); }, recovery.queued.observedSteered);
+const history = chatHistory(
+  workspace,
+  list.add,
+  restoreSelection,
+  key => {
+    recovery.observed(key);
+    readStates.rendered(key, "history");
+  },
+  recovery.queued.observedSteered,
+);
 const models = modelControls(workspace, prompt, {
-  ensureChat, transmit, refresh, remember, available: () => actions().canChoose,
+  ensureChat,
+  transmit,
+  refresh,
+  remember,
+  available: () => actions().canChoose,
 });
-const files = composerFiles(workspace, prompt, transcript, find, { actions, ensureChat, transmit, refresh, remember, visibilityChanged: readStates.sync });
+const files = composerFiles(workspace, prompt, transcript, find, {
+  actions,
+  ensureChat,
+  transmit,
+  refresh,
+  remember,
+  visibilityChanged: readStates.sync,
+});
 const controller = turnController(workspace, {
-  transmit, refresh, transcript, messages, prompt, idle: recovery.idle, queued: recovery.queued, rendered: readStates.rendered,
+  transmit,
+  refresh,
+  transcript,
+  messages,
+  prompt,
+  idle: recovery.idle,
+  queued: recovery.queued,
+  rendered: readStates.rendered,
   addChat: draft => workspace.chats.find(chat => chat.id === draft.id) ?? list.add(draft),
   shouldFollow: () => layout.atBottom() && !find.hasMatch(),
   restorePrompt: turn => editor.restorePrompt(turn),
-  retractRetryDraft: turn => { editor.retractRetryDraft(turn); },
+  retractRetryDraft: turn => {
+    editor.retractRetryDraft(turn);
+  },
   showContext: models.showContext,
   usedModel: models.used,
   modelFor(chat) {
@@ -100,28 +169,70 @@ const controller = turnController(workspace, {
   },
 });
 const editor = composer(workspace, prompt, controller, {
-  actions, ensureChat, remember, refresh, chooseModel: models.open, canRestoreText,
-  queued: { ...recovery.queued, prepareNew: recovery.idle.prepareNew, newMessageProblem: recovery.idle.newMessageProblem },
-  beforeExpand() { if (!find.inFile()) find.close(); },
+  actions,
+  ensureChat,
+  remember,
+  refresh,
+  chooseModel: models.open,
+  canRestoreText,
+  queued: {
+    ...recovery.queued,
+    prepareNew: recovery.idle.prepareNew,
+    newMessageProblem: recovery.idle.newMessageProblem,
+  },
+  beforeExpand() {
+    if (!find.inFile()) find.close();
+  },
   clearAttachmentUndo: files.clearAttachmentUndo,
   sendKey: list.preferences.sendKey,
-  scrollToEnd() { transcript.scrollTop = transcript.scrollHeight; },
+  scrollToEnd() {
+    transcript.scrollTop = transcript.scrollHeight;
+  },
 });
-const activity = activityOverview(() => ({ chats: workspace.chats, live: controller.all, online: workspace.online,
-  taskbarAttention: list.preferences.taskbarAttention() }), select, readStates);
+const activity = activityOverview(
+  () => ({
+    chats: workspace.chats,
+    live: controller.all,
+    online: workspace.online,
+    taskbarAttention: list.preferences.taskbarAttention(),
+  }),
+  select,
+  readStates,
+);
 const approvals = approvalMode(element("approval-mode", HTMLElement), {
-  online: () => workspace.online, running: () => controller.all.length > 0, transmit,
+  online: () => workspace.online,
+  running: () => controller.all.length > 0,
+  transmit,
 });
-const connectionLabel = connectionStatus(status, () => ({
-  online: workspace.online, active: workspace.active, live: controller.all, offlineLabel: history.error ?? offlineLabel,
-}), select);
+const connectionLabel = connectionStatus(
+  status,
+  () => ({
+    online: workspace.online,
+    active: workspace.active,
+    live: controller.all,
+    offlineLabel: history.error ?? offlineLabel,
+  }),
+  select,
+);
 
 function actions(): ComposerActions {
   const { active } = workspace;
-  const block: ComposerBlock | undefined = active ? list.deleting(active.id) ? { kind: "deletion" } : list.archives.block(active.id) : undefined;
-  return composerActions(workspace, controller.current, block,
-    models.defaultModel, controller.all.length >= MAX_RECOVERED_CHATS
-      ? "64 chats are running. Finish or stop one before sending another request." : active ? models.problem(active) : "");
+  const block: ComposerBlock | undefined = active
+    ? list.deleting(active.id)
+      ? { kind: "deletion" }
+      : list.archives.block(active.id)
+    : undefined;
+  return composerActions(
+    workspace,
+    controller.current,
+    block,
+    models.defaultModel,
+    controller.all.length >= MAX_RECOVERED_CHATS
+      ? "64 chats are running. Finish or stop one before sending another request."
+      : active
+        ? models.problem(active)
+        : "",
+  );
 }
 
 function refresh(): void {
@@ -131,13 +242,18 @@ function refresh(): void {
   // Start the model lookup before reporting whether the saved effort is valid.
   models.show(pending && pending.chat === active ? pending.usage : active?.usage);
   const available = actions();
-  list.sync(drafts.writable, controller.all.map(turn => ({ chat: turn.chat, approval: turn.view.activity.approval?.ariaLabel ?? null })));
+  list.sync(
+    drafts.writable,
+    controller.all.map(turn => ({
+      chat: turn.chat,
+      approval: turn.view.activity.approval?.ariaLabel ?? null,
+    })),
+  );
   editor.sync(available);
   files.sync(available);
   readStates.sync();
   activity.sync();
   preferences.refresh();
-
   approvals.sync();
   connectionLabel.sync();
 }
@@ -189,7 +305,9 @@ function renderSelection(chat?: Chat, project = chat?.project ?? null, view: "ch
   if (approval) {
     approval.scrollIntoView({ block: "nearest" });
     approval.focus({ preventScroll: true });
-  } else if (view === "chat" || element("file-viewer", HTMLElement).hidden) prompt.focus();
+  } else if (view === "chat" || element("file-viewer", HTMLElement).hidden) {
+    prompt.focus();
+  }
 }
 
 function receive(event: Event) {
@@ -209,9 +327,19 @@ function receive(event: Event) {
     refresh();
     return;
   }
-  if (event.kind === "history") { history.append(event.turn); return; }
-  if (event.kind === "historyError") { history.fail(`${event.message} Choose Reconnect to retry.`); refresh(); return; }
-  if (event.kind === "readStates" || event.kind === "readStateResult") { readStates.receive(event); return; }
+  if (event.kind === "history") {
+    history.append(event.turn);
+    return;
+  }
+  if (event.kind === "historyError") {
+    history.fail(`${event.message} Choose Reconnect to retry.`);
+    refresh();
+    return;
+  }
+  if (event.kind === "readStates" || event.kind === "readStateResult") {
+    readStates.receive(event);
+    return;
+  }
   if (event.kind === "historyComplete") {
     history.finish();
     transcript.hidden = !workspace.active?.hasTurns;
@@ -225,17 +353,30 @@ function receive(event: Event) {
     const restored = controller.resumed(event);
     if (restored) drafts.recovered(restored);
     workspace.online = history.complete && !controller.recovering;
-    if (workspace.online) { list.archives.caughtUp(); controller.refreshFollowUps(); remember(); }
-    else refresh();
+    if (workspace.online) {
+      list.archives.caughtUp();
+      controller.refreshFollowUps();
+      remember();
+    } else {
+      refresh();
+    }
     return;
   }
   if (event.kind === "approvalMode" || event.kind === "enableApprovalsResult") {
     approvals.receive(event);
     return;
   }
-  if (event.kind === "archiveResult") { list.archives.receive(event); return; }
-  if (event.kind === "mcpServers" || event.kind === "folder"
-    || event.kind === "filePreview" || event.kind === "fileMatches" || event.kind === "pluginDetails") {
+  if (event.kind === "archiveResult") {
+    list.archives.receive(event);
+    return;
+  }
+  if (
+    event.kind === "mcpServers"
+    || event.kind === "folder"
+    || event.kind === "filePreview"
+    || event.kind === "fileMatches"
+    || event.kind === "pluginDetails"
+  ) {
     files.receive(event);
     return;
   }
@@ -243,8 +384,12 @@ function receive(event: Event) {
     models.receive(event);
     return;
   }
-  if (event.kind === "deletion" || event.kind === "projectRemoved"
-    || event.kind === "projectRenamed" || event.kind === "projectPicked") {
+  if (
+    event.kind === "deletion"
+    || event.kind === "projectRemoved"
+    || event.kind === "projectRenamed"
+    || event.kind === "projectPicked"
+  ) {
     if (event.kind === "deletion" && event.removed) recovery.forget(event.thread);
     list.receive(event);
     return;
@@ -274,23 +419,51 @@ function disconnected(state: Offline) {
 }
 
 const connection = connect(receive, disconnected, () => ({
-  ...controller.recovery(drafts.restored), history: !history.complete,
+  ...controller.recovery(drafts.restored),
+  history: !history.complete,
 }));
 desktopShortcuts(workspace, list.shortcuts, {
   duplicateDraft: draftActions(workspace, transcript, prompt, {
-    list, select, defaultModel: () => models.defaultModel,
-    available: chat => history.complete && !history.error && !controller.recovering && canRestoreText(chat) && !controller.all.some(turn => turn.chat.id === chat.id),
+    list,
+    select,
+    defaultModel: () => models.defaultModel,
+    available: chat =>
+      history.complete
+      && !history.error
+      && !controller.recovering
+      && canRestoreText(chat)
+      && !controller.all.some(turn => turn.chat.id === chat.id),
   }),
-  select, find: { ...find, open(file) { if (!file) editor.collapseEditor(); find.open(file); } }, viewer: files.viewer,
-  activity, settings: preferences.open, zoom, fullscreen,
-  messages: { ...messages, move(next) { editor.collapseEditor(); return messages.move(next); } },
-  copyLastCode: clipboard.lastCode, copyLastAnswer: clipboard.lastAnswer,
+  select,
+  find: {
+    ...find,
+    open(file) {
+      if (!file) editor.collapseEditor();
+      find.open(file);
+    },
+  },
+  viewer: files.viewer,
+  activity,
+  settings: preferences.open,
+  zoom,
+  fullscreen,
+  messages: {
+    ...messages,
+    move(next) {
+      editor.collapseEditor();
+      return messages.move(next);
+    },
+  },
+  copyLastCode: clipboard.lastCode,
+  copyLastAnswer: clipboard.lastAnswer,
   models: { recent: models.openRecent, choose: models.open },
   editor: { attachPaste: files.attachPaste, undoQueuedEdit: editor.undoQueuedEdit },
   turn() {
     const pending = controller.current;
     return {
-      approval: (pending?.view.activity.approval ? pending : controller.all.find(turn => turn.view.activity.approval))?.chat,
+      approval: (pending?.view.activity.approval
+        ? pending
+        : controller.all.find(turn => turn.view.activity.approval))?.chat,
       stop: actions().escapeStops ? controller.stopTurn : undefined,
     };
   },

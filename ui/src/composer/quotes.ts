@@ -1,3 +1,5 @@
+// Scope: Transcript/file selection #add-quote toolbar, #file-note annotation popover, editable quoteList, and read-only quoteChip.
+// Excludes: Quote count/byte enforcement and chat attachment wiring (composer-files.ts) and file preview rendering (files/file-viewer.ts).
 type Attach = (text: string, input?: HTMLTextAreaElement) => boolean;
 
 function place(control: HTMLElement, rect: DOMRect, bounds: DOMRect) {
@@ -187,7 +189,10 @@ export function quoteSelection(
     if (quote.file) note.open(quote.file, quote.range, quote.text);
     else attach(quote.text);
   };
-  return () => { hide(); note.cancel(); };
+  return () => {
+    hide();
+    note.cancel();
+  };
 }
 
 function quoteView(quotes: string[], remove?: (index: number) => void) {
@@ -204,20 +209,31 @@ function quoteView(quotes: string[], remove?: (index: number) => void) {
   for (const [index, text] of quotes.entries()) {
     const passage = document.createElement("span");
     passage.textContent = "“" + text + "”";
-    if (!remove) { preview.append(passage); continue; }
+    if (!remove) {
+      preview.append(passage);
+      continue;
+    }
     const button = document.createElement("button");
-    button.type = "button"; button.className = "quote-remove"; button.textContent = "Remove";
+    button.type = "button";
+    button.className = "quote-remove";
+    button.textContent = "Remove";
     button.ariaLabel = "Remove selection " + (index + 1).toString();
     button.onclick = () => { remove(index); };
     button.onkeydown = event => {
       if ((event.key === "Enter" || event.key === " ") && (event.repeat || event.isComposing)) event.preventDefault();
     };
-    buttons.push(button); preview.append(passage, button);
+    buttons.push(button);
+    preview.append(passage, button);
   }
-  if (remove) preview.onkeydown = event => {
-    if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
-    event.preventDefault(); event.stopPropagation(); preview.hidePopover(); label.focus();
-  };
+  if (remove) {
+    preview.onkeydown = event => {
+      if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
+      event.preventDefault();
+      event.stopPropagation();
+      preview.hidePopover();
+      label.focus();
+    };
+  }
   preview.ontoggle = () => {
     if (!preview.matches(":popover-open")) return;
     const anchor = label.getBoundingClientRect();
@@ -264,7 +280,8 @@ export function quoteList(
     const current = quoteView(quotes, index => { if (view === current) remove(quotes, index); });
     view = current;
     clear = document.createElement("button");
-    clear.type = "button"; clear.textContent = "×";
+    clear.type = "button";
+    clear.textContent = "×";
     clear.setAttribute("aria-label", "Remove selected text attachment");
     clear.disabled = !canEdit();
     clear.onclick = () => { if (view === current) remove(quotes); };

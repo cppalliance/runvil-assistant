@@ -1,3 +1,5 @@
+// Scope: Recent model/effort history, the #recent-models quick-switch menu, and /model inline command completion.
+// Excludes: Active-chat model assignment (model-controls.ts), effort capability lookups (effort.ts), and shared trigger popover mechanics (composer/composer-menu.ts).
 import { effortLabel } from "./effort";
 import { composerMenu } from "../composer/composer-menu";
 
@@ -42,13 +44,17 @@ export function recentModels(
   const list = menu.querySelector("div");
   const title = menu.querySelector("span");
   if (!list || !title) throw new Error("Missing recent model list");
+
   let history: Choice[] = [];
   const available = ({ model, level }: Choice) => !level || supports(model, level);
 
   function choices({ model, level, alternatives }: Settings, query = "") {
     const recent = history.filter(available);
-    if (model && available({ model, level }) &&
-      !recent.some(item => item.model === model && item.level === level)) {
+    if (
+      model &&
+      available({ model, level }) &&
+      !recent.some(item => item.model === model && item.level === level)
+    ) {
       recent.push({ model, level });
     }
     const seen = new Set(recent.map(item => item.model));
@@ -60,8 +66,9 @@ export function recentModels(
     }
     if (!query) return recent.slice(0, 3);
     const needle = query.toLocaleLowerCase();
-    return recent.filter(item =>
-      (item.model + " " + label(item)).toLocaleLowerCase().includes(needle)).slice(0, 30);
+    return recent
+      .filter(item => (item.model + " " + label(item)).toLocaleLowerCase().includes(needle))
+      .slice(0, 30);
   }
 
   const trigger = /(?:^|\s)(\/model(?:[ \t]+([^\n]*))?)$/i;
@@ -73,11 +80,14 @@ export function recentModels(
     return {
       matches: matches.map(choice => ({
         button: row(choice),
-        choose: () => { if (available(choice)) select(choice.model, choice.level); },
+        choose: () => {
+          if (available(choice)) select(choice.model, choice.level);
+        },
       })),
       empty: "No models found",
     };
   });
+
   menu.onkeydown = event => {
     if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === "Tab") {
@@ -95,6 +105,7 @@ export function recentModels(
       items[(index + delta + items.length) % items.length]?.focus();
     }
   };
+
   return {
     used(model, level) {
       history = history.filter(item => item.model !== model || item.level !== level);
@@ -108,15 +119,17 @@ export function recentModels(
       if (!items.length) return;
       menu.setAttribute("role", "menu");
       title.textContent = "Recent models";
-      list.replaceChildren(...items.map((choice, index) => {
-        const button = row(choice, index + 1);
-        button.setAttribute("role", "menuitem");
-        button.onclick = () => {
-          menu.hidePopover();
-          if (available(choice)) select(choice.model, choice.level);
-        };
-        return button;
-      }));
+      list.replaceChildren(
+        ...items.map((choice, index) => {
+          const button = row(choice, index + 1);
+          button.setAttribute("role", "menuitem");
+          button.onclick = () => {
+            menu.hidePopover();
+            if (available(choice)) select(choice.model, choice.level);
+          };
+          return button;
+        }),
+      );
       menu.showPopover();
       list.querySelector("button")?.focus({ preventScroll: true });
     },

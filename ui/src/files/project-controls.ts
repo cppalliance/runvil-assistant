@@ -1,3 +1,5 @@
+// Scope: Sidebar project creation, rename/remove protocol commands, busy-turn guards, #remove-project dialog wiring, and workspace project reconciliation.
+// Excludes: Sidebar project folder DOM and pinning (projects.ts), hover summary card (project-preview.ts), and chat list coordination (chats/chat-list.ts).
 import type { Chat, Workspace } from "../chats/chat";
 import { element } from "../shell/element";
 import { projectPreview } from "./project-preview";
@@ -21,8 +23,11 @@ export type ProjectActions = {
 };
 
 export function projectControls(
-  workspace: Workspace, actions: ProjectActions, recents: HTMLUListElement,
-  showRecents: () => void, showPinned: () => void,
+  workspace: Workspace,
+  actions: ProjectActions,
+  recents: HTMLUListElement,
+  showRecents: () => void,
+  showPinned: () => void,
 ): {
   groups: ReturnType<typeof projectGroups>;
   openFolder: () => void;
@@ -45,9 +50,9 @@ export function projectControls(
     return workspace.chats.some(chat => chat.project === id && actions.pending(chat.id));
   }
 
-  function renameProject(id: string, name: string) {
+  function renameProject(id: string, nextName: string) {
     const busy = projectBusy(id);
-    if (!busy && workspace.online && actions.transmit({ kind: "renameProject", id, name })) {
+    if (!busy && workspace.online && actions.transmit({ kind: "renameProject", id, name: nextName })) {
       warning.hidden = true;
       return;
     }
@@ -67,12 +72,21 @@ export function projectControls(
   add.onclick = open.onclick = openFolder;
 
   const groups = projectGroups(
-    element("projects", HTMLElement), element("pinned-projects", HTMLElement), element("folder", HTMLTemplateElement),
+    element("projects", HTMLElement),
+    element("pinned-projects", HTMLElement),
+    element("folder", HTMLTemplateElement),
     {
-      start: id => { actions.select(undefined, id); },
-      requestRemoval: (id, label) => { removal.open(id, label); },
+      start: id => {
+        actions.select(undefined, id);
+      },
+      requestRemoval: (id, label) => {
+        removal.open(id, label);
+      },
       preview: preview.track,
-      unread: id => actions.readStates.captureRead(workspace.chats.filter(chat => chat.project === id).map(chat => chat.id)),
+      unread: id =>
+        actions.readStates.captureRead(
+          workspace.chats.filter(chat => chat.project === id).map(chat => chat.id),
+        ),
       onPin(movedToPinned) {
         if (movedToPinned) showPinned();
         actions.refresh();
@@ -97,23 +111,34 @@ export function projectControls(
     showRecents();
   }
 
-  const removal = removalDialog(element("remove-project", HTMLDialogElement), id => {
-    if (projectBusy(id)) return "Finish or stop this project's running request before removing it.";
-    if (!workspace.online || !actions.transmit({ kind: "removeProject", id })) return "Reconnect and try again.";
-    return null;
-  }, id => {
-    detach(id);
-    actions.refresh();
-    actions.remember();
-    element("prompt", HTMLTextAreaElement).focus();
-  });
+  const removal = removalDialog(
+    element("remove-project", HTMLDialogElement),
+    id => {
+      if (projectBusy(id)) return "Finish or stop this project's running request before removing it.";
+      if (!workspace.online || !actions.transmit({ kind: "removeProject", id })) return "Reconnect and try again.";
+      return null;
+    },
+    id => {
+      detach(id);
+      actions.refresh();
+      actions.remember();
+      element("prompt", HTMLTextAreaElement).focus();
+    },
+  );
 
   return {
-    groups, openFolder, refreshPreview: preview.refresh,
+    groups,
+    openFolder,
+    refreshPreview: preview.refresh,
     sync(writable, showName) {
       add.disabled = open.disabled = !workspace.online || picking || !writable;
-      const message = !workspace.online ? "Reconnect to open a project." : picking ? "Choose a folder in the dialog."
-        : pickerFailed ? "Couldn’t open project. Choose another folder." : "";
+      const message = !workspace.online
+        ? "Reconnect to open a project."
+        : picking
+          ? "Choose a folder in the dialog."
+          : pickerFailed
+            ? "Couldn’t open project. Choose another folder."
+            : "";
       panelStatus.textContent = message;
       panelStatus.hidden = !message;
       name.textContent = groups.find(workspace.project)?.name ?? "";
@@ -121,7 +146,9 @@ export function projectControls(
       preview.refresh();
     },
     reconcile(registered) {
-      registered.forEach(groups.add);
+      for (const project of registered) {
+        groups.add(project);
+      }
       for (const id of groups.ids()) {
         if (!registered.some(project => project.id === id)) detach(id);
       }
@@ -145,7 +172,9 @@ export function projectControls(
       if (event.project) {
         groups.add(event.project);
         actions.select(undefined, event.project.id, "preserve");
-      } else actions.refresh();
+      } else {
+        actions.refresh();
+      }
     },
     disconnected() {
       picking = false;

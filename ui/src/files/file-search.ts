@@ -1,3 +1,5 @@
+// Scope: Debounced single-flight findFiles and cancelFindFiles protocol request/response state machine.
+// Excludes: Composer @ autocomplete UI (file-mentions.ts) and Files panel filter tree UI (project-tree.ts).
 import type { Command } from "../protocol";
 
 // null is a failed lookup. An interrupted lookup returns undefined so the

@@ -1,3 +1,5 @@
+// Scope: Composer @ filename autocomplete menu integration and undo-safe /project/... mention insertion.
+// Excludes: Generic composer trigger popover mechanics (composer/composer-menu.ts), filename search transport (file-search.ts), and inline textarea highlights (composer/draft-mentions.ts).
 import { composerMenu } from "../composer/composer-menu";
 import type { FileSearch } from "./file-search";
 import { projectReference } from "./project-reference";
@@ -35,7 +37,9 @@ function suggestion(template: HTMLTemplateElement, path: string) {
 // Lookups stay on the local socket. Neither a result nor choosing it
 // requests a model turn. Only the inserted link becomes part of the draft.
 export function fileMentions(
-  prompt: HTMLTextAreaElement, menu: HTMLElement, template: HTMLTemplateElement,
+  prompt: HTMLTextAreaElement,
+  menu: HTMLElement,
+  template: HTMLTemplateElement,
   currentSearch: () => FileSearch | undefined,
 ): { dismiss: () => void } {
   const trigger = /(?:^|[\s\p{Ps}])(@(?!\s)([^@\r\n]*))$/u;
@@ -44,13 +48,19 @@ export function fileMentions(
     // starts another search, so pasting or continuing prose stays literal.
     if (event instanceof InputEvent && event.data?.includes("@")) {
       if (event.inputType === "insertFromPaste") return;
-    } else if (!menu.matches(":popover-open")) return;
+    } else if (!menu.matches(":popover-open")) {
+      return;
+    }
     const search = currentSearch();
     if (!search) return;
     if (!query) return { matches: [], empty: "Type to search for files" };
     const cancel = search(query, paths => {
-      if (paths === undefined) dismiss();
-      else show(paths?.map(path => suggestion(template, path)) ?? [], paths ? "No results" : "Unable to search files");
+      if (paths === undefined) {
+        dismiss();
+      } else {
+        const items = paths?.map(path => suggestion(template, path)) ?? [];
+        show(items, paths ? "No results" : "Unable to search files");
+      }
     });
     return { matches: [], empty: "Searching files…", cancel };
   });

@@ -1,3 +1,5 @@
+// Scope: Chat Markdown copy and file-save actions bound to captured chat identity and archive state.
+// Excludes: Transcript Markdown serialization (transcript/conversation-copy.ts) and OS save notice UI (shell/save-text.ts).
 import type { Chat, Workspace } from "./chat";
 import { conversationMarkdown } from "../transcript/conversation-copy";
 import type { textSaveNotice } from "../shell/save-text";

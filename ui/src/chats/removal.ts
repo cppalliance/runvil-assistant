@@ -1,3 +1,5 @@
+// Scope: Confirmation dialog state machine for exact-ID chat deletion and project removal across timeouts and reconnects.
+// Excludes: Workspace chat removal and focus recovery (chat-list.ts) and project reconciliation (files/project-controls.ts).
 // Keep the selected item visible until Rust acknowledges its exact ID.
 export function removalDialog(
   dialog: HTMLDialogElement,

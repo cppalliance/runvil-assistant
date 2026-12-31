@@ -1,3 +1,5 @@
+// Scope: Active project session in #file-viewer, async /project/... text and image preview loading, #file-loading status, and #reveal-in-tree wiring.
+// Excludes: #project-files directory tree and filter UI (project-tree.ts), socket RPC queue (project-files.ts), and viewer tab coordination (file-viewer.ts).
 import type { FileSearch } from "./file-search";
 import type { projectFiles } from "./project-files";
 import { projectTree } from "./project-tree";
@@ -17,7 +19,12 @@ type View = {
   open: (project: string, path: string) => void;
 };
 
-export function projectBrowser(panel: HTMLElement, title: HTMLElement, workspace: ProjectWorkspace, view: View): {
+export function projectBrowser(
+  panel: HTMLElement,
+  title: HTMLElement,
+  workspace: ProjectWorkspace,
+  view: View,
+): {
   active: () => string | undefined;
   control: () => HTMLElement | undefined;
   search: () => void;
@@ -37,9 +44,10 @@ export function projectBrowser(panel: HTMLElement, title: HTMLElement, workspace
 
   const control = () => {
     if (!status.hidden) return status;
-    if (!request && !tree.hidden) return tree.querySelector<HTMLElement>('[tabindex="0"]:not([hidden] *)') ?? tree.querySelector("input") ?? undefined;
+    if (!request && !tree.hidden) return browser?.control();
     return undefined;
   };
+
   const reset = () => {
     request = undefined;
     status.hidden = reveal.hidden = placeholder.hidden = true;
@@ -48,16 +56,25 @@ export function projectBrowser(panel: HTMLElement, title: HTMLElement, workspace
     title.removeAttribute("title");
     showFile();
   };
+
   const browse = (id: string) => {
     tree.hidden = false;
     // The same tree, expanded folders, filter and scroll survive every preview.
     return browser ??= projectTree(
-      tree, path => files.list(id, path), workspace.search(id), path => { view.open(id, path); },
+      tree,
+      path => files.list(id, path),
+      workspace.search(id),
       path => {
-        if (!panel.hidden && !tree.hidden && id === workspace.project()) workspace.addToChat(path);
+        view.open(id, path);
+      },
+      path => {
+        if (!panel.hidden && !tree.hidden && id === workspace.project()) {
+          workspace.addToChat(path);
+        }
       },
     );
   };
+
   const open = async (id: string, path: string) => {
     reset();
     const current = {};
@@ -75,11 +92,16 @@ export function projectBrowser(panel: HTMLElement, title: HTMLElement, workspace
         const image = new Image();
         image.alt = name;
         image.src = file.data;
-        try { await image.decode(); }
-        catch { throw new Error("This image could not be decoded. Try another PNG or JPEG file."); }
+        try {
+          await image.decode();
+        } catch {
+          throw new Error("This image could not be decoded. Try another PNG or JPEG file.");
+        }
         if (request !== current) return;
         view.showImage(image);
-      } else showFile({ name, text: file.text }, path);
+      } else {
+        showFile({ name, text: file.text }, path);
+      }
       const focus = document.activeElement === status;
       status.textContent = "";
       status.hidden = true;
@@ -92,9 +114,12 @@ export function projectBrowser(panel: HTMLElement, title: HTMLElement, workspace
       };
       if (!panel.hidden && focus) content().focus({ preventScroll: true });
     } catch (error) {
-      if (request === current) status.textContent = error instanceof Error ? error.message : "Unable to preview this file.";
+      if (request === current) {
+        status.textContent = error instanceof Error ? error.message : "Unable to preview this file.";
+      }
     }
   };
+
   const release = () => {
     if (!project) return;
     project = undefined;
@@ -104,11 +129,14 @@ export function projectBrowser(panel: HTMLElement, title: HTMLElement, workspace
     reset();
     files.cancel();
   };
+
   return {
     active: () => project,
     control,
     search() {
-      if (project === workspace.project() && !panel.hidden && !tree.hidden) browser?.search();
+      if (project === workspace.project() && !panel.hidden && !tree.hidden) {
+        browser?.search();
+      }
     },
     start(id: string, path?: string) {
       if (project !== id) release();
@@ -118,7 +146,9 @@ export function projectBrowser(panel: HTMLElement, title: HTMLElement, workspace
         reset();
         title.textContent = "Files";
         placeholder.hidden = false;
-      } else void open(id, path);
+      } else {
+        void open(id, path);
+      }
     },
     release,
   };

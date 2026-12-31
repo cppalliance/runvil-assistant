@@ -1,3 +1,5 @@
+// Scope: Per-chat custom instructions schema, #chat-instructions-dialog modal editor, and historical turn-capture disclosure.
+// Excludes: Durable chat settings persistence (chats/chat-settings.ts), turn input assembly (follow-up-sync.ts), and project AGENTS.md sharing (files/project-instructions.ts).
 import { z } from "zod";
 import type { Chat, Workspace } from "../chats/chat";
 import { element } from "../shell/element";
@@ -11,9 +13,14 @@ const preference = boundedText
 // The dialog buffers text for one exact chat. Apply changes only its preference;
 // saving and turn capture belong to their existing owners. Reconnect keeps this
 // buffer while the same chat/project remains selected. Switching discards it.
-export function chatInstructions(state: Workspace, host: {
-  ensureChat: () => Chat; available: () => boolean; changed: () => void;
-}): { sync: () => void } {
+export function chatInstructions(
+  state: Workspace,
+  host: {
+    ensureChat: () => Chat;
+    available: () => boolean;
+    changed: () => void;
+  },
+): { sync: () => void } {
   const opener = element("chat-instructions", HTMLButtonElement);
   const value = element("chat-instructions-value", HTMLElement);
   const panel = element("chat-instructions-dialog", HTMLDialogElement);
@@ -77,10 +84,16 @@ export function chatInstructions(state: Workspace, host: {
     input.focus();
   };
   input.oninput = clearError;
-  form.onsubmit = event => { event.preventDefault(); apply(); };
+  form.onsubmit = event => {
+    event.preventDefault();
+    apply();
+  };
   clear.onclick = clearText;
   cancel.onclick = dismiss;
-  panel.addEventListener("cancel", event => { event.preventDefault(); if (!composing) dismiss(); });
+  panel.addEventListener("cancel", event => {
+    event.preventDefault();
+    if (!composing) dismiss();
+  });
   panel.addEventListener("close", () => { if (!panel.open) origin = undefined; });
   panel.addEventListener("compositionstart", () => { composing = true; });
   panel.addEventListener("compositionend", () => { composing = false; });

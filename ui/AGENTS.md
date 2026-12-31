@@ -5,7 +5,7 @@ Build `ui/` as a portable client that talks to a selected host exclusively throu
 - **Separate host state from client-device state.** Conversations, drafts, read marks, projects, `/project/...` paths and model/plugin catalogs belong to the host. Window chrome, zoom, fullscreen, device notifications, local file exports and clipboard belong to the client device. (`Appearance` inside `Drafts` is legacy local-profile coupling; keep new client-device preferences local to `src/shell/` rather than expanding host `Drafts`.)
 - **Isolate native hooks.** Only `src/shell/` may import `@tauri-apps/*` (enforced by ESLint). Guard every native capability so the client degrades cleanly on mobile, web or hidden test harnesses.
 - **Keep sessions retargetable.** Avoid module-level singletons that bind state permanently to one `window.location` or prevent tearing down one host session to open another.
-- **Enforce module and CSS hygiene.** Keep handwritten TypeScript files at or under 300 lines (`check-size.mjs`, including `src/app.ts`), validate untrusted frames with Zod in `src/transport/socket-events.ts`, and never add barrel `index.ts` files or `utils/` grab-bags. Place new feature stylesheets in `src/<area>/<feature>.css` inside explicit `@layer shell` or `@layer chat` blocks, and wire each file with an `@import url("./<area>/<feature>.css");` line at the top of `src/app.css`.
+- **Enforce explicit module scopes and single-stylesheet CSS.** Follow `src/AGENTS.md` on every TypeScript edit: start every handwritten TypeScript file with `// Scope:` and `// Excludes:` lines (verified by `unit/check-scope.mjs`), keep cohesive state machines in one file without artificial line-count splits, validate untrusted frames with Zod in `src/transport/socket-events.ts`, and never add barrel `index.ts` files or `utils/` grab-bags. Keep all CSS in `src/app.css` inside `@layer reset, theme, shell, chat` with custom-property tokens from one source of truth.
 
 ## Area map and shared-helper hierarchy
 
@@ -22,9 +22,9 @@ Build `ui/` as a portable client that talks to a selected host exclusively throu
 
 ## Where files belong in `ui/src/`
 
-Put feature TypeScript and component CSS inside the owning `ui/src/<area>/` subdirectory, governed by its under-80-word `AGENTS.md`.
+Put feature TypeScript modules inside the owning `ui/src/<area>/` subdirectory, governed by `ui/src/AGENTS.md` and each area's under-80-word `AGENTS.md`.
 
 **When NOT to put a file in `ui/src/<area>/` (and where to put it instead):**
-- Keep **only** `index.html`, `app.ts`, `app.css`, and generated `protocol.ts` at `ui/src/` root.
+- Keep **only** `index.html`, `app.ts`, single-file `app.css`, and generated `protocol.ts` at `ui/src/` root.
 - Never place feature logic or helpers in `ui/src/` root, and never create `common/` or `utils/`. Place a multi-area helper in the lowest area from the table above that owns its concept (`shell/` for generic DOM/menu/listbox controls, `transcript/` for public turn text and Find, `files/` for snapshots and `/project/...` references, `chats/` for `Chat`/`Workspace` records and confirmation dialogs).
 - Never place tests or test stubs inside `ui/src/` (`crates/assistant-server/build.rs` watches `ui/src` and triggers Rust rebuilds); put fast in-memory tests in `ui/unit/` and real-window scenarios in `ui/test/`.

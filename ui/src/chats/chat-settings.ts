@@ -1,3 +1,5 @@
+// Scope: Per-chat presentation settings map preserving unseen or archived titles, pins, and chat instructions across saves.
+// Excludes: Workspace draft storage (draft-storage.ts) and chat instruction editor UI (composer/chat-instructions.ts).
 import type { Chat } from "./chat";
 import type { ChatSettings, Draft } from "../protocol";
 
@@ -17,7 +19,9 @@ export function chatSettings(chats: () => readonly Chat[]): {
     },
     apply(draft) {
       const entry = saved.get(draft.id);
-      return entry ? { ...draft, title: entry.title, pinned: entry.pinned, chatInstructions: entry.chatInstructions } : draft;
+      return entry
+        ? { ...draft, title: entry.title, pinned: entry.pinned, chatInstructions: entry.chatInstructions }
+        : draft;
     },
     snapshot() {
       const current = new Map(saved);

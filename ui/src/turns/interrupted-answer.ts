@@ -1,6 +1,9 @@
+// Scope: Literal plain-text retention, truncation notices, and copy actions for interrupted-answer fragments.
+// Excludes: Authoritative completed or partial Reply Markdown (pending-turn.ts) and turn failure orchestration (turn-controller.ts).
+
+import type { TurnEvent } from "../protocol";
 import { answerActions } from "../shell/clipboard";
 import { turnMarkdown } from "../transcript/conversation-copy";
-import type { TurnEvent } from "../protocol";
 import type { turn } from "../transcript/transcript";
 
 type View = ReturnType<typeof turn>;
@@ -16,8 +19,9 @@ export function showInterruptedAnswer(view: View, event: Interrupted): void {
   view.answer.textContent = event.text;
   const notice = document.createElement("p");
   notice.setAttribute("role", "note");
-  notice.textContent = "Incomplete response. Saved for reference."
-    + (event.truncated ? " Only the first part was retained." : "");
+  notice.textContent =
+    "Incomplete response. Saved for reference." +
+    (event.truncated ? " Only the first part was retained." : "");
   view.row.append(notice);
   retained.set(view, { event, notice });
 }

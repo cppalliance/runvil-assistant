@@ -1,3 +1,5 @@
+// Scope: Per-chat FollowUps waiting queue, neighbor-anchored in-place edits, steering state, and Outgoing composer snapshots.
+// Excludes: Queue list DOM and drag reordering (queue-view.ts), wire sync (follow-up-sync.ts), and durable queue recovery (queued-drafts.ts).
 import type { Picked } from "./attachment";
 import type { PendingMessages, QueuedText, SavedQueuedText } from "../protocol";
 
@@ -5,14 +7,24 @@ import type { PendingMessages, QueuedText, SavedQueuedText } from "../protocol";
 // The next draft can change independently, including its attachments.
 export type Outgoing = { prompt: string; files: Picked[]; quotes: string[]; plugins: string[] | null };
 export type QueuedMessage = Outgoing & { id: string };
-export type Submission = { message: Outgoing; fromQueue: false; remaining: PendingMessages }
+export type Submission =
+  | { message: Outgoing; fromQueue: false; remaining: PendingMessages }
   | { message: QueuedMessage; fromQueue: true; remaining: PendingMessages };
 export type StartResult = "sent" | "unavailable" | "tooLarge";
 type Start = (submission: Submission) => StartResult;
 
-export function composerContents(chat: { text: string; selection?: { files: Picked[] }; quotes: string[]; plugins: string[] | null }): Outgoing {
-  return { prompt: chat.text, files: chat.selection?.files ?? [], quotes: chat.quotes,
-    plugins: chat.plugins ? [...chat.plugins] : null };
+export function composerContents(chat: {
+  text: string;
+  selection?: { files: Picked[] };
+  quotes: string[];
+  plugins: string[] | null;
+}): Outgoing {
+  return {
+    prompt: chat.text,
+    files: chat.selection?.files ?? [],
+    quotes: chat.quotes,
+    plugins: chat.plugins ? [...chat.plugins] : null,
+  };
 }
 
 export function samePlugins(a: readonly string[] | null, b: readonly string[] | null): boolean {
@@ -58,7 +70,13 @@ export class FollowUps {
   restore(rows: QueuedText[], steering: string | null): void {
     this.edit = undefined;
     this.reason = "";
-    this.rows = rows.map(({ id, text, plugins }) => ({ id, prompt: text, files: [], quotes: [], plugins: plugins ? [...plugins] : null }));
+    this.rows = rows.map(({ id, text, plugins }) => ({
+      id,
+      prompt: text,
+      files: [],
+      quotes: [],
+      plugins: plugins ? [...plugins] : null,
+    }));
     this.inFlight = this.rows.find(message => message.id === steering);
     this.pause(false);
   }
@@ -70,13 +88,20 @@ export class FollowUps {
     const rows = this.edit ? this.withEdit(this.edit) : this.rows;
     return {
       text: fitsPrompt(text) ? text : "",
-      queue: rows.filter(plainText).map(({ id, prompt, plugins }) => ({ id, text: prompt, plugins: plugins ? [...plugins] : null })),
+      queue: rows.filter(plainText).map(({ id, prompt, plugins }) => ({
+        id,
+        text: prompt,
+        plugins: plugins ? [...plugins] : null,
+      })),
     };
   }
 
   add(message: Outgoing): boolean {
     if (this.rows.length >= 8 || this.reason || this.edit) return false;
-    this.rows = [...this.rows, { ...message, plugins: message.plugins ? [...message.plugins] : null, id: crypto.randomUUID() }];
+    this.rows = [
+      ...this.rows,
+      { ...message, plugins: message.plugins ? [...message.plugins] : null, id: crypto.randomUUID() },
+    ];
     return true;
   }
 
@@ -170,7 +195,15 @@ export class FollowUps {
       || !samePlugins(current.plugins, retry.plugins)) return "keep";
     if (retry.files.length ? current.files !== retry.files : current.files.length > 0) return "keep";
     if (!this.edit) return "clear";
-    this.edit.draft = { prompt: "", files: [], quotes: [], plugins: current.plugins, start: 0, end: 0, direction: "none" };
+    this.edit.draft = {
+      prompt: "",
+      files: [],
+      quotes: [],
+      plugins: current.plugins,
+      start: 0,
+      end: 0,
+      direction: "none",
+    };
     return "hidden";
   }
 
@@ -184,7 +217,9 @@ export class FollowUps {
   }
 
   pause(interrupted: boolean): void {
-    if (this.rows.length || this.edit) this.reason = interrupted ? "Queue paused because you interrupted" : "Queue paused";
+    if (this.rows.length || this.edit) {
+      this.reason = interrupted ? "Queue paused because you interrupted" : "Queue paused";
+    }
   }
 
   private send(submission: Submission, start: Start): boolean {

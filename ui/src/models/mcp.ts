@@ -1,3 +1,5 @@
+// Scope: Per-turn #mcp-menu server popover, loading status disclosure, and #mcp-selected chip.
+// Excludes: Per-chat MCP draft ownership (composer/composer-files.ts, chats/chat.ts) and display-label escaping (turns/tool-labels.ts).
 import { menuNavigation } from "../shell/menus";
 import type { McpServer } from "../protocol";
 import { toolLabel } from "../turns/tool-labels";
@@ -28,29 +30,40 @@ export function mcpPicker(
   let selected: string | null = null;
   let pending: string | undefined;
   status.id = "mcp-status";
+
   const showStatus = (message: string, empty = false) => {
     status.textContent = message;
     // Keep the sending disclosure if the draft already has a server.
     explanation.hidden = empty && selected === null;
     menu.setAttribute("aria-describedby", explanation.hidden ? status.id : explanation.id);
   };
+
   const close = () => {
     if (menu.matches(":popover-open")) menu.hidePopover();
   };
+
   const choose = (server: string | null) => {
     if (trigger.disabled) return;
     close();
     select(server);
     prompt.focus();
   };
-  remove.onclick = () => { choose(null); };
+
+  remove.onclick = () => {
+    choose(null);
+  };
 
   const receive = (id: string, servers: McpServer[] | null) => {
     if (id !== pending) return;
     pending = undefined;
     if (!servers?.length) {
       // Disabled servers are omitted from the local listing.
-      showStatus(servers ? "No MCP servers available. Add or enable one in Runvil." : "Unable to load MCP status", true);
+      showStatus(
+        servers
+          ? "No MCP servers available. Add or enable one in Runvil."
+          : "Unable to load MCP status",
+        true,
+      );
       return;
     }
     const items = servers.map(({ name: server, configurationError }) => {
@@ -58,16 +71,21 @@ export function mcpPicker(
       button.type = "button";
       button.role = "menuitemradio";
       button.ariaChecked = String(server === selected);
-      button.ariaLabel = button.textContent = toolLabel(server);
+      const label = toolLabel(server);
+      button.textContent = label;
+      button.ariaLabel = label;
       if (configurationError) {
         button.disabled = true;
         const hint = document.createElement("small");
-        button.ariaDescription = hint.textContent = "Check settings in Runvil";
+        hint.textContent = "Check settings in Runvil";
+        button.ariaDescription = hint.textContent;
         button.append(hint);
         return button;
       }
       button.onclick = () => {
-        if (!button.disabled && menu.matches(":popover-open") && list.contains(button)) choose(server);
+        if (!button.disabled && menu.matches(":popover-open") && list.contains(button)) {
+          choose(server);
+        }
       };
       return button;
     });
@@ -98,11 +116,14 @@ export function mcpPicker(
   return {
     sync(server, available) {
       if (!available || selected !== server) close();
-      trigger.disabled = remove.disabled = !available;
+      trigger.disabled = !available;
+      remove.disabled = !available;
       if (selected === server) return;
       selected = server;
       chip.hidden = server === null;
-      name.title = name.textContent = toolLabel(server ?? "");
+      const label = toolLabel(server ?? "");
+      name.title = label;
+      name.textContent = label;
     },
     receive,
     close,

@@ -1,3 +1,6 @@
+// Scope: Per-chat in-memory sent-prompt history (PromptHistory) for Up/Down stepping and deduplicated search snapshots.
+// Excludes: Ctrl+R #prompt-recall search popover DOM (prompt-recall.ts) and composer ArrowUp/ArrowDown key handling (composer.ts).
+
 // A recalled prompt is editable text. Files and quoted passages belong
 // to the current draft, never a previous turn.
 export class PromptHistory {

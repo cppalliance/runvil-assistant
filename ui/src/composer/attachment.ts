@@ -1,3 +1,5 @@
+// Scope: Composer attachment reading, batch size/type validation, drag-drop/paste capture, and file/paste chip rendering.
+// Excludes: Removal Undo banner (attachment-undo.ts), image slot reordering (image-order.ts), and lightbox preview (image-preview.ts).
 import type { Attachment } from "../protocol";
 import { openFileButton } from "../files/file-snapshot";
 
@@ -255,7 +257,10 @@ export function fileList(
     for (const button of edits) button.disabled = disabled;
   };
   return selection => {
-    if (selection === displayed) { sync(); return; }
+    if (selection === displayed) {
+      sync();
+      return;
+    }
     displayed = selection;
     edits.length = 0;
     host.replaceChildren();
@@ -265,7 +270,9 @@ export function fileList(
     const editable = () => displayed === selection && canEdit();
     const item = (label: string, index?: number) => {
       const file = index === undefined ? undefined : files[index];
-      const discard = (removed?: Picked) => { if (editable()) update(files.filter((_, i) => index !== i), removed); };
+      const discard = (removed?: Picked) => {
+        if (editable()) update(files.filter((_, i) => index !== i), removed);
+      };
       const chip = fileChip(file ?? label, () => {
         if (!editable() || !file || file.payload.kind === "image") return;
         editor.setRangeText(file.payload.text, editor.selectionStart, editor.selectionEnd, "end");

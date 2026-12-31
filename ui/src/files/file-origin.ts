@@ -1,3 +1,5 @@
+// Scope: Validated Show-in-chat snapshot-origin offer capture, ancestor disclosure expansion, and scroll alignment.
+// Excludes: Snapshot button registry (file-snapshot.ts), viewer options menu (file-options.ts), and panel layout coordination (file-viewer.ts).
 import { lookupSnapshot } from "./file-snapshot";
 import type { FileTab } from "./file-tabs";
 
@@ -10,11 +12,18 @@ export function fileOrigin(
   revealChat: () => void,
 ): () => (() => void) | undefined {
   return () => {
-    const tab = currentTab(), current = chat();
+    const tab = currentTab();
+    const current = chat();
     if (tab?.kind !== "snapshot" || !current) return;
     const { owner, file } = tab;
-    const valid = () => currentTab() === tab && chat() === current && tab.owner === owner && tab.file === file
-      && owner.isConnected && current.body.contains(owner) && lookupSnapshot(owner) === file;
+    const valid = () =>
+      currentTab() === tab
+      && chat() === current
+      && tab.owner === owner
+      && tab.file === file
+      && owner.isConnected
+      && current.body.contains(owner)
+      && lookupSnapshot(owner) === file;
     if (!valid()) return;
     return () => {
       if (!valid()) return;

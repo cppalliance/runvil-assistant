@@ -1,10 +1,17 @@
+// Scope: "Cancel edit" button, held-Enter suppression, and unchanged-text Undo exit while editing a queued follow-up.
+// Excludes: Neighbor-anchored edit state on FollowUps (follow-ups.ts) and composer draft swap/save (composer.ts).
 import type { Chat } from "../chats/chat";
 
 // Cancel restores through the composer's existing edit owner. The button never
 // holds message contents or decides whether waiting work should run.
 export function queuedEdit(
-  queue: HTMLButtonElement, prompt: HTMLTextAreaElement,
-  actions: { current: () => Chat | undefined; writable: () => boolean; finish: (chat: Chat) => void },
+  queue: HTMLButtonElement,
+  prompt: HTMLTextAreaElement,
+  actions: {
+    current: () => Chat | undefined;
+    writable: () => boolean;
+    finish: (chat: Chat) => void;
+  },
 ): { sync: () => void; undo: () => boolean } {
   const button = document.createElement("button");
   button.type = "button";

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { loadSource } from "../load-source.mjs";
 
-const { projectTreeMenu } = await loadSource("files/project-tree-menu.ts");
+const { projectTreeMenu } = await loadSource("files/project-tree.ts");
 
 class Element {
   children = []; listeners = new Map(); dataset = {}; style = {}; hidden = false; textContent = "";

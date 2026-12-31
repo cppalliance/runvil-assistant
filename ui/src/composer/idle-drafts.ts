@@ -1,17 +1,40 @@
+// Scope: Durable idle-chat draft capture, submission identity tracking, admission confirmation, and uncertain-submission reference notices.
+// Excludes: Queued follow-up draft persistence (queued-drafts.ts), Ready coordinator ordering (conversation-recovery.ts), and Remember storage writes (chats/draft-storage.ts).
 import { hasMessage, type Chat, type Workspace } from "../chats/chat";
 import { copyButton } from "../shell/clipboard";
 import { fitsPrompt } from "./follow-ups";
-import { MAX_IDLE_DRAFTS, type Drafts, type IdleDraft, type SubmissionRecovery, type SubmissionState, type TurnEvent, type TurnKey } from "../protocol";
+import {
+  MAX_IDLE_DRAFTS,
+  type Drafts,
+  type IdleDraft,
+  type SubmissionRecovery,
+  type SubmissionState,
+  type TurnEvent,
+  type TurnKey,
+} from "../protocol";
 
 // These keyed durable events are emitted only by an admitted thread, after its
 // Input record. Failed also represents pre-admission rejection; provisional
 // text/progress and socket-send success are never admission evidence.
 export function confirmsSubmittedInput(event: TurnEvent): boolean {
   switch (event.kind) {
-    case "permission": case "permissionResolved": case "approvalsForTurn": case "toolStarted": case "started":
-    case "output": case "blocked": case "steered": case "update": case "answer":
-    case "interruptedAnswer": case "stopped": return true;
-    case "failed": case "preview": case "toolProgress": return false;
+    case "permission":
+    case "permissionResolved":
+    case "approvalsForTurn":
+    case "toolStarted":
+    case "started":
+    case "output":
+    case "blocked":
+    case "steered":
+    case "update":
+    case "answer":
+    case "interruptedAnswer":
+    case "stopped":
+      return true;
+    case "failed":
+    case "preview":
+    case "toolProgress":
+      return false;
   }
 }
 
@@ -84,8 +107,13 @@ export function idleDrafts(workspace: Workspace, host: Host): {
   }
 
   function newMessageProblem(chat: Chat) {
-    if (!workspace.online || !host.writable(chat) || host.pending(chat.id)) return "Wait until this chat is connected, idle and editable.";
-    if (chat.text || chat.selection || chat.quotes.length || chat.mcp || chat.instructions || chat.queue.editing || chat.queue.steering) {
+    if (!workspace.online || !host.writable(chat) || host.pending(chat.id)) {
+      return "Wait until this chat is connected, idle and editable.";
+    }
+    if (
+      chat.text || chat.selection || chat.quotes.length || chat.mcp || chat.instructions
+      || chat.queue.editing || chat.queue.steering
+    ) {
       return "Keep or clear the current composer contents before using a saved message.";
     }
     if (saved.has(chat.id)) return "Review or dismiss the saved composer message before using this queued reference.";
@@ -114,7 +142,12 @@ export function idleDrafts(workspace: Workspace, host: Host): {
       }
       if (entry?.draft.text === chat.text) continue;
       if (entry) entry.draft.text = chat.text;
-      else saved.set(chat.id, { draft: { thread: chat.id, submission: submissionId(chat.id), text: chat.text }, state: "local" });
+      else {
+        saved.set(chat.id, {
+          draft: { thread: chat.id, submission: submissionId(chat.id), text: chat.text },
+          state: "local",
+        });
+      }
       dirty = true;
     }
   }
@@ -127,8 +160,10 @@ export function idleDrafts(workspace: Workspace, host: Host): {
       message.setAttribute("role", "status");
       const text = document.createElement("pre");
       text.textContent = entry.draft.text;
-      const use = document.createElement("button"), dismiss = document.createElement("button");
-      use.type = dismiss.type = "button";
+      const use = document.createElement("button");
+      const dismiss = document.createElement("button");
+      use.type = "button";
+      dismiss.type = "button";
       use.textContent = "Use as new message";
       dismiss.textContent = "Dismiss saved reference";
       use.onclick = () => {
@@ -136,7 +171,10 @@ export function idleDrafts(workspace: Workspace, host: Host): {
           || chat.text !== "" || !host.restore(chat, entry.draft.text, true)) return;
         discardSaved(chat.id);
         nextSubmission.delete(chat.id);
-        saved.set(chat.id, { draft: { thread: chat.id, submission: submissionId(chat.id), text: chat.text }, state: "local" });
+        saved.set(chat.id, {
+          draft: { thread: chat.id, submission: submissionId(chat.id), text: chat.text },
+          state: "local",
+        });
         changed();
       };
       dismiss.onclick = () => {
@@ -171,7 +209,9 @@ export function idleDrafts(workspace: Workspace, host: Host): {
         // The next direct Send still must consume this old on-disk identity.
         if (observation.state === "unused") nextSubmission.set(observation.thread, observation.submission);
         if (entry.state === "local" && observation.state === "unused") continue;
-        if (observation.state !== "unused" && nextSubmission.get(observation.thread) === observation.submission) nextSubmission.delete(observation.thread);
+        if (observation.state !== "unused" && nextSubmission.get(observation.thread) === observation.submission) {
+          nextSubmission.delete(observation.thread);
+        }
         entry.state = observation.state;
       }
     },
@@ -195,16 +235,21 @@ export function idleDrafts(workspace: Workspace, host: Host): {
       if (nextSubmission.get(key.thread) === key.id) nextSubmission.delete(key.thread);
       if (entry?.draft.submission === key.id) entry.state = "sending";
     },
-    snapshot() { capture(); return [...saved.values()].map(({ draft }) => ({ ...draft })); },
+    snapshot() {
+      capture();
+      return [...saved.values()].map(({ draft }) => ({ ...draft }));
+    },
     warning() {
       return saved.size > MAX_IDLE_DRAFTS
         ? `Only ${String(MAX_IDLE_DRAFTS)} idle messages can be saved. Clear or send a saved message, then retry saving.` : "";
     },
     sync() {
       for (const [thread, entry] of saved) {
-        const chat = workspace.chats.find(chat => chat.id === thread);
+        const chat = workspace.chats.find(item => item.id === thread);
         if (!chat) continue;
-        if (entry.state === "unused" && host.writable(chat) && entry.seenText !== undefined && entry.seenText !== chat.text) makeLocal(entry);
+        if (entry.state === "unused" && host.writable(chat) && entry.seenText !== undefined && entry.seenText !== chat.text) {
+          makeLocal(entry);
+        }
         entry.seenText = chat.text;
         if (entry.state === "unused" && workspace.online && host.writable(chat) && plain(chat)) {
           // Newer input wins. The unused identity still belongs to this draft.

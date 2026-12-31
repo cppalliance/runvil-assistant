@@ -1,11 +1,65 @@
+// Scope: Safe Markdown AST-to-DOM rendering, GFM tables, and fenced code snippet blocks with word-wrap, copy, and code-reader actions.
+// Excludes: External HTTP/HTTPS link validation and browser opening (shell/web-links.ts), file snapshot storage (files/file-snapshot.ts), and clipboard execution (shell/clipboard.ts).
+
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmTableFromMarkdown } from "mdast-util-gfm-table";
 import { gfmTable } from "micromark-extension-gfm-table";
 import type { RootContent, Table } from "mdast";
-import { snippet } from "./snippet";
+import { openFileButton } from "../files/file-snapshot";
+import { copyButton } from "../shell/clipboard";
 import { webLink } from "../shell/web-links";
 
 type Context = { links: boolean; codeViews: boolean; definitions: Map<string, string> };
+
+function describe(button: HTMLButtonElement, label: string) {
+  button.setAttribute("aria-label", label);
+  button.title = label;
+}
+
+function action(label: string, path: string, button = document.createElement("button")) {
+  button.type = "button";
+  button.classList.add("icon");
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 20 20");
+  svg.setAttribute("aria-hidden", "true");
+  const line = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  line.setAttribute("d", path);
+  svg.append(line);
+  button.replaceChildren(svg);
+  describe(button, label);
+  return button;
+}
+
+function snippet(value: string, language?: string | null, options: { viewInFiles?: boolean } = {}): HTMLElement {
+  const box = document.createElement("div");
+  box.className = "snippet";
+  const toolbar = document.createElement("div");
+  toolbar.className = "snippet-bar";
+  const name = document.createElement("span");
+  name.textContent = language ?? "";
+  const pre = document.createElement("pre");
+  pre.tabIndex = 0;
+  const code = document.createElement("code");
+  code.textContent = value;
+  pre.append(code);
+
+  const wrap = action("Enable word wrap", "M3 5h14M3 10h11a3 3 0 0 1 0 6h-4m2-2-2 2 2 2M3 15h3");
+  wrap.setAttribute("aria-pressed", "false");
+  wrap.onclick = () => {
+    const enabled = pre.classList.toggle("wrapped");
+    wrap.setAttribute("aria-pressed", String(enabled));
+    describe(wrap, enabled ? "Disable word wrap" : "Enable word wrap");
+  };
+
+  toolbar.append(name);
+  if (options.viewInFiles && value) {
+    const file = { name: language ? "Code (" + language + ")" : "Code block", text: value };
+    toolbar.append(action("View code in Files", "M8 3H3v5m9-5h5v5M3 12v5h5m9-5v5h-5", openFileButton(file)));
+  }
+  toolbar.append(wrap, copyButton(value, "Copy code"));
+  box.append(toolbar, pre);
+  return box;
+}
 
 // Only construct known elements. Links opt into explicit native actions;
 // Markdown never supplies resource loads, app navigation or executable markup.
@@ -55,7 +109,9 @@ function children(container: HTMLElement | DocumentFragment, nodes: RootContent[
         break;
       case "list": {
         const list = document.createElement(node.ordered ? "ol" : "ul");
-        if (list instanceof HTMLOListElement && node.start != null) list.start = node.start;
+        if (list instanceof HTMLOListElement && node.start != null) {
+          list.start = node.start;
+        }
         children(list, node.children, context);
         container.append(list);
         break;
@@ -89,11 +145,16 @@ function children(container: HTMLElement | DocumentFragment, nodes: RootContent[
       case "strong":
       case "emphasis": {
         const tag = {
-          paragraph: "p", blockquote: "blockquote", heading: "h2", delete: "del",
-          listItem: "li", strong: "strong", emphasis: "em",
+          paragraph: "p",
+          blockquote: "blockquote",
+          heading: "h2",
+          delete: "del",
+          listItem: "li",
+          strong: "strong",
+          emphasis: "em",
         }[node.type];
-        const element = document.createElement(node.type === "heading"
-          ? "h" + Math.min(6, node.depth + 1).toString() : tag);
+        const name = node.type === "heading" ? "h" + Math.min(6, node.depth + 1).toString() : tag;
+        const element = document.createElement(name);
         children(element, node.children, context);
         container.append(element);
         break;
@@ -107,20 +168,30 @@ function definitions(nodes: RootContent[], result = new Map<string, string>()) {
     if (node.type === "definition") {
       const id = node.identifier.toLowerCase();
       if (!result.has(id)) result.set(id, node.url);
-    } else if ("children" in node) definitions(node.children, result);
+    } else if ("children" in node) {
+      definitions(node.children, result);
+    }
   }
   return result;
 }
 
 // False means the source is displayed literally.
-export function renderMarkdown(element: HTMLElement, source: string, options: { links?: boolean; codeViews?: boolean } = {}): boolean {
+export function renderMarkdown(
+  element: HTMLElement,
+  source: string,
+  options: { links?: boolean; codeViews?: boolean } = {},
+): boolean {
   try {
     const tree = fromMarkdown(source, {
       extensions: [gfmTable()],
       mdastExtensions: [gfmTableFromMarkdown()],
     });
     const content = document.createDocumentFragment();
-    children(content, tree.children, { links: options.links ?? false, codeViews: options.codeViews ?? false, definitions: definitions(tree.children) });
+    children(content, tree.children, {
+      links: options.links ?? false,
+      codeViews: options.codeViews ?? false,
+      definitions: definitions(tree.children),
+    });
     element.replaceChildren(content);
     element.classList.add("formatted");
     return true;

@@ -1,3 +1,5 @@
+// Scope: Validated HTTP/HTTPS external link elements, delegated browser opening via Tauri opener, link context menu, and failure notice.
+// Excludes: Markdown link parsing (transcript/markdown.ts) and clipboard implementation (clipboard.ts).
 import { invoke } from "@tauri-apps/api/core";
 import { menuNavigation, showContextMenu } from "./menus";
 
@@ -6,9 +8,13 @@ export function webDestination(value: string): string | undefined {
   if (value.length > 8192 || /[\p{Cc}\p{Cf}]/u.test(value) || !/^https?:\/\//iu.test(value)) return;
   try {
     const url = new URL(value);
-    if ((url.protocol !== "http:" && url.protocol !== "https:") || !url.hostname || url.username || url.password) return;
+    if ((url.protocol !== "http:" && url.protocol !== "https:") || !url.hostname || url.username || url.password) {
+      return;
+    }
     return url.href;
-  } catch { return; }
+  } catch {
+    return;
+  }
 }
 
 export function webLink(destination: string): HTMLAnchorElement | undefined {
@@ -49,7 +55,9 @@ export function webLinks(root: HTMLElement, copyLink: (url: string) => Promise<v
   }
 
   function destination(button: HTMLAnchorElement | undefined) {
-    return button?.isConnected && root.contains(button) ? webDestination(button.dataset.url ?? "") : undefined;
+    return button?.isConnected && root.contains(button)
+      ? webDestination(button.dataset.url ?? "")
+      : undefined;
   }
   function dismiss() {
     endPointer();
@@ -65,8 +73,9 @@ export function webLinks(root: HTMLElement, copyLink: (url: string) => Promise<v
     const attempt = generation;
     inFlight.add(button);
     button.setAttribute("aria-busy", "true");
-    try { await invoke("plugin:opener|open_url", { url }); }
-    catch {
+    try {
+      await invoke("plugin:opener|open_url", { url });
+    } catch {
       if (generation === attempt && destination(button) === url) {
         failed = button;
         notice.hidden = false;
@@ -83,8 +92,13 @@ export function webLinks(root: HTMLElement, copyLink: (url: string) => Promise<v
     button.onclick = run;
     return button;
   }
-  const retry = action("Retry opening link", () => { if (failed) void open(failed); });
-  const copyFailed = action("Copy link", () => { const url = destination(failed); if (url) void copyLink(url); });
+  const retry = action("Retry opening link", () => {
+    if (failed) void open(failed);
+  });
+  const copyFailed = action("Copy link", () => {
+    const url = destination(failed);
+    if (url) void copyLink(url);
+  });
   notice.append(message, retry, copyFailed, action("Dismiss", dismiss));
   const openItem = action("Open in browser", () => {
     const button = owner;
@@ -100,7 +114,9 @@ export function webLinks(root: HTMLElement, copyLink: (url: string) => Promise<v
   openItem.autofocus = true;
   menu.append(openItem, copyItem);
   menuNavigation(menu, [openItem, copyItem]);
-  menu.onbeforetoggle = event => { if (event.newState === "closed") owner = undefined; };
+  menu.onbeforetoggle = event => {
+    if (event.newState === "closed") owner = undefined;
+  };
   document.body.append(menu, notice);
 
   function target(event: Event) {
@@ -126,25 +142,41 @@ export function webLinks(root: HTMLElement, copyLink: (url: string) => Promise<v
     link.removeAttribute("tabindex");
   });
   document.addEventListener("pointermove", event => {
-    if (pointer?.id === event.pointerId && Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) > 5) pointer.moved = true;
+    if (pointer?.id === event.pointerId && Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) > 5) {
+      pointer.moved = true;
+    }
   });
   document.addEventListener("pointerup", event => {
     if (pointer?.id !== event.pointerId) return;
     pointer.link.tabIndex = 0;
     if (target(event) !== pointer.link) endPointer();
   });
-  document.addEventListener("pointercancel", event => { if (pointer?.id === event.pointerId) endPointer(); });
+  document.addEventListener("pointercancel", event => {
+    if (pointer?.id === event.pointerId) endPointer();
+  });
   window.addEventListener("blur", endPointer);
   root.addEventListener("click", event => {
     const button = target(event);
     const dragged = pointer && pointer.link === button && pointer.moved;
     endPointer();
-    if (!button || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+    if (
+      !button
+      || event.defaultPrevented
+      || event.button !== 0
+      || event.ctrlKey
+      || event.altKey
+      || event.metaKey
+      || event.shiftKey
+    ) {
+      return;
+    }
     event.preventDefault();
     if (dragged) return;
     const selection = window.getSelection();
     if (selection && !selection.isCollapsed) {
-      for (let index = 0; index < selection.rangeCount; index++) if (selection.getRangeAt(index).intersectsNode(button)) return;
+      for (let index = 0; index < selection.rangeCount; index++) {
+        if (selection.getRangeAt(index).intersectsNode(button)) return;
+      }
     }
     button.focus({ preventScroll: true });
     void open(button);
@@ -155,11 +187,21 @@ export function webLinks(root: HTMLElement, copyLink: (url: string) => Promise<v
     if (!button || event.defaultPrevented) return;
     if (event.key === "Enter") {
       event.preventDefault();
-      if (!event.repeat && !event.isComposing && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) void open(button);
+      const plainEnter = !event.repeat
+        && !event.isComposing
+        && !event.ctrlKey
+        && !event.altKey
+        && !event.metaKey
+        && !event.shiftKey;
+      if (plainEnter) void open(button);
       return;
     }
-    if (!event.isComposing && !event.ctrlKey && !event.altKey && !event.metaKey
-      && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) context(event);
+    const menuShortcut = !event.isComposing
+      && !event.ctrlKey
+      && !event.altKey
+      && !event.metaKey
+      && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"));
+    if (menuShortcut) context(event);
   });
   return dismiss;
 }

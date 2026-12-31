@@ -1,3 +1,6 @@
+// Scope: Turn article skeleton DOM construction, sent user-message header chips/controls, and elapsed turn duration formatting.
+// Excludes: Live and restored turn lifecycle (turns/pending-turn.ts), activity log state (turns/activity.ts), and public turn Markdown export (conversation-copy.ts).
+
 import { activity } from "../turns/activity";
 import { openFileButton } from "../files/file-snapshot";
 import type { Instructions } from "../protocol";
@@ -15,8 +18,18 @@ import { capturedChatInstructions } from "../composer/chat-instructions";
 // ongoing replies cannot overwrite the selected chat or move its scroll.
 export function turn(
   input: Outgoing,
-  { model, inProject, instructions, chatInstructions, started }: {
-    model: string; inProject: boolean; instructions: Instructions | null; chatInstructions: string | null; started: number;
+  {
+    model,
+    inProject,
+    instructions,
+    chatInstructions,
+    started,
+  }: {
+    model: string;
+    inProject: boolean;
+    instructions: Instructions | null;
+    chatInstructions: string | null;
+    started: number;
   },
 ): {
   row: HTMLElement;
@@ -36,7 +49,10 @@ export function turn(
   answer.className = "answer";
   row.append(message, progress.element, answer);
   return {
-    row, answer, activity: progress, finish: source.finish,
+    row,
+    answer,
+    activity: progress,
+    finish: source.finish,
     steer(text) {
       source.instruction(text);
       progress.instruction(userMessage({ prompt: text, files: [], quotes: [] }, inProject));
@@ -44,7 +60,11 @@ export function turn(
   };
 }
 
-function userMessage({ prompt, files, quotes }: Pick<Outgoing, "prompt" | "files" | "quotes">, inProject: boolean, instructions?: Instructions | null) {
+function userMessage(
+  { prompt, files, quotes }: Pick<Outgoing, "prompt" | "files" | "quotes">,
+  inProject: boolean,
+  instructions?: Instructions | null,
+) {
   const question = document.createElement("p");
   question.className = "question";
   if (instructions) {

@@ -1,3 +1,5 @@
+// Scope: Native Tauri webview zoom scale state, Ctrl+plus/minus/0 shortcuts, and retry/reset failure notice.
+// Excludes: Window fullscreen (window-fullscreen.ts), title bar chrome (titlebar.ts), and View menu rendering (menus.ts).
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 
@@ -56,19 +58,38 @@ export function windowZoom(notice: HTMLElement): WindowZoom {
   }
 
   const zoom: WindowZoom = {
-    get percent() { return percent; },
-    get canIncrease() { return percent !== null && (running ? target : percent) < 200; },
-    get canDecrease() { return percent !== null && (running ? target : percent) > 50; },
-    onChange(callback) { changed = callback; },
+    get percent() {
+      return percent;
+    },
+    get canIncrease() {
+      return percent !== null && (running ? target : percent) < 200;
+    },
+    get canDecrease() {
+      return percent !== null && (running ? target : percent) > 50;
+    },
+    onChange(callback) {
+      changed = callback;
+    },
     step(direction) {
       if (percent === null) return;
-      const next = Math.min(200, Math.max(50, (running ? target : percent) + direction * 10));
-      if (next !== (running ? target : percent)) request(next);
+      const base = running ? target : percent;
+      const next = Math.min(200, Math.max(50, base + direction * 10));
+      if (next !== base) request(next);
     },
-    reset() { request(100); },
+    reset() {
+      request(100);
+    },
     handleKey(event) {
-      if (event.defaultPrevented || event.isComposing || !event.ctrlKey || event.metaKey
-        || event.altKey || event.getModifierState("AltGraph")) return false;
+      if (
+        event.defaultPrevented
+        || event.isComposing
+        || !event.ctrlKey
+        || event.metaKey
+        || event.altKey
+        || event.getModifierState("AltGraph")
+      ) {
+        return false;
+      }
       const increase = event.key === "+" || event.key === "=" || event.code === "NumpadAdd";
       const decrease = event.key === "-" || event.key === "_" || event.code === "NumpadSubtract";
       const resetKey = !event.shiftKey && (event.code === "Digit0" || event.code === "Numpad0");
@@ -79,7 +100,9 @@ export function windowZoom(notice: HTMLElement): WindowZoom {
       return true;
     },
   };
-  retry.onclick = () => { request(target); };
+  retry.onclick = () => {
+    request(target);
+  };
   reset.onclick = zoom.reset;
   if (isTauri()) zoom.reset();
   return zoom;

@@ -1,3 +1,5 @@
+// Scope: Native save-text IPC invocation and local save-status/retry notice bar.
+// Excludes: Conversation Markdown export assembly (chats/chat-export.ts) and clipboard copying (clipboard.ts).
 import { invoke } from "@tauri-apps/api/core";
 import { z } from "zod";
 
@@ -13,13 +15,16 @@ export async function saveTextCopy(copy: TextCopy): Promise<SaveTextResult> {
   saving = true;
   try {
     const result = nativeResult.safeParse(await invoke<unknown>("save_text_copy", {
-      text: copy.text, suggestedName: copy.suggestedName,
+      text: copy.text,
+      suggestedName: copy.suggestedName,
     }));
     return result.success ? result.data : { kind: "unconfirmed" };
   } catch {
     // The reply can be lost after the file was written. Never replay the write.
     return { kind: "unconfirmed" };
-  } finally { saving = false; }
+  } finally {
+    saving = false;
+  }
 }
 
 // Call clear when the caller's chat or snapshot changes. Already authorized
@@ -65,7 +70,10 @@ export function textSaveNotice(host: HTMLElement): {
     retry.hidden = true;
     const result = await saveTextCopy(captured);
     if (generation !== attempt) return;
-    if (!valid()) { clear(); return; }
+    if (!valid()) {
+      clear();
+      return;
+    }
     const messages = {
       saved: "Copy saved.",
       noSelection: "No file was selected; nothing was saved.",
@@ -80,7 +88,10 @@ export function textSaveNotice(host: HTMLElement): {
       retryCopy = captured;
       retry.onclick = () => {
         if (generation !== attempt || retryCopy !== captured || retry.disabled) return;
-        if (!valid()) { clear(); return; }
+        if (!valid()) {
+          clear();
+          return;
+        }
         void save(captured, valid).catch(() => {
           if (retryCopy !== captured) return;
           message.textContent = messages.unconfirmed;

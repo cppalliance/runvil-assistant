@@ -1,3 +1,5 @@
+// Scope: Shared inline trigger autocomplete popover listbox for the prompt textarea.
+// Excludes: Domain-specific @ file-mention and model-command providers (files/file-mentions.ts, models/recent-models.ts).
 type Match = { button: HTMLButtonElement; replacement?: string; choose?: () => void };
 export type ShowMatches = (matches: Match[], empty: string) => void;
 type Results = { matches: Match[]; empty: string; cancel?: () => void };
@@ -39,11 +41,17 @@ export function composerMenu(
     active.scrollIntoView({ block: "nearest" });
   }
   prompt.addEventListener("input", event => {
-    if (!event.isTrusted || (event instanceof InputEvent && event.isComposing)) { dismiss(); return; }
+    if (!event.isTrusted || (event instanceof InputEvent && event.isComposing)) {
+      dismiss();
+      return;
+    }
     const end = prompt.selectionEnd;
     const draft = prompt.value;
     const command = trigger.exec(draft.slice(0, end));
-    if (!command?.[1] || prompt.selectionStart !== end) { dismiss(); return; }
+    if (!command?.[1] || prompt.selectionStart !== end) {
+      dismiss();
+      return;
+    }
     cancel?.();
     cancel = undefined;
     const start = end - command[1].length;
@@ -52,7 +60,10 @@ export function composerMenu(
       render(result, empty, draft, start, end);
     };
     const results = search(command[2]?.trim() ?? "", show, event);
-    if (!results) { dismiss(); return; }
+    if (!results) {
+      dismiss();
+      return;
+    }
     cancel = results.cancel;
     show(results.matches, results.empty);
   });
@@ -71,7 +82,10 @@ export function composerMenu(
       button.onmousedown = event => { event.preventDefault(); };
       button.onpointermove = () => { if (index !== position) highlight(position); };
       button.onclick = () => {
-        if (caret !== end || prompt.value !== draft) { dismiss(); return; }
+        if (caret !== end || prompt.value !== draft) {
+          dismiss();
+          return;
+        }
         menu.hidePopover();
         prompt.setRangeText(replacement, start, end, "end");
         prompt.dispatchEvent(new Event("input", { bubbles: true }));

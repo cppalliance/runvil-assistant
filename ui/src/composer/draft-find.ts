@@ -1,3 +1,5 @@
+// Scope: Modal #draft-find search dialog, paged literal Unicode matching, and native textarea range scrolling.
+// Excludes: Expanded prompt layout toggle (composer-expand.ts) and transcript/file find bar (transcript/find.ts).
 import { element } from "../shell/element";
 
 type ValueRange = { getClientRects: () => DOMRectList; disconnect: () => void };
@@ -25,8 +27,15 @@ export function draftFind(
     opener.title = "Update Microsoft Edge WebView2 to use Find in draft.";
     opener.setAttribute("aria-description", opener.title);
   }
-  let origin: { owner: object; text: string; start: number; end: number;
-    direction: "forward" | "backward" | "none"; top: number; left: number } | undefined;
+  let origin: {
+    owner: object;
+    text: string;
+    start: number;
+    end: number;
+    direction: "forward" | "backward" | "none";
+    top: number;
+    left: number;
+  } | undefined;
   let matches: { start: number; end: number; line: number }[] = [];
   let page = 0;
   let selected = 0;
@@ -71,8 +80,11 @@ export function draftFind(
     let hit: DOMRect | undefined;
     try {
       const range = createRange(match.start, match.end);
-      try { hit = range.getClientRects()[0]; }
-      finally { range.disconnect(); }
+      try {
+        hit = range.getClientRects()[0];
+      } finally {
+        range.disconnect();
+      }
     } catch {
       // Keep the modal and original selection intact so Cancel or retry is safe.
       hit = undefined;
@@ -140,9 +152,12 @@ export function draftFind(
       // RegExp reports offsets in the original UTF-16 text. Lowercasing the
       // whole draft would shift offsets after characters such as capital İ.
       const pattern = new RegExp(query.value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "giu");
-      let line = 1, scanned = 0;
+      let line = 1;
+      let scanned = 0;
       for (const match of origin.text.matchAll(pattern)) {
-        for (; scanned < match.index; scanned++) if (origin.text[scanned] === "\n") line++;
+        for (; scanned < match.index; scanned++) {
+          if (origin.text[scanned] === "\n") line++;
+        }
         matches.push({ start: match.index, end: match.index + match[0].length, line });
       }
     }
@@ -159,8 +174,15 @@ export function draftFind(
   opener.onclick = () => {
     const owner = current();
     if (!owner || !available() || !createRange || document.querySelector("dialog[open], :popover-open")) return;
-    origin = { owner, text: prompt.value, start: prompt.selectionStart, end: prompt.selectionEnd,
-      direction: prompt.selectionDirection, top: prompt.scrollTop, left: prompt.scrollLeft };
+    origin = {
+      owner,
+      text: prompt.value,
+      start: prompt.selectionStart,
+      end: prompt.selectionEnd,
+      direction: prompt.selectionDirection,
+      top: prompt.scrollTop,
+      left: prompt.scrollLeft,
+    };
     const seed = prompt.value.slice(origin.start, origin.end);
     query.value = seed.trim() && !/[\r\n]/.test(seed) && seed.length <= 512 ? seed : "";
     composing = false;
@@ -173,7 +195,10 @@ export function draftFind(
   previous.onclick = () => { movePage(-100); };
   next.onclick = () => { movePage(100); };
   cancel.onclick = cancelSearch;
-  panel.addEventListener("cancel", event => { event.preventDefault(); cancelSearch(); });
+  panel.addEventListener("cancel", event => {
+    event.preventDefault();
+    cancelSearch();
+  });
   panel.addEventListener("compositionstart", () => { composing = true; });
   panel.addEventListener("compositionend", () => { composing = false; });
   prompt.addEventListener("input", () => { if (origin) valid(); });

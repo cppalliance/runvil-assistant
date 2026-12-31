@@ -1,3 +1,5 @@
+// Scope: Ctrl+R #prompt-recall popover search UI and native-Undo-preserving prompt replacement.
+// Excludes: Underlying PromptHistory ring buffer (prompt-history.ts) and shared search-list filtering (shell/search.ts).
 import type { Chat } from "../chats/chat";
 import { element } from "../shell/element";
 import { searchResults } from "../shell/search";
@@ -5,7 +7,9 @@ import { searchResults } from "../shell/search";
 // Searching never edits the draft. Only accepting an entry replaces its text;
 // files, quotes, model settings and queued work remain with their current owner.
 export function promptRecall(
-  prompt: HTMLTextAreaElement, current: () => Chat | undefined, writable: () => boolean,
+  prompt: HTMLTextAreaElement,
+  current: () => Chat | undefined,
+  writable: () => boolean,
 ): { sync: () => void } {
   const opener = element("recall-prompt", HTMLButtonElement);
   const panel = element("prompt-recall", HTMLElement);
@@ -13,7 +17,13 @@ export function promptRecall(
   const results = element("prompt-recall-results", HTMLElement);
   const empty = element("prompt-recall-empty", HTMLElement);
   const populate = searchResults(query, results, empty);
-  let origin: { chat: Chat; text: string; start: number; end: number; direction: "forward" | "backward" | "none" } | undefined;
+  let origin: {
+    chat: Chat;
+    text: string;
+    start: number;
+    end: number;
+    direction: "forward" | "backward" | "none";
+  } | undefined;
   let composing = false;
   let handoffEnter = false;
   const available = () => writable() && !current()?.queue.editing;
@@ -30,7 +40,8 @@ export function promptRecall(
     close();
     prompt.focus();
     prompt.select();
-    // eslint-disable-next-line @typescript-eslint/no-deprecated -- Preserve WebView2's native draft undo history.
+    // Preserve WebView2's native draft undo history.
+    // eslint-disable-next-line @typescript-eslint/no-deprecated
     if (document.execCommand("insertText", false, text)) return;
     prompt.setRangeText(text, 0, prompt.value.length, "end");
     prompt.dispatchEvent(new Event("input", { bubbles: true }));
@@ -38,7 +49,13 @@ export function promptRecall(
   function open() {
     const chat = current();
     if (!chat || !available() || document.querySelector("dialog[open]")) return;
-    origin = { chat, text: prompt.value, start: prompt.selectionStart, end: prompt.selectionEnd, direction: prompt.selectionDirection };
+    origin = {
+      chat,
+      text: prompt.value,
+      start: prompt.selectionStart,
+      end: prompt.selectionEnd,
+      direction: prompt.selectionDirection,
+    };
     composing = false;
     handoffEnter = false;
     const history = chat.history.recent();
@@ -73,7 +90,10 @@ export function promptRecall(
   }, true);
   panel.addEventListener("keydown", event => {
     if (event.key !== "Escape") return;
-    if (event.isComposing || composing) { event.preventDefault(); return; }
+    if (event.isComposing || composing) {
+      event.preventDefault();
+      return;
+    }
     if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
     event.preventDefault();
     event.stopPropagation();

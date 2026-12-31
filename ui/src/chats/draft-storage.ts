@@ -1,3 +1,5 @@
+// Scope: Unsent draft and workspace preference persistence, byte-budget checks, Ready restoration, and storage warning status.
+// Excludes: Per-chat settings (chat-settings.ts), idle drafts (composer/idle-drafts.ts), and queued drafts (composer/queued-drafts.ts).
 import { hasMessage, type Chat, type Workspace } from "./chat";
 import { element } from "../shell/element";
 import { rememberChat, selectedChat, selectedProject } from "../turns/turn-recovery";
@@ -7,13 +9,45 @@ import type { QueuedDrafts } from "../composer/queued-drafts";
 
 // Persist only unsent text and preferences. An attachment, approval, MCP
 // selection or rendered transcript must never become a draft on disk.
-export function draftSnapshot({ active, chats }: Workspace, appearance: Appearance, chatSettings: ChatSettings[], idleDrafts: IdleDraft[], queuedDrafts: SavedQueue[]): Drafts {
+export function draftSnapshot(
+  { active, chats }: Workspace,
+  appearance: Appearance,
+  chatSettings: ChatSettings[],
+  idleDrafts: IdleDraft[],
+  queuedDrafts: SavedQueue[],
+): Drafts {
   const open = chats.filter(chat => !chat.hasTurns && (hasMessage(chat.text) || !!chat.chatInstructions));
   const selected = active ? open.indexOf(active) : -1;
   return {
-    appearance, chatSettings, idleDrafts, queuedDrafts,
-    items: open.map(({ id, text, model, title, effort, maxTokens, maxToolCalls, chatInstructions, project, pinned, plugins }) =>
-      ({ id, text, model, title, effort, maxTokens, maxToolCalls, chatInstructions: chatInstructions ?? null, project, pinned, plugins })),
+    appearance,
+    chatSettings,
+    idleDrafts,
+    queuedDrafts,
+    items: open.map(({
+      id,
+      text,
+      model,
+      title,
+      effort,
+      maxTokens,
+      maxToolCalls,
+      chatInstructions,
+      project,
+      pinned,
+      plugins,
+    }) => ({
+      id,
+      text,
+      model,
+      title,
+      effort,
+      maxTokens,
+      maxToolCalls,
+      chatInstructions: chatInstructions ?? null,
+      project,
+      pinned,
+      plugins,
+    })),
     selected: selected === -1 ? null : selected,
   };
 }
@@ -21,7 +55,8 @@ export function draftSnapshot({ active, chats }: Workspace, appearance: Appearan
 export function draftStorage(
   workspace: Workspace,
   list: Pick<ReturnType<typeof chatList>, "appearance" | "chatSettings" | "restore" | "hasProject">,
-  transmit: (command: Command) => boolean, select: (chat?: Chat, project?: string | null) => void,
+  transmit: (command: Command) => boolean,
+  select: (chat?: Chat, project?: string | null) => void,
   idle: { snapshot: () => IdleDraft[]; warning: () => string },
   queued: Pick<QueuedDrafts, "snapshot">,
 ): {
@@ -46,7 +81,10 @@ export function draftStorage(
     if (!writable) message = "Drafts unavailable. This window will keep changes in memory.";
     else if (capacity) message = capacity;
     else if (oversized) message = "Drafts are too large to save. Shorten or clear a draft.";
-    else if (unsaved) message = "Couldn’t save drafts or chat settings. Archive changes may not survive closing. Your next edit will retry. Copy any changes before closing.";
+    else if (unsaved) {
+      message = "Couldn’t save drafts or chat settings. Archive changes may not survive closing. "
+        + "Your next edit will retry. Copy any changes before closing.";
+    }
     if (warning.textContent === message) return;
     warning.hidden = !message;
     warning.textContent = message;
@@ -58,7 +96,10 @@ export function draftStorage(
     if (!workspace.online) return "Reconnect to save settings. Your choices still apply in this window.";
     if (capacity) return capacity;
     if (oversized) return "Drafts are too large to save settings. Shorten or clear a draft, then retry.";
-    if (unsaved) return "Couldn’t save drafts or chat settings. Your choices apply in this window but are not saved. Archive changes may not survive closing. Retry saving before closing.";
+    if (unsaved) {
+      return "Couldn’t save drafts or chat settings. Your choices apply in this window but are not saved. "
+        + "Archive changes may not survive closing. Retry saving before closing.";
+    }
     return "";
   }
 
@@ -67,7 +108,10 @@ export function draftStorage(
     const queue = queued.snapshot();
     const idleDrafts = idle.snapshot();
     capacity = queue.kind === "unsaved" ? queue.message : idle.warning();
-    if (queue.kind === "unsaved") { draftWarning(); return; }
+    if (queue.kind === "unsaved") {
+      draftWarning();
+      return;
+    }
     const snapshot = draftSnapshot(workspace, list.appearance(), list.chatSettings(), idleDrafts, queue.queues);
     oversized = new TextEncoder().encode(JSON.stringify(snapshot)).length > 760 * 1024;
     draftWarning();

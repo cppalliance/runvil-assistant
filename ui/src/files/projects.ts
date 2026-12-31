@@ -1,3 +1,5 @@
+// Scope: Sidebar .project folder DOM groups, collapsible paginated chat lists, and comment-placeholder pin/unpin movement.
+// Excludes: Project create/rename/remove protocol coordination (project-controls.ts), hover summary card (project-preview.ts), and folder menu construction (chats/sidebar.ts).
 import type { Project } from "../protocol";
 import { projectMenu } from "../chats/sidebar";
 import type { ReadBatch } from "../chats/read-state";
@@ -48,7 +50,9 @@ function folderPages(list: HTMLUListElement, more: HTMLButtonElement, toggle: HT
     refresh();
   }
 
-  toggle.onclick = () => { show(!!list.hidden); };
+  toggle.onclick = () => {
+    show(!!list.hidden);
+  };
   more.onclick = () => {
     limit = list.childElementCount > limit ? limit + pageSize : firstPage;
     refresh();
@@ -110,7 +114,9 @@ export function projectGroups(
     const options = node.querySelector<HTMLButtonElement>(".folder-options");
     const list = node.querySelector("ul");
     const more = node.querySelector<HTMLButtonElement>(".show-more");
-    if (!root || !toggle || !label || !create || !list || !options || !more) throw new Error("Missing project controls");
+    if (!root || !toggle || !label || !create || !list || !options || !more) {
+      throw new Error("Missing project controls");
+    }
     options.title = "Project options";
     options.setAttribute("aria-label", options.title);
     const pinAction: ProjectPin = {
@@ -120,7 +126,9 @@ export function projectGroups(
         if (place) {
           place.replaceWith(root);
           pins.delete(id);
-        } else pin(id);
+        } else {
+          pin(id);
+        }
         actions.onPin(pins.has(id));
         if (options.checkVisibility()) options.focus();
       },
@@ -128,7 +136,9 @@ export function projectGroups(
     const menu = projectMenu(options, {
       pin: pinAction,
       unread: () => actions.unread(id),
-      remove: () => { actions.requestRemoval(id, label.textContent); },
+      remove: () => {
+        actions.requestRemoval(id, label.textContent);
+      },
     });
     options.after(menu);
     toggle.oncontextmenu = event => {
@@ -139,7 +149,9 @@ export function projectGroups(
     actions.preview(toggle, id, pinAction);
     list.id = "chats-" + id;
     toggle.setAttribute("aria-controls", list.id);
-    create.onclick = () => { actions.start(id); };
+    create.onclick = () => {
+      actions.start(id);
+    };
     const pages = folderPages(list, more, toggle);
     const rename = (next: string) => {
       label.textContent = next;
@@ -149,14 +161,24 @@ export function projectGroups(
       pages.refresh();
     };
     rename(name);
-    folders.set(id, { root, get name() { return label.textContent; }, rename, list, ...pages });
+    folders.set(id, {
+      root,
+      get name() {
+        return label.textContent;
+      },
+      rename,
+      list,
+      ...pages,
+    });
     host.append(node);
   }
 
   function remove(id: string, recents: HTMLUListElement) {
     const group = folders.get(id);
     if (!group) return;
-    for (const row of group.list.children) row.removeAttribute("hidden");
+    for (const row of group.list.children) {
+      row.removeAttribute("hidden");
+    }
     recents.prepend(...Array.from(group.list.children));
     pins.get(id)?.remove();
     pins.delete(id);
@@ -165,9 +187,16 @@ export function projectGroups(
   }
 
   return {
-    add, remove, ids: () => folders.keys(), find: id => id === null ? undefined : folders.get(id),
+    add,
+    remove,
+    ids: () => folders.keys(),
+    find: id => (id === null ? undefined : folders.get(id)),
     isPinned: id => id !== null && pins.has(id),
     pinnedIds: () => [...pins.keys()],
-    restorePins: ids => { ids.forEach(pin); },
+    restorePins: ids => {
+      for (const id of ids) {
+        pin(id);
+      }
+    },
   };
 }

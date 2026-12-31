@@ -6,7 +6,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "check": "tsc --noEmit && eslint src && stylelint \"src/**/*.css\" && node unit/check-size.mjs",
+    "check": "tsc --noEmit && eslint src && stylelint src/app.css && node unit/check-scope.mjs",
     "test:unit": "node --test \"unit/**/*.test.mjs\"",
     "pretest": "cargo build --locked --quiet --bins --examples",
     "test": "node test/run.mjs",

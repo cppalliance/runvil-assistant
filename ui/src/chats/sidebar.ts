@@ -1,8 +1,12 @@
+// Scope: Sidebar DOM rows, section fold/options popovers, context menus, rename dialog, activity badges, and Alt+1..9 shortcuts.
+// Excludes: Sidebar list coordination (chat-list.ts), project folders (files/projects.ts), and read state (read-state.ts).
 import type { ProjectPin } from "../files/projects";
 import type { Chat } from "./chat";
 import type { ReadBatch } from "./read-state";
+
 const approvalDescriptions = new WeakMap<HTMLButtonElement, string>();
 const readDescriptions = new WeakMap<HTMLButtonElement, string>();
+
 function describe(button: HTMLButtonElement) {
   const text = [approvalDescriptions.get(button), readDescriptions.get(button)].filter(Boolean).join(" · ");
   if (text) button.setAttribute("aria-description", text);
@@ -66,7 +70,10 @@ export function sectionActivity(): (chats: { button: HTMLButtonElement; approval
       headings.set(heading, state);
     }
     for (const [heading, indicator] of indicators) {
-      if (!headings.has(heading)) { indicator.remove(); indicators.delete(heading); }
+      if (!headings.has(heading)) {
+        indicator.remove();
+        indicators.delete(heading);
+      }
     }
     for (const [heading, state] of headings) {
       let indicator = indicators.get(heading);
@@ -139,7 +146,12 @@ export function chatMenu(options: HTMLButtonElement, actions: ChatActions): HTML
       },
       shortcut: "U", disabled: actions.unreadReason, select: () => { unreadAction?.run(); },
     },
-    { label: () => actions.archived() ? "Restore and open" : "Archive", shortcut: "A", disabled: actions.archiveReason, select: actions.toggleArchive },
+    {
+      label: () => actions.archived() ? "Restore and open" : "Archive",
+      shortcut: "A",
+      disabled: actions.archiveReason,
+      select: actions.toggleArchive,
+    },
     { label: "Delete", shortcut: "Control+Shift+Delete", select: actions.remove, destructive: true },
   ]);
 }
@@ -172,7 +184,13 @@ export function projectMenu(options: HTMLButtonElement, { pin, unread, remove }:
   return menu;
 }
 
-type Action = { label: string | (() => string | null); shortcut?: string; select: () => void; destructive?: boolean; disabled?: () => string | null };
+type Action = {
+  label: string | (() => string | null);
+  shortcut?: string;
+  select: () => void;
+  destructive?: boolean;
+  disabled?: () => string | null;
+};
 
 function menuFor(options: HTMLButtonElement, label: string, actions: Action[]): HTMLElement {
   options.setAttribute("aria-haspopup", "menu");
@@ -191,7 +209,11 @@ function menuFor(options: HTMLButtonElement, label: string, actions: Action[]): 
     if (typeof label === "string") action.textContent = label;
     action.onclick = () => {
       const reason = disabled?.();
-      if (reason) { action.ariaDisabled = "true"; action.ariaDescription = action.title = reason; return; }
+      if (reason) {
+        action.ariaDisabled = "true";
+        action.ariaDescription = action.title = reason;
+        return;
+      }
       menu.hidePopover();
       select();
     };
@@ -237,4 +259,128 @@ function menuFor(options: HTMLButtonElement, label: string, actions: Action[]): 
     menu.style.top = Math.min(anchor.bottom, innerHeight - menu.offsetHeight - 8).toString() + "px";
   };
   return menu;
+}
+
+export function collapsible(heading: HTMLButtonElement, list: HTMLElement, onChange: () => void): () => void {
+  heading.onclick = () => {
+    list.hidden = !list.hidden;
+    heading.setAttribute("aria-expanded", String(!list.hidden));
+    onChange();
+  };
+  return () => {
+    if (list.hidden) heading.click();
+  };
+}
+
+// The two popovers form a single keyboard-navigable menu.
+export function sidebarOptions(
+  trigger: HTMLButtonElement,
+  menu: HTMLElement,
+  sections: HTMLElement,
+  onChange: () => void,
+): void {
+  const show = menu.querySelector<HTMLButtonElement>('[role="menuitem"]');
+  if (!show) throw new Error("Missing Show sections");
+  const items = Array.from(sections.querySelectorAll("button"));
+  show.autofocus = true;
+  if (items[0]) items[0].autofocus = true;
+  show.onpointerenter = event => {
+    if (event.pointerType === "mouse") sections.showPopover();
+  };
+  show.onkeydown = event => {
+    if (event.key !== "ArrowRight") return;
+    event.preventDefault();
+    sections.showPopover();
+  };
+  sections.onkeydown = event => {
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      sections.hidePopover();
+      show.focus();
+    }
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    event.preventDefault();
+    const index = items.findIndex(item => item === document.activeElement);
+    const delta = event.key === "ArrowDown" ? 1 : -1;
+    items[(index + delta + items.length) % items.length]?.focus();
+  };
+  const bindings = items.map(item => {
+    const target = document.getElementById(item.getAttribute("aria-controls") ?? "");
+    if (!target) throw new Error("Missing sidebar section");
+    item.onclick = () => {
+      target.hidden = !target.hidden;
+      onChange();
+      menu.hidePopover();
+      trigger.focus();
+    };
+    return { item, target };
+  });
+  sections.onbeforetoggle = () => {
+    for (const { item, target } of bindings) {
+      item.setAttribute("aria-checked", String(!target.hidden));
+    }
+  };
+}
+
+// Use the same rows for the Alt hints and navigation, even when the
+// sidebar itself is closed. Folded groups and paginated rows don't count.
+function numberTargets(sidebar: HTMLElement): HTMLButtonElement[] {
+  const buttons: HTMLButtonElement[] = [];
+  for (const button of sidebar.querySelectorAll<HTMLButtonElement>(".chat")) {
+    const hidden = button.closest("[hidden]");
+    if (hidden && hidden !== sidebar) continue;
+    buttons.push(button);
+    if (buttons.length === 9) break;
+  }
+  return buttons;
+}
+
+export function chatNumbers(sidebar: HTMLElement): void {
+  let delay: number | undefined;
+  const hints: HTMLElement[] = [];
+  const blocked = () => document.querySelector("dialog[open], :popover-open");
+  function hide() {
+    clearTimeout(delay);
+    for (const hint of hints) hint.remove();
+    hints.length = 0;
+  }
+  function show() {
+    if (sidebar.hidden || blocked()) return;
+    numberTargets(sidebar).forEach((button, index) => {
+      const hint = document.createElement("kbd");
+      hint.setAttribute("aria-hidden", "true");
+      hint.textContent = "Alt+" + String(index + 1);
+      button.after(hint);
+      hints.push(hint);
+    });
+  }
+
+  document.addEventListener("keydown", event => {
+    if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing
+      || event.defaultPrevented || event.getModifierState("AltGraph") || blocked()) {
+      hide();
+      return;
+    }
+    if (event.key === "Alt") {
+      if (!event.repeat) {
+        hide();
+        delay = window.setTimeout(show, 500);
+      }
+      return;
+    }
+    // Leave Alt+numpad character entry to Windows.
+    if (!/^Digit[1-9]$/.test(event.code)) {
+      hide();
+      return;
+    }
+    const button = numberTargets(sidebar)[Number(event.code.slice(-1)) - 1];
+    if (!button) return;
+    event.preventDefault();
+    if (!event.repeat) button.click();
+  });
+  document.addEventListener("keyup", event => {
+    if (!event.altKey || event.key === "Alt") hide();
+  }, true);
+  document.addEventListener("pointerdown", hide, true);
+  window.addEventListener("blur", hide);
 }
