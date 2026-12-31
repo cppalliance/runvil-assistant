@@ -446,12 +446,12 @@ A rejected credential, a temporary rate limit and an exhausted quota
 each show different guidance. The app keeps provider error bodies out
 of the chat.
 
-If a response fails after public text arrives, the received fragment remains
-available to copy and reopen after reconnect or restart. It is labeled
+If a response fails or you press Stop after public text arrives, the received
+fragment remains available to copy and reopen after reconnect or restart. It is labeled
 **Incomplete response. Saved for reference.** The app keeps up to the first
 1 MiB of its received preview and labels fragments truncated by this limit.
 This display record does not replace the saved history used for later model
-requests.
+requests. A stopped turn still shows **Stopped** and never resumes itself.
 
 Retrying starts a new turn with fresh approvals and may use the provider
 again. Stopping cannot undo provider usage. On a failure or cancellation
@@ -512,8 +512,10 @@ The model keeps the same chat history for follow-ups. If you start typing
 while the turn is running, the app also keeps up to 64 KiB of unsent text
 in memory for that turn. Reload restores the last text received by the app
 without sending it to the model. **Stop** keeps the draft in the composer.
+After a turn ends, its unsent follow-up draft and queue remain in the window
+but are not restored by a later reload or restart.
 
-The same reload restores up to eight queued text messages in order, paused
+While a turn is still active, reload restores up to eight queued text messages in order, paused
 and separate from your draft. An unfinished edit restores the last saved
 version of that row. A steering request stays locked until the turn uses it
 or ends. After the turn ends, check the answer and choose **Resume**.

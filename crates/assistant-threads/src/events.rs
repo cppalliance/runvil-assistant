@@ -6,7 +6,8 @@ use tokio::sync::{mpsc, oneshot};
 
 // Inference has stopped. A result may have been queued just before Stop
 // won the select. Keep those records in order, without waiting for a
-// sender, presenting another approval or replaying stale preview text.
+// sender or presenting another approval. Only a successful answer supersedes
+// the final public preview; cancellation keeps its own terminal outcome.
 pub(super) fn finish(
     id: String,
     result: Option<Result<Answer, &'static str>>,
@@ -14,9 +15,7 @@ pub(super) fn finish(
     elapsed_ms: u32,
 ) -> Vec<Event> {
     let mut events = Vec::new();
-    // On failure these final public deltas still belong to the interrupted
-    // response. Success supersedes them; explicit Stop retains its old meaning.
-    let retain_preview = matches!(result, Some(Err(_)));
+    let retain_preview = !matches!(result, Some(Ok(_)));
     while let Ok(update) = rx.try_recv() {
         if (retain_preview || !matches!(update, Activity::Preview(_)))
             && let (Some(event), _) = progress(&id, update)
@@ -123,6 +122,25 @@ mod tests {
     }
 
     #[test]
+    fn successful_answer_supersedes_buffered_preview_without_becoming_stopped() {
+        let (tx, rx) = mpsc::channel(1);
+        tx.try_send(Activity::Preview("unfinished".into())).unwrap();
+        let events = finish(
+            "turn".into(),
+            Some(Ok(Answer {
+                text: "authoritative".into(),
+                partial: false,
+                tokens: None,
+                window: None,
+            })),
+            rx,
+            10,
+        );
+        assert!(matches!(events.as_slice(), [Event::Answer(reply)]
+            if reply.text == "authoritative" && !reply.partial));
+    }
+
+    #[test]
     fn consumed_input_precedes_the_terminal_record_even_when_buffered() {
         for result in [
             None,
@@ -179,9 +197,10 @@ mod tests {
         assert!(matches!(events.as_slice(), [
             Event::Started { step: 1, .. },
             Event::Output { step: 1, outcome: Outcome::Completed, duration_ms: Some(318), text, .. },
+            Event::Preview { text: preview, .. },
             Event::Update { text: update, tokens: Some(91), window: Some(32_000), .. },
             Event::Stopped { id },
-        ] if text == "done" && update == "Second step" && id == "turn"));
+        ] if text == "done" && preview == "partial" && update == "Second step" && id == "turn"));
         assert_eq!(
             pending.try_recv(),
             Err(oneshot::error::TryRecvError::Closed)

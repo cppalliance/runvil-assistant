@@ -56,10 +56,12 @@ export function chatHistory(
           case "steered": chat.history.record(event.text); view.steer(event.text); break;
           case "answer": showReply(pending, event, chat); break;
           case "failed":
-            view.activity.end(event.message);
-            if (!finishInterruptedAnswer(view, event.message)) view.finish(event.message);
+          case "stopped": {
+            const label = event.kind === "failed" ? event.message : "Stopped";
+            view.activity.end(label);
+            if (!finishInterruptedAnswer(view, label)) view.finish(label);
             break;
-          case "stopped": view.activity.end("Stopped"); view.finish("Stopped"); break;
+          }
         }
       }
       Object.assign(chat, choice);

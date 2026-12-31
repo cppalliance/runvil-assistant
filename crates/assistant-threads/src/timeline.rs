@@ -374,6 +374,48 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn stop_retains_only_the_latest_received_text_without_a_model_checkpoint() {
+        for latest in ["", " \n\t", "latest public prefix"] {
+            let mut f = Fixture::new().await;
+            f.publish(preview("superseded preview")).await;
+            f.publish(update("committed intermediate")).await;
+            f.publish(preview(latest)).await;
+            f.publish(TurnEvent::Stopped { id: "turn".into() }).await;
+            let saved = f.journal.turns().await.unwrap().remove(0);
+            let events = f.journal.events(&saved).await.unwrap().events;
+            assert!(matches!(events.first(), Some(TurnEvent::Update { .. })));
+            assert!(matches!(events.last(), Some(TurnEvent::Stopped { id }) if id == "turn"));
+            if latest.trim().is_empty() {
+                assert_eq!(events.len(), 2);
+            } else {
+                assert_eq!(events.len(), 3);
+                assert!(
+                    matches!(&events[1], TurnEvent::InterruptedAnswer { text, truncated: false, .. } if text == latest)
+                );
+                let mut resumed = f.cursor(1).unwrap();
+                assert!(matches!(
+                    &*resumed.next("turn").await.unwrap(),
+                    TurnEvent::InterruptedAnswer { .. }
+                ));
+                assert!(matches!(
+                    &*resumed.next("turn").await.unwrap(),
+                    TurnEvent::Stopped { .. }
+                ));
+                assert!(resumed.next("turn").await.is_none());
+            }
+            let next = f
+                .journal
+                .admit(&TurnInput {
+                    id: "next".into(),
+                    ..TurnInput::default()
+                })
+                .await
+                .unwrap();
+            assert_eq!(next.prior_checkpoint(), None);
+        }
+    }
+
+    #[tokio::test]
     async fn interrupted_display_does_not_replace_an_already_committed_checkpoint() {
         let mut f = Fixture::new().await;
         let mut chat = assistant_chat::Conversation::default();
@@ -563,9 +605,13 @@ mod tests {
         f.publish(TurnEvent::Stopped { id: "t".into() }).await;
         assert!(matches!(
             &*resumed.next("t").await.unwrap(),
+            TurnEvent::InterruptedAnswer { text, truncated: false, .. } if text == "β next"
+        ));
+        assert!(matches!(
+            &*resumed.next("t").await.unwrap(),
             TurnEvent::Stopped { .. }
         ));
-        assert!(f.cursor(2).is_none());
+        assert!(f.cursor(3).is_none());
         assert!(f.feed.borrow().tool_progress.is_none());
     }
     #[test]

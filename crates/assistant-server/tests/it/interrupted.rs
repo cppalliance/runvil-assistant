@@ -6,6 +6,15 @@ use super::*;
 
 #[tokio::test]
 async fn interrupted_text_is_replayed_without_model_or_tool_work() {
+    replay(false).await;
+}
+
+#[tokio::test]
+async fn stopped_text_is_replayed_without_model_or_tool_work() {
+    replay(true).await;
+}
+
+async fn replay(stopped: bool) {
     time::timeout(Duration::from_secs(12), async {
         let profile = tempfile::tempdir().unwrap();
         let thread = uuid::Uuid::new_v4().to_string();
@@ -27,16 +36,22 @@ async fn interrupted_text_is_replayed_without_model_or_tool_work() {
             text: "Public unfinished α".into(),
             truncated: true,
         };
-        let failed = TurnEvent::Failed {
-            id: input.id.clone(),
-            message: "Provider failed.".into(),
+        let terminal = if stopped {
+            TurnEvent::Stopped {
+                id: input.id.clone(),
+            }
+        } else {
+            TurnEvent::Failed {
+                id: input.id.clone(),
+                message: "Provider failed.".into(),
+            }
         };
-        for event in [&interrupted, &failed] {
+        for event in [&interrupted, &terminal] {
             recording.event(event).await.unwrap();
         }
         drop(recording);
         journal.close().await.unwrap();
-        let expected = json!([interrupted, failed]);
+        let expected = json!([interrupted, terminal]);
         for _ in 0..2 {
             let server = Server::open(profile.path()).await.unwrap();
             let origin = server.origin();

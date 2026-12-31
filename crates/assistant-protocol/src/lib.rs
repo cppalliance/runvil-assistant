@@ -847,8 +847,8 @@ pub enum TurnEvent {
         /// Visible text.
         text: String,
     },
-    /// Preserve the latest public preview when a turn fails. This is display
-    /// history only, never an authoritative response or model continuation.
+    /// Preserve the latest public preview when a turn fails or is stopped.
+    /// This is display history only, never an authoritative response or model continuation.
     InterruptedAnswer {
         /// Originating turn.
         id: String,
