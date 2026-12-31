@@ -67,7 +67,7 @@ export function showReply(pending: Pending, event: Reply, active: Chat | undefin
   chat.usage = reportedUsage(pending.model, event);
   renderMarkdown(view.answer, event.text, { links: true, codeViews: !event.partial });
   view.finish(event.text);
-  view.row.append(answerActions(event.text, turnMarkdown(view.row), { viewInFiles: !event.partial }));
+  view.row.append(answerActions(event.text, turnMarkdown(view.row), { completed: !event.partial }));
   view.activity.end(
     "Worked for " + duration(event.elapsedMs) + (event.partial ? " · Incomplete" : ""),
     event.partial ? "This reply ended early. It’s included in follow-ups, so you can ask the model to continue." : undefined,

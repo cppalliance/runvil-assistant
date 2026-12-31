@@ -280,7 +280,7 @@ desktopShortcuts(workspace, list.shortcuts, {
   select, find: { ...find, open(file) { if (!file) editor.collapseEditor(); find.open(file); } }, viewer: files.viewer,
   activity, settings: preferences.open, zoom, fullscreen,
   moveMessage(next) { editor.collapseEditor(); return messages.move(next); },
-  copyLastCode: clipboard.lastCode,
+  copyLastCode: clipboard.lastCode, copyLastAnswer: clipboard.lastAnswer,
   models: { recent: models.openRecent, choose: models.open },
   editor: { attachPaste: files.attachPaste, undoQueuedEdit: editor.undoQueuedEdit },
   turn() {

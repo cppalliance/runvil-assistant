@@ -10,6 +10,7 @@ import { keyboardHelp } from "./keyboard-help";
 import { nextUnreadCommand } from "./unread-navigation";
 import type { WindowFullscreen } from "./window-fullscreen";
 import type { WindowZoom } from "./window-zoom";
+import type { chatClipboard } from "./clipboard";
 
 type Actions = {
   select: (chat?: Chat) => void;
@@ -18,6 +19,7 @@ type Actions = {
   viewer: Pick<ReturnType<typeof fileViewer>, "searchTarget" | "reopen" | "toggle" | "fullView" | "search">;
   moveMessage: (next: boolean) => boolean;
   copyLastCode: () => Promise<void>;
+  copyLastAnswer: ReturnType<typeof chatClipboard>["lastAnswer"];
   models: { recent: () => void; choose: () => void };
   editor: { attachPaste: (text: string) => boolean; undoQueuedEdit: () => boolean };
   activity: { toggle: () => void; isOpen: () => boolean };
@@ -72,11 +74,13 @@ export function desktopShortcuts(
   const commands = commandPalette(element("command-palette", HTMLDialogElement), () => {
     const back = searchNavigation.returnAction();
     const unread = nextUnreadCommand(workspace, sidebar.archives.archived, select);
+    const answer = actions.copyLastAnswer();
     return [
     { id: "new", title: "New chat", keys: "Ctrl+N", run: create },
     { id: "search", title: "Search chats", keys: "Ctrl+K", run: search },
     { id: "search-return", title: "Return to search origin" + (back ? ": " + back.title : ""), run: back?.run },
     { id: "find", title: "Find in current view", keys: "Ctrl+F", run: openFind },
+    ...(answer ? [{ id: "copy-last-answer:" + answer.id, title: "Copy last completed answer", run: () => { void answer.run(); } }] : []),
     { id: "files", title: "Toggle Files", keys: "Ctrl+Alt+B", run: () => { viewer.toggle(); } },
     { id: "file-search", title: "Search project files", keys: "Ctrl+P", run: viewer.search },
     { id: "files-full", title: "Toggle Files full view", keys: "Ctrl+Shift+F", run: viewer.fullView },

@@ -773,6 +773,15 @@ shortcut preserves your draft selection. It leaves the clipboard alone
 when the chat has no code blocks.
 Use **Enable word wrap** to read long lines. Links and images appear as text.
 
+Open Command palette (Ctrl+Shift+P) and choose Copy last completed answer
+to copy the exact Markdown of the latest completed answer loaded in the
+current chat. Partial responses and progress are skipped; the action is
+absent when no completed answer is loaded. Your draft stays intact and
+nothing is sent. If Copy failed appears, reopen the palette and choose
+the action again to retry. If a newer answer finishes while the palette
+is open, choosing the old command refreshes the choices without copying.
+Search for Copy last completed answer again and select it.
+
 Choose **View code in Files** on a completed answer's code block to read its
 exact code snapshot with Find, word wrap, Copy and full view. Closing and
 reopening the tab keeps the same snapshot. Its language label is not a file

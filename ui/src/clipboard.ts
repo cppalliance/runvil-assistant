@@ -5,6 +5,8 @@ const squares = "M5.34 5.29V3.96a2 2 0 0 1 2-2H12a2 2 0 0 1 2 2v4.66a2 2 0 0 1-2
 const check = "M4 8.66 7 11.59 12 4.33";
 
 type ClipboardWrite = string | (() => Promise<void>);
+const completedAnswers = new WeakMap<Element, { id: string; source: string }>();
+let nextAnswer = 0;
 
 async function write(value: ClipboardWrite): Promise<boolean> {
   try {
@@ -40,14 +42,32 @@ export function copyNotice(notice: HTMLElement): {
 
 export function chatClipboard(transcript: HTMLElement, notice: HTMLElement): {
   lastCode: () => Promise<void>;
+  lastAnswer: () => { id: string; run: () => Promise<void> } | undefined;
   markdown: (text: string) => Promise<void>;
   path: (path: string) => Promise<void>;
   url: (url: string) => Promise<void>;
   clear: () => void;
 } {
   const { clear, copy } = copyNotice(notice);
+  function latestAnswer() {
+    const controls = [...transcript.querySelectorAll(".answer-actions")].reverse()
+      .find(node => node.isConnected && completedAnswers.has(node));
+    return controls ? completedAnswers.get(controls) : undefined;
+  }
   return {
     clear,
+    lastAnswer() {
+      const answer = latestAnswer();
+      if (!answer) return;
+      return {
+        id: answer.id,
+        async run() {
+          // A completion or chat switch must not retarget a visible choice.
+          if (latestAnswer() !== answer) return;
+          await copy(answer.source, "Copied answer to clipboard", "Copy failed");
+        },
+      };
+    },
     async lastCode() {
       // Only completed answers have rendered snippets. Ignore commands,
       // inline code, attachments and previews that may still be incomplete.
@@ -103,11 +123,12 @@ export function copyButton(value: string, label: string): HTMLButtonElement {
   return button;
 }
 
-export function answerActions(source: string, markdown: string, options: { viewInFiles?: boolean } = {}): HTMLElement {
+export function answerActions(source: string, markdown: string, options: { completed?: boolean } = {}): HTMLElement {
   const controls = document.createElement("div");
   controls.className = "answer-actions";
   controls.append(copyButton(source, "Copy"));
-  if (options.viewInFiles && source) {
+  if (options.completed && source) {
+    completedAnswers.set(controls, { id: (++nextAnswer).toString(), source });
     const button = openFileButton({ name: "Answer.md", text: source });
     button.classList.add("icon");
     button.title = "View answer in Files";

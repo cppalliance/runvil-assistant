@@ -27,8 +27,8 @@ const action = (controls, label) => controls.children.find(node => node.attribut
 
 test("completed answer snapshots retain canonical Markdown and independent identity, while Copy keeps its source", async () => {
   const source = "# 雪 🙂\r\n\r\n```js\r\n\tline();  \r\n```\r\n<script>literal</script>";
-  const controls = answerActions(source, "Whole turn", { viewInFiles: true });
-  const second = answerActions(source, "Another turn", { viewInFiles: true });
+  const controls = answerActions(source, "Whole turn", { completed: true });
+  const second = answerActions(source, "Another turn", { completed: true });
   assert.deepEqual(codeSnapshots, [{ name: "Answer.md", text: source }, { name: "Answer.md", text: source }]);
   assert.notEqual(codeSnapshots[0], codeSnapshots[1], "Equal answer text and labels must not merge tabs");
   assert.ok(action(controls, "View answer in Files"));
@@ -42,14 +42,14 @@ test("completed answer snapshots retain canonical Markdown and independent ident
 });
 
 test("ordinary and incomplete callers do not expose a completed answer reader; large snapshots remain exact", () => {
-  for (const options of [undefined, {}, { viewInFiles: false }]) {
+  for (const options of [undefined, {}, { completed: false }]) {
     const controls = answerActions("Incomplete **text", "Turn with failure", options);
     assert.equal(action(controls, "View answer in Files"), undefined);
     assert.ok(action(controls, "Copy"));
   }
-  answerActions("", "Turn", { viewInFiles: true });
+  answerActions("", "Turn", { completed: true });
   assert.deepEqual(codeSnapshots, []);
   const source = "# Large\n" + "雪\r\n".repeat(15000);
-  answerActions(source, "Turn", { viewInFiles: true });
+  answerActions(source, "Turn", { completed: true });
   assert.deepEqual(codeSnapshots, [{ name: "Answer.md", text: source }], "The viewer owns its existing rich-render bound; the snapshot is never clipped");
 });

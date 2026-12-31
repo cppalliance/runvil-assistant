@@ -69,6 +69,7 @@ function fixture(t) {
     },
     moveMessage(next) { calls.push(next ? "next-message" : "previous-message"); return true; },
     copyLastCode: async () => { calls.push("copy-code"); },
+    copyLastAnswer: () => state.lastAnswer,
     models: { recent: record("recent-models"), choose: record("model") },
     editor: { attachPaste: () => false, undoQueuedEdit: () => false },
     activity: { toggle: record("activity"), isOpen: () => state.activity },
@@ -167,6 +168,20 @@ test("palette Return delegates the available search origin and disappears when u
   assert.equal(back().title, "Return to search origin: Earlier draft");
   back().run(); assert.deepEqual(calls, ["return-origin"]);
   state.returnAction = undefined; assert.equal(back().run, undefined);
+});
+
+test("palette copy captures answer identity, delegates its guarded action and omits unavailable answers", t => {
+  const { state, calls } = fixture(t);
+  const entry = () => state.entries().find(command => command.title === "Copy last completed answer");
+  assert.equal(entry(), undefined);
+  state.lastAnswer = { id: "first", run: async () => { calls.push("first-answer"); } };
+  const first = entry(); first.run();
+  assert.deepEqual(calls, ["first-answer"]);
+  assert.equal(entry().id, first.id);
+  state.lastAnswer = { id: "second", run: async () => { calls.push("second-answer"); } };
+  assert.notEqual(entry().id, first.id);
+  entry().run(); assert.deepEqual(calls, ["first-answer", "second-answer"]);
+  state.lastAnswer = undefined; assert.equal(entry(), undefined);
 });
 
 test("nested handling, composition, AltGraph and mixed primary modifiers own their events", t => {
