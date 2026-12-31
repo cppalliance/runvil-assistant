@@ -81,7 +81,7 @@ fn valid_recovery(hello: &Hello) -> bool {
 async fn ready(
     socket: &mut WebSocket,
     updates: &mut Updates,
-    approval_mode: &mut watch::Receiver<bool>,
+    approvals_disabled: &mut watch::Receiver<bool>,
     active: Vec<TurnKey>,
 ) -> Option<()> {
     let (models, providers) = time::timeout(Duration::from_secs(3), async {
@@ -103,7 +103,7 @@ async fn ready(
         .collect();
     let (drafts, projects) = updates.initial();
     let unsaved = *updates.failure.borrow_and_update();
-    let approvals_disabled = *approval_mode.borrow_and_update();
+    let approvals_disabled = *approvals_disabled.borrow_and_update();
     send(
         socket,
         &Event::Ready {
@@ -231,7 +231,7 @@ async fn restore_session(
 ) -> Option<(VecDeque<Joined>, watch::Receiver<bool>)> {
     updates.claim_drafts();
     let load_history = hello.history;
-    let (active, recovered, mut history, mut approval_mode) = {
+    let (active, recovered, mut history, mut approvals_disabled) = {
         let threads = chats.lock().await;
         let active = if load_history {
             threads.active()
@@ -262,10 +262,10 @@ async fn restore_session(
             .filter_map(|(request, turn)| turn.as_ref().map(|_| request.key.clone()))
             .collect();
         let history = threads.history(excluded);
-        let approval_mode = threads.approval_mode();
-        (active, recovered, history, approval_mode)
+        let approvals_disabled = threads.approvals_disabled();
+        (active, recovered, history, approvals_disabled)
     };
-    ready(socket, updates, &mut approval_mode, active).await?;
+    ready(socket, updates, &mut approvals_disabled, active).await?;
     if load_history {
         loop {
             match history.next().await {
@@ -289,7 +289,7 @@ async fn restore_session(
     }
     drop(history);
     let joined = restore_turns(socket, recovered).await?;
-    Some((joined, approval_mode))
+    Some((joined, approvals_disabled))
 }
 
 async fn steer(
@@ -395,11 +395,11 @@ async fn session(
     catalog: Catalog,
 ) -> Option<()> {
     let hello = authenticate(socket, &token).await?;
-    let (mut joined, mut approval_mode) =
+    let (mut joined, mut approvals_disabled) =
         restore_session(socket, &chats, &mut updates, hello).await?;
     let mut inbox = Inbox::new(updates, catalog);
     loop {
-        match next_command(socket, &mut inbox, &mut joined, &mut approval_mode).await? {
+        match next_command(socket, &mut inbox, &mut joined, &mut approvals_disabled).await? {
             SessionCommand::Steer { key, request, text } => {
                 steer(socket, &joined, key, request, text).await?;
             }
@@ -508,13 +508,13 @@ async fn next_command(
     socket: &mut WebSocket,
     inbox: &mut Inbox,
     joined: &mut VecDeque<Joined>,
-    approval_mode: &mut watch::Receiver<bool>,
+    approvals_disabled: &mut watch::Receiver<bool>,
 ) -> Option<SessionCommand> {
     loop {
         let incoming = tokio::select! {
-            changed = approval_mode.changed() => {
+            changed = approvals_disabled.changed() => {
                 changed.ok()?;
-                let disabled = *approval_mode.borrow_and_update();
+                let disabled = *approvals_disabled.borrow_and_update();
                 send(socket, &Event::ApprovalMode { disabled }).await?;
                 continue;
             }

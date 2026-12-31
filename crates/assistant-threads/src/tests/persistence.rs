@@ -164,7 +164,7 @@ async fn failed_intent_output_or_checkpoint_barrier_never_releases_the_next_step
             steering,
             TurnState {
                 publish,
-                approval_mode: watch::Sender::new(false),
+                approvals_disabled: watch::Sender::new(false),
                 recording,
             },
         )
@@ -400,12 +400,15 @@ async fn empty_creation_boundaries_do_not_hide_other_conversations() {
     threads.shutdown().await;
 }
 
-async fn start_persistent_busy(threads: &mut Threads, request: TurnInput) {
+async fn start_persistent_busy(
+    threads: &mut Threads,
+    request: TurnInput,
+) -> mpsc::Sender<Activity> {
     let directory = threads.persistent_dir(&request.thread).unwrap();
     let recording = threads.record_input(&request, directory).await.unwrap();
     let replay = recording.replay();
     let journal = Arc::clone(&threads.entries[&request.thread].journal);
-    let (_tx, rx) = mpsc::channel(2);
+    let (tx, rx) = mpsc::channel(2);
     let (control, commands) = mpsc::channel(8);
     let (steering, _input) = mpsc::channel(Steering::LIMIT);
     let (publish, feed) = watch::channel(Timeline::default());
@@ -419,7 +422,7 @@ async fn start_persistent_busy(threads: &mut Threads, request: TurnInput) {
         steering,
         TurnState {
             publish,
-            approval_mode: threads.approval_mode.clone(),
+            approvals_disabled: threads.approvals_disabled.clone(),
             recording,
         },
     ));
@@ -434,6 +437,7 @@ async fn start_persistent_busy(threads: &mut Threads, request: TurnInput) {
         replay,
         reader: Arc::downgrade(&journal),
     });
+    tx
 }
 
 #[tokio::test]
@@ -444,7 +448,7 @@ async fn forget_rejects_differently_spelled_uuid_while_busy_and_idle() {
     let dir = directory.path().join(&lowercase);
     let mut threads = Threads::open(directory.path()).await.unwrap();
     let live = key(thread, "live");
-    start_persistent_busy(&mut threads, input(thread, "live")).await;
+    let _tx = start_persistent_busy(&mut threads, input(thread, "live")).await;
 
     // While busy: differently-spelled alias must be rejected without touching disk or entries.
     assert!(!threads.forget(&lowercase).await);
@@ -547,4 +551,37 @@ async fn invalid_checkpoint_publishes_durable_failure_across_restart() {
             if id == "second" && message == "Saved conversation is invalid."
     ));
     threads.shutdown().await;
+}
+
+#[tokio::test]
+async fn approvals_disabled_starts_false_on_open_and_resets_after_restart() {
+    timeout(Duration::from_secs(2), async {
+        let dir = tempfile::tempdir().unwrap();
+        let thread = uuid::Uuid::new_v4().to_string();
+        let mut threads = Threads::open(dir.path()).await.unwrap();
+        assert!(!*threads.approvals_disabled().borrow());
+
+        let turn = key(&thread, "turn");
+        let tx = start_persistent_busy(&mut threads, input(&thread, "turn")).await;
+        let mut window = threads.resume(&turn, 0).unwrap();
+        let decision = review(&tx, 1);
+        window.next().await.unwrap();
+        window
+            .decide(&turn, approval(1), Decision::DisableApprovals)
+            .await;
+        assert!(decision.await.unwrap());
+        resolved(&mut window, approval(1), true).await;
+        assert!(*threads.approvals_disabled().borrow());
+        threads.shutdown().await;
+
+        assert!(
+            !*Threads::open(dir.path())
+                .await
+                .unwrap()
+                .approvals_disabled()
+                .borrow()
+        );
+    })
+    .await
+    .unwrap();
 }

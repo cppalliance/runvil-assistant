@@ -210,7 +210,7 @@ where
         steering,
         TurnState {
             publish,
-            approval_mode: threads.approval_mode.clone(),
+            approvals_disabled: threads.approvals_disabled.clone(),
             recording,
         },
     ));
@@ -647,7 +647,7 @@ async fn reconnect_only_answers_the_question_this_subscription_has_seen() {
         resumed.decide(&turn, approval(1), Decision::Once).await;
         assert!(first.await.unwrap());
         resolved(&mut resumed, approval(1), true).await;
-        assert!(!*threads.approval_mode.borrow());
+        assert!(!*threads.approvals_disabled().borrow());
         // A second question in the same invocation has an independent identity.
         let second_key = ApprovalKey {
             step: 1,
@@ -669,7 +669,7 @@ async fn reconnect_only_answers_the_question_this_subscription_has_seen() {
         resumed.decide(&turn, second_key, Decision::Deny).await;
         assert!(!second.await.unwrap());
         resolved(&mut resumed, second_key, false).await;
-        assert!(!*threads.approval_mode.borrow());
+        assert!(!*threads.approvals_disabled().borrow());
         threads.shutdown().await;
     })
     .await
@@ -693,7 +693,7 @@ async fn disabling_review_resolves_pending_and_future_questions_until_restart() 
         let turn = key("chat", "turn");
         let other = key("other", "turn");
         let mut window = first.resume(&turn, 0).unwrap();
-        let mut observer = first.approval_mode();
+        let mut observer = first.approvals_disabled();
         let mut other_window = first.resume(&other, 0).unwrap();
         let decision = review(&tx, 1);
         let other_decision = review(&other_tx, 1);
@@ -721,8 +721,8 @@ async fn disabling_review_resolves_pending_and_future_questions_until_restart() 
         assert_eq!(other_window.status().approval, None);
         // Mode belongs to the application registry, not a turn or socket.
         first.shutdown().await;
-        assert!(*first.approval_mode().borrow());
-        assert!(!*Threads::memory().approval_mode().borrow());
+        assert!(*first.approvals_disabled().borrow());
+        assert!(!*Threads::memory().approvals_disabled().borrow());
     })
     .await
     .unwrap();
@@ -741,7 +741,7 @@ async fn abandoned_question_cannot_disable_review_and_stop_denies_pending() {
             .decide(&turn, approval(1), Decision::DisableApprovals)
             .await;
         resolved(&mut window, approval(1), false).await;
-        assert!(!*threads.approval_mode().borrow());
+        assert!(!*threads.approvals_disabled().borrow());
         let pending = review(&tx, 2);
         window.next().await.unwrap();
         window.stop(&turn).await;
@@ -824,7 +824,7 @@ async fn replay_retains_results_without_reopening_resolved_questions() {
         replay.decide(&turn, approval(2), Decision::Deny).await;
         assert!(!second.await.unwrap());
         resolved(&mut replay, approval(2), false).await;
-        assert!(!*threads.approval_mode.borrow());
+        assert!(!*threads.approvals_disabled().borrow());
         threads.shutdown().await;
     }).await.unwrap();
 }

@@ -39,7 +39,7 @@ const TURN_ENDED: &str = "This turn is no longer running.";
 /// thread is deleted or accepts its next request.
 pub struct Threads {
     entries: HashMap<String, Thread>,
-    approval_mode: watch::Sender<bool>,
+    approvals_disabled: watch::Sender<bool>,
     root: Option<PathBuf>,
 }
 
@@ -49,7 +49,7 @@ impl Threads {
     pub fn memory() -> Self {
         Self {
             entries: HashMap::new(),
-            approval_mode: watch::Sender::new(false),
+            approvals_disabled: watch::Sender::new(false),
             root: None,
         }
     }
@@ -57,7 +57,7 @@ impl Threads {
 
 struct TurnState {
     publish: watch::Sender<Timeline>,
-    approval_mode: watch::Sender<bool>,
+    approvals_disabled: watch::Sender<bool>,
     recording: Recording,
 }
 
@@ -119,10 +119,12 @@ impl Threads {
             .collect()
     }
 
-    /// Observe the process-local approval mode. Every new application starts enabled.
+    /// Observe whether interactive approvals are disabled for this process.
+    /// Starts `false` (approvals enabled) for every new application and becomes
+    /// `true` after [`Decision::DisableApprovals`], resetting on restart.
     #[must_use]
-    pub fn approval_mode(&self) -> watch::Receiver<bool> {
-        self.approval_mode.subscribe()
+    pub fn approvals_disabled(&self) -> watch::Receiver<bool> {
+        self.approvals_disabled.subscribe()
     }
 
     /// Whether this project's turns are still reviewing or executing.
@@ -192,7 +194,7 @@ impl Threads {
         let started = Instant::now();
         let mut state = TurnState {
             publish,
-            approval_mode: self.approval_mode.clone(),
+            approvals_disabled: self.approvals_disabled.clone(),
             recording,
         };
         let task = tokio::spawn(async move {
@@ -584,10 +586,10 @@ async fn run_turn(
 ) {
     let TurnState {
         publish,
-        approval_mode,
+        approvals_disabled,
         mut recording,
     } = state;
-    let mut mode = approval_mode.subscribe();
+    let mut mode = approvals_disabled.subscribe();
     let mut reviews = approvals::Reviews::default();
     let mut submitted = HashSet::new();
     let result = {
@@ -602,7 +604,7 @@ async fn run_turn(
                         let _ = admitted.send(enqueue(&steering, &mut submitted, input, plugins, &publish));
                     }
                     Some(Control::Decide { key, decision }) => {
-                        if let Err(error) = reviews.decide(&id, key, decision, &publish, &approval_mode, &mut recording).await { break Some(Err(error)); }
+                        if let Err(error) = reviews.decide(&id, key, decision, &publish, &approvals_disabled, &mut recording).await { break Some(Err(error)); }
                     }
                 },
                 () = reviews.closed() => { if let Err(error) = reviews.resolve(&id, false, &publish, &mut recording).await { break Some(Err(error)); } },
@@ -613,7 +615,7 @@ async fn run_turn(
                 Some(update) = rx.recv() => {
                     match update {
                         Activity::Review { step, request, permission, decision } => {
-                            let disabled = *approval_mode.borrow();
+                            let disabled = *approvals_disabled.borrow();
                             if let Err(error) = reviews.request(&id, ApprovalKey { step, request }, (permission, decision), &publish, disabled, &mut recording).await { break Some(Err(error)); }
                         }
                         Activity::Checkpoint { state, committed } => {
