@@ -1,0 +1,49 @@
+@layer chat {
+  #view:not(.expanded) #find-draft { display: none; }
+
+  #draft-find {
+    width: min(92vw, 620px);
+    max-height: 88dvh;
+    padding: 18px;
+  }
+
+  #draft-find[open] {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  #draft-find :is(h2, input, p) { margin: 0; }
+
+  #draft-find-results {
+    min-height: 0;
+    max-height: 48dvh;
+    overflow: auto;
+  }
+
+  #draft-find-results button {
+    display: block;
+    width: 100%;
+    text-align: start;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  #draft-find-results small {
+    display: block;
+    color: var(--secondary);
+  }
+
+  #draft-find mark {
+    color: HighlightText;
+    background: Highlight;
+  }
+
+  #draft-find .dialog-actions {
+    flex-wrap: wrap;
+    margin: 0;
+    flex-shrink: 0;
+  }
+
+  #draft-find > :not(#draft-find-results) { flex-shrink: 0; }
+}

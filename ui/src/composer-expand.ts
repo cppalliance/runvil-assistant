@@ -1,10 +1,13 @@
 import { element } from "./element";
+import { draftFind } from "./draft-find";
 
 // Enlarge the existing editor. Text, selection, native Undo and attachments
 // remain owned by the ordinary composer throughout the view change.
 export function composerExpand(
   prompt: HTMLTextAreaElement,
-  { current, writable, startDraft }: { current: () => object | undefined; writable: () => boolean; startDraft: () => void },
+  { current, writable, editingQueued, startDraft }: {
+    current: () => object | undefined; writable: () => boolean; editingQueued: () => boolean; startDraft: () => void;
+  },
 ): { sync: () => void; collapse: () => void } {
   const view = element("view", HTMLElement);
   const button = element("expand-prompt", HTMLButtonElement);
@@ -15,6 +18,7 @@ export function composerExpand(
   let composing = false;
   let escapeHeld = false;
   const nested = () => document.querySelector("dialog[open], :popover-open");
+  const finder = draftFind(prompt, { current, available: () => expanded && writable() && !editingQueued() });
 
   function set(value: boolean, focus: boolean) {
     expanded = value;
@@ -24,6 +28,7 @@ export function composerExpand(
     const label = value ? "Collapse message editor" : "Expand message editor";
     button.setAttribute("aria-label", label);
     button.title = label + " (Ctrl+Shift+E)";
+    finder.sync();
     if (focus) prompt.focus({ preventScroll: true });
   }
   function toggle() {
@@ -61,6 +66,7 @@ export function composerExpand(
     sync() {
       button.disabled = !writable();
       if (expanded && (origin !== current() || !writable())) set(false, false);
+      finder.sync();
     },
   };
 }

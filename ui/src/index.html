@@ -289,6 +289,7 @@
               <svg viewBox="0 0 20 20" aria-hidden="true"><path class="expand-editor" d="M8 3H3v5m9-5h5v5M3 12v5h5m4 0h5v-5"/><path class="collapse-editor" d="M3 8h5V3m4 0v5h5M8 17v-5H3m14 0h-5v5"/></svg>
             </button>
             <button type="button" id="plugins" aria-label="Plugins" title="Plugins for this chat" aria-haspopup="dialog" popovertarget="plugin-menu" disabled>Plugins</button>
+            <button type="button" id="find-draft" aria-haspopup="dialog" aria-controls="draft-find">Find in draft</button>
             <button type="button" id="mcp" aria-label="MCP servers" title="MCP servers" aria-haspopup="menu" popovertarget="mcp-menu" disabled>MCP</button>
             <button type="button" id="choose" aria-haspopup="dialog" aria-keyshortcuts="Control+Shift+M" title="Select model">
               <span id="model-name">Choose model</span>
@@ -411,6 +412,20 @@
         </div>
       </div>
     </aside>
+    <dialog id="draft-find" aria-labelledby="draft-find-title" aria-describedby="draft-find-help">
+      <h2 id="draft-find-title">Find in draft</h2>
+      <p id="draft-find-help">Find literal text in this draft, ignoring case. Choose a result to select it in Message.</p>
+      <label for="draft-find-query">Text to find</label>
+      <input id="draft-find-query" role="combobox" aria-expanded="true" aria-controls="draft-find-results" aria-autocomplete="list" autocomplete="off" maxlength="512">
+      <p id="draft-find-count" role="status"></p>
+      <div id="draft-find-results" role="listbox" aria-label="Matching passages"></div>
+      <div class="dialog-actions">
+        <button type="button" id="draft-find-previous">Previous matches</button>
+        <button type="button" id="draft-find-next">Next matches</button>
+        <button type="button" id="draft-find-cancel">Cancel</button>
+      </div>
+    </dialog>
+
     <div id="prompt-recall" class="prompt-recall" role="dialog" aria-labelledby="prompt-recall-title" popover>
       <div class="prompt-recall-header"><h2 id="prompt-recall-title">Search sent prompts</h2><button type="button" id="close-prompt-recall" aria-label="Close prompt search">Close</button></div>
       <label class="sr-only" for="prompt-recall-query">Search sent prompts</label>

@@ -1,19 +1,21 @@
 # Working memory
 
-## Active: find a passage in an unsent draft
+## Active: duplicate an unsent rich draft
 
-Expand Message, choose Find in draft, enter literal text and select the desired occurrence. Page every hundred matches so later identical passages remain reachable. Selection must reveal the match without editing text or creating Undo entries. Cancel restores the original caret and scroll. Reject stale chat/text, queued-edit and unavailable-editor actions; preserve attachments, queues and approvals.
+Choose File or palette Duplicate unsent draft, choose another model in the copy, then Send each independently. Preserve exact loaded rich input, project and choices with independent mutable state. Capture current contents from the exact eligible source; reject stale, reading, failed, queued, running or recovering sources. Nothing is sent by duplication. Keep existing persistence limits explicit, including image-only drafts not being saved without message text.
 
 ## Parallel assignments
 
-- UI, worktree 1: finish Find in draft. The first native test exposed off-screen selections staying hidden. Native textarea range geometry now supplies scrolling; missing geometry disables the opener with update guidance. Focused checks pass; repeat the bounded native test when the coordinator releases the slot. Preserve native Undo, exact Unicode offsets, rich drafts and stale-target rejection.
-- UI, worktree 2: approval implementation is frozen for delivery. Fresh-review Duplicate unsent draft next: independent loaded input and settings, exact-source activation, explicit Send, existing persistence limits. No implementation before the contract passes.
-- Agent/inference, worktree 3: approval implementation is frozen for delivery. Fresh-review and verify the generated-token cap proposal against public Runvil options and existing frozen model settings; preserve default behavior and distinguish per-request limits from whole-turn budgets. Begin implementation only after scope delivery and worktree sync.
+- UI, worktree 1: implement the fresh-reviewed generation-limit dialog and propagate the backend cap through existing draft, submission and recovery owners. Preserve exact dialog ownership, rich drafts, whole-turn freezing, Default and model-change behavior. Only Apply mutates the choice; invalid input and Cancel do not. Coordinate generated protocol borrowing and duplicate snapshot with the other workers.
+- UI, worktree 2: implement fresh-reviewed Duplicate unsent draft through one focused owner for File and palette. Copy independent loaded input and settings at activation from the exact eligible source. Keep existing persistence limits and explicit Send; extract related new-draft actions to keep app within its size limit.
+- Agent/inference, worktree 3: generated-token backend is frozen after owning checks. Public Runvil options preserve Default and freeze the cap for each request; validation precedes plugins. Follow existing model/effort persistence eligibility, with no new storage for unsent settings on empty or already-started chats. Native provider-request inspection and integrated/live checks await UI. Use the available slot for fresh documentation/contract verification.
 - Coordinator owns tracking, review, integration, verification and Git. Maintain three active workers, serialize native Windows runs, preserve in-flight work during fast-forward sync, and rotate finished slots into genuinely fresh readers when required.
 
 ## Verified state and next action
 
-Goal and instruction reminder remain active. Delivered balance: thirty-four UI, thirteen agent-loop. Verified pushes to origin/master are authorized. Exact-commit Actions checks have returned no runs; local checks do not establish a released build. The requested top-level AGENTS edit is already committed and pushed.
+Goal and instruction reminder remain active. Delivered balance: thirty-five UI, thirteen agent-loop. Verified pushes to origin/master are authorized. Exact-commit Actions checks have returned no runs; local checks do not establish a released build. The requested top-level AGENTS edit is already committed and pushed.
+
+Find in draft passed full Rust/UI checks and combined native expanded-editor, recall, queue edit/cancel and Find scenarios. Exact later and wrapped Unicode matches are revealed using native range geometry. Replacing only the ephemeral query input on close preserves native draft Undo after seeded, filled or typed searches and cancellation. No text/queue/approval mutation or held-key leakage occurred. Final normal/narrow layouts were inspected after shortening result context to its line. Guide choices passed; pagination, cancellation origin and queued-edit exit were clarified. Older WebViews without range geometry disable the action with update guidance.
 
 Per-turn approvals passed integrated Rust and UI checks, combined native scope/consent/reconnect/Stop/history/activity scenarios and actual local Allow/Deny/turn-only calls. Reconnect applies authoritative scope even while Stop is pending, for both boolean values. Normal and narrow approval layouts were inspected; narrow actions remain reachable by transcript scrolling. Partial-effect storage failure retains its original warning through terminal-publication failure. Exact current-turn scope expires on terminal and cold restart never restores it; generic send acceptance does not confirm it. Guide fresh review passed with activity/destination recovery wording clarified.
 
@@ -33,8 +35,8 @@ Latest VibeLight checkpoint covered all crates and architecture. Generated repor
 
 ## Ranked next opportunities
 
-1. Deliver Find in draft after proving exact selection visibility and native Undo, then run integrated checks and inspect normal/narrow layouts.
-2. Duplicate unsent rich draft is the next UI outcome. Fresh reader chose correct comparison/recovery actions; clarify activation-time contents versus stale source identity. Generated-token cap is next agent work; fresh review requires explicit persistence/queue timing and draft-preservation guidance. Lower tool-call limit remains a later alternative.
+1. Deliver Duplicate unsent draft after native recovery/stale-menu/save-retry verification, guide review and combined checks. Initial rich comparison scenario passed; fixture timing corrections remain under verification.
+2. Finish generated-token UI and prove original/tool-followup provider requests, paused-queue choice timing, Default, output-cap Incomplete and recovery/persistence. Document existing save eligibility and later-failure effects precisely. Lower tool-call limit remains a later alternative.
 3. Keep generic API gaps blocked: token provenance, journal fork, compacted-history resume, plural MCP readiness, model image capability and project status/diff. Do not parse private provider bodies, duplicate Runvil internals or change sibling repositories.
 
 Use hidden isolated tests and restore environment values/exit codes. Touch copied source timestamps before Cargo builds. No merge commits or new branches. Other repositories are read-only; exclude Engine/Harness from the entire dependency graph and respect excluded product areas.

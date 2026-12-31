@@ -15,28 +15,33 @@ class Node {
   setAttribute(name, value) { this.attrs.set(name, value); }
   addEventListener(name, listener) { this.listeners.set(name, listener); }
   focus() { document.activeElement = this; }
+  createValueRange() {}
 }
 class Select extends Node {}
 function fixture(t) {
-  for (const [name, value] of Object.entries({ HTMLElement: Node, HTMLButtonElement: Node, HTMLSelectElement: Select, KeyboardEvent: Key })) {
+  for (const [name, value] of Object.entries({ HTMLElement: Node, HTMLButtonElement: Node, HTMLInputElement: Node,
+    HTMLDialogElement: Node, HTMLSelectElement: Select, KeyboardEvent: Key })) {
     const prior = Object.getOwnPropertyDescriptor(globalThis, name);
     Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
     t.after(() => { if (prior) Object.defineProperty(globalThis, name, prior); else delete globalThis[name]; });
   }
   const view = new Node(), button = new Node(), host = new Node(), prompt = new Node();
   Object.assign(prompt, { value: "An untouched draft", selectionStart: 3, selectionEnd: 8, selectionDirection: "backward", closest: () => host });
-  const state = { chat: {}, writable: true, nested: false };
+  const state = { chat: {}, writable: true, nested: false, editingQueued: false };
+  const find = new Node();
   const prior = globalThis.document;
-  globalThis.document = { getElementById: id => id === "view" ? view : button,
+  globalThis.document = { getElementById: id => id === "view" ? view : id === "expand-prompt" ? button : find,
+    addEventListener() {},
     querySelector: () => state.nested ? {} : null, activeElement: prompt };
   t.after(() => { if (prior) globalThis.document = prior; else delete globalThis.document; });
   const ui = composerExpand(prompt, {
     current: () => state.chat, writable: () => state.writable,
+    editingQueued: () => state.editingQueued,
     startDraft: () => { state.chat ??= {}; },
   });
   const key = fields => { const event = new Key({ target: prompt, ...fields }); host.listeners.get("keydown")(event); return event; };
   const toggle = fields => key({ code: "KeyE", ctrlKey: true, shiftKey: true, ...fields });
-  return { view, button, host, prompt, state, ui, key, toggle };
+  return { view, button, host, prompt, state, ui, key, toggle, find };
 }
 
 test("expansion changes only layout and returns focus without rewriting draft or selection", t => {
@@ -51,6 +56,15 @@ test("expansion changes only layout and returns focus without rewriting draft or
   assert.equal(f.view.classes.has("expanded"), false);
   assert.equal(document.activeElement, f.prompt);
   assert.deepEqual([f.prompt.value, f.prompt.selectionStart, f.prompt.selectionEnd, f.prompt.selectionDirection], before);
+});
+
+test("Find is available only in an expanded ordinary writable draft", t => {
+  const f = fixture(t); f.ui.sync();
+  assert.equal(f.find.disabled, true);
+  f.toggle(); assert.equal(f.find.disabled, false);
+  f.state.editingQueued = true; f.ui.sync(); assert.equal(f.find.disabled, true);
+  f.state.editingQueued = false; f.ui.sync(); assert.equal(f.find.disabled, false);
+  f.ui.collapse(); assert.equal(f.find.disabled, true);
 });
 
 test("Escape owns collapse and transferred repeats while popovers and composition retain their keys", t => {

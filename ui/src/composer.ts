@@ -60,6 +60,7 @@ export function composer(
   const recallPrompts = promptRecall(prompt, () => workspace.active, () => actions().writable);
   const expandedEditor = composerExpand(prompt, {
     current: () => workspace.active, writable: () => actions().writable,
+    editingQueued: () => !!workspace.active?.queue.editing,
     startDraft() { beforeExpand(); ensureChat(); },
   });
   const editControls = queuedEdit(queue, prompt, {

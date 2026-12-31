@@ -101,6 +101,23 @@ Escape closes the larger editor without stopping a running turn. Opening
 chat Find, jumping to an approval or navigating messages reveals the
 transcript again. File Find stays independent.
 
+Inside the larger editor, choose **Find in draft** to locate literal text in
+Message, ignoring case. A short single-line selection fills the search box.
+Results come in pages of one hundred. Use **Previous matches** and **Next matches**
+to reach later results, then click a result or use the arrow keys and Enter.
+The editor selects and reveals that exact occurrence; the search does not
+replace or send text.
+**Cancel** or Escape returns to the selection and scroll position from when you
+opened the search, keeping the larger editor open.
+
+Find in draft is unavailable while editing a queued message. Finish that edit
+or choose **Cancel edit** to return to your separate draft before searching.
+Changing chats or changing the underlying draft closes the search so an old
+result cannot select text in a different draft. If a match cannot be revealed,
+select it again or Cancel; Message stays unchanged. Older WebView2 versions may require an update before
+the Find in draft button is available. **Ctrl+F** continues to search the chat
+or file preview.
+
 Use **View → Zoom in / Zoom out**, or **Ctrl+= / Ctrl+-**, to scale the
 whole window from 50% to 200%. **Ctrl++** and the numeric keypad work too.
 **Reset zoom** or **Ctrl+0** returns to 100%. The View menu shows the last
