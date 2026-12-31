@@ -89,7 +89,7 @@ pub(crate) fn admit(
     let (writer, after) = commit(
         journal,
         writer,
-        &batch(&Record::Input(input), prior.clone(), false)?,
+        &batch(&Record::Input(Box::new(input)), prior.clone(), false)?,
     );
     Ok(Recording {
         writer,
@@ -113,7 +113,7 @@ pub(crate) fn saved(journal: &dyn StreamJournal) -> Result<Vec<SavedTurn>, &'sta
         for fact in page.facts {
             match serde_json::from_str(&fact.value).map_err(|_| STORAGE)? {
                 Record::Input(input) => turns.push(SavedTurn {
-                    input,
+                    input: *input,
                     replay: Replay {
                         run: fact.run,
                         after: fact.cursor,
@@ -159,7 +159,11 @@ pub(crate) fn settle(journal: &dyn StreamJournal) -> Result<(), &'static str> {
             let (next, result) = commit(
                 journal,
                 writer,
-                &batch(&Record::Input(input.clone()), head.state.or(prior), false)?,
+                &batch(
+                    &Record::Input(Box::new(input.clone())),
+                    head.state.or(prior),
+                    false,
+                )?,
             );
             result?;
             writer = next.ok_or(STORAGE)?;

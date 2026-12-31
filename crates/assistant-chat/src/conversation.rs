@@ -230,7 +230,15 @@ impl Conversation {
             input.project.is_some(),
             input.snapshot.files().next().is_some(),
         );
-        let prompt = self.prompt(&target, input.message, input.instructions, workspace)?;
+        let prompt = self.prompt(
+            &target,
+            input.message,
+            input
+                .instructions
+                .into_iter()
+                .chain(input.chat_instructions),
+            workspace,
+        )?;
         // Rendering and MCP discovery may contact a server; reject the prompt first.
         let initial = prompt
             .working
@@ -267,7 +275,7 @@ impl Conversation {
         &self,
         model: &ReplayTarget,
         message: SharedItem,
-        instructions: Option<SharedItem>,
+        instructions: impl IntoIterator<Item = SharedItem>,
         workspace: String,
     ) -> Result<Prompt, &'static str> {
         self.check_replay_model(model)?;
@@ -275,7 +283,7 @@ impl Conversation {
         working
             .push(Record::user(workspace))
             .map_err(|_| "Conversation could not be prepared.")?;
-        if let Some(instructions) = instructions {
+        for instructions in instructions {
             working
                 .push(
                     Record::exact(instructions)
@@ -438,7 +446,7 @@ mod tests {
         async fn run(
             &mut self,
             message: SharedItem,
-            instructions: Option<SharedItem>,
+            instructions: impl IntoIterator<Item = SharedItem>,
             workspace: String,
             model: impl Inference,
             tools: Tools,
@@ -1102,6 +1110,8 @@ mod tests {
             .with_project(assistant_project::Project::new(
                 std::env::temp_dir().canonicalize().unwrap(),
             ))
+            .with_chat_instructions("  Explain using small examples.\r\n".into())
+            .unwrap()
             .prepare()
             .unwrap();
         let workspace = assistant_plugins::workspace_context(
@@ -1132,7 +1142,10 @@ mod tests {
         steer.try_send(instruction("one", "Explain")).unwrap();
         let turn = chat.run(
             input.message,
-            input.instructions,
+            input
+                .instructions
+                .into_iter()
+                .chain(input.chat_instructions),
             workspace,
             model,
             tools,
@@ -1144,37 +1157,43 @@ mod tests {
         assert_eq!(answer.unwrap().text, "Checked");
         assert_eq!(requests.len(), 2);
         let first = &requests[0];
-        assert_eq!(first.len(), 5);
+        assert_eq!(first.len(), 6);
         assert_eq!(first[2].role(), MessageRole::User);
         let workspace = first[2].visible_text();
         assert!(workspace.starts_with("Workspace for this turn."));
         assert!(workspace.contains("Project files under /project are read-only."));
         assert_eq!(first[3].role(), MessageRole::User);
         assert!(first[3].visible_text().ends_with("Use tabs.\r\n"));
-        assert_eq!(first[4], SharedItem::user("Check"));
-        assert_eq!(requests[1].len(), 8);
-        assert_eq!(requests[1][..5], first[..]);
-        assert_eq!(requests[1][6].role(), MessageRole::Tool);
-        assert_eq!(requests[1][7], SharedItem::user("Explain"));
+        assert_eq!(
+            first[4],
+            SharedItem::user("  Explain using small examples.\r\n")
+        );
+        assert_eq!(first[5], SharedItem::user("Check"));
+        assert_eq!(requests[1].len(), 9);
+        assert_eq!(requests[1][..6], first[..]);
+        assert_eq!(requests[1][7].role(), MessageRole::Tool);
+        assert_eq!(requests[1][8], SharedItem::user("Explain"));
         let history = chat.messages();
         assert_eq!(history[..2], requests[0][..2]);
-        assert_eq!(history[2..6], requests[1][4..]);
+        assert_eq!(history[2..6], requests[1][5..]);
         assert_eq!(history[6..], [SharedItem::assistant("Checked")]);
 
+        assert_follow_up_omits_transient_context(&mut chat, &mut requests).await;
+    }
+
+    async fn assert_follow_up_omits_transient_context(
+        chat: &mut Conversation,
+        requests: &mut Vec<Projection>,
+    ) {
         // Ordinary text and tool exchanges can move to a different model intact.
         let previous = chat.messages();
         let target = ReplayTarget {
             model: ModelId::new("other", "fixture").unwrap(),
             ..test_model()
         };
-        ask_model(
-            &mut chat,
-            &target,
-            SharedItem::assistant("No project"),
-            &mut requests,
-        )
-        .await
-        .unwrap();
+        ask_model(chat, &target, SharedItem::assistant("No project"), requests)
+            .await
+            .unwrap();
         let (history, input) = requests[2].split_at(previous.len());
         assert_eq!(history, previous.as_ref());
         assert_eq!(input.len(), 2);

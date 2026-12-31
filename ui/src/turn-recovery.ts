@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { chatInstructionsText } from "./chat-instructions";
 import { MAX_TOOL_CALLS, MAX_RECOVERED_CHATS } from "./protocol";
 import type { RestoredTurn, TurnKey } from "./protocol";
 
@@ -98,6 +99,7 @@ export const restoredTurn = z.object({
   input: key.extend({
     project: z.string().nullable(), model: z.string(), effort: z.string().nullable(), maxTokens: z.uint32().positive().nullable(),
     maxToolCalls: z.int().min(1).max(MAX_TOOL_CALLS).nullable().default(null),
+    chatInstructions: chatInstructionsText,
     mcp: z.string().nullable(), instructions: z.object({ path: z.string(), text: z.string() }).nullable(),
     plugins: z.array(z.string()).nullable(),
     prompt: z.string(), quotes: z.array(z.string()), files: z.array(attachment),

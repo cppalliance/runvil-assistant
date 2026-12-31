@@ -8,7 +8,7 @@ async fn generation_limit_survives_saved_draft_and_failed_turn_restart_without_r
         let thread = uuid::Uuid::new_v4().to_string();
         let draft_id = uuid::Uuid::new_v4().to_string();
         let draft = json!({"id":draft_id,"text":"Keep unsent","model":"local/chat","effort":null,
-            "maxTokens":2048,"maxToolCalls":null,"plugins":null,"title":null,"project":null,"pinned":false});
+            "maxTokens":2048,"maxToolCalls":null,"chatInstructions":null,"plugins":null,"title":null,"project":null,"pinned":false});
         for launch in 0..2 {
             let server = Server::open(profile.path()).await.unwrap();
             let token = server.window_token();

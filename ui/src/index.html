@@ -298,6 +298,7 @@
             <select id="effort" hidden aria-label="Reasoning effort" aria-describedby="effort-notice" title="Reasoning effort"></select>
             <button type="button" id="generation-limit" class="generation-limit-opener" aria-haspopup="dialog" aria-controls="generation-limit-dialog" title="Generation limit">Generation limit: <span id="generation-limit-value">Default</span></button>
             <button type="button" id="tool-limit" class="tool-limit-opener" aria-haspopup="dialog" aria-controls="tool-limit-dialog" title="Tool calls">Tool calls: <span id="tool-limit-value">Default</span></button>
+            <button type="button" id="chat-instructions" aria-haspopup="dialog" aria-controls="chat-instructions-dialog" title="Chat instructions">Chat instructions: <span id="chat-instructions-value">None</span></button>
             <span id="context" class="context" hidden>
               <span class="gauge" role="img" tabindex="0" aria-describedby="context-tip">
                 <svg viewBox="0 0 12 12" aria-hidden="true">
@@ -695,6 +696,22 @@
         <div class="dialog-actions">
           <button type="button" id="generation-limit-cancel">Cancel</button>
           <button type="submit">Apply</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="chat-instructions-dialog" aria-labelledby="chat-instructions-title" aria-describedby="chat-instructions-help">
+      <form id="chat-instructions-form" novalidate>
+        <h2 id="chat-instructions-title">Chat instructions</h2>
+        <p id="chat-instructions-help">Guide future turns in this chat. The running turn, including steering, keeps its original instructions. Queued turns capture guidance when they start.</p>
+        <label for="chat-instructions-input">Instructions</label>
+        <textarea id="chat-instructions-input" rows="7" aria-describedby="chat-instructions-limit chat-instructions-error"></textarea>
+        <small id="chat-instructions-limit">Up to 64 KiB of UTF-8 text. Guidance grants no permissions.</small>
+        <p>Apply sends no message and updates this window immediately. Shared Settings shows saving problems. Clear text, then Apply, to stop including guidance.</p>
+        <p id="chat-instructions-error" role="status"></p>
+        <div class="dialog-actions">
+          <button type="button" id="chat-instructions-clear">Clear text</button>
+          <button type="button" id="chat-instructions-cancel">Cancel</button>
+          <button type="submit" id="chat-instructions-apply">Apply</button>
         </div>
       </form>
     </dialog>

@@ -9,13 +9,14 @@ import { quoteChip } from "./quotes";
 import { sentPrompt } from "./project-reference";
 import { messageDraftButton } from "./message-draft";
 import { hasMessage } from "./chat";
+import { capturedChatInstructions } from "./chat-instructions";
 
 // A chat owns its transcript nodes. Switching away detaches them, so
 // ongoing replies cannot overwrite the selected chat or move its scroll.
 export function turn(
   input: Outgoing,
-  { model, inProject, instructions, started }: {
-    model: string; inProject: boolean; instructions: Instructions | null; started: number;
+  { model, inProject, instructions, chatInstructions, started }: {
+    model: string; inProject: boolean; instructions: Instructions | null; chatInstructions: string | null; started: number;
   },
 ): {
   row: HTMLElement;
@@ -27,6 +28,8 @@ export function turn(
   const row = document.createElement("article");
   const { prompt, files, quotes } = input;
   const message = userMessage(input, inProject, instructions);
+  const guidance = capturedChatInstructions(chatInstructions);
+  if (guidance) message.append(guidance);
   const source = turnSource(row, prompt, files, quotes, instructions?.path);
   const progress = activity(model, inProject, source, () => duration(performance.now() - started));
   const answer = document.createElement("div");

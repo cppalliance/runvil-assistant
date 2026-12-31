@@ -28,6 +28,7 @@ export function chatHistory(
       const existing = workspace.chats.find(chat => chat.id === input.thread);
       const chat = existing ?? add({
         id: input.thread, project: input.project, text: input.prompt,
+        chatInstructions: null,
         model: input.model, effort: input.effort, maxTokens: input.maxTokens, maxToolCalls: input.maxToolCalls, plugins: input.plugins, title: null, pinned: false,
       });
       if (!existing) chat.text = "";

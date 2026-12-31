@@ -8,12 +8,12 @@ import type { QueuedDrafts } from "./queued-drafts";
 // Persist only unsent text and preferences. An attachment, approval, MCP
 // selection or rendered transcript must never become a draft on disk.
 export function draftSnapshot({ active, chats }: Workspace, appearance: Appearance, chatSettings: ChatSettings[], idleDrafts: IdleDraft[], queuedDrafts: SavedQueue[]): Drafts {
-  const open = chats.filter(chat => !chat.hasTurns && hasMessage(chat.text));
+  const open = chats.filter(chat => !chat.hasTurns && (hasMessage(chat.text) || !!chat.chatInstructions));
   const selected = active ? open.indexOf(active) : -1;
   return {
     appearance, chatSettings, idleDrafts, queuedDrafts,
-    items: open.map(({ id, text, model, title, effort, maxTokens, maxToolCalls, project, pinned, plugins }) =>
-      ({ id, text, model, title, effort, maxTokens, maxToolCalls, project, pinned, plugins })),
+    items: open.map(({ id, text, model, title, effort, maxTokens, maxToolCalls, chatInstructions, project, pinned, plugins }) =>
+      ({ id, text, model, title, effort, maxTokens, maxToolCalls, chatInstructions: chatInstructions ?? null, project, pinned, plugins })),
     selected: selected === -1 ? null : selected,
   };
 }

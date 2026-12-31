@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { chatInstructionsText } from "./chat-instructions";
 import { restoredTurn } from "./turn-recovery";
 import type { Event, Reply, TurnEvent } from "./protocol";
 import { MAX_TOOL_CALLS, MAX_IDLE_DRAFTS, MAX_SAVED_QUEUES, MAX_SAVED_QUEUED_MESSAGES } from "./protocol";
@@ -92,7 +93,7 @@ const schema = z.discriminatedUnion("kind", [
     plugins: z.array(z.object({ name: z.string(), version: z.string() })),
     models: z.record(z.string(), z.string()),
     drafts: z.object({
-      chatSettings: z.array(z.object({ id: z.uuid(), title: z.string().nullable(), pinned: z.boolean() })),
+      chatSettings: z.array(z.object({ id: z.uuid(), title: z.string().nullable(), pinned: z.boolean(), chatInstructions: chatInstructionsText })),
       idleDrafts: z.array(z.object({ thread: z.uuid(), submission: z.uuid(), text: z.string() })).max(MAX_IDLE_DRAFTS),
       queuedDrafts: z.array(z.object({ thread: z.uuid(), rows: z.array(z.object({
         message: z.object({ id: z.uuid(), text: z.string(), plugins: z.array(z.string()).nullable() }),
@@ -108,6 +109,7 @@ const schema = z.discriminatedUnion("kind", [
         id: z.uuid(), project: z.string().nullable(), pinned: z.boolean(), text: z.string(),
         model: z.string(), title: z.string().nullable(), effort: z.string().nullable(), maxTokens: z.uint32().positive().nullable(),
         maxToolCalls: z.int().min(1).max(MAX_TOOL_CALLS).nullable().default(null),
+        chatInstructions: chatInstructionsText,
         plugins: z.array(z.string()).nullable(),
       })),
       selected: z.int().nonnegative().nullable(),

@@ -54,6 +54,19 @@ fn valid_tool_limits(items: &[Draft]) -> bool {
     })
 }
 
+fn valid_chat_instructions(items: &[Draft], settings: &[ChatSettings]) -> bool {
+    items
+        .iter()
+        .map(|draft| draft.chat_instructions.as_deref())
+        .chain(
+            settings
+                .iter()
+                .map(|chat| chat.chat_instructions.as_deref()),
+        )
+        .flatten()
+        .all(|text| assistant_input::validate_chat_instructions(text).is_ok())
+}
+
 fn valid_idle_drafts(items: &[Draft], idle: &[IdleDraft]) -> bool {
     let mut threads: std::collections::HashSet<_> =
         items.iter().filter_map(|item| draft_id(&item.id)).collect();
@@ -223,6 +236,7 @@ impl Store {
         if !read_state::valid(&drafts.read_receipts)
             || !valid_editor_ids(&drafts.items, &drafts.chat_settings)
             || !valid_tool_limits(&drafts.items)
+            || !valid_chat_instructions(&drafts.items, &drafts.chat_settings)
             || !valid_idle_drafts(&drafts.items, &drafts.idle_drafts)
             || !valid_saved_queues(&drafts.items, &drafts.idle_drafts, &drafts.queued_drafts)
         {
@@ -444,6 +458,7 @@ impl Updates {
     pub(super) fn remember(&self, drafts: Drafts) {
         if !valid_editor_ids(&drafts.items, &drafts.chat_settings)
             || !valid_tool_limits(&drafts.items)
+            || !valid_chat_instructions(&drafts.items, &drafts.chat_settings)
             || !valid_idle_drafts(&drafts.items, &drafts.idle_drafts)
             || !valid_saved_queues(&drafts.items, &drafts.idle_drafts, &drafts.queued_drafts)
         {
@@ -463,7 +478,9 @@ impl Updates {
             state.chat_settings = drafts
                 .chat_settings
                 .into_iter()
-                .filter(|chat| chat.title.is_some() || chat.pinned)
+                .filter(|chat| {
+                    chat.title.is_some() || chat.pinned || chat.chat_instructions.is_some()
+                })
                 .collect();
             state.selected = drafts.selected;
             if let Some(id) = state.removed.take()
@@ -742,6 +759,7 @@ mod tests {
             chat_settings: vec![ChatSettings {
                 id: first.thread.clone(),
                 title: Some("Title".into()),
+                chat_instructions: None,
                 pinned: true,
             }],
             ..Drafts::default()
@@ -845,6 +863,7 @@ mod tests {
         let settings = ChatSettings {
             id: id.into(),
             title: Some("Build notes".into()),
+            chat_instructions: None,
             pinned: true,
         };
         let mut snapshot = Drafts {
@@ -861,6 +880,7 @@ mod tests {
             snapshot.chat_settings.push(ChatSettings {
                 id: duplicate,
                 title: None,
+                chat_instructions: None,
                 pinned: true,
             });
             current.remember(snapshot.clone());
@@ -907,6 +927,7 @@ mod tests {
             chat_settings: vec![ChatSettings {
                 id: uuid::Uuid::new_v4().to_string(),
                 title: Some("First name".into()),
+                chat_instructions: None,
                 pinned: true,
             }],
             ..Drafts::default()
@@ -921,6 +942,7 @@ mod tests {
         snapshot.chat_settings.push(ChatSettings {
             id: uuid::Uuid::new_v4().to_string(),
             title: None,
+            chat_instructions: None,
             pinned: false,
         });
         updates.remember(snapshot);
@@ -934,6 +956,91 @@ mod tests {
         assert!(!state.chat_settings[0].pinned);
     }
 
+    #[tokio::test]
+    async fn chat_guidance_save_failure_retains_current_choice_and_retries_latest_clear() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("drafts.json");
+        let (mut updates, writer) = open_started(directory.path()).await;
+        let thread = uuid::Uuid::new_v4().to_string();
+        let mut snapshot = Drafts {
+            chat_settings: vec![ChatSettings {
+                id: thread.clone(),
+                title: None,
+                pinned: false,
+                chat_instructions: Some("  First choice.\n".into()),
+            }],
+            ..Drafts::default()
+        };
+        fs::create_dir(&path).unwrap();
+        updates.remember(snapshot.clone());
+        updates.failure.changed().await.unwrap();
+        assert!(*updates.failure.borrow_and_update());
+        assert_eq!(
+            updates.initial().0.chat_settings[0]
+                .chat_instructions
+                .as_deref(),
+            Some("  First choice.\n")
+        );
+        snapshot.chat_settings[0].chat_instructions = Some("Replacement".into());
+        updates.remember(snapshot.clone());
+        assert_eq!(
+            updates.initial().0.chat_settings[0]
+                .chat_instructions
+                .as_deref(),
+            Some("Replacement")
+        );
+        snapshot.chat_settings[0].chat_instructions = None;
+        updates.remember(snapshot);
+        assert!(updates.initial().0.chat_settings.is_empty());
+        fs::remove_dir(&path).unwrap();
+        updates.remember(updates.initial().0);
+        updates.failure.changed().await.unwrap();
+        assert!(!*updates.failure.borrow_and_update());
+        drop(updates);
+        writer.await.unwrap().unwrap();
+        let (_, state) = Store::open(directory.path().into()).unwrap();
+        assert!(state.chat_settings.is_empty());
+    }
+
+    #[tokio::test]
+    async fn invalid_chat_guidance_preserves_saved_state_and_corrupt_file() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("drafts.json");
+        let (updates, writer) = open_started(directory.path()).await;
+        let mut snapshot = Drafts {
+            chat_settings: vec![ChatSettings {
+                id: uuid::Uuid::new_v4().to_string(),
+                title: None,
+                pinned: false,
+                chat_instructions: Some("  Valid guidance.\n".into()),
+            }],
+            ..Drafts::default()
+        };
+        updates.remember(snapshot.clone());
+        for invalid in [" \n".to_string(), "é".repeat(32 * 1024 + 1)] {
+            snapshot.chat_settings[0].chat_instructions = Some(invalid);
+            updates.remember(snapshot.clone());
+            assert_eq!(
+                updates.initial().0.chat_settings[0]
+                    .chat_instructions
+                    .as_deref(),
+                Some("  Valid guidance.\n")
+            );
+        }
+        drop(updates);
+        writer.await.unwrap().unwrap();
+        let (store, state) = Store::open(directory.path().into()).unwrap();
+        assert_eq!(
+            state.chat_settings[0].chat_instructions.as_deref(),
+            Some("  Valid guidance.\n")
+        );
+        drop(store);
+        let corrupt = serde_json::to_vec(&snapshot).unwrap();
+        fs::write(&path, &corrupt).unwrap();
+        assert!(Store::open(directory.path().into()).is_err());
+        assert_eq!(fs::read(&path).unwrap(), corrupt);
+    }
+
     #[test]
     fn malformed_or_oversized_chat_settings_leave_saved_data_intact() {
         let directory = tempfile::tempdir().unwrap();
@@ -942,6 +1049,7 @@ mod tests {
         state.chat_settings.push(ChatSettings {
             id: uuid::Uuid::new_v4().to_string(),
             title: Some("Keep".into()),
+            chat_instructions: None,
             pinned: true,
         });
         store.save(&state).unwrap();
@@ -958,6 +1066,7 @@ mod tests {
             state.chat_settings.push(ChatSettings {
                 id: duplicate,
                 title: None,
+                chat_instructions: None,
                 pinned: true,
             });
             let malformed = serde_json::to_vec(&state).unwrap();
@@ -1079,6 +1188,7 @@ mod tests {
             max_tool_calls: None,
             plugins: None,
             project: None,
+            chat_instructions: None,
             pinned: false,
         });
         state.selected = Some(0);
@@ -1189,6 +1299,7 @@ mod tests {
                     max_tokens: None,
                     max_tool_calls: None,
                     project: None,
+                    chat_instructions: None,
                     pinned: false,
                 }],
             });
@@ -1237,6 +1348,7 @@ mod tests {
                 text: "Keep me".into(),
                 model: "one".into(),
                 project: Some(project.id.clone()),
+                chat_instructions: None,
                 pinned: true,
                 title: None,
                 effort: None,
@@ -1276,6 +1388,7 @@ mod tests {
             effort: None,
             max_tokens: None,
             max_tool_calls: None,
+            chat_instructions: None,
             pinned: false,
         };
         let mut queued = Drafts {
@@ -1480,6 +1593,7 @@ mod tests {
                 max_tokens: std::num::NonZeroU32::new(2048),
                 max_tool_calls: None,
                 project: None,
+                chat_instructions: None,
                 pinned: false,
             }],
         });

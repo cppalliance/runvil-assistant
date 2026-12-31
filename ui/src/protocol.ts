@@ -282,6 +282,11 @@ maxTokens: number | null,
  */
 maxToolCalls: number | null,
 /**
+ * Current chat guidance, including an instruction-only unsent draft.
+ * None clears the preference; accepted text is preserved exactly.
+ */
+chatInstructions: string | null,
+/**
  * Exact installed plugin names. None enables all; an empty list enables none.
  */
 plugins: Array<string> | null,
@@ -305,7 +310,12 @@ title: string | null,
 /**
  * Whether the chat belongs in the pinned list when visible.
  */
-pinned: boolean, };
+pinned: boolean,
+/**
+ * Current guidance for future turns, independent of historical captures.
+ * An absent setting means no guidance, never the last submitted value.
+ */
+chatInstructions: string | null, };
 export type IdleDraft = {
 /**
  * Exact existing conversation identity; this record cannot create history.
@@ -454,6 +464,12 @@ mcp: string | null,
  */
 instructions: Instructions | null,
 /**
+ * Exact chat guidance captured when this turn starts. Immutable across tools
+ * and steering; retained for read-only history even after a failure. None
+ * means no guidance. This does not save or restore the current preference.
+ */
+chatInstructions: string | null,
+/**
  * User message.
  */
 prompt: string,
@@ -510,7 +526,8 @@ steering: string | null,
 elapsedMs: number, };
 export type HistoricalTurn = {
 /**
- * Original displayable input. Transient instructions are omitted.
+ * Original displayable input. Project instructions are omitted; captured
+ * chat guidance remains available for read-only inspection.
  */
 input: TurnInput,
 /**
@@ -1133,5 +1150,6 @@ export const MAX_RECOVERED_CHATS = 64;
 export const MAX_COMMAND = 13631488;
 export const MAX_TOOL_CALLS = 64;
 export const MAX_IDLE_DRAFTS = 64;
+export const MAX_CHAT_INSTRUCTIONS_BYTES = 65536;
 export const MAX_SAVED_QUEUES = 64;
 export const MAX_SAVED_QUEUED_MESSAGES = 16;

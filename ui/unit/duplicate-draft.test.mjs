@@ -44,12 +44,13 @@ test("duplicates the activation-time rich snapshot with fresh chat state and ind
   source.text = "  Edited after opening\n\tExact text  ";
   source.maxTokens = 2048;
   source.maxToolCalls = 2;
+  source.chatInstructions = "Keep this draft's guidance";
   source.selection.files[2].payload.text = "Latest loaded bytes";
   assert.equal(f.action(), action);
   action.run();
   const copy = f.workspace.active;
   assert.notEqual(copy, source); assert.notEqual(copy.id, source.id);
-  for (const field of ["text", "model", "effort", "maxTokens", "maxToolCalls", "project", "plugins", "selection", "quotes", "instructions", "mcp"]) {
+  for (const field of ["text", "model", "effort", "maxTokens", "maxToolCalls", "chatInstructions", "project", "plugins", "selection", "quotes", "instructions", "mcp"]) {
     assert.deepEqual(copy[field], source[field], field);
   }
   assert.equal(copy.title, null); assert.equal(copy.pinned, false); assert.equal(copy.hasTurns, false);
@@ -65,6 +66,8 @@ test("duplicates the activation-time rich snapshot with fresh chat state and ind
   copy.model = "other/model"; copy.text = "Only copy";
   copy.maxTokens = 4096;
   copy.maxToolCalls = 8;
+  copy.chatInstructions = null;
+  assert.equal(source.chatInstructions, "Keep this draft's guidance");
   assert.equal(source.maxToolCalls, 2);
   assert.equal(source.maxTokens, 2048);
   assert.equal(source.selection.files[0].payload.data, "data:image/png;base64,YWJj");

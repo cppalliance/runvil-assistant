@@ -8,6 +8,7 @@ export function buildTurnInput(chat: Chat, submission: Submission, id: string, m
   const { message, fromQueue } = submission;
   return {
     thread: chat.id, project: chat.project, id, model, effort: chat.effort, maxTokens: chat.maxTokens, maxToolCalls: chat.maxToolCalls,
+    chatInstructions: chat.chatInstructions ?? null,
     mcp: fromQueue ? null : chat.mcp ?? null, instructions: fromQueue ? null : chat.instructions ?? null,
     prompt: message.prompt, quotes: message.quotes, files: message.files.map(file => file.payload),
     plugins: message.plugins ? [...message.plugins] : null,

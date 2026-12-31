@@ -97,7 +97,7 @@ windows keep their local choice; the most recently connected window owns saving.
 To compare models with the same unsent input, choose **File → Duplicate unsent
 draft**, or select that action in the command palette. The new selected chat
 copies Message, loaded attachments in their current order and sharing modes,
-quotes, project, model, reasoning effort, Plugins, reviewed instructions and
+quotes, project, model, reasoning effort, Plugins, chat guidance, reviewed project instructions and
 the staged MCP server. The source remains intact; later edits to either copy
 do not change the other. Choose another model in the copy and Send each draft
 separately. Changing models still follows the usual reasoning-effort defaults.
@@ -115,10 +115,10 @@ within that same draft are copied when you activate it.
 **Draft duplicated. Nothing has been sent.** confirms a copy in this window.
 If saving fails, both copies remain editable; use **Retry saving**, rather than
 duplicating again. Eligible unsent text, project, model, effort and Plugins
-follow existing draft persistence. Attachments, quotes, staged instructions
+follow existing draft persistence. Attachments, quotes, staged project instructions
 and MCP selection stay only in this window: restore and review them before
-sending after closing or reloading. Attachment-only and quote-only drafts
-without message text are not saved. Switching between copies does not preserve
+sending after closing or reloading. Drafts without message text or chat guidance
+are not saved. Switching between copies does not preserve
 native text Undo across chats.
 
 For a long draft, choose **Expand message editor** or press **Ctrl+Shift+E**
@@ -406,6 +406,38 @@ its exact path, such as `/project/docs/Guide.md`. The current preview and draft
 stay in place. Copying also works when the file is too large to preview.
 If clipboard access fails, the Files panel explains it; choose the action
 again to retry.
+
+Choose **Chat instructions** in the composer to save guidance for future turns
+in the current chat. Enter text and choose **Apply**; the control changes from
+**None** to **Set**. Apply sends nothing and preserves your draft, attachments,
+quotes, selection and native Undo. **Cancel** or Escape discards only edits in
+the dialog. Enter adds a line. Accepted text keeps its exact spacing and is
+limited to 64 KiB (65,536 UTF-8 bytes); an oversized edit stays open for correction.
+Choose **Clear text**, then **Apply**, to stop including guidance. Applying
+whitespace alone also clears it.
+
+You can change guidance while a turn runs. That turn, its tool follow-ups and
+steering keep the text captured when it started. A queued turn captures the
+current guidance when it starts: use **Pause queue**, apply the desired text,
+then **Resume** to choose deliberately. Finish or cancel an active queued-message
+edit before changing guidance. Each sent message with a capture has a read-only
+**Chat instructions for this turn** disclosure, including failed turns. A turn
+without guidance has no disclosure. Clearing
+the preference does not rewrite those captures or earlier replies. The guidance
+is user-authored model context; it grants no tool permissions.
+
+Applied guidance is usable immediately in this window. Check **Settings** for
+shared saving problems and use **Retry saving** after correcting them, including
+after clearing guidance; retrying saves the current preference and sends no
+message. This shared status is not a receipt for one particular change. Restart
+restores the last successfully saved preference, including an instruction-only
+unsent chat, independently of old turn captures. Attachments and quoted passages
+are not added to saved drafts by this feature. Reconnecting the same window keeps
+local applied edits and the dialog buffer for the same chat and project; switching
+chats or projects discards an unapplied dialog buffer. New chats start with no
+guidance; **File → Duplicate unsent draft** copies guidance independently when
+the source has never started a turn and has no queued or uncertain work, as
+described above.
 
 To share project instructions, open the root `AGENTS.md` or
 `AGENTS.override.md` in Files. Turn off **Rich preview**, check the source,

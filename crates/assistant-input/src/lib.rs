@@ -1,12 +1,14 @@
 //! User turn input validation and attachment snapshotting.
 
+mod chat_instructions;
 mod question;
 mod snapshot;
 
+pub use chat_instructions::validate_chat_instructions;
 pub use question::{Prepared, Question};
 pub use snapshot::Snapshot;
 
-/// Maximum accepted byte length for a single user message.
+/// Maximum accepted byte length for a user message or chat instructions.
 pub const MAX_TEXT_BYTES: usize = 64 * 1024;
 
 /// Validate user message text for nonblank content and byte length.

@@ -32,12 +32,12 @@ export type Pending = Outgoing & {
 export function displayTurn(
   chat: Chat, message: Outgoing, input: TurnInput, remaining: PendingMessages, recovery?: RestoredTurn,
 ): Pending {
-  const { thread, id, model, instructions } = input;
+  const { thread, id, model, instructions, chatInstructions } = input;
   const key = { thread, id };
   const started = performance.now() - (recovery?.elapsedMs ?? 0);
   chat.history.record(message.prompt);
   chat.model = model;
-  const view = turn(message, { model, inProject: chat.project !== null, instructions, started });
+  const view = turn(message, { model, inProject: chat.project !== null, instructions, chatInstructions, started });
   const pending: Pending = {
     ...message, key, chat, model, usage: chat.usage, effort: chat.effort, view, seen: 0,
     followUp: new FollowUpSync(key, remaining),
@@ -52,7 +52,8 @@ export function displayTurn(
 export function rebuildTurn(recovery: RestoredTurn, addChat: (draft: Draft) => Chat): Pending {
   const { input, followUp, queue, steering } = recovery;
   const { thread, prompt, quotes, model, effort, maxTokens, maxToolCalls, project } = input;
-  const chat = addChat({ id: thread, text: prompt, model, effort, maxTokens, maxToolCalls, project, plugins: input.plugins, pinned: false, title: null });
+  const chat = addChat({ id: thread, text: prompt, model, effort, maxTokens, maxToolCalls, project,
+    chatInstructions: null, plugins: input.plugins, pinned: false, title: null });
   chat.text = followUp;
   chat.effort = effort;
   chat.maxTokens = maxTokens;

@@ -13,6 +13,44 @@ fn input(id: &str) -> TurnInput {
 }
 
 #[tokio::test]
+async fn captured_chat_guidance_survives_completed_and_failed_turns_without_project_instructions() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("journal.sqlite");
+    let exact = "  Keep this captured guidance.\r\n用中文。\n";
+    let journal = Journal::open_or_create(path.clone()).await.unwrap();
+    for (id, event) in [
+        (
+            "complete",
+            serde_json::json!({"kind":"answer","id":"complete","text":"Done",
+            "partial":false,"elapsedMs":1,"tokens":null,"window":null}),
+        ),
+        (
+            "failed",
+            serde_json::json!({"kind":"failed","id":"failed","message":"Inference failed."}),
+        ),
+    ] {
+        let mut request = input(id);
+        request.chat_instructions = Some(exact.into());
+        let mut recording = journal.admit(&request).await.unwrap();
+        recording
+            .event(&serde_json::from_value(event).unwrap())
+            .await
+            .unwrap();
+    }
+    journal.close().await.unwrap();
+    let journal = Journal::open_existing(path).await.unwrap().unwrap();
+    let turns = journal.turns().await.unwrap();
+    assert_eq!(turns.len(), 2);
+    for saved in turns {
+        assert_eq!(saved.input.chat_instructions.as_deref(), Some(exact));
+        assert!(saved.input.instructions.is_none());
+        assert!(saved.terminal);
+        assert_eq!(journal.events(&saved).await.unwrap().events.len(), 1);
+    }
+    journal.close().await.unwrap();
+}
+
+#[tokio::test]
 async fn incomplete_reason_and_older_omission_survive_journal_reopen() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("journal.sqlite");

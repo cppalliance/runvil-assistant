@@ -1,0 +1,50 @@
+@layer chat {
+  #chat-instructions { flex: 0 0 auto; }
+
+  #chat-instructions-dialog {
+    width: min(92vw, 640px);
+    max-height: 88dvh;
+    padding: 18px;
+  }
+
+  #chat-instructions-form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  #chat-instructions-form :is(h2, p) { margin: 0; }
+
+  #chat-instructions-input {
+    width: 100%;
+    min-height: 120px;
+    max-height: 40dvh;
+    resize: vertical;
+  }
+
+  #chat-instructions-help { color: var(--secondary); }
+  #chat-instructions-error:empty { display: none; }
+
+  #chat-instructions-form .dialog-actions {
+    flex-wrap: wrap;
+    margin: 0;
+  }
+
+  .captured-chat-instructions {
+    margin-block: 6px;
+    font-size: 12px;
+  }
+
+  .captured-chat-instructions summary {
+    width: fit-content;
+    cursor: pointer;
+    color: var(--secondary);
+  }
+
+  .captured-chat-instructions pre {
+    max-height: 40dvh;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}

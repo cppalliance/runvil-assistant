@@ -176,7 +176,7 @@ async fn saved_unsent_drafts_preserve_default_and_explicit_tool_limits() {
         let profile = tempfile::tempdir().unwrap();
         let drafts: Vec<_> = [Value::Null, json!(1), json!(4), json!(64)].into_iter()
             .map(|limit| json!({"id":uuid::Uuid::new_v4().to_string(),"text":"Keep unsent",
-                "model":"local/chat","effort":null,"maxTokens":null,"maxToolCalls":limit,
+                "model":"local/chat","effort":null,"maxTokens":null,"maxToolCalls":limit,"chatInstructions":null,
                 "plugins":null,"title":null,"project":null,"pinned":false}))
             .collect();
         for launch in 0..2 {

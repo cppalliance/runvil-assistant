@@ -49,6 +49,7 @@ pub struct Question {
     quotes: Vec<String>,
     project: Option<Project>,
     instructions: Option<(String, String)>,
+    chat_instructions: Option<String>,
     mcp_server: Option<String>,
     plugins: Option<Vec<String>>,
     files: Vec<(String, String)>,
@@ -64,6 +65,9 @@ pub struct Prepared {
     pub message: SharedItem,
     /// Optional reviewed project instruction snapshot for this turn only.
     pub instructions: Option<SharedItem>,
+    /// Optional exact user-role chat guidance captured for this turn only.
+    /// It follows project instructions and precedes the user's message.
+    pub chat_instructions: Option<SharedItem>,
     /// Detached text file snapshots to copy into the turn workspace.
     pub snapshot: Snapshot,
     /// Optional read-only project root scoped to this turn.
@@ -97,6 +101,7 @@ impl Question {
             quotes: Vec::new(),
             project: None,
             instructions: None,
+            chat_instructions: None,
             mcp_server: None,
             plugins: None,
             files: Vec::new(),
@@ -155,6 +160,30 @@ impl Question {
     pub fn with_project_instructions(mut self, path: String, text: String) -> Self {
         self.instructions = Some((path, text));
         self
+    }
+
+    /// Capture exact user-role guidance for this turn, after project instructions
+    /// and before the message. Tools and steering retain this capture. It grants
+    /// no permissions and is not automatically included in future turns, although
+    /// replies can still reflect it. Omitting this builder means no chat guidance.
+    /// The application owns any saved preference and chooses it for each question.
+    ///
+    /// # Errors
+    /// Rejects blank text or more than [`crate::MAX_TEXT_BYTES`] UTF-8 bytes before
+    /// submission. This builder consumes the question even on failure: retain
+    /// the submitted input and rebuild after correcting it, or call
+    /// [`crate::validate_chat_instructions`] before constructing the question.
+    ///
+    /// ```
+    /// use assistant_input::Question;
+    /// let question = Question::new("Explain the change.".into())
+    ///     .with_chat_instructions("Keep explanations concise.".into())?;
+    /// # Ok::<(), &'static str>(())
+    /// ```
+    pub fn with_chat_instructions(mut self, text: String) -> Result<Self, &'static str> {
+        crate::validate_chat_instructions(&text)?;
+        self.chat_instructions = Some(text);
+        Ok(self)
     }
 
     /// Choose one configured MCP server for this turn only. Discovery
@@ -297,6 +326,7 @@ impl Question {
             max_tool_calls: self.max_tool_calls,
             message: SharedItem::new(MessageRole::User, blocks),
             instructions,
+            chat_instructions: self.chat_instructions.map(SharedItem::user),
             snapshot,
             project: self.project,
             mcp_server: self.mcp_server,
@@ -308,6 +338,34 @@ impl Question {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chat_guidance_validates_at_capture_and_preserves_exact_user_text() {
+        let raw_message = "Explain".to_string();
+        assert!(
+            Question::new(raw_message.clone())
+                .with_chat_instructions(" \n".into())
+                .is_err()
+        );
+        let exact = "  Keep examples concise.\r\n用中文。\n";
+        let input = Question::new(raw_message)
+            .with_chat_instructions(exact.into())
+            .unwrap()
+            .prepare()
+            .unwrap();
+        assert_eq!(input.chat_instructions, Some(SharedItem::user(exact)));
+        assert_eq!(input.message, SharedItem::user("Explain"));
+        assert!(input.instructions.is_none());
+        assert!(input.project.is_none());
+        assert!(input.snapshot.files().next().is_none());
+        assert!(
+            Question::new("Next".into())
+                .prepare()
+                .unwrap()
+                .chat_instructions
+                .is_none()
+        );
+    }
 
     #[test]
     fn tool_limit_validates_dynamic_settings_without_defaulting_invalid_values() {

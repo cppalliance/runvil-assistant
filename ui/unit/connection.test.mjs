@@ -150,7 +150,7 @@ test("explicit online reconnect preserves the remaining automatic retry budget",
 });
 
 test("Ready exposes typed cosmetic settings separately from unsent drafts", () => {
-  const settings = [{ id: crypto.randomUUID(), title: "Build notes", pinned: true }];
+  const settings = [{ id: crypto.randomUUID(), title: "Build notes", pinned: true, chatInstructions: null }];
   const drafts = { items: [], selected: null, chatSettings: settings, idleDrafts: [], queuedDrafts: [],
     appearance: { theme: "dark", sendKey: "enter", taskbarAttention: "all", hidePinned: false, hideProjects: false, pinnedProjects: [] } };
   const event = { ...ready, drafts };

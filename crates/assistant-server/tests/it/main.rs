@@ -2,6 +2,7 @@
 
 mod approval_mode;
 mod archiving;
+mod chat_instructions;
 mod chat_settings;
 mod idle_drafts;
 mod images;
@@ -292,7 +293,7 @@ async fn browsing_project_files_is_local_and_preserves_the_last_turn() {
         // A blank selector fails locally before any provider or MCP connection.
         let input = json!({
             "thread":"chat", "id":"before", "project":project, "model":" ",
-            "effort":"low", "maxTokens":1024, "maxToolCalls":null, "mcp":"example", "prompt":"Private prompt", "plugins":null,
+            "effort":"low", "maxTokens":1024, "maxToolCalls":null, "chatInstructions":null, "mcp":"example", "prompt":"Private prompt", "plugins":null,
             "instructions":{"path":"/project/AGENTS.md", "text":"Reviewed copy\n"},
             "quotes":["Quoted passage"],
             "files":[
@@ -686,7 +687,7 @@ async fn deleted_first_draft_must_not_reappear_after_a_late_remember() {
         let (mut old, _) = rejoin(address, &origin, hello.clone()).await;
         let draft = |id, text| {
             json!({
-                "id":id,"model":" ","title":null,"text":text,"project":null,"effort":null,"maxTokens":null,"maxToolCalls":null,"pinned":false,"plugins":null
+                "id":id,"model":" ","title":null,"text":text,"project":null,"effort":null,"maxTokens":null,"maxToolCalls":null,"chatInstructions":null,"pinned":false,"plugins":null
             })
         };
         let id = uuid::Uuid::new_v4().to_string();

@@ -1,7 +1,7 @@
 import type { Chat } from "./chat";
 import type { ChatSettings, Draft } from "./protocol";
 
-// Ready precedes history. Keep unseen presentation settings through automatic
+// Ready precedes history. Keep unseen chat preferences through automatic
 // saves, and overlay loaded chats without ever retaining their conversation data.
 export function chatSettings(chats: () => readonly Chat[]): {
   restore: (entries: readonly ChatSettings[]) => void;
@@ -11,17 +11,23 @@ export function chatSettings(chats: () => readonly Chat[]): {
 } {
   let saved = new Map<string, ChatSettings>();
   return {
-    restore(entries) { saved = new Map(entries.map(({ id, title, pinned }) => [id, { id, title, pinned }])); },
+    restore(entries) {
+      saved = new Map(entries.map(({ id, title, pinned, chatInstructions }) =>
+        [id, { id, title, pinned, chatInstructions: chatInstructions ?? null }]));
+    },
     apply(draft) {
       const entry = saved.get(draft.id);
-      return entry ? { ...draft, title: entry.title, pinned: entry.pinned } : draft;
+      return entry ? { ...draft, title: entry.title, pinned: entry.pinned, chatInstructions: entry.chatInstructions } : draft;
     },
     snapshot() {
       const current = new Map(saved);
-      for (const { id, title, pinned, hasTurns } of chats()) {
+      for (const { id, title, pinned, hasTurns, chatInstructions } of chats()) {
         // Unsent chats carry their own settings in Drafts.items. Sending a
-        // renamed draft transfers only these cosmetic fields to this collection.
-        if (hasTurns && (title !== null || pinned)) current.set(id, { id, title, pinned });
+        // started draft transfers its preferences to this collection. Historical
+        // turn captures never supply or replace the current preference.
+        if (hasTurns && (title !== null || pinned || chatInstructions)) {
+          current.set(id, { id, title, pinned, chatInstructions: chatInstructions ?? null });
+        }
         else current.delete(id);
       }
       return [...current.values()];

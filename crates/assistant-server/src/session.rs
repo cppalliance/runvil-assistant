@@ -207,6 +207,9 @@ async fn admit(
     if let Some(limit) = input.max_tool_calls {
         question = question.with_max_tool_calls(limit.get())?;
     }
+    if let Some(text) = &input.chat_instructions {
+        question = question.with_chat_instructions(text.clone())?;
+    }
     if let Some(plugins) = &input.plugins {
         question = question.with_plugins(plugins.clone());
     }

@@ -193,7 +193,7 @@ mod tests {
         let encoded = "A".repeat((4_usize * 1024 * 1024).div_ceil(3) * 4);
         let input = serde_json::json!({
             "thread": "thread", "id": "turn", "model": "model",
-            "prompt": text, "quotes": [text],
+            "prompt": text, "quotes": [text], "chatInstructions": text,
             "files": [
                 {"kind": "text", "name": "Pasted text.txt", "text": text},
                 {"kind": "toolFile", "name": "large.txt", "text": text.repeat(15)},

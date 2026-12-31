@@ -83,8 +83,8 @@ async fn chat_settings_preserve_names_pins_and_unseen_entries_without_creating_h
         drop(recording);
         journal.close().await.unwrap();
         let settings = json!([
-            {"id":thread,"title":"Build notes","pinned":true},
-            {"id":unseen,"title":"Unseen cosmetic entry","pinned":false}
+            {"id":thread,"title":"Build notes","pinned":true,"chatInstructions":null},
+            {"id":unseen,"title":"Unseen cosmetic entry","pinned":false,"chatInstructions":null}
         ]);
         let snapshot = json!({"items":[{"id":draft,"text":"Unsent new chat","model":"test","pinned":false}],
             "selected":0,"appearance":Appearance::default(),"chatSettings":settings});

@@ -5,11 +5,11 @@ import { loadSource } from "./load-source.mjs";
 const { chatSettings } = await loadSource("chat-settings.ts");
 const { draftStorage, draftSnapshot } = await loadSource("draft-storage.ts", { "./element": "./plain-composer.mjs" });
 const appearance = { theme: "dark", sendKey: "enter", hidePinned: false, hideProjects: false, pinnedProjects: [] };
-const draft = (id, text = "Original first prompt") => ({ id, text, title: null, pinned: false, project: null, model: "model", effort: null, plugins: null });
+const draft = (id, text = "Original first prompt") => ({ id, text, title: null, pinned: false, chatInstructions: null, project: null, model: "model", effort: null, plugins: null });
 
 test("unseen and archived settings survive saves before history, then loaded changes replace only their own entry", () => {
   const chats = [], settings = chatSettings(() => chats);
-  const entries = [{ id: "older", title: "Saved title", pinned: true }, { id: "archived", title: "Parked title", pinned: true }];
+  const entries = [{ id: "older", title: "Saved title", pinned: true, chatInstructions: null }, { id: "archived", title: "Parked title", pinned: true, chatInstructions: null }];
   settings.restore(entries);
   assert.deepEqual(settings.snapshot(), entries);
   const before = draft("older");
@@ -20,7 +20,7 @@ test("unseen and archived settings survive saves before history, then loaded cha
   chats.push(loaded);
   loaded.title = "Renamed locally";
   loaded.pinned = false;
-  assert.deepEqual(settings.snapshot(), [{ id: "older", title: "Renamed locally", pinned: false }, entries[1]]);
+  assert.deepEqual(settings.snapshot(), [{ id: "older", title: "Renamed locally", pinned: false, chatInstructions: null }, entries[1]]);
   loaded.title = null;
   assert.deepEqual(settings.snapshot(), [entries[1]], "Default presentation does not need a saved record");
   settings.forget("archived");
@@ -39,7 +39,7 @@ test("sending a renamed draft transfers only presentation fields, including an a
   chat.hasTurns = true;
   snapshot = draftSnapshot(workspace, appearance, settings.snapshot(), [], []);
   assert.deepEqual(snapshot.items, []);
-  assert.deepEqual(snapshot.chatSettings, [{ id: "one", title: "My label", pinned: true }]);
+  assert.deepEqual(snapshot.chatSettings, [{ id: "one", title: "My label", pinned: true, chatInstructions: null }]);
   assert.doesNotMatch(JSON.stringify(snapshot), /Private/);
   chat.pinned = false;
   chat.title = null;
@@ -58,7 +58,7 @@ test("Ready metadata precedes the first automatic Remember and reconnect preserv
     restore(value) { restores++; settings.restore(value.chatSettings); },
   };
   const storage = draftStorage(workspace, list, command => { commands.push(command); return true; }, () => {}, { snapshot: () => [], warning: () => "" }, { snapshot: () => ({ kind: "saveable", queues: [] }) });
-  const entries = [{ id: "unseen", title: "Title before history", pinned: true }];
+  const entries = [{ id: "unseen", title: "Title before history", pinned: true, chatInstructions: null }];
   const ready = { items: [], selected: null, appearance, chatSettings: entries, idleDrafts: [], queuedDrafts: [] };
   storage.restore(ready, false);
   assert.equal(commands.length, 1);
@@ -74,7 +74,7 @@ test("Ready metadata precedes the first automatic Remember and reconnect preserv
   workspace.online = true;
   storage.restore(ready, true);
   assert.equal(restores, 1, "Later Ready must retain existing local choices under the editor restore policy");
-  assert.deepEqual(commands.at(-1).drafts.chatSettings, [{ id: "unseen", title: "Edited while offline", pinned: false }]);
+  assert.deepEqual(commands.at(-1).drafts.chatSettings, [{ id: "unseen", title: "Edited while offline", pinned: false, chatInstructions: null }]);
   assert.match(storage.status(), /not saved/);
   storage.remember();
   assert.deepEqual(commands.at(-1), commands.at(-2), "Explicit save retry resends the same inert settings");

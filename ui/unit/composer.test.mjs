@@ -9,10 +9,11 @@ const { composer } = await loadSource("composer.ts", {
   "./element": "./plain-composer.mjs", "./queue-view": "./plain-composer.mjs", "./prompt-recall": "./plain-composer.mjs",
   "./composer-expand": "./plain-composer.mjs",
   "./queued-edit": "./plain-composer.mjs",
+  "./chat-instructions": "./plain-composer.mjs",
 });
 
 function draft(id, text) {
-  return { id, text, model: "model", project: null, pinned: false, title: null, effort: null, maxTokens: null, maxToolCalls: null, plugins: null };
+  return { id, text, model: "model", project: null, pinned: false, title: null, effort: null, maxTokens: null, maxToolCalls: null, chatInstructions: null, plugins: null };
 }
 function chat(id, text) {
   return { ...draft(id, text), hasTurns: false, queue: { editing: false, paused: "", references: [] }, quotes: [] };

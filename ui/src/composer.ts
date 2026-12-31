@@ -10,6 +10,8 @@ import { queuedReferenceActions, type SavedQueueActions } from "./queued-referen
 import { promptRecall } from "./prompt-recall";
 import { composerExpand } from "./composer-expand";
 import { queuedEdit } from "./queued-edit";
+import { chatInstructions } from "./chat-instructions";
+import { composerControls } from "./composer-controls";
 
 type Host = {
   actions: () => ComposerActions;
@@ -56,7 +58,7 @@ export function composer(
       }),
     },
   );
-  const effortNotice = element("effort-notice", HTMLElement);
+  const showControls = composerControls(send, queue, sendKey);
   const recallPrompts = promptRecall(prompt, () => workspace.active, () => actions().writable);
   const expandedEditor = composerExpand(prompt, {
     current: () => workspace.active, writable: () => actions().writable,
@@ -66,30 +68,19 @@ export function composer(
   const editControls = queuedEdit(queue, prompt, {
     current: () => workspace.active, writable: () => actions().writable, finish: finishQueuedEdit,
   });
+  const guidance = chatInstructions(workspace, {
+    ensureChat, available: () => actions().writable && !workspace.active?.queue.editing,
+    changed() { remember(); refresh(); },
+  });
 
   function sync(available: ComposerActions) {
-    const { running, escapeStops: shortcut, problem } = available;
     prompt.readOnly = !available.writable;
-    const action = running ? "Stop" : "Send";
-    const gesture = sendKey() === "ctrlEnter" ? "Ctrl+Enter" : "Enter";
-    send.title = shortcut ? "Stop (Esc)" : running ? action : `Send (${gesture})`;
-    send.setAttribute("aria-label", action);
-    if (shortcut) send.setAttribute("aria-keyshortcuts", "Escape");
-    else if (!running) send.setAttribute("aria-keyshortcuts", gesture === "Enter" ? "Enter" : "Control+Enter");
-    else send.removeAttribute("aria-keyshortcuts");
-    send.classList.toggle("stop", running);
-    send.hidden = available.send === "hidden";
-    send.disabled = available.send === "hidden" || available.send === "disabled";
-    queue.hidden = available.queue === "hidden";
-    queue.disabled = available.queue === "disabled";
-    if (effortNotice.textContent !== problem) {
-      effortNotice.textContent = problem;
-      effortNotice.hidden = !problem;
-    }
+    showControls(available);
     showQueue(workspace.active?.queue, available.canResume, available.canSteer);
     recallPrompts.sync();
     expandedEditor.sync();
     editControls.sync();
+    guidance.sync();
   }
 
   prompt.oninput = () => {

@@ -44,7 +44,7 @@ const PAGE_SIZE: NonZeroU32 = NonZeroU32::new(64).expect("nonzero page size");
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "record", content = "value")]
 enum Record {
-    Input(TurnInput),
+    Input(Box<TurnInput>),
     Event(TurnEvent),
     Checkpoint,
 }
@@ -65,7 +65,8 @@ pub struct Replay {
 
 /// A saved turn's public input and replay boundary.
 pub struct SavedTurn {
-    /// Submitted input, excluding transient project instructions.
+    /// Submitted input, including captured chat guidance but excluding project
+    /// instructions. This is read-only history, never a current preference.
     pub input: TurnInput,
     /// Position immediately after the input, before the first event.
     pub replay: Replay,
@@ -176,8 +177,9 @@ impl Journal {
     }
 
     /// Admit a fresh request and record its input before allowing execution.
-    /// Reconciles interrupted prior work, strips transient instructions, and
-    /// carries the prior private checkpoint into the new turn.
+    /// Reconciles interrupted prior work, strips project instructions, preserves
+    /// captured chat guidance for inspection, and carries the prior private
+    /// checkpoint into the new turn.
     ///
     /// # Errors
     /// IDs are scoped to this conversation journal. Duplicate or conflicting

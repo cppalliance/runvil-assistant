@@ -199,6 +199,10 @@ pub struct Draft {
     /// Tool invocations allowed across one turn; None uses the application default.
     #[serde(rename = "maxToolCalls")]
     pub max_tool_calls: Option<NonZeroU32>,
+    /// Current chat guidance, including an instruction-only unsent draft.
+    /// None clears the preference; accepted text is preserved exactly.
+    #[serde(rename = "chatInstructions")]
+    pub chat_instructions: Option<String>,
     /// Exact installed plugin names. None enables all; an empty list enables none.
     pub plugins: Option<Vec<String>>,
     /// Registered project identifier, if any.
@@ -267,7 +271,7 @@ pub struct Appearance {
     pub pinned_projects: Vec<String>,
 }
 
-/// Cosmetic preferences for a chat with submitted turns. This is not proof
+/// Current preferences for a chat with submitted turns. This is not proof
 /// that history exists and never grants authority to create or resume work.
 #[derive(Clone, Deserialize, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -279,6 +283,10 @@ pub struct ChatSettings {
     pub title: Option<String>,
     /// Whether the chat belongs in the pinned list when visible.
     pub pinned: bool,
+    /// Current guidance for future turns, independent of historical captures.
+    /// An absent setting means no guidance, never the last submitted value.
+    #[serde(rename = "chatInstructions")]
+    pub chat_instructions: Option<String>,
 }
 
 /// Plain follow-up text saved while its conversation is idle. Its submission
@@ -467,6 +475,11 @@ pub struct TurnInput {
     pub mcp: Option<String>,
     /// Explicit context for this turn only.
     pub instructions: Option<Instructions>,
+    /// Exact chat guidance captured when this turn starts. Immutable across tools
+    /// and steering; retained for read-only history even after a failure. None
+    /// means no guidance. This does not save or restore the current preference.
+    #[serde(rename = "chatInstructions")]
+    pub chat_instructions: Option<String>,
     /// User message.
     pub prompt: String,
     #[serde(default)]
@@ -523,7 +536,8 @@ pub struct RestoredTurn {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct HistoricalTurn {
-    /// Original displayable input. Transient instructions are omitted.
+    /// Original displayable input. Project instructions are omitted; captured
+    /// chat guidance remains available for read-only inspection.
     pub input: TurnInput,
     /// Ordered committed public events.
     pub events: Vec<TurnEvent>,
@@ -1364,6 +1378,12 @@ mod tests {
         )
         .unwrap();
         writeln!(source, "export const MAX_IDLE_DRAFTS = {MAX_IDLE_DRAFTS};").unwrap();
+        writeln!(
+            source,
+            "export const MAX_CHAT_INSTRUCTIONS_BYTES = {};",
+            assistant_input::MAX_TEXT_BYTES
+        )
+        .unwrap();
         writeln!(
             source,
             "export const MAX_SAVED_QUEUES = {MAX_SAVED_QUEUES};"
