@@ -643,6 +643,13 @@ The viewer uses the local copy. It never reads the file again or sends
 its contents to a provider. Changes made later by tools affect only the
 temporary workspace for that turn.
 
+With focus in a file preview or its Find box, press **Ctrl+Tab** for the next
+open file or **Ctrl+Shift+Tab** for the previous one, wrapping through the tabs.
+Switching files closes Find and preserves each file’s reading position.
+The shortcut does nothing in the chat composer, with a menu or dialog open,
+or when only one file is open. If a project preview cannot load, its error
+stays visible. Click its selected tab again to retry reading it.
+
 With a file open, click the same panel icon in the conversation header
 or press **Ctrl+Alt+B** to hide it and return at the same reading position.
 On narrow screens, use the shortcut to get back to the chat. Closing the

@@ -1,23 +1,25 @@
 # Working memory
 
-## Active: cycle open Files tabs while reading
+## Active: enable interactive approvals again
 
-Press Ctrl+Tab or Ctrl+Shift+Tab in a file preview or its Find box to switch open files. Preserve reading positions, close the outgoing Find session and leave composer/menu gestures alone. Integrate the verified tab behavior, shortcut help and corrected guide, then run combined checks.
+After every chat is idle, choose Enable approvals without restarting or losing a draft or paused queue. Only server mode confirms success; stale busy requests fail without changes and reconnect reconciles lost replies without replay. Integrate the verified feature/guide and run combined checks plus configured local Allow/Deny.
 
 ## Parallel assignments
 
-- UI, worktree 1: five tab-cycling source/test/help paths are verified and frozen; add the corrected guide after sync. Existing Files resizing already covers the proposed resize workflow.
+- UI, worktree 1: tab cycling is delivered. Implement Files Show in chat for exact connected snapshot origins; source/menus/Find/layout ownership traced and fresh guide reader accepted source reveal versus old-position restoration. Project previews and draft chips omit the action.
 - UI, worktree 2: Copy-last is delivered. Implement explicit Cancel queued edit in composer/new helper and focused tests. Keep FollowUps.finishEdit as restoration owner, preserve prior rich drafts, and never resurrect consumed originals. Existing Undo semantics remain unchanged.
-- Agent/inference, worktree 3: Enable approvals domain/listener/controller checks pass. App ownership is now released for integration using the approved connection-status extraction. Verify native disable/enable/reconnect/other-window behavior and configured local Allow/Deny before delivery. Null success alone must not release pending; authoritative mode owns confirmation.
+- Agent/inference, worktree 3: Enable approvals is wired and worker Rust/UI/native/local Allow-Deny checks pass. Add the fresh-reader-tested guide after tab delivery, then freeze for root integration. Connection-status extraction preserves existing labels/jump behavior. Null success alone cannot release pending; authoritative mode owns confirmation.
 - Coordinator owns review, tracking, integration, verification and Git. Serialize Windows native runs, maintain three active workers and preserve in-flight edits during fast-forward sync.
 
 ## Verified state and next action
 
-Goal and instruction refresh remain active. Delivered balance: twenty-seven UI, nine agent-loop. Verified origin/master pushes are authorized. Exact-commit Actions checks show no runs; local verification is not a released build. The user's top-level AGENTS edit is already committed and pushed.
+Goal and instruction refresh remain active. Delivered balance: twenty-eight UI, nine agent-loop. Verified origin/master pushes are authorized. Exact-commit Actions checks show no runs; local verification is not a released build. The user's top-level AGENTS edit is already committed and pushed.
 
 Delivered Find return restores saved root/nested offsets after disclosure cleanup, preserves manual choices and editing selection, and invalidates origins on chat/file/mode changes. Escape remains unchanged; resizing can shift visible text. Full integrated Rust/UI and native Find/file/disclosure/smoke checks pass, with narrow screenshot and fresh guide reader reviewed.
 
-Delivered Copy-last passes full integrated Rust/UI and native copy/palette/Files/smoke checks; clipboard writes are stubbed in those scenarios. Generic stale-choice refresh clears the palette query, so the revised guide explicitly says the old choice refreshes without copying and requires searching/selecting again. Fresh retest confirms that decision. Pending tab cycling passes native preview/Find/menu/narrow/failure coverage. Corrected guide names clicking the already selected failed tab to retry; no dedicated Retry control exists. Fresh retest and actual same-tab read verified it.
+Delivered Copy-last passes full integrated Rust/UI and native copy/palette/Files/smoke checks; clipboard writes are stubbed in those scenarios. Generic stale-choice refresh clears the palette query, so the revised guide explicitly says the old choice refreshes without copying and requires searching/selecting again. Fresh retest confirms that decision. Delivered tab cycling passes full integrated Rust/UI and native cycle/menu/smoke checks, with worker preview/Find/narrow/failure coverage. Corrected guide names clicking the already selected failed tab to retry; no dedicated Retry control exists. Fresh retest and actual same-tab read verified it.
+
+Cancel queued edit preserves rich prior drafts through the existing FollowUps owner. Its guide needs a clean retest after narrowing the offline promise: only received exact steering confirmation suppresses local restoration; offline state may be stale, and reconnect must reconcile saved-message notices before Resume. Do not promise knowledge of another window's unobserved actions.
 
 Delivered unread navigation reveals folded destinations and preserves drafts, reading position and approval focus without decisions. Full Rust/UI checks and final combined native navigation/smoke batch pass. Tests now await actual selection, not merely dialog hiding. A narrow Playwright close-click guard retains listener and exit-zero assertions. One earlier actual shutdown deadline remains unexplained after focused and combined checks passed; do not claim it fixed or increase deadlines. If it recurs, capture temporary elapsed markers at server shutdown phases before changing runtime behavior.
 
@@ -35,8 +37,8 @@ Latest VibeLight checkpoint covered every crate and architecture. Small document
 
 ## Ranked next opportunities
 
-1. Deliver Files tab cycling with its verified guide and shortcut-help rows.
-2. Verify and deliver idle-only re-enabling of approvals.
+1. Verify and deliver idle-only re-enabling of approvals.
+2. Implement exact Files snapshot source navigation with stale-owner and layout checks.
 3. Deliver explicit Cancel queued edit after rich-draft and consumption-boundary verification.
 4. Keep public API gaps blocked: token provenance, journal fork, compacted-history resume, plural MCP readiness, model image capability and project status/diff. Do not parse private provider bodies or duplicate Runvil internals.
 

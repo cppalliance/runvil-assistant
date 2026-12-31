@@ -190,6 +190,14 @@ export function fileViewer(
   close.onclick = () => { tabs.close(); };
   panel.onkeydown = event => {
     if (event.isComposing || event.defaultPrevented || panel.querySelector(":popover-open")) return;
+    if (event.ctrlKey && !event.metaKey && !event.altKey && event.key === "Tab") {
+      // A menu may already have closed on Tab before this event bubbles here.
+      if (panel.hidden || event.target instanceof Element && event.target.closest("[popover], dialog")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) tabs.selectAdjacent(event.shiftKey ? "previous" : "next");
+      return;
+    }
     const shortcut = event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey
       && (event.code === "KeyW" || event.key === "F4");
     if (!shortcut && (event.key !== "Escape" || find.inFile())) return;

@@ -53,3 +53,30 @@ test("batch removal keeps the nearest surviving right neighbor in original order
   tabs.open(a); tabs.open(b); tabs.open(c); tabs.open(d); tabs.open(b);
   tabs.retain(tab => tab.kind === "project"); assert.equal(tabs.current(), c);
 });
+
+test("adjacent selection wraps visible order and retains distinct same-name snapshots", t => {
+  const { tabs, opened } = setup(t);
+  const a = { kind: "snapshot", file: { name: "same.txt", text: "one" }, owner: {} };
+  const b = { kind: "snapshot", file: { name: "same.txt", text: "two" }, owner: {} };
+  const c = project("/project/same.txt");
+  tabs.open(a); tabs.open(b); tabs.open(c);
+  const start = opened.length;
+  tabs.selectAdjacent("next"); assert.equal(tabs.current(), a);
+  tabs.selectAdjacent("next"); assert.equal(tabs.current(), b);
+  tabs.selectAdjacent("previous"); assert.equal(tabs.current(), a);
+  tabs.selectAdjacent("previous"); assert.equal(tabs.current(), c);
+  assert.deepEqual(opened.slice(start), [a, b, a, c]);
+});
+
+test("adjacent selection uses surviving tabs and never reloads an only tab or reopens a cleared one", t => {
+  const { tabs, opened } = setup(t);
+  tabs.selectAdjacent("next"); assert.equal(opened.length, 0);
+  const a = project("/project/a"), b = project("/project/b"), c = project("/project/c");
+  tabs.open(a); tabs.selectAdjacent("next"); tabs.selectAdjacent("previous");
+  assert.equal(opened.length, 1);
+  tabs.open(b); tabs.open(c); tabs.close(); assert.equal(tabs.current(), b);
+  tabs.selectAdjacent("next"); assert.equal(tabs.current(), a);
+  tabs.retain(tab => tab === a); const count = opened.length;
+  tabs.selectAdjacent("previous"); assert.equal(opened.length, count);
+  tabs.clear(); tabs.selectAdjacent("next"); assert.equal(opened.length, count);
+});

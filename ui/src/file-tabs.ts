@@ -12,6 +12,8 @@ export function fileTabs(root: HTMLElement, host: {
 }): {
   open: (tab: FileTab) => void; close: () => void; clear: () => void;
   retain: (keep: (tab: FileTab) => boolean) => void; current: () => FileTab | undefined;
+  // Select the adjacent live tab in visible order; zero or one never reloads.
+  selectAdjacent: (direction: "previous" | "next") => void;
 } {
   type Entry = { tab: FileTab; row: HTMLElement; button: HTMLButtonElement };
   let entries: Entry[] = [];
@@ -53,6 +55,12 @@ export function fileTabs(root: HTMLElement, host: {
   }
   return {
     current: () => active?.tab,
+    selectAdjacent(direction) {
+      if (!active || entries.length < 2) return;
+      const index = entries.indexOf(active), step = direction === "next" ? 1 : -1;
+      const next = entries[(index + step + entries.length) % entries.length];
+      if (next) activate(next);
+    },
     open(tab) {
       const existing = entries.find(entry => same(entry.tab, tab));
       if (existing) { existing.tab = tab; activate(existing); return; }
