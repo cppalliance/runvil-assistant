@@ -54,6 +54,9 @@ Files full view and window zoom; it keeps your draft and open dialogs.
 If the native window operation fails, a notice explains how to retry.
 
 Use **Edit → Find** or **Ctrl+F** to search text in the current chat or file preview.
+Select a short, single-line passage in that view before pressing **Ctrl+F**
+to search its literal text. Without an eligible selection, Find keeps that
+view's previous query; selecting text in Message does not replace it.
 The Edit menu's text commands act on the field you were using, including
 Find and Filter files. They preserve the browser's undo history. Clipboard
 access that finishes after you change fields or chats is discarded.
@@ -1014,6 +1017,7 @@ checks long clipboard text, `files` checks on-request sharing,
 `project-instructions` checks the reviewed copy, tool isolation and follow-ups,
 `go-to-line` checks source navigation, cancellation and narrow windows,
 `file-scroll` checks tab positions, source/rendered toggles and fresh project reads,
+`find-selection` checks selected text and query ownership through the quote toolbar,
 `diff-preview` checks numbered changes, literal fallback, Find and source copy,
 `model-tools` checks compatible defaults during a tool call and its follow-up,
 `catalog-reconnect` checks deployment limits and effort after a dropped socket,

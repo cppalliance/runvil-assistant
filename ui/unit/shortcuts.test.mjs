@@ -25,7 +25,7 @@ function fixture(t) {
   class Element { disabled = false; focus() { calls.push("focus"); } closest() { return null; } }
   class Select extends Element {}
   const state = {
-    calls, modal: false, popover: false, activity: false, find: false, overlay: false, helpOwners: 0,
+    calls, modal: false, popover: false, quote: false, activity: false, find: false, overlay: false, helpOwners: 0,
     element(id) { if (!elements.has(id)) elements.set(id, new Element()); return elements.get(id); },
   };
   const popup = { hidePopover() { state.popover = false; calls.push("hide-menu"); } };
@@ -36,7 +36,9 @@ function fixture(t) {
     addEventListener(_name, listener) { listeners.push(listener); },
     querySelector(selector) {
       if (selector === ".app-menu:popover-open") return state.popover ? popup : null;
-      return state.modal || state.popover ? {} : null;
+      if (selector === "#add-quote:popover-open") return state.quote ? { hidePopover() { state.quote = false; calls.push("hide-quote"); } } : null;
+      if (selector === "dialog[open], :popover-open:not(#add-quote)") return state.modal || state.popover ? {} : null;
+      return state.modal || state.popover || state.quote ? {} : null;
     },
     hasFocus: () => true,
   };
@@ -160,6 +162,21 @@ test("dialogs keep app commands local while zoom and Activity retain their expli
   state.modal = false; state.popover = true; calls.length = 0;
   key("KeyN"); key("Equal", { key: "=" });
   assert.deepEqual(calls, ["zoom", "hide-menu"]);
+});
+
+test("only plain Find can pass the passive quote toolbar and other surfaces keep ownership", t => {
+  const { state, calls, key } = fixture(t);
+  for (const modifiers of [{}, { ctrlKey: false, metaKey: true }]) {
+    state.quote = true; calls.length = 0; key("KeyF", modifiers);
+    assert.deepEqual(calls, ["dismiss-sidebar", "hide-quote", "find"]);
+  }
+  for (const modifiers of [{ shiftKey: true }, { altKey: true }, { repeat: true }, { isComposing: true }]) {
+    state.quote = true; calls.length = 0; key("KeyF", modifiers); assert.deepEqual(calls, []);
+  }
+  for (const owner of ["modal", "popover"]) {
+    state[owner] = true; state.quote = true; calls.length = 0; key("KeyF"); assert.deepEqual(calls, []);
+    state[owner] = false;
+  }
 });
 
 test("modified Escape leaves find/sidebar/turn intact and plain Escape chooses the current surface", t => {

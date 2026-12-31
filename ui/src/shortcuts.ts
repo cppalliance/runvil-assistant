@@ -57,6 +57,7 @@ export function desktopShortcuts(
   );
   function openFind() {
     sidebar.dismissSidebar();
+    document.querySelector<HTMLElement>("#add-quote:popover-open")?.hidePopover();
     find.open(viewer.searchTarget());
   }
   const chooseModel = element("choose", HTMLButtonElement);
@@ -130,7 +131,8 @@ export function desktopShortcuts(
       if (!event.repeat) actions.activity.toggle();
       return;
     }
-    if (document.querySelector("dialog[open], :popover-open")) return;
+    const selectionFind = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.code === "KeyF";
+    if (document.querySelector(selectionFind ? "dialog[open], :popover-open:not(#add-quote)" : "dialog[open], :popover-open")) return;
     const primary = event.ctrlKey || event.metaKey;
     const plainEscape = event.key === "Escape" && !primary && !event.shiftKey && !event.altKey;
     const { active } = workspace;

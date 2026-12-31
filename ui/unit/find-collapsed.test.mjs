@@ -46,7 +46,7 @@ function fixture(t) {
     getComputedStyle: node => ({ display: "block", visibility: "visible", opacity: "1", contentVisibility: "visible", ...node.style }),
     MutationObserver: class { constructor(run) { observer = run; } observe() {} disconnect() {} },
     requestAnimationFrame: run => { callbacks.push(run); return callbacks.length; }, cancelAnimationFrame() {},
-    document: { createTreeWalker(root) {
+    document: { getSelection: () => null, createTreeWalker(root) {
       const nodes = [];
       function visit(node) { if (node instanceof Text) nodes.push(node); else node.children.forEach(visit); }
       visit(root); let index = 0; return { nextNode: () => nodes[index++] ?? null };

@@ -26,6 +26,33 @@ function searchable(parent: HTMLElement, root: HTMLElement, folded: boolean): bo
   return disclosure;
 }
 
+// Only an exact visible selection in this search surface can replace its
+// remembered query. Drafts and controls keep their native editing selection.
+function selectedQuery(root: HTMLElement, max: number): string | undefined {
+  if (document.activeElement?.closest("input, textarea, select, [contenteditable]")) return;
+  const selection = document.getSelection();
+  if (!selection || selection.isCollapsed || selection.rangeCount !== 1) return;
+  const range = selection.getRangeAt(0), text = selection.toString();
+  if (!text.trim() || text.length > max || /[\r\n\u2028\u2029]/u.test(text) || !root.contains(range.commonAncestorContainer)) return;
+  const walker = document.createTreeWalker(range.commonAncestorContainer, NodeFilter.SHOW_TEXT);
+  let found = false;
+  const nodes: Node[] = [];
+  if (range.commonAncestorContainer instanceof Text) nodes.push(range.commonAncestorContainer);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node);
+  for (const node of nodes) {
+    if (!(node instanceof Text) || !range.intersectsNode(node)) continue;
+    const part = range.cloneRange();
+    part.selectNodeContents(node);
+    if (part.compareBoundaryPoints(Range.START_TO_START, range) < 0) part.setStart(range.startContainer, range.startOffset);
+    if (part.compareBoundaryPoints(Range.END_TO_END, range) > 0) part.setEnd(range.endContainer, range.endOffset);
+    if (!part.toString()) continue;
+    const parent = node.parentElement;
+    if (!parent || !searchable(parent, root, false) || parent.closest("button, input, textarea, select, [contenteditable]")) return;
+    found = true;
+  }
+  return found ? text : undefined;
+}
+
 // A paragraph can span several inline Markdown nodes. Use DOM ranges
 // across those nodes so highlighting never rewrites the chat or selection.
 function matches(root: HTMLElement, pattern: RegExp, folded: boolean): Range[] {
@@ -246,14 +273,19 @@ export function findInView(bar: HTMLElement, transcript: HTMLElement, editor: HT
       chatQuery = input.value = "";
     },
     open(file) {
+      const selected = selectedQuery(file ?? transcript, input.maxLength);
       target(file ?? transcript);
+      if (selected !== undefined) {
+        input.value = selected;
+        if (root === transcript) chatQuery = selected; else fileQuery = selected;
+      }
       if (bar.hidden) {
         bar.hidden = false;
         observer.observe(root, {
           childList: true, characterData: true, subtree: true, attributeFilter: ["open", "hidden"],
         });
         search(true);
-      }
+      } else if (selected !== undefined) search(true);
       input.focus();
       input.select();
     },
