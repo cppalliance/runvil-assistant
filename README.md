@@ -772,6 +772,13 @@ reopening the tab keeps the same snapshot. Its language label is not a file
 path; viewing it does not execute code or send another model request. Your
 draft stays in place. Partial answers and progress do not offer this action.
 
+Choose **View answer in Files** in the completed answer toolbar to read its
+Markdown in Files. Turn off **Rich preview** in **File viewer options** to
+inspect the source. The tab keeps the exact answer for Find, Copy and
+**Save a copy**; closing or reopening it leaves your draft intact and sends
+nothing. Answers above 64 KiB open as source text. Partial responses and
+progress do not offer this action.
+
 After a turn ends, open the chat menu and choose **Copy as Markdown**
 or press **M** in that menu. Right-click another chat to copy it without
 switching. The copy includes sent messages, quoted passages, attachment

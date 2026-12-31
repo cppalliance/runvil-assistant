@@ -1,23 +1,23 @@
 # Working memory
 
-## Active: completed-answer Files snapshots
+## Active: clear history retry feedback
 
-Choose View answer in Files on a completed reply to read its exact Markdown, search, copy, save or reopen it while preserving the draft. Integrate the verified worker change and prepared guide, then run combined checks. Partial and stopped replies retain their warning context and omit this action.
+When saved history cannot load, choose the existing Reconnect action to retry. Integrate the verified feedback/tests without changing retry policy, preserve loaded turns and newer drafts, and keep queued work paused. Run combined checks and the partial-history recovery scenario.
 
 ## Parallel assignments
 
 - UI, worktree 1: unread navigation is delivered. Implement Return to reading position in Find, owning Find source/helper, markup/styles and focused tests. Capture root/nested offsets; preserve manual disclosures. Escape stays unchanged. Fresh guide reader accepted layout-shift limits. No README, app or shortcuts edits yet.
-- UI, worktree 2: four completed-answer Files paths are verified and frozen. Add its fresh-reader-checked guide after unread delivery. Independently own a narrow native harness close guard; keep listener and exit assertions. Next proposal: Copy last completed answer, using toolbar WeakMap identity and existing clipboard notices after shared app ownership releases.
+- UI, worktree 2: completed-answer Files is delivered. Implement Copy last completed answer using toolbar WeakMap identity and existing clipboard notices; app wiring waits for history delivery. New focused tests are underway. README transfers to UI1 for the verified Find guide.
 - Agent/inference, worktree 3: five history-retry feedback/test paths are verified and frozen. Implement idle-only Enable approvals in exclusive Rust domain/protocol/listener paths, with server-confirmed state. UI wiring waits for shared ownership releases. Shutdown investigation found no justified runtime change.
 - Coordinator owns review, tracking, integration, verification and Git. Serialize Windows native runs, maintain three active workers and preserve in-flight edits during fast-forward sync.
 
 ## Verified state and next action
 
-Goal and instruction refresh remain active. Delivered balance: twenty-four UI, nine agent-loop. Verified origin/master pushes are authorized. Exact-commit Actions checks show no runs; local verification is not a released build. The user's top-level AGENTS edit is already committed and pushed.
+Goal and instruction refresh remain active. Delivered balance: twenty-five UI, nine agent-loop. Verified origin/master pushes are authorized. Exact-commit Actions checks show no runs; local verification is not a released build. The user's top-level AGENTS edit is already committed and pushed.
 
 Delivered unread navigation reveals folded destinations and preserves drafts, reading position and approval focus without decisions. Full Rust/UI checks and final combined native navigation/smoke batch pass. Tests now await actual selection, not merely dialog hiding. A narrow Playwright close-click guard retains listener and exit-zero assertions. One earlier actual shutdown deadline remains unexplained after focused and combined checks passed; do not claim it fixed or increase deadlines. If it recurs, capture temporary elapsed markers at server shutdown phases before changing runtime behavior.
 
-Pending completed-answer Files snapshots preserve canonical Markdown, independent same-name identities, draft/caret, Find/Copy/Save and reopen. Partial/stopped replies omit the action. Worker static/unit/native checks and full/narrow Files screenshots pass. Narrow inline-answer toolbar appearance was not inspected. Future Copy-last uses the same finality owner, rejects stale palette targets and suppresses old-chat feedback.
+Delivered completed-answer Files snapshots preserve canonical Markdown, independent same-name identities, draft/caret, Find/Copy/Save and reopen. Partial/stopped replies omit the action. Full integrated Rust/UI and native answer/Files/Save/smoke checks pass; full/narrow Files screenshots and fresh guide reader checked. Narrow inline-answer toolbar appearance was not inspected. Future Copy-last uses the same finality owner, rejects stale palette targets and suppresses old-chat feedback.
 
 Pending history feedback names Reconnect instead of advising a chat switch that does not reload history. Retry bounds and deduplication stay unchanged. Full worker Rust/UI/native checks pass; exhaustion waits for explicit reconnect and preserves newer text and paused queues without dispatch. Native failure is injected after a real stored turn; separate public journal stream tests cover read-error mapping, not physical disk faults.
 
@@ -31,7 +31,7 @@ Latest VibeLight checkpoint covered every crate and architecture. Small document
 
 ## Ranked next opportunities
 
-1. Deliver completed-answer Files and history feedback.
+1. Deliver history retry feedback.
 2. Continue Find return, then Copy-last with exclusive ownership.
 3. Evaluate idle-only re-enabling of approvals after shutdown and history handoff.
 4. Keep public API gaps blocked: token provenance, journal fork, compacted-history resume, plural MCP readiness, model image capability and project status/diff. Do not parse private provider bodies or duplicate Runvil internals.
