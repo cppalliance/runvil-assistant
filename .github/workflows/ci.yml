@@ -35,6 +35,7 @@ jobs:
       - run: npm ci --prefix ui --ignore-scripts
       - run: npm run check --prefix ui
       - run: npm run test:unit --prefix ui
+      - run: rustup component add rustfmt clippy
       - run: cargo fmt --all --check
       - name: Check Runvil dependencies
         shell: pwsh
