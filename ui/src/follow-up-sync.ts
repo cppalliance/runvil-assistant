@@ -7,7 +7,7 @@ type Send = (command: Command) => boolean;
 export function buildTurnInput(chat: Chat, submission: Submission, id: string, model: string): TurnInput {
   const { message, fromQueue } = submission;
   return {
-    thread: chat.id, project: chat.project, id, model, effort: chat.effort, maxTokens: chat.maxTokens,
+    thread: chat.id, project: chat.project, id, model, effort: chat.effort, maxTokens: chat.maxTokens, maxToolCalls: chat.maxToolCalls,
     mcp: fromQueue ? null : chat.mcp ?? null, instructions: fromQueue ? null : chat.instructions ?? null,
     prompt: message.prompt, quotes: message.quotes, files: message.files.map(file => file.payload),
     plugins: message.plugins ? [...message.plugins] : null,

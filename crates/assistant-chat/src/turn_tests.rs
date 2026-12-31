@@ -1,4 +1,4 @@
-use assistant_input::Snapshot;
+use assistant_input::{Question, Snapshot};
 use assistant_plugins::ThreadPlugins;
 use runvil_context::{InferenceResponse, SharedItem, estimate_tokens, validate_history};
 use runvil_types::{
@@ -18,6 +18,13 @@ fn fixture_model() -> runvil_types::ModelDescriptor {
         None,
         None,
     )
+}
+
+fn default_tool_limit() -> u32 {
+    Question::new("Inspect".into())
+        .prepare()
+        .unwrap()
+        .max_tool_calls()
 }
 
 // Every script ends with a request made after tool withdrawal.
@@ -139,6 +146,7 @@ async fn typed_endings_preserve_the_answer_in_an_explicit_follow_up() {
                 &mut history,
                 model,
                 tools,
+                default_tool_limit(),
                 mpsc::channel(1).0,
                 mpsc::channel(1).1,
             )
@@ -154,6 +162,16 @@ async fn at_limit(
     rounds: Vec<InferenceResponse>,
     approve: impl Fn(u32) -> bool,
     first_skipped: Option<u32>,
+) -> (Result<Answer, &'static str>, Projection) {
+    at_limit_with(rounds, approve, first_skipped, default_tool_limit(), None).await
+}
+
+async fn at_limit_with(
+    rounds: Vec<InferenceResponse>,
+    approve: impl Fn(u32) -> bool,
+    first_skipped: Option<u32>,
+    max_tool_calls: u32,
+    steer_after: Option<u32>,
 ) -> (Result<Answer, &'static str>, Projection) {
     let model = Script {
         id: test_model_id(),
@@ -176,16 +194,44 @@ async fn at_limit(
         .await
         .unwrap();
     let (tx, mut rx) = mpsc::channel(1);
-    let turn = run(&mut history, model, tools, tx, mpsc::channel(1).1);
+    let (steer, incoming) = mpsc::channel(1);
+    let turn = run(&mut history, model, tools, max_tool_calls, tx, incoming);
     let review = async {
         let mut skipped = None;
+        let mut steered = false;
         while let Some(event) = rx.recv().await {
             match event {
-                Activity::ToolStarted { committed, .. } | Activity::Output { committed, .. } => {
+                Activity::ToolStarted {
+                    step, committed, ..
+                } => {
+                    assert!(step <= max_tool_calls);
+                    committed.send(()).unwrap();
+                }
+                Activity::Output {
+                    step, committed, ..
+                } => {
+                    if steer_after == Some(step) {
+                        steer
+                            .send(
+                                Steering::new("steer".into(), "Continue carefully".into()).unwrap(),
+                            )
+                            .await
+                            .unwrap();
+                    }
+                    committed.send(()).unwrap();
+                }
+                Activity::Steered {
+                    request, committed, ..
+                } => {
+                    assert_eq!(request, "steer");
+                    assert!(!steered);
+                    steered = true;
                     committed.send(()).unwrap();
                 }
                 Activity::Review { step, decision, .. } => {
-                    assert!(step <= TOOL_LIMIT && first_skipped.is_none_or(|first| step < first));
+                    assert!(
+                        step <= max_tool_calls && first_skipped.is_none_or(|first| step < first)
+                    );
                     decision.send(approve(step)).unwrap();
                 }
                 Activity::Blocked {
@@ -198,9 +244,119 @@ async fn at_limit(
             }
         }
         assert_eq!(skipped, first_skipped);
+        assert_eq!(steered, steer_after.is_some());
     };
     let (answer, ()) = tokio::join!(turn, review);
     (answer, history.project().unwrap())
+}
+
+#[tokio::test]
+async fn lower_limit_pairs_skipped_calls_and_withdraws_tools_for_summary() {
+    let (answer, messages) =
+        at_limit_with(vec![batch(1..=6), summary()], |_| true, Some(5), 4, None).await;
+    assert_eq!(answer.unwrap().text, "Saved");
+    validate_history(&messages).unwrap();
+    let replies: Vec<_> = messages
+        .iter()
+        .filter(|m| m.role() == MessageRole::Tool)
+        .collect();
+    assert_eq!(replies.len(), 6);
+    for (index, message) in replies.iter().enumerate() {
+        let BlockContent::ToolReply(reply) = &message.blocks[0].kind else {
+            panic!("expected a paired reply");
+        };
+        assert_eq!(reply.call_id, (index + 1).to_string());
+        assert_eq!(reply.is_error, index >= 4);
+        if index < 4 {
+            assert!(message.content().contains("saved"));
+        } else {
+            assert_eq!(message.content(), SKIPPED);
+        }
+    }
+}
+
+#[tokio::test]
+async fn lower_limit_counts_denied_unavailable_and_failed_calls_once() {
+    let mut unavailable = read(2, "/note");
+    unavailable.name = "Unavailable".into();
+    let response = InferenceResponse::tool_calls(
+        "test",
+        vec![
+            read(1, "/note"),
+            unavailable,
+            ToolCall::from_parts("3", "GetDynamicTools", serde_json::json!({"pattern":"["}))
+                .unwrap(),
+            read(4, "/note"),
+            read(5, "/note"),
+        ],
+    )
+    .unwrap();
+    let (answer, messages) = at_limit_with(
+        vec![response, summary()],
+        |step| step != 1,
+        Some(5),
+        4,
+        None,
+    )
+    .await;
+    answer.unwrap();
+    let replies: Vec<_> = messages
+        .iter()
+        .filter(|m| m.role() == MessageRole::Tool)
+        .collect();
+    assert_eq!(replies.len(), 5);
+    for message in &replies[..3] {
+        let BlockContent::ToolReply(reply) = &message.blocks[0].kind else {
+            panic!("expected a tool failure");
+        };
+        assert!(reply.is_error, "{}: {}", reply.call_id, message.content());
+        assert_ne!(message.content(), SKIPPED);
+    }
+    assert!(replies[1].content().contains("unavailable"));
+    assert!(replies[3].content().contains("saved"));
+    assert_eq!(replies[4].content(), SKIPPED);
+}
+
+#[tokio::test]
+async fn steering_after_three_calls_keeps_only_one_remaining_invocation() {
+    let (answer, messages) = at_limit_with(
+        vec![batch(1..=3), batch(4..=6), summary()],
+        |_| true,
+        Some(5),
+        4,
+        Some(3),
+    )
+    .await;
+    answer.unwrap();
+    assert!(
+        messages
+            .iter()
+            .any(|m| m.role() == MessageRole::User && m.content() == "Continue carefully")
+    );
+    let replies: Vec<_> = messages
+        .iter()
+        .filter(|m| m.role() == MessageRole::Tool)
+        .collect();
+    assert!(replies[3].content().contains("saved"));
+    assert_eq!(replies[4].content(), SKIPPED);
+    assert_eq!(replies[5].content(), SKIPPED);
+}
+
+#[tokio::test]
+async fn lower_limit_rejects_new_calls_after_tools_are_withdrawn() {
+    let (answer, messages) =
+        at_limit_with(vec![batch(1..=1), batch(2..=2)], |_| true, None, 1, None).await;
+    assert_eq!(
+        answer.unwrap_err(),
+        "Tool limit reached. Try a smaller task."
+    );
+    assert_eq!(
+        messages
+            .iter()
+            .filter(|m| m.role() == MessageRole::Tool)
+            .count(),
+        1
+    );
 }
 
 #[test]

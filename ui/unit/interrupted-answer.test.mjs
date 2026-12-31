@@ -23,7 +23,7 @@ function view() {
 }
 
 test("retained text stays literal and copy sources include the final failure without changing the answer", () => {
-  const target = view(), text = "  <img src=x> **unfinished\n```rust\nα";
+  const target = view(), text = "  <img src=x> **unfinished\n```rust\nÎ±";
   showInterruptedAnswer(target, { kind: "interruptedAnswer", id: "turn", text, truncated: false });
   assert.equal(target.answer.textContent, text);
   assert.equal(target.row.children[0].attributes.get("role"), "note");
@@ -57,7 +57,7 @@ test("the runtime contract accepts interrupted display records for live events a
   assert.deepEqual(message.parse({ kind: "turn", key, event }).event, event);
   assert.equal(message.safeParse({ kind: "turn", key, event: { ...event, truncated: "false" } }).success, false);
   const input = { thread: key.thread, id: key.id, model: "fixture", prompt: "Prompt", project: null,
-    effort: null, maxTokens: null, plugins: null, mcp: null, instructions: null, files: [], quotes: [] };
+    effort: null, maxTokens: null, maxToolCalls: null, plugins: null, mcp: null, instructions: null, files: [], quotes: [] };
   const history = { kind: "history", turn: { input, elapsedMs: 1,
     events: [event, { kind: "failed", id: key.id, message: "Failure" }] } };
   assert.deepEqual(message.parse(history), history);

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { restoredTurn } from "./turn-recovery";
 import type { Event, Reply, TurnEvent } from "./protocol";
-import { MAX_IDLE_DRAFTS, MAX_SAVED_QUEUES, MAX_SAVED_QUEUED_MESSAGES } from "./protocol";
+import { MAX_TOOL_CALLS, MAX_IDLE_DRAFTS, MAX_SAVED_QUEUES, MAX_SAVED_QUEUED_MESSAGES } from "./protocol";
 
 const project = z.object({ id: z.string(), name: z.string() });
 const update = z.object({
@@ -107,6 +107,7 @@ const schema = z.discriminatedUnion("kind", [
       items: z.array(z.object({
         id: z.uuid(), project: z.string().nullable(), pinned: z.boolean(), text: z.string(),
         model: z.string(), title: z.string().nullable(), effort: z.string().nullable(), maxTokens: z.uint32().positive().nullable(),
+        maxToolCalls: z.int().min(1).max(MAX_TOOL_CALLS).nullable().default(null),
         plugins: z.array(z.string()).nullable(),
       })),
       selected: z.int().nonnegative().nullable(),

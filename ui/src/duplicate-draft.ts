@@ -32,9 +32,9 @@ export function duplicateDrafts(workspace: Workspace, host: {
       if (offer.used) return;
       offer.used = true;
       if (offered !== offer || !eligible(source)) return;
-      const { text, model, effort, maxTokens, project, plugins } = source;
+      const { text, model, effort, maxTokens, maxToolCalls, project, plugins } = source;
       const draft: Draft = {
-        id: crypto.randomUUID(), text, model, effort, maxTokens, project,
+        id: crypto.randomUUID(), text, model, effort, maxTokens, maxToolCalls, project,
         plugins: plugins ? [...plugins] : null, title: null, pinned: false,
       };
       const selection = source.selection ? {

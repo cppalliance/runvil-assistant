@@ -86,3 +86,22 @@ test("historical answers use the same reason and finality validation", () => {
   assert.equal(message.safeParse(history({ ...answer, partial: false, incompleteReason: "tokenLimit" })).success, false);
   assert.equal(message.safeParse(history({ ...answer, incompleteReason: "unknown" })).success, false);
 });
+
+
+test("saved draft tool limits accept Default and bounds, reject invalid values and default omission", () => {
+  const draft = { id: crypto.randomUUID(), project: null, pinned: false, text: "Unsent", model: "model",
+    title: null, effort: null, maxTokens: 1024, plugins: null };
+  const ready = { kind: "ready", readStates: { states: [] }, active: [], archivedThreads: [],
+    idleDraftRecovery: [], queuedDraftRecovery: [], projects: [], unsaved: false, approvalsDisabled: false,
+    providers: [], models: {}, plugins: [], drafts: { chatSettings: [], idleDrafts: [], queuedDrafts: [], selected: 0,
+      appearance: { theme: "dark", sendKey: "enter", taskbarAttention: "all", hidePinned: false, hideProjects: false, pinnedProjects: [] },
+      items: [draft] } };
+  const decode = value => message.safeParse({ ...ready, drafts: { ...ready.drafts,
+    items: [{ ...draft, maxToolCalls: value }] } });
+  for (const value of [null, 1, 4, 64]) {
+    const saved = decode(value).data.drafts.items[0];
+    assert.equal(saved.maxToolCalls, value); assert.equal(saved.maxTokens, 1024);
+  }
+  assert.equal(decode(undefined).data.drafts.items[0].maxToolCalls, null);
+  for (const value of [0, -1, 1.5, 65, "4"]) assert.equal(decode(value).success, false);
+});

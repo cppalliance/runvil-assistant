@@ -278,6 +278,10 @@ effort: string | null,
  */
 maxTokens: number | null,
 /**
+ * Tool invocations allowed across one turn; None uses the application default.
+ */
+maxToolCalls: number | null,
+/**
  * Exact installed plugin names. None enables all; an empty list enables none.
  */
 plugins: Array<string> | null,
@@ -431,6 +435,12 @@ effort: string | null,
  * None uses model defaults; this is not a whole-turn or spending limit.
  */
 maxTokens: number | null,
+/**
+ * Frozen Assistant-handled tool invocation budget across this turn,
+ * including steering. None uses the application default. Server admission
+ * rejects overrides above the application maximum before reserving this ID.
+ */
+maxToolCalls: number | null,
 /**
  * Exact installed plugin names. None enables all; an empty list enables none.
  */
@@ -1121,6 +1131,7 @@ event: TurnEvent, };
 export type Event = ServerEvent | TurnNotification;
 export const MAX_RECOVERED_CHATS = 64;
 export const MAX_COMMAND = 13631488;
+export const MAX_TOOL_CALLS = 64;
 export const MAX_IDLE_DRAFTS = 64;
 export const MAX_SAVED_QUEUES = 64;
 export const MAX_SAVED_QUEUED_MESSAGES = 16;

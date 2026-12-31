@@ -670,6 +670,40 @@ failures can have effects; inspect the activity before repeating work.
 If an answer is marked **Incomplete** because it reached its output limit,
 review it before explicitly asking for a continuation.
 
+Choose **Tool calls** beside Generation limit to limit calls across one turn.
+In **Tool calls per turn**, clear **Default**, enter `4` in **Maximum calls**,
+then choose **Apply**. The composer shows **Tool calls: 4**. Apply sends nothing
+and preserves your rich draft, selection, native Undo and generated-token
+setting. Invalid input stays open without changing the applied choice; enter a
+whole number from 1 to 64 or choose **Default**. **Cancel** or Escape leaves the applied choice
+unchanged. A dialog opened for one chat or project cannot apply to another.
+
+The choice applies to new turns in this chat until changed. Other chats keep
+their choices; changing models preserves it. New chats start at **Default
+(64)**, and duplicating an unsent draft copies its applied choice independently.
+Denied, failed and unavailable calls count. Nested operations and multiple
+permission questions within one call do not count separately. This does not
+limit generated tokens, provider-internal tools or spending. Steering shares
+the running turn's remaining budget. Remaining calls in an exhausted batch are
+skipped; later model requests offer no tools. A final answer is not guaranteed,
+and existing error and output limits can stop tools earlier.
+
+The control is unavailable while this chat runs or while editing a queued
+message; finish that edit or choose **Cancel edit** first. To change a later
+queued turn, **Pause queue** before the current turn
+finishes, wait until idle, apply the new limit, then **Resume**. Each queued
+turn captures the current choice when it starts and gets its own budget.
+Reconnecting preserves a running turn's choice and consumed calls.
+
+The applied choice works in this window even while saving fails; use the shared
+**Retry saving** action. Never-started chats save it with unsent text; empty or
+image-only drafts do not. After restart, an already-started chat restores its
+last submitted choice, losing later unsent changes. Restore missing attachments
+or quotes before sending. If a turn fails after tools ran, inspect its activity
+and the actual destination before repeating work: activity alone may not prove
+the outcome. Effects remain, but failed private exchanges are not retained as
+model context. A fresh explicit turn gets a fresh budget and can repeat effects.
+
 You can continue ordinary text and tool exchanges on a different model.
 If a provider returns private data needed to resume the exchange, the
 app binds that chat to its original Runvil server/model ID, endpoint URL,

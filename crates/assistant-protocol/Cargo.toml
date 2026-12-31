@@ -10,6 +10,7 @@ publish = false
 serde.workspace = true
 
 [dev-dependencies]
+assistant-input.workspace = true
 ts-rs.workspace = true
 
 [lints]

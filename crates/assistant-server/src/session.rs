@@ -204,6 +204,9 @@ async fn admit(
         .settings(input.model.clone(), input.effort.clone())
         .with_max_tokens(input.max_tokens);
     let mut question = Question::new(input.prompt.clone());
+    if let Some(limit) = input.max_tool_calls {
+        question = question.with_max_tool_calls(limit.get())?;
+    }
     if let Some(plugins) = &input.plugins {
         question = question.with_plugins(plugins.clone());
     }
@@ -700,6 +703,59 @@ mod tests {
             let mut input = input.clone();
             draft["maxTokens"] = value.clone();
             input["maxTokens"] = value;
+            assert!(serde_json::from_value::<Draft>(draft).is_err());
+            assert!(serde_json::from_value::<TurnInput>(input).is_err());
+        }
+    }
+
+    #[test]
+    fn tool_limits_decode_positive_overrides_and_leave_upper_bound_to_admission() {
+        use assistant_protocol::Draft;
+        use serde_json::{Value, json};
+
+        let draft = json!({"id":"chat","text":"Keep","model":"local","pinned":false});
+        let input = json!({"thread":"chat","id":"turn","model":"local","prompt":"Keep"});
+        assert!(
+            serde_json::from_value::<Draft>(draft.clone())
+                .unwrap()
+                .max_tool_calls
+                .is_none()
+        );
+        assert!(
+            serde_json::from_value::<TurnInput>(input.clone())
+                .unwrap()
+                .max_tool_calls
+                .is_none()
+        );
+        for value in [
+            Value::Null,
+            json!(1),
+            json!(4),
+            json!(64),
+            json!(65),
+            json!(u32::MAX),
+        ] {
+            let mut draft = draft.clone();
+            let mut input = input.clone();
+            draft["maxToolCalls"] = value.clone();
+            input["maxToolCalls"] = value.clone();
+            let draft: Draft = serde_json::from_value(draft).unwrap();
+            let input: TurnInput = serde_json::from_value(input).unwrap();
+            assert_eq!(draft.max_tool_calls, input.max_tool_calls);
+            assert_eq!(serde_json::to_value(draft).unwrap()["maxToolCalls"], value);
+            assert_eq!(serde_json::to_value(input).unwrap()["maxToolCalls"], value);
+        }
+        for value in [
+            json!(0),
+            json!(-1),
+            json!(1.5),
+            json!(4_294_967_296_u64),
+            json!("4"),
+        ] {
+            let mut draft = draft.clone();
+            let mut input = input.clone();
+            draft["maxToolCalls"] = value.clone();
+            input["maxToolCalls"] = value;
             assert!(serde_json::from_value::<Draft>(draft).is_err());
             assert!(serde_json::from_value::<TurnInput>(input).is_err());
         }

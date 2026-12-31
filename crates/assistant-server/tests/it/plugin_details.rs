@@ -16,7 +16,7 @@ async fn inspected_metadata_matches_its_bounded_domain_projection_and_keeps_sele
         let task = tokio::spawn(server.serve(async move { let _ = stopped.await; }));
         let (mut socket, ready) = rejoin(address, &origin, json!({"token":token})).await;
         let thread = uuid::Uuid::new_v4().to_string();
-        let draft = json!({"id":thread,"model":" ","text":"Keep draft","pinned":false,"plugins":[],"title":null,"effort":null,"maxTokens":null,"project":null});
+        let draft = json!({"id":thread,"model":" ","text":"Keep draft","pinned":false,"plugins":[],"title":null,"effort":null,"maxTokens":null,"maxToolCalls":null,"project":null});
         write(&mut socket, json!({"kind":"remember","drafts":{"items":[draft.clone()],"selected":0,"appearance":assistant_protocol::Appearance::default()}})).await;
         for installed in ready["plugins"].as_array().unwrap() {
             let name = installed["name"].as_str().unwrap();

@@ -225,6 +225,7 @@ impl Conversation {
         steering: mpsc::Receiver<Steering>,
     ) -> Result<Answer, &'static str> {
         self.check_replay_model(&target)?;
+        let max_tool_calls = input.max_tool_calls();
         let workspace = assistant_plugins::workspace_context(
             input.project.is_some(),
             input.snapshot.files().next().is_some(),
@@ -246,7 +247,8 @@ impl Conversation {
                 input.mcp_server,
             )
             .await?;
-        self.execute(prompt, model, tools, progress, steering).await
+        self.execute(prompt, model, tools, max_tool_calls, progress, steering)
+            .await
     }
 
     fn check_replay_model(&self, target: &ReplayTarget) -> Result<(), &'static str> {
@@ -297,6 +299,7 @@ impl Conversation {
         prompt: Prompt,
         model: impl Inference,
         tools: Tools,
+        max_tool_calls: u32,
         progress: mpsc::Sender<Activity>,
         steering: mpsc::Receiver<Steering>,
     ) -> Result<Answer, &'static str> {
@@ -307,7 +310,15 @@ impl Conversation {
             mut working,
             persistent,
         } = prompt;
-        let answer = turn::run(&mut working, model, tools, progress.clone(), steering).await?;
+        let answer = turn::run(
+            &mut working,
+            model,
+            tools,
+            max_tool_calls,
+            progress.clone(),
+            steering,
+        )
+        .await?;
         let added = &working.records()[persistent..];
         let replay_model = self.replay_model.clone().or_else(|| {
             added
@@ -437,7 +448,7 @@ mod tests {
             let prompt = self.prompt(&test_model(), message, instructions, workspace)?;
             let (tx, rx) = mpsc::channel(1);
             let (result, ()) = tokio::join!(
-                self.execute(prompt, model, tools, tx, steering),
+                self.execute(prompt, model, tools, default_tool_limit(), tx, steering),
                 save_progress(rx, progress),
             );
             result
@@ -450,6 +461,13 @@ mod tests {
             endpoint: "http://localhost:1234/v1".into(),
             dialect: Dialect::OpenAi,
         }
+    }
+
+    fn default_tool_limit() -> u32 {
+        Question::new("Inspect".into())
+            .prepare()
+            .unwrap()
+            .max_tool_calls()
     }
 
     async fn ask_model(
@@ -470,7 +488,14 @@ mod tests {
         let model = Capture(requests, Script::for_model(&target.model, [response]));
         let (tx, rx) = mpsc::channel(1);
         let (result, ()) = tokio::join!(
-            chat.execute(prompt, model, tools, tx, mpsc::channel(1).1),
+            chat.execute(
+                prompt,
+                model,
+                tools,
+                default_tool_limit(),
+                tx,
+                mpsc::channel(1).1
+            ),
             save_progress(rx, mpsc::channel(1).0),
         );
         result
@@ -659,7 +684,14 @@ mod tests {
             .unwrap();
         let (tx, mut rx) = mpsc::channel(1);
         let model = Script::new([InferenceResponse::text("test", "Next").unwrap()]);
-        let ask = chat.execute(prompt, model, tools, tx, mpsc::channel(1).1);
+        let ask = chat.execute(
+            prompt,
+            model,
+            tools,
+            default_tool_limit(),
+            tx,
+            mpsc::channel(1).1,
+        );
         let store = async {
             let Some(Activity::Checkpoint { state, committed }) = rx.recv().await else {
                 panic!("expected private checkpoint");
@@ -709,7 +741,8 @@ mod tests {
             let (tx, mut rx) = mpsc::channel(4);
             let (steer, input) = mpsc::channel(1);
             steer.try_send(instruction("queued", "In French")).unwrap();
-            let mut run = Box::pin(chat.execute(prompt, model, tools, tx, input));
+            let mut run =
+                Box::pin(chat.execute(prompt, model, tools, default_tool_limit(), tx, input));
             assert!(
                 std::future::poll_fn(|cx| std::task::Poll::Ready(run.as_mut().poll(cx)))
                     .await
@@ -784,7 +817,14 @@ mod tests {
         let mut history = ContextConversation::default();
         history.push(Record::user("Check")).unwrap();
         let (tx, mut rx) = mpsc::channel(1);
-        let run = turn::run(&mut history, model, tools, tx, mpsc::channel(1).1);
+        let run = turn::run(
+            &mut history,
+            model,
+            tools,
+            default_tool_limit(),
+            tx,
+            mpsc::channel(1).1,
+        );
         let writer = async {
             while let Some(event) = rx.recv().await {
                 match event {
@@ -862,6 +902,80 @@ mod tests {
 
     fn instruction(request: &str, text: &str) -> Steering {
         Steering::new(request.into(), text.into()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn prepared_tool_limit_is_per_turn_and_failure_discards_private_exchanges() {
+        let mut chat = Conversation::default();
+        for (configured, completes) in [(Some(4), false), (None, true), (Some(1), true)] {
+            let previous = chat.checkpoint().unwrap();
+            let question = Question::new("Read the note".into())
+                .with_tool_file("note".into(), "completed".into());
+            let question = match configured {
+                Some(limit) => question.with_max_tool_calls(limit).unwrap(),
+                None => question,
+            };
+            let input = question.prepare().unwrap();
+            let handled = configured.unwrap_or(64).min(6);
+            let calls = (1..=6).map(|step| ToolCall {
+                id: step.to_string(),
+                name: "Read".into(),
+                arguments: [("path".into(), "/note".into())].into_iter().collect(),
+                executor: ToolExecutor::Client,
+            });
+            let mut responses =
+                vec![InferenceResponse::tool_calls("test", calls.collect()).unwrap()];
+            if completes {
+                responses.push(InferenceResponse::text("test", "Checked").unwrap());
+            }
+            let (tx, mut rx) = mpsc::channel(1);
+            let model_info = fixture_model();
+            let turn = chat.ask_opened(
+                input,
+                test_model(),
+                Script::new(responses),
+                &model_info,
+                tx,
+                mpsc::channel(1).1,
+            );
+            let observe = async {
+                let mut outputs = Vec::new();
+                let mut skipped = None;
+                while let Some(event) = rx.recv().await {
+                    match event {
+                        Activity::ToolStarted { committed, .. }
+                        | Activity::Checkpoint { committed, .. } => {
+                            committed.send(()).unwrap();
+                        }
+                        Activity::Review { decision, .. } => {
+                            decision.send(true).unwrap();
+                        }
+                        Activity::Output {
+                            step, committed, ..
+                        } => {
+                            outputs.push(step);
+                            committed.send(()).unwrap();
+                        }
+                        Activity::Blocked { step, .. } => {
+                            assert!(skipped.replace(step).is_none());
+                        }
+                        _ => {}
+                    }
+                }
+                assert_eq!(outputs, (1..=handled).collect::<Vec<_>>());
+                assert_eq!(skipped, (handled < 6).then_some(handled + 1));
+            };
+            let (result, ()) = tokio::join!(turn, observe);
+            if completes {
+                assert_eq!(result.unwrap().text, "Checked");
+            } else {
+                assert_eq!(result.unwrap_err(), "Inference failed.");
+                assert_eq!(chat.checkpoint().unwrap(), previous);
+            }
+            let saved = chat.checkpoint().unwrap();
+            chat.restore_checkpoint(&saved).unwrap();
+            assert_eq!(chat.checkpoint().unwrap(), saved);
+        }
     }
 
     fn usage(total: u32) -> InferenceMetrics {
@@ -963,7 +1077,14 @@ mod tests {
         )
         .unwrap();
         let result = chat
-            .execute(prompt, model, tools, mpsc::channel(1).0, mpsc::channel(1).1)
+            .execute(
+                prompt,
+                model,
+                tools,
+                default_tool_limit(),
+                mpsc::channel(1).0,
+                mpsc::channel(1).1,
+            )
             .await;
         assert_eq!(result.unwrap_err(), refusal);
         assert_eq!(requests.len(), 0);

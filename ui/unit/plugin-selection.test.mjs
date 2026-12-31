@@ -8,7 +8,7 @@ const { message } = await loadSource("socket-events.ts");
 const input = plugins => ({ prompt: "Read later", files: [], quotes: [], plugins });
 
 test("turn input preserves captured plugins while only direct sends include current MCP and instructions", () => {
-  const chat = { id: "chat", project: "project", effort: "high", maxTokens: 1024, mcp: "server", instructions: "current" };
+  const chat = { id: "chat", project: "project", effort: "high", maxTokens: 1024, maxToolCalls: 4, mcp: "server", instructions: "current" };
   const submission = { message: input(["captured"]), fromQueue: false, remaining: { text: "", queue: [] } };
   const direct = buildTurnInput(chat, submission, "saved-id", "model");
   assert.equal(direct.id, "saved-id");
@@ -16,6 +16,7 @@ test("turn input preserves captured plugins while only direct sends include curr
   assert.equal(direct.instructions, "current");
   assert.equal(direct.maxTokens, 1024);
   chat.maxTokens = 2048;
+  chat.maxToolCalls = 2;
   const queued = buildTurnInput(chat, { ...submission, fromQueue: true }, "queued-id", "model");
   assert.equal(queued.mcp, null);
   assert.equal(queued.instructions, null);
@@ -26,6 +27,8 @@ test("turn input preserves captured plugins while only direct sends include curr
   assert.equal(queued.effort, "high");
   assert.equal(queued.maxTokens, 2048, "queued messages use the setting when they start");
   assert.equal(direct.maxTokens, 1024, "the earlier turn remains frozen");
+  assert.equal(direct.maxToolCalls, 4, "running turn retains its budget");
+  assert.equal(queued.maxToolCalls, 2, "queued turn captures the current choice at start");
 });
 
 test("queued input captures plugins independently of later edits and keeps them through reload", () => {

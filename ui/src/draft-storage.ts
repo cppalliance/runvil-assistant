@@ -12,8 +12,8 @@ export function draftSnapshot({ active, chats }: Workspace, appearance: Appearan
   const selected = active ? open.indexOf(active) : -1;
   return {
     appearance, chatSettings, idleDrafts, queuedDrafts,
-    items: open.map(({ id, text, model, title, effort, maxTokens, project, pinned, plugins }) =>
-      ({ id, text, model, title, effort, maxTokens, project, pinned, plugins })),
+    items: open.map(({ id, text, model, title, effort, maxTokens, maxToolCalls, project, pinned, plugins }) =>
+      ({ id, text, model, title, effort, maxTokens, maxToolCalls, project, pinned, plugins })),
     selected: selected === -1 ? null : selected,
   };
 }

@@ -47,13 +47,13 @@ pub struct Answer {
     pub window: Option<u32>,
 }
 
-const TOOL_LIMIT: u32 = 64;
 const ERROR_LIMIT: u32 = 12;
 const OUTPUT_LIMIT: usize = 4 * 1024 * 1024;
 const SKIPPED: &str = "Tool limit reached. The remaining requests in this batch were skipped.";
 
 #[derive(Default)]
 struct ToolBudget {
+    limit: u32,
     step: u32,
     errors: u32,
     bytes: usize,
@@ -61,7 +61,7 @@ struct ToolBudget {
 
 impl ToolBudget {
     fn exhausted(&self) -> bool {
-        self.step >= TOOL_LIMIT || self.errors >= ERROR_LIMIT || self.bytes >= OUTPUT_LIMIT
+        self.step >= self.limit || self.errors >= ERROR_LIMIT || self.bytes >= OUTPUT_LIMIT
     }
 
     async fn review_batch(
@@ -170,10 +170,14 @@ pub(super) async fn run(
     history: &mut Conversation,
     mut model: impl Inference,
     tools: Tools,
+    max_tool_calls: u32,
     progress: mpsc::Sender<Activity>,
     mut steering: mpsc::Receiver<Steering>,
 ) -> Result<Answer, &'static str> {
-    let mut tool_budget = ToolBudget::default();
+    let mut tool_budget = ToolBudget {
+        limit: max_tool_calls,
+        ..ToolBudget::default()
+    };
     let mut remaining = Steering::LIMIT;
     let budget = model.budget();
     let model_id = model.model_id().clone();

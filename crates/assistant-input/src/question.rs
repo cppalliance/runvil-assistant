@@ -1,5 +1,7 @@
 //! A user message and the files the user explicitly chose to include.
 
+use std::sync::LazyLock;
+
 use assistant_project::{Project, image_mime};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use runvil_context::SharedItem;
@@ -11,6 +13,12 @@ use crate::snapshot::{MAX_FILES, TOO_MANY_FILES};
 const IMAGE_LIMIT: usize = 4 * 1024 * 1024;
 const INVALID_IMAGE: &str = "Choose a readable PNG or JPEG image.";
 const LARGE_IMAGE: &str = "Choose images totaling 4 MB or less.";
+static INVALID_TOOL_LIMIT: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "Choose a tool-call limit from 1 to {}.",
+        Question::MAX_TOOL_CALLS
+    )
+});
 
 // The webview decodes previews. Here enforce the transport size, allow
 // only inline data, and check the file signature before calling Runvil.
@@ -46,10 +54,12 @@ pub struct Question {
     files: Vec<(String, String)>,
     on_request: Vec<bool>,
     images: Vec<String>,
+    max_tool_calls: u32,
 }
 
 /// Validated turn input ready to append to a conversation and tool workspace.
 pub struct Prepared {
+    max_tool_calls: u32,
     /// User message block sequence, including inline text, quotes, and images.
     pub message: SharedItem,
     /// Optional reviewed project instruction snapshot for this turn only.
@@ -67,8 +77,19 @@ pub struct Prepared {
     pub plugins: Option<Vec<String>>,
 }
 
+impl Prepared {
+    /// Maximum Assistant-handled tool invocations across this turn.
+    #[must_use]
+    pub fn max_tool_calls(&self) -> u32 {
+        self.max_tool_calls
+    }
+}
+
 impl Question {
-    /// Start with just the user's words.
+    /// Default and maximum number of Assistant-handled tool invocations per turn.
+    pub const MAX_TOOL_CALLS: u32 = 64;
+
+    /// Start with the user's words and the [`Self::MAX_TOOL_CALLS`] tool budget.
     #[must_use]
     pub fn new(text: String) -> Self {
         Self {
@@ -81,7 +102,35 @@ impl Question {
             files: Vec::new(),
             on_request: Vec::new(),
             images: Vec::new(),
+            max_tool_calls: Self::MAX_TOOL_CALLS,
         }
+    }
+
+    /// Limit Assistant-handled tool invocations across this turn to `limit`.
+    /// Denied, unavailable and failed calls count once; nested operations and
+    /// multiple permission requests within a call do not count again. Steering
+    /// shares this budget. Other error and output limits may stop tools sooner.
+    /// After exhaustion, remaining batch calls receive skipped replies and the
+    /// model can summarize without tools; a summary is not guaranteed.
+    /// A new question starts a fresh budget and can repeat earlier effects.
+    ///
+    /// # Errors
+    /// Rejects values outside 1 through [`Self::MAX_TOOL_CALLS`] before submission.
+    /// Invalid values never fall back to the default.
+    ///
+    /// ```
+    /// use assistant_input::Question;
+    /// let limit_from_settings = 4;
+    /// let question = Question::new("Inspect this project".into())
+    ///     .with_max_tool_calls(limit_from_settings)?;
+    /// # Ok::<(), &'static str>(())
+    /// ```
+    pub fn with_max_tool_calls(mut self, limit: u32) -> Result<Self, &'static str> {
+        if !(1..=Self::MAX_TOOL_CALLS).contains(&limit) {
+            return Err(&INVALID_TOOL_LIMIT);
+        }
+        self.max_tool_calls = limit;
+        Ok(self)
     }
 
     fn push_file(mut self, name: String, contents: String, on_request: bool) -> Self {
@@ -245,6 +294,7 @@ impl Question {
             blocks.push(MessageBlock::new(BlockContent::Image(ImageSource { url })));
         }
         Ok(Prepared {
+            max_tool_calls: self.max_tool_calls,
             message: SharedItem::new(MessageRole::User, blocks),
             instructions,
             snapshot,
@@ -258,6 +308,32 @@ impl Question {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tool_limit_validates_dynamic_settings_without_defaulting_invalid_values() {
+        for configured in [
+            None,
+            Some(0),
+            Some(1),
+            Some(4),
+            Some(64),
+            Some(65),
+            Some(u32::MAX),
+        ] {
+            let question = Question::new("Inspect".into());
+            let result = match configured {
+                None => Ok(question),
+                Some(limit) => question.with_max_tool_calls(limit),
+            };
+            if let Some(0 | 65 | u32::MAX) = configured {
+                assert_eq!(result.err(), Some("Choose a tool-call limit from 1 to 64."));
+            } else {
+                let prepared = result.unwrap().prepare().unwrap();
+                assert_eq!(prepared.max_tool_calls(), configured.unwrap_or(64));
+                assert_eq!(prepared.message.visible_text(), "Inspect");
+            }
+        }
+    }
 
     #[test]
     fn instructions_require_a_project_root_file_and_a_bounded_text_snapshot() {

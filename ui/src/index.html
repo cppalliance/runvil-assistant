@@ -297,6 +297,7 @@
             </button>
             <select id="effort" hidden aria-label="Reasoning effort" aria-describedby="effort-notice" title="Reasoning effort"></select>
             <button type="button" id="generation-limit" class="generation-limit-opener" aria-haspopup="dialog" aria-controls="generation-limit-dialog" title="Generation limit">Generation limit: <span id="generation-limit-value">Default</span></button>
+            <button type="button" id="tool-limit" class="tool-limit-opener" aria-haspopup="dialog" aria-controls="tool-limit-dialog" title="Tool calls">Tool calls: <span id="tool-limit-value">Default</span></button>
             <span id="context" class="context" hidden>
               <span class="gauge" role="img" tabindex="0" aria-describedby="context-tip">
                 <svg viewBox="0 0 12 12" aria-hidden="true">
@@ -682,6 +683,23 @@
         <p id="generation-limit-error" class="generation-limit-error" role="status"></p>
         <div class="dialog-actions">
           <button type="button" id="generation-limit-cancel">Cancel</button>
+          <button type="submit">Apply</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="tool-limit-dialog" class="tool-limit-dialog" aria-labelledby="tool-limit-title" aria-describedby="tool-limit-help">
+      <form id="tool-limit-form" class="tool-limit-form" novalidate>
+        <h2 id="tool-limit-title">Tool calls per turn</h2>
+        <p id="tool-limit-help">Limit calls handled by Assistant in each new turn in this chat. Failed and denied calls count; nested tool work does not count separately. Generated tokens and spending are outside this limit.</p>
+        <label class="tool-limit-default"><input type="checkbox" id="tool-limit-default"> <span id="tool-limit-default-label">Default</span></label>
+        <div class="tool-limit-field">
+          <label for="tool-limit-input">Maximum calls</label>
+          <input id="tool-limit-input" type="text" inputmode="numeric" autocomplete="off" aria-describedby="tool-limit-range tool-limit-error">
+          <small id="tool-limit-range"></small>
+        </div>
+        <p id="tool-limit-error" class="tool-limit-error" role="status"></p>
+        <div class="dialog-actions">
+          <button type="button" id="tool-limit-cancel">Cancel</button>
           <button type="submit">Apply</button>
         </div>
       </form>

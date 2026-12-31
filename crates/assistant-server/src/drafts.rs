@@ -44,6 +44,16 @@ fn valid_editor_ids(items: &[Draft], settings: &[ChatSettings]) -> bool {
         .all(|id| draft_id(id).is_some_and(|id| ids.insert(id)))
 }
 
+fn valid_tool_limits(items: &[Draft]) -> bool {
+    items.iter().all(|draft| {
+        draft.max_tool_calls.is_none_or(|limit| {
+            assistant_input::Question::new(String::new())
+                .with_max_tool_calls(limit.get())
+                .is_ok()
+        })
+    })
+}
+
 fn valid_idle_drafts(items: &[Draft], idle: &[IdleDraft]) -> bool {
     let mut threads: std::collections::HashSet<_> =
         items.iter().filter_map(|item| draft_id(&item.id)).collect();
@@ -212,6 +222,7 @@ impl Store {
         };
         if !read_state::valid(&drafts.read_receipts)
             || !valid_editor_ids(&drafts.items, &drafts.chat_settings)
+            || !valid_tool_limits(&drafts.items)
             || !valid_idle_drafts(&drafts.items, &drafts.idle_drafts)
             || !valid_saved_queues(&drafts.items, &drafts.idle_drafts, &drafts.queued_drafts)
         {
@@ -432,6 +443,7 @@ impl Updates {
 
     pub(super) fn remember(&self, drafts: Drafts) {
         if !valid_editor_ids(&drafts.items, &drafts.chat_settings)
+            || !valid_tool_limits(&drafts.items)
             || !valid_idle_drafts(&drafts.items, &drafts.idle_drafts)
             || !valid_saved_queues(&drafts.items, &drafts.idle_drafts, &drafts.queued_drafts)
         {
@@ -1064,6 +1076,7 @@ mod tests {
             title: None,
             effort: None,
             max_tokens: std::num::NonZeroU32::new(1024),
+            max_tool_calls: None,
             plugins: None,
             project: None,
             pinned: false,
@@ -1174,6 +1187,7 @@ mod tests {
                     title: None,
                     effort: None,
                     max_tokens: None,
+                    max_tool_calls: None,
                     project: None,
                     pinned: false,
                 }],
@@ -1227,6 +1241,7 @@ mod tests {
                 title: None,
                 effort: None,
                 max_tokens: None,
+                max_tool_calls: None,
             }],
         };
         updates.remember(drafts);
@@ -1260,6 +1275,7 @@ mod tests {
             title: None,
             effort: None,
             max_tokens: None,
+            max_tool_calls: None,
             pinned: false,
         };
         let mut queued = Drafts {
@@ -1301,6 +1317,36 @@ mod tests {
         let (_, reopened) = Store::open(dir.path().into()).unwrap();
         check(&reopened.items, reopened.selected);
         assert_eq!(reopened.appearance.pinned_projects, [new, live]);
+    }
+
+    #[tokio::test]
+    async fn invalid_tool_limit_preserves_previous_drafts_and_corrupt_file() {
+        let directory = tempfile::tempdir().unwrap();
+        let (updates, writer) = open_started(directory.path()).await;
+        let snapshot: Drafts = serde_json::from_value(serde_json::json!({
+            "items":[{"id":uuid::Uuid::new_v4().to_string(),"text":"Keep",
+                "model":"local","pinned":false,"maxToolCalls":4}],
+            "selected":0,"appearance":Appearance::default()
+        }))
+        .unwrap();
+        updates.remember(snapshot.clone());
+        let expected = serde_json::to_value(updates.initial().0).unwrap();
+        let mut invalid = snapshot;
+        invalid.items[0].max_tool_calls = std::num::NonZeroU32::new(65);
+        updates.remember(invalid);
+        assert_eq!(serde_json::to_value(updates.initial().0).unwrap(), expected);
+        drop(updates);
+        writer.await.unwrap().unwrap();
+
+        let path = directory.path().join("drafts.json");
+        let mut saved: serde_json::Value =
+            serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(saved["items"][0]["maxToolCalls"], 4);
+        saved["items"][0]["maxToolCalls"] = serde_json::json!(65);
+        let corrupt = serde_json::to_vec(&saved).unwrap();
+        fs::write(&path, &corrupt).unwrap();
+        assert!(Store::open(directory.path().into()).is_err());
+        assert_eq!(fs::read(path).unwrap(), corrupt);
     }
 
     #[tokio::test]
@@ -1432,6 +1478,7 @@ mod tests {
                 title: None,
                 effort: None,
                 max_tokens: std::num::NonZeroU32::new(2048),
+                max_tool_calls: None,
                 project: None,
                 pinned: false,
             }],

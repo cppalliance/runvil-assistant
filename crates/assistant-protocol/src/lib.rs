@@ -196,6 +196,9 @@ pub struct Draft {
     /// Generated-token limit for each model request; None uses model defaults.
     #[serde(rename = "maxTokens")]
     pub max_tokens: Option<NonZeroU32>,
+    /// Tool invocations allowed across one turn; None uses the application default.
+    #[serde(rename = "maxToolCalls")]
+    pub max_tool_calls: Option<NonZeroU32>,
     /// Exact installed plugin names. None enables all; an empty list enables none.
     pub plugins: Option<Vec<String>>,
     /// Registered project identifier, if any.
@@ -453,6 +456,11 @@ pub struct TurnInput {
     /// None uses model defaults; this is not a whole-turn or spending limit.
     #[serde(rename = "maxTokens")]
     pub max_tokens: Option<NonZeroU32>,
+    /// Frozen Assistant-handled tool invocation budget across this turn,
+    /// including steering. None uses the application default. Server admission
+    /// rejects overrides above the application maximum before reserving this ID.
+    #[serde(rename = "maxToolCalls")]
+    pub max_tool_calls: Option<NonZeroU32>,
     /// Exact installed plugin names. None enables all; an empty list enables none.
     pub plugins: Option<Vec<String>>,
     /// Enabled Runvil MCP server chosen explicitly for this turn.
@@ -1349,6 +1357,12 @@ mod tests {
         )
         .unwrap();
         writeln!(source, "export const MAX_COMMAND = {MAX_COMMAND};").unwrap();
+        writeln!(
+            source,
+            "export const MAX_TOOL_CALLS = {};",
+            assistant_input::Question::MAX_TOOL_CALLS
+        )
+        .unwrap();
         writeln!(source, "export const MAX_IDLE_DRAFTS = {MAX_IDLE_DRAFTS};").unwrap();
         writeln!(
             source,

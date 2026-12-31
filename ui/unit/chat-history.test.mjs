@@ -6,7 +6,7 @@ const { chatHistory } = await loadSource("chat-history.ts", {
   "./pending-turn": "./history-view.mjs", "./attachment": "./history-view.mjs",
 });
 const input = { thread: crypto.randomUUID(), id: crypto.randomUUID(), project: null, prompt: "Original",
-  model: "original/model", effort: null, maxTokens: null, mcp: null, instructions: null, files: [], quotes: [], plugins: null };
+  model: "original/model", effort: null, maxTokens: null, maxToolCalls: null, mcp: null, instructions: null, files: [], quotes: [], plugins: null };
 
 function open(existing) {
   const workspace = { chats: existing ? [existing] : [], active: existing };
@@ -182,6 +182,25 @@ test("history restores the last submitted cap and preserves a cap-only edit duri
   append(4096);
   append(null);
   assert.equal(chat.maxTokens, 2048);
+  assert.equal(chat.model, input.model);
+  assert.equal(chat.effort, input.effort);
+});
+
+test("history restores the last submitted tool cap and preserves a tool-cap-only edit during streaming history", () => {
+  const { history, workspace } = open();
+  const append = maxToolCalls => {
+    const id = crypto.randomUUID();
+    history.append({ input: { ...input, id, maxToolCalls }, elapsedMs: 10, events: [{ kind: "stopped", id }] });
+  };
+  append(null);
+  const chat = workspace.chats[0];
+  assert.equal(chat.maxToolCalls, null);
+  append(4);
+  assert.equal(chat.maxToolCalls, 4);
+  chat.maxToolCalls = 2;
+  append(8);
+  append(null);
+  assert.equal(chat.maxToolCalls, 2);
   assert.equal(chat.model, input.model);
   assert.equal(chat.effort, input.effort);
 });

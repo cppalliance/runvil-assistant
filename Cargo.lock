@@ -187,6 +187,7 @@ dependencies = [
 name = "assistant-protocol"
 version = "0.1.0"
 dependencies = [
+ "assistant-input",
  "serde",
  "ts-rs",
 ]
