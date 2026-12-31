@@ -2,6 +2,8 @@ import { copyNotice } from "./clipboard";
 import { renderDiff } from "./diff-preview";
 import { renderMarkdown } from "./markdown";
 import { menuNavigation } from "./menus";
+import { fileScroll } from "./file-scroll";
+import type { FileTab } from "./file-tabs";
 import type { Instructions } from "./protocol";
 
 export type Snapshot = { name: string; text: string };
@@ -12,7 +14,7 @@ export type FileSharing = {
 
 export function fileOptions(
   panel: HTMLElement, source: HTMLElement, preview: HTMLElement, chat: () => { richPreview?: boolean } | undefined, clearView: () => void,
-  workspace: FileSharing,
+  workspace: FileSharing, currentTab: () => FileTab | undefined,
 ): (file?: Snapshot, path?: string) => void {
   const trigger = panel.querySelector<HTMLButtonElement>("#file-options");
   const notice = panel.querySelector<HTMLElement>('[role="status"]');
@@ -23,6 +25,7 @@ export function fileOptions(
   const use = menu?.querySelector<HTMLButtonElement>("#use-project-instructions");
   if (!trigger || !notice || !menu || !wrap || !copy || !rich || !use) throw new Error("Missing file viewer options");
   const clipboard = copyNotice(notice);
+  const scroll = fileScroll(source, preview, currentTab);
   const dismiss = () => {
     menu.hidePopover();
     trigger.focus();
@@ -39,7 +42,7 @@ export function fileOptions(
   };
   rich.onclick = () => {
     const current = chat();
-    setRich(preview.hidden === true);
+    scroll.view(() => { setRich(preview.hidden === true); });
     if (current && !rich.hidden) current.richPreview = !preview.hidden;
     dismiss();
   };
@@ -63,7 +66,7 @@ export function fileOptions(
     workspace.share(instructions);
   };
   menuNavigation(menu, [copy, rich, wrap, use]);
-  return (file?: Snapshot, path?: string) => {
+  return scroll.render((file?: Snapshot, path?: string) => {
     instructions = file && (path === "/project/AGENTS.md" || path === "/project/AGENTS.override.md")
       && file.text.trim() && new TextEncoder().encode(file.text).length <= 32 * 1024
       ? { path, text: file.text } : undefined;
@@ -83,5 +86,5 @@ export function fileOptions(
     if (!file) source.hidden = true;
     source.scrollTo(0, 0);
     preview.scrollTo(0, 0);
-  };
+  });
 }

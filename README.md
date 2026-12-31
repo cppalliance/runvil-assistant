@@ -176,6 +176,10 @@ Each opened file has a tab above the preview. Select a project tab to reread
 its current contents, including selecting it again after a read error.
 Opening the same project path selects its existing tab. Attachment tabs
 keep the original supplied snapshot, even when a project file has the same name.
+Switching tabs remembers each file's reading position in this window. Source
+and rendered previews keep separate positions, including after Find or Go to
+line. Project tabs still reread current contents; shorter files move the
+saved position to the nearest available point.
 Close a tab with its **×**, **Ctrl+W**, or **Escape**. Closing the active tab
 selects its right neighbor, otherwise its left; closing the last hides Files.
 Hiding Files preserves the tabs. Changing chats or projects clears them.
@@ -1005,6 +1009,7 @@ checks long clipboard text, `files` checks on-request sharing,
 `mcp` checks server selection, catalog reuse across Stop and fresh approvals,
 `project-instructions` checks the reviewed copy, tool isolation and follow-ups,
 `go-to-line` checks source navigation, cancellation and narrow windows,
+`file-scroll` checks tab positions, source/rendered toggles and fresh project reads,
 `diff-preview` checks numbered changes, literal fallback, Find and source copy,
 `model-tools` checks compatible defaults during a tool call and its follow-up,
 `catalog-reconnect` checks deployment limits and effort after a dropped socket,

@@ -68,7 +68,7 @@ export function fileViewer(
     clearSelection();
   };
   const { project } = workspace;
-  const renderFile = fileOptions(panel, source, preview, chat, clearView, workspace);
+  const renderFile = fileOptions(panel, source, preview, chat, clearView, workspace, () => tabs.current());
   const showFile = (file?: Snapshot, path?: string) => {
     empty.hidden = imagePanel.hidden = placeholder.hidden = true;
     imagePanel.replaceChildren();
