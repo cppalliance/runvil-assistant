@@ -2,6 +2,32 @@
 
 Recheck against the pinned public interfaces before relying on an entry. Mark extraction only when an existing internal facility is confirmed. Otherwise describe the needed extension. Remove adopted or obsolete entries. These requests do not set feature priority.
 
+## Requested extractions
+
+- Delegate one read-only inspection while parent inference continues, then inspect
+  the child's status and result. At pinned `b86575a45b9046b945db0d54d056410f3070290b`,
+  the Engine's private `TaskArena` owns child identity, owner checks, status,
+  result delivery and cancellation in
+  `crates-engine/runvil-runtime/src/execute/scheduler/tasks.rs`;
+  `execute.rs` assigns root/child scheduling to the Engine. Extract that reusable
+  lifecycle into a public facility without Engine/Harness dependencies, extending
+  it where needed for durable admission and publication reconciliation. Public
+  `runvil-scheduler` only drives keyed futures; canceled jobs produce no completion
+  and their keys can be reused, so it does not supply this recovery contract.
+  Assistant owns the read-only policy and display. The public boundary must enforce
+  explicit child resource/tool authority no broader than the parent's, isolate
+  approval identities, and report cancellation/cleanup outcomes without claiming
+  quiescence while owned work remains live. A stable caller identity must reconcile
+  uncertain spawn or result publication; conflicting task content or authority
+  under that identity must not silently replace the task. Acceptance: parent work
+  continues while one identified child runs; forbidden writes never dispatch;
+  child approvals cannot authorize parent/sibling work; child Stop leaves its
+  parent usable; the parent's chosen Stop policy settles owned work before idle.
+  Reconnect retains the same child and pending decision. Cold recovery displays
+  recorded outcomes or interrupted/unknown status without resubmitting work,
+  replaying tools or restoring grants. Do not add an application-owned worker
+  runner or use an Engine/Harness wrapper.
+
 ## Requested extensions
 
 - Inspect per-turn token usage without presenting missing metadata as a reported zero. Public `TokenUsage` requires prompt/completion/total integers, while the pinned Gemini and Anthropic normalizers substitute absent fields with zero and derive some totals; `TokenTotals::record` faithfully sums those normalized values. Preserve typed per-field reported, derived and unavailable provenance through normalization and aggregate accounting. A partial output-only report must not display input zero as reported; genuine reported zero must remain distinguishable, and derived totals must be labeled. Evidence: `runvil-types/src/inference/metrics.rs`, `runvil-context/src/budget.rs`, and `host-providers/src/{gemini_reply,anthropic_reply,responses_reply}.rs`. Assistant must not parse raw provider bodies or guess completeness from the dialect.
