@@ -1,0 +1,70 @@
+@layer chat {
+  [id="plugins"] {
+    flex: none;
+    padding-inline: 6px;
+    font-size: 12px;
+    font-weight: 500;
+  }
+  [id="plugins"]:disabled { opacity: 0.5; }
+
+  [id="plugin-menu"] {
+    --menu-height: min(420px, 60dvh);
+
+    position: fixed;
+    position-anchor: --composer;
+    inset: auto;
+    left: anchor(left);
+    bottom: min(calc(anchor(top) + 8px), 100dvh - var(--titlebar) - var(--menu-height) - 8px);
+    width: min(360px, anchor-size(width));
+    max-height: var(--menu-height);
+    margin: 0;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--paper);
+    color: var(--ink);
+    box-shadow: 0 8px 28px #0002;
+    font-size: 13px;
+    overflow: auto;
+  }
+
+  [id="plugin-menu"] h2 {
+    margin: 0 0 8px;
+    font-size: 14px;
+  }
+
+  [id="plugin-menu"] p {
+    margin-block: 8px;
+    color: var(--secondary);
+  }
+
+  [id="plugin-menu"] .plugin-actions {
+    display: flex;
+    gap: 8px;
+    margin-block: 12px;
+  }
+  [id="plugin-menu"] [aria-pressed="true"] { background: var(--selected); }
+
+  [id="plugin-list"] label {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-block-size: 36px;
+    padding: 4px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+
+  [id="plugin-list"] label:hover { background: var(--hover); }
+
+  [id="plugin-list"] input {
+    flex: none;
+    accent-color: var(--focus);
+  }
+  [id="plugin-list"] bdi { overflow-wrap: anywhere; }
+
+  [id="plugin-list"] small {
+    margin-inline-start: auto;
+    color: var(--secondary);
+  }
+}

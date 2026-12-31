@@ -1,6 +1,6 @@
 # Client Source
 
-Feature areas own browser state machines, views, and wire adapters for the portable client. Domain logic, dialogs, and area coordinators live in feature subdirectories. Only document markup, top-level client composition, the layered stylesheet entry, and generated wire declarations stay at this root. Shared helpers go into the lowest feature area owning their concept, and tests go into sibling test trees, keeping feature slices self-contained and shipped bundles minimal.
+Feature areas own browser state machines, views, feature stylesheets, and wire adapters for the portable client. Domain logic, dialogs, styles, and area coordinators live in feature subdirectories. Only document markup, top-level client composition, the root stylesheet hub, and generated wire declarations stay at this root. Shared helpers go into the lowest feature area owning their concept, and tests go into sibling test trees, keeping slices self-contained.
 
 ## Scope headers
 
@@ -19,3 +19,8 @@ Read both lines before editing. Size files by responsibility rather than line co
 2. **Split on a second responsibility.** Extract a new file with its own header when adding a distinct surface or dialog with its own focus and keyboard cycle, an independent request lifecycle testable without parent DOM, or a primitive shared by multiple callers.
 3. **Keep wiring separate from policy.** Coordinators construct children and route events while leaf modules parse, render, and handle modal keyboard loops. Avoid re-export barrels and catch-all utility folders.
 4. **Keep single-caller helpers private.** Fold single-caller fragments into their sole owner unless isolating the native desktop capability boundary or a wire schema shared across areas.
+
+## Stylesheet boundaries
+
+- Place feature stylesheets inside their owning area directory and wrap every rule in explicit cascade layers (`@layer`).
+- Keep the root stylesheet as the sole stylesheet entry declaring layer precedence, shared resets, theme custom properties, and ordered imports for every feature stylesheet; feature stylesheets never import other stylesheets, and TypeScript never imports stylesheets.

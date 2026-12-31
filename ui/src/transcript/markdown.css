@@ -1,0 +1,131 @@
+@layer chat {
+  .question-actions, .answer-actions {
+    display: flex;
+    align-items: center;
+    height: 20px;
+    margin-block-start: 6px;
+    gap: 2px;
+    color: var(--secondary);
+    font-size: 13px;
+  }
+
+  .question-actions { justify-content: flex-end; }
+  .answer-actions { margin-inline-start: -4px; }
+
+  .question-actions .icon, .answer-actions .icon {
+    width: 26px;
+    min-height: 26px;
+  }
+
+  .copy:has([role="status"]:not(:empty)) {
+    width: auto;
+    padding-inline: 4px;
+  }
+
+  .copy [role="status"]:empty { display: none; }
+
+  @media (hover: hover) {
+    .shell-result > div:not(:hover, :focus-within) .copy:not(.feedback),
+    .user-message:not(:hover, :focus-within) .question-actions:not(:has(.feedback)),
+    article:not(:hover, :focus-within) .answer-actions:not(:has(.feedback)) {
+      opacity: 0;
+    }
+  }
+
+  .answer { white-space: pre-wrap; }
+  .formatted { white-space: normal; }
+
+  :where(.formatted) :where(h2, h3, h4, h5, h6) {
+    font-size: 1.1em;
+    line-height: 1.35;
+    font-weight: 600;
+    margin: 0;
+  }
+
+  :where(.formatted) h2 { font-size: 1.25em; }
+  .formatted > * + * { margin-block-start: 0.9em; }
+
+  .formatted :where(ul, ol) {
+    margin-block-end: 0;
+    padding-inline-start: 1.5em;
+  }
+
+  .formatted li + li { margin-block-start: 0.25em; }
+
+  .formatted blockquote {
+    margin-inline: 0;
+    border-inline-start: 3px solid var(--line);
+    padding-inline-start: 12px;
+  }
+
+  .table-scroll { overflow-x: auto; }
+
+  .formatted table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 0.93em;
+  }
+
+  .formatted :where(th, td) {
+    text-align: start;
+    padding: 8px 10px;
+    min-width: 6em;
+    border-bottom: 1px solid var(--line);
+  }
+
+  code {
+    font-family: ui-monospace, SFMono-Regular, "SF Mono", menlo, consolas, "Liberation Mono", monospace;
+    font-size: 0.875rem;
+  }
+
+  :not(pre) > code {
+    padding: 0.12em 0.3em;
+    background: var(--hover);
+    border-radius: 5px;
+  }
+
+  .snippet {
+    border-radius: 1.25rem;
+    border: 1px solid var(--line);
+    overflow: clip;
+  }
+
+  .snippet-bar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 48px;
+    padding: 6px 6px 6px 20px;
+    font-size: 14px;
+    font-weight: 500;
+    user-select: none;
+  }
+
+  .snippet-bar span:first-child {
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .snippet-bar button { flex: none; }
+  .snippet-bar [aria-pressed="true"] { background: var(--hover); }
+
+  .snippet pre {
+    overflow: auto;
+    outline-offset: -2px;
+    margin: 0;
+    padding: 0 20px 12px;
+    line-height: 1;
+  }
+
+  .snippet code {
+    display: block;
+    line-height: max(1.5em, 20px);
+  }
+
+  .snippet .wrapped, .file-source.wrapped {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}

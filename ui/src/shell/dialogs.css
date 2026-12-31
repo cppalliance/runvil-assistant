@@ -1,0 +1,109 @@
+@layer chat {
+  dialog h2 {
+    font-size: 18px;
+    font-weight: 600;
+    margin: 0 0 18px;
+  }
+
+  #choices:not(:empty) {
+    display: grid;
+    gap: 4px;
+    padding: 2px;
+    margin-block-end: 16px;
+    max-height: 30dvh;
+    overflow: auto;
+  }
+
+  #choices button {
+    min-width: 0;
+    justify-content: space-between;
+    padding: 8px;
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+
+  #choices [aria-pressed="true"] { background: var(--hover); }
+
+  #choices small {
+    flex: none;
+    max-width: 45%;
+    color: var(--secondary);
+  }
+
+  dialog input {
+    font: inherit;
+    display: block;
+    width: 100%;
+    color: inherit;
+    background: transparent;
+    margin-block: 6px;
+    padding: 9px;
+    border-radius: 9px;
+    border: 1px solid var(--line);
+  }
+
+  dialog p {
+    font-size: 13px;
+    color: var(--secondary);
+  }
+
+  .dialog-actions {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+    margin-block-start: 20px;
+  }
+
+  button[type="submit"] {
+    background: var(--ink);
+    color: var(--paper);
+  }
+
+  #delete-name {
+    color: var(--ink);
+    font-weight: 500;
+    margin-block-end: 8px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .danger {
+    color: white;
+    background: #b42318;
+  }
+
+  .danger:enabled:hover { background: #971b11; }
+
+  .switcher {
+    width: min(92vw, 540px);
+    padding: 6px;
+    margin-block: min(18dvh, 130px) auto;
+    max-height: 72dvh;
+  }
+
+  .search-field {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 6px 4px 10px;
+    color: var(--secondary);
+  }
+
+  .search-field input {
+    flex: 1;
+    min-width: 0;
+    padding: 4px 0;
+    font-size: 16px;
+    border: 0;
+    outline: none;
+    color: var(--ink);
+  }
+
+  [role="listbox"]:not(:empty) {
+    border-block-start: 1px solid var(--line);
+    max-height: 52dvh;
+    overflow: auto;
+    padding-block-start: 6px;
+  }
+}

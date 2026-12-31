@@ -1,0 +1,13 @@
+@layer chat {
+  dialog {
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: var(--paper);
+    color: var(--ink);
+    padding: 22px;
+    width: min(90vw, 380px);
+    box-shadow: 0 10px 30px #0002;
+  }
+
+  dialog::backdrop { background: #0004; }
+}

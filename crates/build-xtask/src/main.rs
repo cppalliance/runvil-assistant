@@ -14,9 +14,11 @@
 //!   verifies single-revision `runvil-core` pins and excludes `runvil-engine*`,
 //!   `runvil-harness*`, `harness-*`, and `runvil-lua*` from `Cargo.lock`;
 //!   checks `//! ## Invariants` headers across crates; checks TypeScript
-//!   `// Scope:` and `// Excludes:` headers and `@tauri-apps/` isolation under
-//!   `ui/src/shell/`; and validates `AGENTS.md` presence, word budgets, and
-//!   stale-proof formatting across the repository.
+//!   `// Scope:` and `// Excludes:` headers, `@tauri-apps/` isolation under
+//!   `ui/src/shell/`, zero `.css` imports from TypeScript, explicit `@layer`
+//!   wrapping, and complete `ui/src/app.css` `@import` coverage across shallow
+//!   `ui/src/<area>/*.css` stylesheets; and validates `AGENTS.md` presence,
+//!   word budgets, and stale-proof formatting across the repository.
 
 #[cfg(test)]
 mod tests;
@@ -611,7 +613,7 @@ fn check_ui_sources(root: &Path, errors: &mut Vec<String>) {
         return;
     }
     let mut ts_files = Vec::new();
-    collect_ts_files(&ui_src, &mut ts_files);
+    collect_files_by_ext(&ui_src, "ts", &mut ts_files);
     ts_files.sort();
 
     for path in ts_files {
@@ -629,28 +631,586 @@ fn check_ui_sources(root: &Path, errors: &mut Vec<String>) {
                 "{label}: lines 1-2 must start with `// Scope: <...>` and `// Excludes: <...>`"
             ));
         }
-        if !rel_slash.starts_with("shell/") {
-            let code_only = strip_js_comments(&source);
-            if code_only.contains("@tauri-apps/") {
-                errors.push(format!(
-                    "{label}: `@tauri-apps/` imports are restricted to `ui/src/shell/`"
-                ));
-            }
+        let code_only = strip_js_comments(&source);
+        if !rel_slash.starts_with("shell/") && code_only.contains("@tauri-apps/") {
+            errors.push(format!(
+                "{label}: `@tauri-apps/` imports are restricted to `ui/src/shell/`"
+            ));
+        }
+        if ts_imports_css(&code_only) {
+            errors.push(format!(
+                "{label}: TypeScript files must not import `.css` stylesheets; `@import` them in `ui/src/app.css`"
+            ));
+        }
+    }
+
+    check_ui_stylesheets(&ui_src, errors);
+}
+
+fn check_ui_stylesheets(ui_src: &Path, errors: &mut Vec<String>) {
+    let mut css_files = Vec::new();
+    collect_files_by_ext(ui_src, "css", &mut css_files);
+    css_files.sort();
+
+    let app_css_path = ui_src.join("app.css");
+    let Ok(app_css_raw) = fs::read_to_string(&app_css_path) else {
+        errors.push("ui/src/app.css: missing or unreadable root stylesheet".to_owned());
+        return;
+    };
+
+    let mut area_css = BTreeSet::new();
+    for path in css_files {
+        let Ok(rel) = path.strip_prefix(ui_src) else {
+            continue;
+        };
+        let rel_slash = rel.to_string_lossy().replace('\\', "/");
+        if rel_slash == "app.css" {
+            continue;
+        }
+        let label = format!("ui/src/{rel_slash}");
+        if !rel_slash.contains('/') {
+            errors.push(format!(
+                "{label}: extra root `.css` file is forbidden; move feature stylesheets under `ui/src/<area>/`"
+            ));
+            continue;
+        }
+        if rel_slash.split('/').count() != 2 {
+            errors.push(format!(
+                "{label}: nested `.css` path is forbidden; place feature stylesheets directly under `ui/src/<area>/<file>.css`"
+            ));
+            continue;
+        }
+        let Ok(source) = fs::read_to_string(&path) else {
+            errors.push(format!("{label}: unreadable stylesheet"));
+            continue;
+        };
+        let clean_css = strip_css_comments(&source);
+        if contains_css_import(&clean_css) {
+            errors.push(format!(
+                "{label}: feature stylesheets must not contain `@import`; keep all `@import` rules in `ui/src/app.css`"
+            ));
+        }
+        check_area_css_statements(&label, &clean_css, errors);
+        area_css.insert(rel_slash);
+    }
+
+    let imported = check_app_css_and_collect_imports(&strip_css_comments(&app_css_raw), errors);
+    for target in &imported {
+        if !area_css.contains(target) {
+            errors.push(format!(
+                "ui/src/app.css: `@import` target `ui/src/{target}` does not exist"
+            ));
+        }
+    }
+    for file in &area_css {
+        if !imported.contains(file) {
+            errors.push(format!(
+                "ui/src/{file}: orphan stylesheet is not `@import`ed in `ui/src/app.css`"
+            ));
         }
     }
 }
 
-fn collect_ts_files(dir: &Path, out: &mut Vec<PathBuf>) {
+fn collect_files_by_ext(dir: &Path, expected_ext: &str, out: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() {
-            collect_ts_files(&path, out);
-        } else if path.extension().and_then(|e| e.to_str()) == Some("ts") {
+            collect_files_by_ext(&path, expected_ext, out);
+        } else if path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case(expected_ext))
+        {
             out.push(path);
         }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum JsPrevToken {
+    None,
+    ImportKw,
+    FromKw,
+    RequireKw,
+    CallOpenAfterImportOrRequire,
+    Other,
+}
+
+fn ts_imports_css(code_only: &str) -> bool {
+    let bytes = code_only.as_bytes();
+    let mut idx = 0;
+    let mut prev = JsPrevToken::None;
+
+    while idx < bytes.len() {
+        let b = bytes[idx];
+        if b.is_ascii_whitespace() {
+            idx += 1;
+            continue;
+        }
+        if matches!(b, b'"' | b'\'' | b'`') {
+            let quote = b;
+            idx += 1;
+            let start = idx;
+            while idx < bytes.len() {
+                if bytes[idx] == b'\\' && idx + 1 < bytes.len() {
+                    idx += 2;
+                    continue;
+                }
+                if bytes[idx] == quote {
+                    break;
+                }
+                idx += 1;
+            }
+            let literal = &code_only[start..idx.min(bytes.len())];
+            idx = (idx + 1).min(bytes.len());
+            if matches!(
+                prev,
+                JsPrevToken::ImportKw
+                    | JsPrevToken::FromKw
+                    | JsPrevToken::CallOpenAfterImportOrRequire
+            ) && is_css_specifier(literal)
+            {
+                return true;
+            }
+            prev = JsPrevToken::Other;
+            continue;
+        }
+        if b.is_ascii_alphabetic() || matches!(b, b'_' | b'$') {
+            let preceded_by_dot = idx > 0 && bytes[idx - 1] == b'.';
+            let start = idx;
+            idx += 1;
+            while idx < bytes.len()
+                && (bytes[idx].is_ascii_alphanumeric() || matches!(bytes[idx], b'_' | b'$'))
+            {
+                idx += 1;
+            }
+            let ident = &code_only[start..idx];
+            prev = if preceded_by_dot {
+                JsPrevToken::Other
+            } else {
+                match ident {
+                    "import" => JsPrevToken::ImportKw,
+                    "from" => JsPrevToken::FromKw,
+                    "require" => JsPrevToken::RequireKw,
+                    _ => JsPrevToken::Other,
+                }
+            };
+            continue;
+        }
+        if b == b'(' && matches!(prev, JsPrevToken::ImportKw | JsPrevToken::RequireKw) {
+            prev = JsPrevToken::CallOpenAfterImportOrRequire;
+        } else {
+            prev = JsPrevToken::Other;
+        }
+        idx += 1;
+    }
+    false
+}
+
+fn is_css_specifier(spec: &str) -> bool {
+    let base = spec.split(['?', '#']).next().unwrap_or("").trim();
+    Path::new(base)
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("css"))
+}
+
+fn strip_css_comments(source: &str) -> String {
+    let bytes = source.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut idx = 0;
+    let mut quote: Option<u8> = None;
+
+    while idx < bytes.len() {
+        let b = bytes[idx];
+        if let Some(q) = quote {
+            out.push(b);
+            if b == b'\\' && idx + 1 < bytes.len() {
+                out.push(bytes[idx + 1]);
+                idx += 2;
+                continue;
+            }
+            if b == q {
+                quote = None;
+            }
+            idx += 1;
+            continue;
+        }
+        if matches!(b, b'"' | b'\'') {
+            quote = Some(b);
+            out.push(b);
+            idx += 1;
+            continue;
+        }
+        if b == b'/' && idx + 1 < bytes.len() && bytes[idx + 1] == b'*' {
+            idx += 2;
+            out.push(b' ');
+            while idx < bytes.len() {
+                if idx + 1 < bytes.len() && bytes[idx] == b'*' && bytes[idx + 1] == b'/' {
+                    idx += 2;
+                    break;
+                }
+                if bytes[idx] == b'\n' {
+                    out.push(b'\n');
+                }
+                idx += 1;
+            }
+            continue;
+        }
+        out.push(b);
+        idx += 1;
+    }
+    String::from_utf8(out).expect("comment stripping preserves valid UTF-8")
+}
+
+fn contains_css_import(css_without_comments: &str) -> bool {
+    let bytes = css_without_comments.as_bytes();
+    let mut idx = 0;
+    let mut quote: Option<u8> = None;
+
+    while idx < bytes.len() {
+        let b = bytes[idx];
+        if let Some(q) = quote {
+            if b == b'\\' && idx + 1 < bytes.len() {
+                idx += 2;
+                continue;
+            }
+            if b == q {
+                quote = None;
+            }
+            idx += 1;
+            continue;
+        }
+        if matches!(b, b'"' | b'\'') {
+            quote = Some(b);
+            idx += 1;
+            continue;
+        }
+        if bytes[idx..]
+            .get(..7)
+            .is_some_and(|s| s.eq_ignore_ascii_case(b"@import"))
+        {
+            let after = idx + "@import".len();
+            let boundary_ok = after == bytes.len()
+                || !(bytes[after].is_ascii_alphanumeric() || matches!(bytes[after], b'-' | b'_'));
+            if boundary_ok {
+                return true;
+            }
+        }
+        idx += 1;
+    }
+    false
+}
+
+enum CssTopStatement<'a> {
+    Semicolon { prelude: &'a str },
+    Block { prelude: &'a str, body: &'a str },
+}
+
+fn parse_css_top_statements<'a>(
+    css: &'a str,
+    label: &str,
+    errors: &mut Vec<String>,
+) -> Vec<CssTopStatement<'a>> {
+    let bytes = css.as_bytes();
+    let mut out = Vec::new();
+    let mut idx = 0;
+
+    while idx < bytes.len() {
+        while idx < bytes.len() && bytes[idx].is_ascii_whitespace() {
+            idx += 1;
+        }
+        if idx >= bytes.len() {
+            break;
+        }
+        match read_one_css_top_statement(css, idx) {
+            Ok((stmt, next_idx)) => {
+                out.push(stmt);
+                idx = next_idx;
+            }
+            Err(msg) => {
+                errors.push(format!("{label}: {msg}"));
+                break;
+            }
+        }
+    }
+    out
+}
+
+fn read_one_css_top_statement(
+    css: &str,
+    start: usize,
+) -> Result<(CssTopStatement<'_>, usize), String> {
+    let bytes = css.as_bytes();
+    let mut idx = start;
+    let mut quote: Option<u8> = None;
+
+    while idx < bytes.len() {
+        let b = bytes[idx];
+        if let Some(q) = quote {
+            if b == b'\\' && idx + 1 < bytes.len() {
+                idx += 2;
+                continue;
+            }
+            if b == q {
+                quote = None;
+            }
+            idx += 1;
+            continue;
+        }
+        if b == b'\\' && idx + 1 < bytes.len() {
+            idx += 2;
+            continue;
+        }
+        if matches!(b, b'"' | b'\'') {
+            quote = Some(b);
+            idx += 1;
+            continue;
+        }
+        if b == b';' {
+            return Ok((
+                CssTopStatement::Semicolon {
+                    prelude: css[start..idx].trim(),
+                },
+                idx + 1,
+            ));
+        }
+        if b == b'}' {
+            return Err("unexpected `}` at top level".to_owned());
+        }
+        if b == b'{' {
+            let prelude = css[start..idx].trim();
+            let body_start = idx + 1;
+            let close_idx = find_matching_css_brace(bytes, body_start)
+                .ok_or_else(|| format!("unterminated `{{` block for `{prelude}`"))?;
+            return Ok((
+                CssTopStatement::Block {
+                    prelude,
+                    body: &css[body_start..close_idx],
+                },
+                close_idx + 1,
+            ));
+        }
+        idx += 1;
+    }
+
+    let trailing = css[start..].trim();
+    if is_css_import_prelude(trailing) {
+        Err("unterminated `@import` statement".to_owned())
+    } else {
+        Err(format!("unterminated top-level CSS statement `{trailing}`"))
+    }
+}
+
+fn find_matching_css_brace(bytes: &[u8], start: usize) -> Option<usize> {
+    let mut idx = start;
+    let mut depth = 1_usize;
+    let mut quote: Option<u8> = None;
+
+    while idx < bytes.len() {
+        let b = bytes[idx];
+        if let Some(q) = quote {
+            if b == b'\\' && idx + 1 < bytes.len() {
+                idx += 2;
+                continue;
+            }
+            if b == q {
+                quote = None;
+            }
+            idx += 1;
+            continue;
+        }
+        if b == b'\\' && idx + 1 < bytes.len() {
+            idx += 2;
+            continue;
+        }
+        if matches!(b, b'"' | b'\'') {
+            quote = Some(b);
+            idx += 1;
+            continue;
+        }
+        if b == b'{' {
+            depth += 1;
+        } else if b == b'}' {
+            depth -= 1;
+            if depth == 0 {
+                return Some(idx);
+            }
+        }
+        idx += 1;
+    }
+    None
+}
+
+fn is_css_import_prelude(prelude: &str) -> bool {
+    prelude
+        .as_bytes()
+        .get(..7)
+        .is_some_and(|s| s.eq_ignore_ascii_case(b"@import"))
+        && prelude
+            .as_bytes()
+            .get(7)
+            .is_none_or(|b| !(b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')))
+}
+
+fn parse_css_layer_block_name(prelude: &str) -> Option<&str> {
+    if !prelude
+        .as_bytes()
+        .get(..6)
+        .is_some_and(|s| s.eq_ignore_ascii_case(b"@layer"))
+        || !prelude
+            .as_bytes()
+            .get(6)
+            .is_some_and(u8::is_ascii_whitespace)
+    {
+        return None;
+    }
+    Some(prelude[6..].trim())
+}
+
+fn is_valid_app_layer_order_decl(prelude: &str) -> bool {
+    let Some(list) = parse_css_layer_block_name(prelude) else {
+        return false;
+    };
+    !list.is_empty()
+        && list
+            .split(',')
+            .all(|name| matches!(name.trim(), "reset" | "theme" | "shell" | "chat"))
+}
+
+fn check_area_css_statements(label: &str, clean_css: &str, errors: &mut Vec<String>) {
+    for stmt in parse_css_top_statements(clean_css, label, errors) {
+        match stmt {
+            CssTopStatement::Semicolon { prelude } if is_css_import_prelude(prelude) => {}
+            CssTopStatement::Block { prelude, .. }
+                if matches!(parse_css_layer_block_name(prelude), Some("shell" | "chat")) => {}
+            CssTopStatement::Semicolon { prelude } | CssTopStatement::Block { prelude, .. } => {
+                errors.push(format!(
+                    "{label}: unlayered or invalid top-level CSS statement `{prelude}`; wrap all feature rules in `@layer shell {{ ... }}` or `@layer chat {{ ... }}`"
+                ));
+            }
+        }
+    }
+}
+
+fn check_app_css_and_collect_imports(
+    css_without_comments: &str,
+    errors: &mut Vec<String>,
+) -> BTreeSet<String> {
+    let mut imported = BTreeSet::new();
+    for stmt in parse_css_top_statements(css_without_comments, "ui/src/app.css", errors) {
+        match stmt {
+            CssTopStatement::Semicolon { prelude } if is_css_import_prelude(prelude) => {
+                let rest = prelude[7..].trim();
+                let Some(raw_spec) = extract_css_import_specifier(rest) else {
+                    errors.push(format!(
+                        "ui/src/app.css: unsupported `@import` syntax `{prelude};`"
+                    ));
+                    continue;
+                };
+                validate_and_record_css_import(raw_spec, &mut imported, errors);
+            }
+            CssTopStatement::Semicolon { prelude } if is_valid_app_layer_order_decl(prelude) => {}
+            CssTopStatement::Block { prelude, body }
+                if matches!(
+                    parse_css_layer_block_name(prelude),
+                    Some("reset" | "theme" | "shell" | "chat")
+                ) =>
+            {
+                if contains_css_import(body) {
+                    errors.push(
+                        "ui/src/app.css: `@import` must appear at top level, not inside `@layer` blocks"
+                            .to_owned(),
+                    );
+                }
+            }
+            CssTopStatement::Semicolon { prelude } | CssTopStatement::Block { prelude, .. } => {
+                errors.push(format!(
+                    "ui/src/app.css: invalid top-level CSS statement `{prelude}`; expected `@layer ...;`, `@import ...;`, or `@layer reset|theme|shell|chat {{ ... }}`"
+                ));
+            }
+        }
+    }
+    imported
+}
+
+fn extract_css_import_specifier(rest: &str) -> Option<&str> {
+    if rest
+        .as_bytes()
+        .get(..4)
+        .is_some_and(|s| s.eq_ignore_ascii_case(b"url("))
+    {
+        let inside = &rest[4..];
+        let close = inside.find(')')?;
+        if !inside[close + 1..].trim().is_empty() {
+            return None;
+        }
+        let arg = inside[..close].trim();
+        if (arg.starts_with('"') && arg.ends_with('"')
+            || arg.starts_with('\'') && arg.ends_with('\''))
+            && arg.len() >= 2
+        {
+            let quote = char::from(arg.as_bytes()[0]);
+            let inner = &arg[1..arg.len() - 1];
+            if inner.contains(quote) {
+                return None;
+            }
+            return Some(inner.trim());
+        }
+        if arg.is_empty()
+            || arg
+                .bytes()
+                .any(|b| b.is_ascii_whitespace() || matches!(b, b'"' | b'\'' | b'('))
+        {
+            return None;
+        }
+        return Some(arg);
+    }
+    let first = rest.as_bytes().first().copied()?;
+    if matches!(first, b'"' | b'\'') {
+        let quote = char::from(first);
+        let after = &rest[1..];
+        let end = after.find(quote)?;
+        if !after[end + 1..].trim().is_empty() {
+            return None;
+        }
+        return Some(after[..end].trim());
+    }
+    None
+}
+
+fn validate_and_record_css_import(
+    raw_spec: &str,
+    imported: &mut BTreeSet<String>,
+    errors: &mut Vec<String>,
+) {
+    let Some(rel) = raw_spec.strip_prefix("./") else {
+        errors.push(format!(
+            "ui/src/app.css: `@import` target `{raw_spec}` must use `./<area>/<file>.css`"
+        ));
+        return;
+    };
+    let valid_segments = rel.split('/').count() == 2
+        && !rel
+            .split('/')
+            .any(|seg| seg.is_empty() || seg == "." || seg == "..");
+    let is_css = Path::new(rel)
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("css"));
+    if !valid_segments || !is_css {
+        errors.push(format!(
+            "ui/src/app.css: invalid `@import` path `{raw_spec}`; expected `./<area>/<file>.css`"
+        ));
+        return;
+    }
+    if !imported.insert(rel.to_owned()) {
+        errors.push(format!(
+            "ui/src/app.css: duplicate `@import` for `ui/src/{rel}`"
+        ));
     }
 }
 
@@ -672,16 +1232,16 @@ fn has_valid_scope_header(source: &str) -> bool {
 
 fn strip_js_comments(source: &str) -> String {
     let bytes = source.as_bytes();
-    let mut out = String::with_capacity(source.len());
+    let mut out = Vec::with_capacity(bytes.len());
     let mut idx = 0;
     let mut quote: Option<u8> = None;
 
     while idx < bytes.len() {
         let b = bytes[idx];
         if let Some(q) = quote {
-            out.push(char::from(b));
+            out.push(b);
             if b == b'\\' && idx + 1 < bytes.len() {
-                out.push(char::from(bytes[idx + 1]));
+                out.push(bytes[idx + 1]);
                 idx += 2;
                 continue;
             }
@@ -693,7 +1253,7 @@ fn strip_js_comments(source: &str) -> String {
         }
         if matches!(b, b'"' | b'\'' | b'`') {
             quote = Some(b);
-            out.push(char::from(b));
+            out.push(b);
             idx += 1;
             continue;
         }
@@ -706,17 +1266,23 @@ fn strip_js_comments(source: &str) -> String {
         }
         if b == b'/' && idx + 1 < bytes.len() && bytes[idx + 1] == b'*' {
             idx += 2;
-            while idx + 1 < bytes.len() && !(bytes[idx] == b'*' && bytes[idx + 1] == b'/') {
+            out.push(b' ');
+            while idx < bytes.len() {
+                if idx + 1 < bytes.len() && bytes[idx] == b'*' && bytes[idx + 1] == b'/' {
+                    idx += 2;
+                    break;
+                }
+                if bytes[idx] == b'\n' {
+                    out.push(b'\n');
+                }
                 idx += 1;
             }
-            idx = (idx + 2).min(bytes.len());
-            out.push(' ');
             continue;
         }
-        out.push(char::from(b));
+        out.push(b);
         idx += 1;
     }
-    out
+    String::from_utf8(out).expect("comment stripping preserves valid UTF-8")
 }
 
 fn check_agents_files(root: &Path, errors: &mut Vec<String>) {

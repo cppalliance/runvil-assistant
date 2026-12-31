@@ -1,0 +1,67 @@
+@layer shell {
+  .app-menu {
+    max-block-size: calc(100dvh - var(--menu-top, 40px) - 8px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    width: min(256px, 90vw);
+    color: var(--ink);
+  }
+
+  .app-menu button {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  #window-controls:not([hidden]) {
+    display: flex;
+    color: var(--ink);
+    margin-inline: auto -3px;
+  }
+
+  #window-controls button {
+    height: var(--titlebar);
+    justify-content: center;
+    width: 40px;
+    border-radius: 0;
+  }
+
+  #window-controls .close:hover {
+    color: white;
+    background: #c42b1c;
+  }
+
+  #window-controls svg {
+    width: 12px;
+    height: 12px;
+    stroke-width: 1;
+  }
+
+  .maximize:not(.restore) path, .restore rect { display: none; }
+
+  @media (width < 580px) {
+    #previous, #next { display: none; }
+    #window-controls button { width: 33px; }
+  }
+
+  .destructive { color: light-dark(#b42318, #ff938a); }
+
+  .waiting::before {
+    content: "";
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-inline-end: 8px;
+    border-radius: 50%;
+    background: light-dark(#ac5800, #ffb855);
+    vertical-align: middle;
+  }
+
+  @media (width >= 720px) {
+    nav:not([hidden]) ~ main { margin-inline-start: var(--sidebar); }
+  }
+
+  @media (width < 720px) {
+    :where(#sidebar):not([hidden]) { box-shadow: 18px 14px 36px #0003; }
+    #shortcuts span { display: none; }
+  }
+}

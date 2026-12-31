@@ -1,0 +1,49 @@
+@layer chat {
+  main {
+    position: relative;
+    display: grid;
+    place-items: center;
+    height: calc(100dvh - var(--titlebar));
+    background: var(--paper);
+    border-top: 1px solid var(--edge);
+    border-left: 1px solid var(--edge);
+    border-start-start-radius: 12px;
+    padding: 46px clamp(12px, 3vw, 32px) max(60px, 14dvh);
+  }
+
+  .thread-header {
+    position: absolute;
+    inset: 0 0 auto;
+    display: flex;
+    align-items: center;
+    height: 44px;
+    padding-inline: 11px;
+  }
+
+  #image-copy-notice {
+    position: fixed;
+    inset-block-start: 54px;
+    inset-inline-start: 50%;
+    transform: translateX(-50%);
+    z-index: 3;
+    color: var(--ink);
+    pointer-events: none;
+  }
+
+  #copy-notice {
+    position: absolute;
+    inset-block-start: 54px;
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  #copy-notice:not(:empty), #image-copy-notice:not(:empty) {
+    max-width: 90%;
+    padding: 8px 14px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    box-shadow: 0 4px 14px #0002;
+    font-size: 13px;
+  }
+}

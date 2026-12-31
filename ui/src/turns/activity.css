@@ -1,0 +1,232 @@
+@layer chat {
+  .activity {
+    margin-block: 4px 12px;
+    color: var(--secondary);
+    font-size: 14px;
+  }
+
+  @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+    .thinking {
+      --highlight: light-dark(#000000bf, #ffffffbf);
+
+      width: fit-content;
+      background-color: var(--secondary);
+      background-image: linear-gradient(90deg, transparent, var(--highlight) 10% 15%, transparent 25%);
+      background-repeat: no-repeat;
+      background-size: 200% 100%;
+      background-clip: text;
+      color: transparent;
+      animation: thinking-sweep 3s linear 600ms infinite both;
+    }
+
+    @keyframes thinking-sweep {
+      0% {
+        background-position: 50% 0;
+        animation-timing-function: steps(48, end);
+      }
+
+      33.3333%, 100% { background-position: -125% 0; }
+    }
+  }
+
+  .approval {
+    border-radius: 18px;
+    border: 1px solid var(--line);
+    padding: 16px;
+    font-size: 14px;
+  }
+
+  :where(.approval) h2 {
+    font-size: 16px;
+    font-weight: 600;
+    margin: 0;
+  }
+
+  :where(.approval) p, .history {
+    font-size: 14px;
+    color: var(--secondary);
+  }
+
+  .history > :not(summary) { margin-block: 15px; }
+
+  .progress-message {
+    color: var(--ink);
+    white-space: pre-wrap;
+  }
+
+  .tool-group details {
+    margin-block: 8px;
+    padding-inline-start: 14px;
+    border-inline-start: 1px solid var(--line);
+  }
+
+  .history summary {
+    list-style: none;
+    cursor: pointer;
+    width: fit-content;
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .history .tool-group > summary {
+    display: flex;
+    gap: 7px;
+    align-items: center;
+    white-space: pre-wrap;
+  }
+
+  .history summary:has(> .file-reference) {
+    display: flex;
+    align-items: center;
+  }
+
+  .history summary::after {
+    content: "";
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    margin: 0 5px 2px 6px;
+    border: solid currentcolor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(-45deg);
+  }
+
+  .history :where(details[open]) > summary::after,
+  .history[open] > summary::after {
+    transform: rotate(45deg);
+  }
+
+  @media (hover: hover) {
+    .history summary:not(:hover, :focus-visible)::after { opacity: 0; }
+  }
+
+  .history summary:hover { color: var(--ink); }
+
+  .approval pre {
+    padding: 12px;
+    max-height: 30dvh;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    overflow: auto;
+    background: var(--panel);
+    color: var(--ink);
+    border-radius: 12px;
+    line-height: 1.45;
+  }
+
+  .shell-result {
+    margin-block-start: 8px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    overflow: hidden;
+    color: var(--ink);
+  }
+
+  .shell-result > div { position: relative; }
+
+  .shell-result pre {
+    margin: 0;
+    padding: 8px 34px 8px 8px;
+    max-height: 9rem;
+    overflow: auto;
+    font: 500 13px/1.5 Consolas, monospace;
+  }
+
+  .passages pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .script { padding: 8px 34px 0 8px; }
+
+  .script pre {
+    padding: 0;
+    max-height: none;
+    font-size: 0.875rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .script .folded {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+
+  .script [aria-expanded] {
+    cursor: pointer;
+    border-radius: 6px;
+  }
+
+  /* A single code block stays in source order. Starting the scroll at
+     its bottom shows the final lines even inside a closed disclosure. */
+  :where(.script) + .output pre {
+    display: flex;
+    flex-direction: column-reverse;
+  }
+
+  :where(.script + .output) code {
+    flex: none;
+    min-width: max-content;
+  }
+
+  @property --output-top {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0;
+  }
+
+  @property --output-bottom {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0;
+  }
+
+  @supports (animation-timeline: scroll(self)) {
+    @media (forced-colors: none) and (prefers-reduced-motion: no-preference) {
+      :where(.script) + .output pre {
+        mask-image: linear-gradient(transparent, black var(--output-top),
+          black calc(100% - var(--output-bottom)), transparent);
+        animation: output-edges linear reverse both;
+        animation-timeline: scroll(self block);
+      }
+
+      @keyframes output-edges {
+        0%, 1% { --output-bottom: 2rem; }
+
+        99%, 100% { --output-top: 2rem; }
+      }
+    }
+  }
+
+  .script pre::before {
+    content: "$ ";
+    color: var(--secondary);
+  }
+
+  .shell-result .copy {
+    position: absolute;
+    inset: 2px 4px auto auto;
+    min-height: 26px;
+    width: 26px;
+    background: var(--panel);
+    color: var(--secondary);
+    font-size: 12px;
+  }
+
+  :where(.shell-result) p {
+    padding: 6px 10px;
+    border-top: 1px solid var(--line);
+    color: var(--secondary);
+    font-size: 12px;
+  }
+
+  .approval .allow {
+    background: var(--ink);
+    color: var(--paper);
+  }
+}

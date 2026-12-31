@@ -151,7 +151,22 @@ source = "git+https://github.com/vinniefalco/runvil-core?rev={PINNED_REV}#{PINNE
     write_file(
         root,
         "ui/src/chats/list.ts",
-        "// Scope: Sidebar chat list state.\n// Excludes: Native shell dialogs such as @tauri-apps/ plugins.\nexport const count = 0;\n",
+        "// Scope: Sidebar chat list state.\n// Excludes: Native shell dialogs such as @tauri-apps/ plugins and ./list.css rules.\nexport const count = 0;\n",
+    );
+    write_file(
+        root,
+        "ui/src/app.css",
+        "@layer reset, theme, shell, chat;\n\n@import url(\"./shell/chrome.css\");\n@import url(\"./chats/list.css\");\n",
+    );
+    write_file(
+        root,
+        "ui/src/shell/chrome.css",
+        "@layer shell {\n  header { display: flex; }\n}\n",
+    );
+    write_file(
+        root,
+        "ui/src/chats/list.css",
+        "@layer shell {\n  nav { display: flex; }\n}\n",
     );
 
     temp
@@ -476,6 +491,146 @@ fn rejects_aggregate_over_budget_em_dash_and_workstation_paths() {
     assert!(
         errs.iter()
             .any(|e| e.contains("AGENTS.md: contains forbidden workstation path")),
+        "unexpected errors: {errs:?}"
+    );
+}
+
+#[test]
+fn rejects_orphan_stylesheets_extra_root_css_and_ts_css_imports() {
+    let temp = build_valid_fixture_repo();
+    write_file(
+        temp.path(),
+        "ui/src/chats/orphan.css",
+        "@layer chat {\n  .orphan { display: block; }\n}\n",
+    );
+    write_file(
+        temp.path(),
+        "ui/src/extra.css",
+        "@layer chat {\n  .extra { display: block; }\n}\n",
+    );
+    write_file(
+        temp.path(),
+        "ui/src/chats/list.css",
+        "@import url(\"./orphan.css\");\n@layer shell {\n  nav { display: flex; }\n}\n",
+    );
+    write_file(
+        temp.path(),
+        "ui/src/chats/static-css.ts",
+        "// Scope: Illegal static CSS import.\n// Excludes: Nothing.\nimport \"./foo.css\";\nexport const x = 1;\n",
+    );
+    write_file(
+        temp.path(),
+        "ui/src/shell/dynamic-css.ts",
+        "// Scope: Illegal dynamic CSS import.\n// Excludes: Nothing.\nexport const loadCss = () => import(\"./chrome.css\");\n",
+    );
+
+    let errs = verify_repo(temp.path())
+        .expect_err("orphan CSS, root CSS, nested @import, and TS CSS imports must fail");
+    assert!(
+        errs.iter().any(|e| e.contains(
+            "ui/src/chats/orphan.css: orphan stylesheet is not `@import`ed in `ui/src/app.css`"
+        )),
+        "unexpected errors: {errs:?}"
+    );
+    assert!(
+        errs.iter()
+            .any(|e| e.contains("ui/src/extra.css: extra root `.css` file is forbidden")),
+        "unexpected errors: {errs:?}"
+    );
+    assert!(
+        errs.iter()
+            .any(|e| e
+                .contains("ui/src/chats/list.css: feature stylesheets must not contain `@import`")),
+        "unexpected errors: {errs:?}"
+    );
+    assert!(
+        errs.iter().any(|e| e.contains(
+            "ui/src/chats/static-css.ts: TypeScript files must not import `.css` stylesheets"
+        )),
+        "unexpected errors: {errs:?}"
+    );
+    assert!(
+        errs.iter().any(|e| e.contains(
+            "ui/src/shell/dynamic-css.ts: TypeScript files must not import `.css` stylesheets"
+        )),
+        "unexpected errors: {errs:?}"
+    );
+}
+
+#[test]
+fn handles_unquoted_and_quoted_multibyte_utf8_in_css_and_ts_without_panicking() {
+    let temp = build_valid_fixture_repo();
+    write_file(
+        temp.path(),
+        "ui/src/app.css",
+        "/* ❞ ✓ 𐍈 — root header */\n@layer reset, theme, shell, chat;\n\n@import url(\"./shell/chrome.css\");\n@import url(\"./chats/list.css\");\n\n@layer theme {\n  :root {\n    --glyph-❞: ❞;\n    --label-café: \"✓ ❞ 𐍈\";\n  }\n}\n",
+    );
+    write_file(
+        temp.path(),
+        "ui/src/chats/list.css",
+        "/* ❞ multi-byte comment\n   across lines ✓ */\n@layer chat {\n  .quote-❞[data-mark=❞]::before {\n    --raw-glyph: ❞;\n    content: \"❞ ✓ \\❞\";\n  }\n}\n",
+    );
+    write_file(
+        temp.path(),
+        "ui/src/chats/list.ts",
+        "// Scope: Sidebar chat list state with ✓ UTF-8.\n// Excludes: Native shell dialogs.\n/* ❞ block comment\n   with import \"./ignored.css\" inside */\n// line comment 𐍈 import \"./ignored.css\"\nexport const café_𐍈 = \"❞ — ./not-imported.css \\❞\";\n",
+    );
+    assert_eq!(verify_repo(temp.path()), Ok(()));
+
+    write_file(
+        temp.path(),
+        "ui/src/app.css",
+        "@layer reset, theme, shell, chat;\n@import ❞❞;\n",
+    );
+    let errs = verify_repo(temp.path()).expect_err("malformed UTF-8 @import must fail cleanly");
+    assert!(
+        errs.iter()
+            .any(|e| e.contains("ui/src/app.css: unsupported `@import` syntax")),
+        "unexpected errors: {errs:?}"
+    );
+}
+
+#[test]
+fn rejects_unlayered_css_rules_and_nested_area_css_paths() {
+    let temp = build_valid_fixture_repo();
+    write_file(
+        temp.path(),
+        "ui/src/chats/list.css",
+        "body { color: red; }\n",
+    );
+    write_file(
+        temp.path(),
+        "ui/src/chats/sub/foo.css",
+        "@layer chat {\n  .nested { color: blue; }\n}\n",
+    );
+    write_file(
+        temp.path(),
+        "ui/src/app.css",
+        "@layer reset, theme, shell, chat;\n@import url(\"./shell/chrome.css\");\n@import url(\"./chats/list.css\");\n@import url(\"./chats/sub/foo.css\");\nbody { margin: 0; }\n",
+    );
+
+    let errs =
+        verify_repo(temp.path()).expect_err("unlayered rules and nested area CSS paths must fail");
+    assert!(
+        errs.iter().any(|e| e.contains(
+            "ui/src/chats/list.css: unlayered or invalid top-level CSS statement `body`"
+        )),
+        "unexpected errors: {errs:?}"
+    );
+    assert!(
+        errs.iter()
+            .any(|e| e.contains("ui/src/chats/sub/foo.css: nested `.css` path is forbidden")),
+        "unexpected errors: {errs:?}"
+    );
+    assert!(
+        errs.iter().any(|e| e.contains(
+            "ui/src/app.css: invalid `@import` path `./chats/sub/foo.css`; expected `./<area>/<file>.css`"
+        )),
+        "unexpected errors: {errs:?}"
+    );
+    assert!(
+        errs.iter()
+            .any(|e| e.contains("ui/src/app.css: invalid top-level CSS statement `body`")),
         "unexpected errors: {errs:?}"
     );
 }

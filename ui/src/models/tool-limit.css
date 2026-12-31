@@ -1,0 +1,35 @@
+@layer chat {
+  .tool-limit-opener {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .tool-limit-dialog {
+    inline-size: min(29rem, calc(100vw - 2rem));
+    max-block-size: calc(100dvh - 2rem);
+    overflow-y: auto;
+  }
+
+  .tool-limit-form {
+    display: grid;
+    gap: 1rem;
+  }
+
+  .tool-limit-default {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .tool-limit-default input {
+    inline-size: auto;
+    margin: 0;
+  }
+
+  .tool-limit-field {
+    display: grid;
+    gap: 0.4rem;
+  }
+
+  .tool-limit-error:empty { display: none; }
+}

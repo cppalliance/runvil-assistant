@@ -1,0 +1,264 @@
+@layer chat {
+  main:has(.transcript:not([hidden])) {
+    padding-block: 44px 14px;
+    padding-inline: 0;
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .start:has(.transcript:not([hidden])) {
+    width: 100%;
+    height: 100%;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .transcript:not([hidden]) ~ .composer {
+    width: min(calc(100% - 24px), var(--thread));
+    justify-self: center;
+    min-width: 0;
+  }
+
+  .transcript:not([hidden]) + h1 { display: none; }
+
+  #message-nav {
+    position: absolute;
+    inset: calc(50% + 22px) auto auto 16px;
+    transform: translateY(-50%);
+    z-index: 1;
+  }
+
+  .markers {
+    max-height: min(70vh, 40rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+
+  #message-nav .marker {
+    position: relative;
+    width: 34px;
+    height: 9.5px;
+    min-block-size: 0;
+    padding: 0;
+    background: transparent;
+    border-radius: 2px;
+    outline-offset: -2px;
+  }
+
+  .marker::before, .marker[data-bookmarked]::after {
+    content: "";
+    height: 2px;
+    background: var(--secondary);
+    opacity: var(--saved-opacity, 0.4);
+  }
+
+  .marker::before {
+    width: 26px;
+    transform-origin: left;
+    transform: scaleX(var(--stretch, 0.2308));
+  }
+
+  .marker[data-bookmarked] { --saved-opacity: 1; }
+
+  .marker[data-bookmarked]::after {
+    position: absolute;
+    left: 2px;
+    width: 2px;
+    border-radius: 50%;
+    transform: translateX(calc(26px * var(--stretch, 0.2308)));
+  }
+
+  .markers:not(:hover) [aria-current]::before, .markers:not(:hover) [aria-current]::after {
+    background: var(--ink);
+    opacity: var(--saved-opacity, 0.6);
+  }
+
+  .markers :is(button:has(+ [aria-describedby]), [aria-describedby] + button) { --stretch: 0.77; }
+  .markers :is(button:has(+ button + [aria-describedby]), [aria-describedby] + button + button) { --stretch: 0.54; }
+  .markers :is(button:has(+ button + button + [aria-describedby]), [aria-describedby] + button + button + button) { --stretch: 0.385; }
+  .markers [aria-describedby] { anchor-name: --message; }
+
+  #message-nav .marker:is([aria-describedby], :focus-visible) { --stretch: 1; }
+
+  #message-nav .marker:is([aria-describedby], :focus-visible)::before,
+  #message-nav .marker:is([aria-describedby], :focus-visible)::after {
+    background: var(--ink);
+    opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .marker::before, .marker[data-bookmarked]::after {
+      transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 80ms ease-out, background-color 80ms ease-out;
+    }
+  }
+
+  #message-preview {
+    position: absolute;
+    position-anchor: --message;
+    top: anchor(center);
+    left: 100%;
+    transform: translateY(-50%);
+    width: 20rem;
+    padding: 8px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    box-shadow: 0 12px 36px #0003;
+    background: var(--panel);
+    font-size: 13px;
+    line-height: 19px;
+    overflow: hidden;
+  }
+
+  #message-preview strong {
+    display: block;
+    margin-inline-end: 28px;
+    font-weight: 500;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  #message-preview .bookmark {
+    position: absolute;
+    inset: 6px 6px auto auto;
+    min-block-size: 24px;
+    inline-size: 24px;
+    border-radius: 6px;
+    color: var(--frame-text);
+  }
+
+  #message-preview .bookmark svg {
+    width: 16px;
+    height: 16px;
+    stroke-width: 1.05;
+  }
+
+  #message-preview .bookmark[aria-pressed="true"] svg { fill: currentcolor; }
+
+  #message-preview :where(p:not(:empty)) {
+    margin-top: 4px;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow-wrap: anywhere;
+    overflow: hidden;
+  }
+
+  .transcript {
+    height: 100%;
+    overflow-y: auto;
+    scrollbar-gutter: stable both-edges;
+    overflow-wrap: anywhere;
+    scrollbar-width: thin;
+    padding: 0 12px 12px;
+    scroll-padding-block-start: 28px;
+  }
+
+  @media (forced-colors: none) and (prefers-contrast: no-preference) {
+    /* The title occupies the first 44px of the 72px thread fade. */
+    .transcript.scrolled {
+      mask-image: linear-gradient(to bottom, rgb(0 0 0 / 46%), rgb(0 0 0 / 78%) 10px, rgb(0 0 0 / 96%) 21px, black 28px);
+    }
+  }
+
+  article {
+    width: min(100%, var(--thread));
+    margin-inline: auto;
+    font-size: 14px;
+    line-height: 22px;
+    padding-block: 16px;
+  }
+
+  .user-message {
+    margin-inline-start: auto;
+    width: fit-content;
+    max-width: 80%;
+  }
+
+  .question {
+    background: var(--panel);
+    border-radius: 20px;
+    padding: 10px 16px;
+    white-space: pre-wrap;
+  }
+
+  ::highlight(draft-mentions) {
+    color: light-dark(#0169cc, #76b9ff);
+    text-decoration: underline;
+  }
+
+  ::highlight(draft-focus) {
+    background-color: Highlight;
+    color: HighlightText;
+  }
+
+  .file-reference {
+    color: light-dark(#0169cc, #339cff);
+    font-weight: 500;
+  }
+
+  button.file-reference {
+    display: inline-block;
+    max-width: 100%;
+    min-block-size: 0;
+    padding: 0;
+    background: transparent;
+    white-space: inherit;
+    text-align: start;
+    user-select: text;
+  }
+
+  .history .file-reference {
+    margin-inline-start: 0.25em;
+    color: var(--secondary);
+    font-weight: inherit;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    outline-offset: -2px;
+  }
+
+  .history .file-reference:where(:enabled) {
+    text-decoration: underline dotted 0.5px;
+    text-underline-offset: 2px;
+  }
+
+  .file-reference:disabled { color: var(--secondary); }
+
+  .file-reference :where(svg) {
+    width: 16px;
+    height: 16px;
+    margin-inline-end: 3px;
+    vertical-align: middle;
+    transform: translateY(calc(0.5ex - 0.5cap));
+    stroke: none;
+  }
+
+  .file-reference:focus-visible { anchor-name: --reference; }
+
+  .file-reference:not(:disabled):is(:hover, :focus-visible) {
+    text-decoration: underline dashed 0.5px;
+    text-underline-offset: 2px;
+  }
+
+  /* Native title tooltips only appear under the pointer. */
+  .file-reference:focus-visible::after {
+    content: attr(title);
+    position: fixed;
+    position-anchor: --reference;
+    top: calc(anchor(bottom) + 6px);
+    left: clamp(8px, anchor(left), 100vw - 328px);
+    width: max-content;
+    max-width: min(320px, 100vw - 16px);
+    white-space: pre-wrap;
+    z-index: 1;
+    background: var(--ink);
+    color: var(--paper);
+    font: 400 12px/18px "Segoe UI", sans-serif;
+    padding: 4px 8px;
+    border-radius: 6px;
+    pointer-events: none;
+  }
+}

@@ -1,0 +1,62 @@
+@layer chat {
+  .chat-search-project:not([hidden]) {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 12px 10px;
+    color: var(--secondary);
+    font-size: 13px;
+  }
+
+  .chat-search-project select {
+    flex: 1;
+    min-width: 0;
+    padding: 5px 8px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--paper);
+    color: var(--ink);
+    font: inherit;
+  }
+
+  [id="results"]:not(:empty) { max-height: min(52dvh, 72dvh - 110px); }
+
+  [id="results"] small {
+    display: block;
+    overflow: hidden;
+    margin-block-start: 3px;
+    color: var(--secondary);
+    font-size: 13px;
+    text-overflow: ellipsis;
+  }
+
+  .chat-search-preview {
+    max-block-size: 30dvh;
+    overflow: auto;
+    padding: 12px;
+    border-block-start: 1px solid var(--line);
+    font-size: 14px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    user-select: text;
+  }
+
+  .chat-search-preview h2 {
+    margin-block: 0 12px;
+    font-size: 15px;
+  }
+
+  .chat-search-preview h3 {
+    margin-block: 12px 4px;
+    color: var(--secondary);
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  .chat-search-preview-message { white-space: pre-wrap; }
+
+  .chat-search-preview-status {
+    padding-inline: 12px;
+    overflow-wrap: anywhere;
+  }
+}

@@ -1,0 +1,57 @@
+@layer shell {
+  #project-preview:popover-open {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    width: min(21rem, 100vw - 16px);
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr);
+    align-items: center;
+    gap: 4px 6px;
+    padding: 8px 12px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    box-shadow: 0 4px 16px #0002;
+    color: var(--ink);
+    font-size: 13px;
+    line-height: 20px;
+  }
+
+  .project-title {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 24px;
+    gap: 4px;
+  }
+
+  .pin-project svg {
+    width: 16px;
+    height: 16px;
+    margin: auto;
+    stroke: none;
+  }
+
+  .pin-project.pinned svg:first-child, .pin-project:not(.pinned) svg:last-child { display: none; }
+
+  #project-preview :is(button, input) {
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 24px;
+    height: 24px;
+    min-block-size: 24px;
+    min-inline-size: 0;
+    border: none;
+    padding: 0;
+    border-radius: 4px;
+    color: inherit;
+    display: block;
+    text-align: start;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #project-preview [hidden] { display: none; }
+  #project-preview input { background: var(--panel); }
+}

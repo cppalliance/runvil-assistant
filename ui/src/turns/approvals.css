@@ -1,0 +1,42 @@
+@layer chat {
+  .permission-details {
+    display: grid;
+    grid-template-columns: minmax(5rem, auto) minmax(0, 1fr);
+    gap: 6px 14px;
+    margin-block: 12px;
+    font-size: 13px;
+  }
+
+  .permission-details dt {
+    color: var(--secondary);
+  }
+
+  .permission-details dd {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .approval .dialog-actions {
+    flex-wrap: wrap;
+  }
+
+  .approval-mode {
+    margin: 0;
+    color: var(--secondary);
+    font-size: 12px;
+  }
+
+  .approval-mode button {
+    display: inline-flex;
+    border: 1px solid var(--line);
+    color: var(--ink);
+  }
+
+  .approval-mode button:disabled { color: var(--secondary); }
+
+  .tool-progress {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}

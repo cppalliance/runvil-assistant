@@ -1,0 +1,33 @@
+@layer chat {
+  .attachment-remove-all {
+    flex: none;
+    min-height: 28px;
+    padding: 3px 7px;
+    font-size: 12px;
+  }
+
+  .attachment-undo:not([hidden]) {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-block: 4px 8px;
+    padding-inline: 4px;
+    color: var(--secondary);
+    font-size: 12px;
+  }
+
+  .attachment-undo span {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .attachment-undo button {
+    flex: none;
+    min-height: 26px;
+    padding: 2px 6px;
+    font-size: inherit;
+  }
+}
