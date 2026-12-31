@@ -3,7 +3,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::error::Error;
-use std::path::PathBuf;
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -12,6 +13,24 @@ use tauri::{Manager, WebviewUrl, WebviewWindowBuilder, async_runtime};
 use tokio::sync::oneshot;
 
 const WINDOW_LABEL: &str = "main";
+const WINDOW_CAPABILITY: &str = "assistant-window";
+const WINDOW_PERMISSIONS: &[&str] = &[
+    "core:webview:allow-set-webview-zoom",
+    "core:window:allow-is-fullscreen",
+    "core:window:allow-set-fullscreen",
+];
+#[cfg(any(windows, test))]
+const TITLEBAR_CAPABILITY: &str = "assistant-titlebar";
+#[cfg(any(windows, test))]
+const TITLEBAR_PERMISSIONS: &[&str] = &[
+    "core:window:allow-is-maximized",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-minimize",
+    "core:window:allow-close",
+    "core:window:allow-set-decorations",
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize",
+];
 
 type Failure = Box<dyn Error>;
 
@@ -34,12 +53,36 @@ impl Problem {
     }
 }
 
+// Restrict invisible windows to the desktop harness's isolated profiles.
+// Keep any present data-dir override eligible so invalid relative overrides
+// still suppress modal dialogs before `draft_directory` rejects them.
+fn hidden_test_enabled(
+    flag: Option<&OsStr>,
+    data_dir: Option<&Path>,
+    webview_dir: Option<&Path>,
+) -> bool {
+    flag.is_some_and(|v| v == "1")
+        && data_dir.is_some()
+        && webview_dir.is_some_and(Path::is_absolute)
+}
+
+fn capability(id: &str, origin: &str, permissions: &[&str]) -> tauri::ipc::CapabilityBuilder {
+    permissions.iter().fold(
+        tauri::ipc::CapabilityBuilder::new(id)
+            .local(false)
+            .remote(origin.to_owned())
+            .window(WINDOW_LABEL),
+        |builder, permission| builder.permission(*permission),
+    )
+}
+
 fn main() -> ExitCode {
-    // Restrict invisible windows to the desktop harness's isolated profiles.
-    let hidden_test = std::env::var_os("ASSISTANT_TEST_HIDDEN").is_some_and(|v| v == "1")
-        && std::env::var_os("RUNVIL_ASSISTANT_DATA_DIR").is_some()
-        && std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_some();
-    if let Err(error) = launch(hidden_test) {
+    let flag = std::env::var_os("ASSISTANT_TEST_HIDDEN");
+    let data_dir = std::env::var_os("RUNVIL_ASSISTANT_DATA_DIR").map(PathBuf::from);
+    let webview_dir = std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").map(PathBuf::from);
+    let hidden_test =
+        hidden_test_enabled(flag.as_deref(), data_dir.as_deref(), webview_dir.as_deref());
+    if let Err(error) = launch(hidden_test, data_dir) {
         eprintln!("{}", error.message());
         if !hidden_test {
             rfd::MessageDialog::new()
@@ -65,14 +108,11 @@ fn draft_directory(
     }
 }
 
-fn launch(hidden_test: bool) -> Result<(), Problem> {
+fn launch(hidden_test: bool, data_dir: Option<PathBuf>) -> Result<(), Problem> {
     let app = tauri::Builder::default()
         .build(tauri::generate_context!())
         .map_err(|e| Problem::Startup(e.into()))?;
-    let path = draft_directory(
-        std::env::var_os("RUNVIL_ASSISTANT_DATA_DIR").map(PathBuf::from),
-        || app.path().app_local_data_dir().ok(),
-    );
+    let path = draft_directory(data_dir, || app.path().app_local_data_dir().ok());
     let path = path.ok_or_else(|| {
         Problem::Startup(
             std::io::Error::other("Application storage path is unavailable or invalid.").into(),
@@ -90,23 +130,15 @@ fn launch(hidden_test: bool) -> Result<(), Problem> {
         })
     };
     let url = tauri::Url::parse(&server.origin()).map_err(|e| Problem::Startup(e.into()))?;
+    let remote = url.to_string();
+    app.add_capability(capability(WINDOW_CAPABILITY, &remote, WINDOW_PERMISSIONS))
+        .map_err(|e| Problem::Startup(e.into()))?;
     #[cfg(windows)]
-    app.add_capability(
-        tauri::ipc::CapabilityBuilder::new("assistant-titlebar")
-            .local(false)
-            .remote(url.to_string())
-            .window(WINDOW_LABEL)
-            .permission("core:webview:allow-set-webview-zoom")
-            .permission("core:window:allow-is-fullscreen")
-            .permission("core:window:allow-set-fullscreen")
-            .permission("core:window:allow-is-maximized")
-            .permission("core:window:allow-toggle-maximize")
-            .permission("core:window:allow-minimize")
-            .permission("core:window:allow-close")
-            .permission("core:window:allow-set-decorations")
-            .permission("core:window:allow-start-dragging")
-            .permission("core:window:allow-internal-toggle-maximize"),
-    )
+    app.add_capability(capability(
+        TITLEBAR_CAPABILITY,
+        &remote,
+        TITLEBAR_PERMISSIONS,
+    ))
     .map_err(|e| Problem::Startup(e.into()))?;
     let bootstrap = format!(
         "if (location.origin === '{}') Object.defineProperty(window, 'assistantToken', {{ value: '{}' }});",
@@ -178,5 +210,76 @@ mod tests {
         assert!(late.message().contains("could not close"));
         assert!(late.message().contains("timed out"));
         assert!(!late.message().contains("Could not open"));
+    }
+
+    #[test]
+    fn hidden_test_requires_flag_data_override_and_absolute_webview_folder() {
+        let root = std::env::current_dir().unwrap();
+        let data = root.join("state");
+        let webview = root.join("browser");
+        let enabled = Some(OsStr::new("1"));
+
+        assert!(hidden_test_enabled(enabled, Some(&data), Some(&webview)));
+        // Relative data-dir overrides still stay hidden so invalid-profile tests
+        // fail cleanly without a modal dialog before `draft_directory` rejects them.
+        assert!(hidden_test_enabled(
+            enabled,
+            Some(Path::new("state")),
+            Some(&webview)
+        ));
+
+        for flag in [
+            None,
+            Some(OsStr::new("")),
+            Some(OsStr::new("0")),
+            Some(OsStr::new("true")),
+        ] {
+            assert!(!hidden_test_enabled(flag, Some(&data), Some(&webview)));
+        }
+        assert!(!hidden_test_enabled(enabled, None, Some(&webview)));
+        for invalid_webview in [
+            None,
+            Some(Path::new("")),
+            Some(Path::new("browser")),
+            Some(Path::new("./browser")),
+            Some(Path::new("../browser")),
+        ] {
+            assert!(!hidden_test_enabled(enabled, Some(&data), invalid_webview));
+        }
+    }
+
+    #[test]
+    fn window_and_titlebar_capabilities_split_cross_platform_and_windows_permissions() {
+        assert_eq!(WINDOW_CAPABILITY, "assistant-window");
+        assert_eq!(TITLEBAR_CAPABILITY, "assistant-titlebar");
+        assert_eq!(
+            WINDOW_PERMISSIONS,
+            [
+                "core:webview:allow-set-webview-zoom",
+                "core:window:allow-is-fullscreen",
+                "core:window:allow-set-fullscreen",
+            ]
+        );
+        assert_eq!(
+            TITLEBAR_PERMISSIONS,
+            [
+                "core:window:allow-is-maximized",
+                "core:window:allow-toggle-maximize",
+                "core:window:allow-minimize",
+                "core:window:allow-close",
+                "core:window:allow-set-decorations",
+                "core:window:allow-start-dragging",
+                "core:window:allow-internal-toggle-maximize",
+            ]
+        );
+        for permission in WINDOW_PERMISSIONS {
+            assert!(!TITLEBAR_PERMISSIONS.contains(permission));
+        }
+        let _ = capability(WINDOW_CAPABILITY, "http://127.0.0.1:1/", WINDOW_PERMISSIONS);
+        let _ = capability(
+            TITLEBAR_CAPABILITY,
+            "http://127.0.0.1:1/",
+            TITLEBAR_PERMISSIONS,
+        );
     }
 }

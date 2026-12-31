@@ -1,7 +1,7 @@
 //! Store unsent drafts and the folders chosen in the native dialog.
 //! Attachment bytes and completed exchanges never enter this file.
 
-use std::fs::{self, File};
+use std::fs::{self, File, TryLockError};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -84,6 +84,17 @@ pub(super) fn directory(path: &Path) -> io::Result<PathBuf> {
     Ok(path)
 }
 
+fn storage_error(error: &io::Error) -> io::Error {
+    io::Error::new(error.kind(), "Application storage is unavailable.")
+}
+
+fn invalid_drafts() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::InvalidData,
+        "Saved drafts are unreadable. Check the profile folder or start with a fresh profile.",
+    )
+}
+
 struct Store {
     root: PathBuf,
     _lease: File,
@@ -91,24 +102,36 @@ struct Store {
 
 impl Store {
     fn open(root: PathBuf) -> io::Result<(Self, State)> {
-        fs::create_dir_all(&root)?;
+        fs::create_dir_all(&root).map_err(|error| storage_error(&error))?;
         let lease = File::options()
             .create(true)
             .truncate(false)
             .write(true)
-            .open(root.join("drafts.lock"))?;
-        lease.try_lock()?;
+            .open(root.join("drafts.lock"))
+            .map_err(|error| storage_error(&error))?;
+        match lease.try_lock() {
+            Ok(()) => (),
+            Err(TryLockError::WouldBlock) => {
+                return Err(io::Error::new(
+                    io::ErrorKind::WouldBlock,
+                    "Application storage is already open.",
+                ));
+            }
+            Err(TryLockError::Error(error)) => return Err(storage_error(&error)),
+        }
         let drafts: State = match File::open(root.join("drafts.json")) {
             Ok(file) => {
                 let mut bytes = Vec::new();
-                file.take(LIMIT + 1).read_to_end(&mut bytes)?;
+                file.take(LIMIT + 1)
+                    .read_to_end(&mut bytes)
+                    .map_err(|error| storage_error(&error))?;
                 if bytes.len() as u64 > LIMIT {
-                    return Err(io::Error::other("Draft data exceeds the storage limit."));
+                    return Err(invalid_drafts());
                 }
-                serde_json::from_slice(&bytes)?
+                serde_json::from_slice(&bytes).map_err(|_| invalid_drafts())?
             }
             Err(error) if error.kind() == io::ErrorKind::NotFound => State::default(),
-            Err(error) => return Err(error),
+            Err(error) => return Err(storage_error(&error)),
         };
         let mut ids = std::collections::HashSet::new();
         if drafts
@@ -116,7 +139,7 @@ impl Store {
             .iter()
             .any(|draft| !draft_id(&draft.id).is_some_and(|id| ids.insert(id)))
         {
-            return Err(io::Error::other("Invalid or duplicate draft identity."));
+            return Err(invalid_drafts());
         }
         Ok((
             Self {
@@ -164,24 +187,20 @@ pub(super) type Picker = Arc<dyn Fn() -> Option<PathBuf> + Send + Sync>;
 #[derive(Clone)]
 pub(super) struct Updates {
     editor: Arc<()>,
-    snapshots: watch::Sender<Option<State>>,
+    snapshots: watch::Sender<State>,
     pub(super) failure: watch::Receiver<bool>,
     pub(super) pick: Picker,
 }
 
 impl Updates {
     pub(super) fn can_delete(&self) -> bool {
-        self.snapshots
-            .borrow()
-            .as_ref()
-            .is_none_or(|state| Arc::ptr_eq(&state.editor, &self.editor))
+        Arc::ptr_eq(&self.snapshots.borrow().editor, &self.editor)
     }
 
     // A deletion already authorized by the current editor may finish after
     // another window joins. Remove only its exact identity from the new state.
     pub(super) fn deleted(&self, id: &str) {
-        self.snapshots.send_if_modified(|current| {
-            let Some(state) = current else { return false };
+        self.snapshots.send_if_modified(|state| {
             state.removed = Some(id.to_owned());
             state.remove_item(id)
         });
@@ -191,23 +210,16 @@ impl Updates {
     /// Changing writers alone must not trigger a disk write.
     pub(super) fn claim_drafts(&mut self) {
         self.editor = Arc::new(());
-        self.snapshots.send_if_modified(|current| {
-            if let Some(state) = current {
-                state.editor = Arc::clone(&self.editor);
-            }
+        self.snapshots.send_if_modified(|state| {
+            state.editor = Arc::clone(&self.editor);
             false
         });
     }
 
     /// Forget only the folder association. A repeated request after a
     /// lost acknowledgement is safe. No filesystem operation on the root.
-    /// True means state is available and the project is now absent, even
-    /// on retry. It does not confirm a disk write. False means unavailable.
-    pub(super) fn remove_project(&self, id: &str) -> bool {
-        let mut available = false;
-        self.snapshots.send_if_modified(|current| {
-            let Some(state) = current else { return false };
-            available = true;
+    pub(super) fn remove_project(&self, id: &str) {
+        self.snapshots.send_if_modified(|state| {
             let count = state.projects.len();
             state.projects.retain(|folder| folder.id != id);
             if state.projects.len() == count {
@@ -221,33 +233,22 @@ impl Updates {
             }
             true
         });
-        available
     }
 
     pub(super) fn project(&self, id: &str) -> Option<assistant_project::Project> {
         let state = self.snapshots.borrow();
-        let folder = state
-            .as_ref()?
-            .projects
-            .iter()
-            .find(|folder| folder.id == id)?;
+        let folder = state.projects.iter().find(|folder| folder.id == id)?;
         Some(assistant_project::Project::new(folder.path.clone()))
     }
 
-    pub(super) fn initial(&self) -> (Option<Drafts>, Vec<Project>) {
-        let snapshot = self.snapshots.borrow();
-        let Some(state) = snapshot.as_ref() else {
-            return (None, Vec::new());
-        };
+    pub(super) fn initial(&self) -> (Drafts, Vec<Project>) {
+        let state = self.snapshots.borrow();
         let drafts = Drafts {
             items: state.items.clone(),
             selected: state.selected,
             appearance: state.appearance.clone(),
         };
-        (
-            Some(drafts),
-            state.projects.iter().map(Folder::summary).collect(),
-        )
+        (drafts, state.projects.iter().map(Folder::summary).collect())
     }
 
     pub(super) fn remember(&self, drafts: Drafts) {
@@ -259,8 +260,7 @@ impl Updates {
         {
             return;
         }
-        self.snapshots.send_if_modified(|current| {
-            let Some(state) = current else { return false };
+        self.snapshots.send_if_modified(|state| {
             if !Arc::ptr_eq(&state.editor, &self.editor) {
                 return false;
             }
@@ -294,15 +294,14 @@ impl Updates {
     }
 
     /// Change only the label. Return the current summary even on a retry.
-    /// An unavailable store or a rejected name leaves the old label intact.
+    /// A rejected name leaves the old label intact.
     pub(super) fn rename_project(&self, id: &str, name: &str) -> Option<Project> {
         let name = name.trim();
         if name.len() > 1024 || !assistant_project::Project::supports_label(name) {
             return None;
         }
         let mut result = None;
-        self.snapshots.send_if_modified(|current| {
-            let Some(state) = current else { return false };
+        self.snapshots.send_if_modified(|state| {
             if state.projects.iter().any(|f| f.id != id && f.name == name) {
                 return false;
             }
@@ -327,8 +326,7 @@ impl Updates {
 
     pub(super) fn register(&self, path: PathBuf) -> io::Result<Project> {
         let mut result = None;
-        self.snapshots.send_if_modified(|current| {
-            let Some(state) = current else { return false };
+        self.snapshots.send_if_modified(|state| {
             if let Some(folder) = state.projects.iter().find(|folder| folder.path == path) {
                 result = Some(folder.summary());
                 return false;
@@ -385,69 +383,80 @@ impl std::error::Error for UnsavedDrafts {
     }
 }
 
-pub(super) enum Storage {
-    Memory,
-    Directory(PathBuf),
+pub(super) struct Profile {
+    state: State,
+    store: Option<Store>,
 }
 
-/// The UI can keep running in memory when another instance holds the lease,
-/// or when existing data is unreadable. Never replace such data.
-pub(super) async fn start(storage: Storage) -> (Updates, tokio::task::JoinHandle<io::Result<()>>) {
-    let (store, initial) = match storage {
-        Storage::Memory => (None, Some(State::default())),
-        Storage::Directory(path) => {
-            match tokio::task::spawn_blocking(move || Store::open(path)).await {
-                Ok(Ok((store, drafts))) => (Some(store), Some(drafts)),
-                _ => (None, None),
-            }
+impl Profile {
+    pub(super) fn memory() -> Self {
+        Self {
+            state: State::default(),
+            store: None,
         }
-    };
-    let editor = initial
-        .as_ref()
-        .map(|state| Arc::clone(&state.editor))
-        .unwrap_or_default();
-    let (snapshots, mut rx) = watch::channel(initial);
-    let (status, failure) = watch::channel(false);
-    let writer = tokio::spawn(async move {
-        let Some(mut store) = store else {
-            return Ok(());
-        };
-        let mut last_write = Ok(());
-        while rx.changed().await.is_ok() {
-            // Coalesce keystrokes while keeping the newest snapshot on close.
-            tokio::time::sleep(std::time::Duration::from_millis(150)).await;
-            let Some(drafts) = rx.borrow_and_update().clone() else {
-                break;
-            };
-            // Keep the lease even on failure. The next edit can safely retry
-            // with the latest snapshot without reopening a stale file.
-            (store, last_write) = tokio::task::spawn_blocking(move || {
-                let result = store.save(&drafts);
-                (store, result)
+    }
+
+    pub(super) async fn open(path: PathBuf) -> io::Result<Self> {
+        tokio::task::spawn_blocking(move || Store::open(path))
+            .await
+            .map_err(|_| io::Error::other("Application storage could not be opened."))?
+            .map(|(store, state)| Self {
+                state,
+                store: Some(store),
             })
-            .await?;
-            status.send_if_modified(|failed| {
-                let changed = *failed != last_write.is_err();
-                *failed = last_write.is_err();
-                changed
-            });
-        }
-        last_write.map_err(|error| io::Error::new(error.kind(), UnsavedDrafts(error)))
-    });
-    (
-        Updates {
-            editor,
-            snapshots,
-            failure,
-            pick: Arc::new(|| None),
-        },
-        writer,
-    )
+    }
+
+    pub(super) fn start(self, pick: Picker) -> (Updates, tokio::task::JoinHandle<io::Result<()>>) {
+        let editor = Arc::clone(&self.state.editor);
+        let (snapshots, mut rx) = watch::channel(self.state);
+        let (status, failure) = watch::channel(false);
+        let store = self.store;
+        let writer = tokio::spawn(async move {
+            let Some(mut store) = store else {
+                return Ok(());
+            };
+            let mut last_write = Ok(());
+            while rx.changed().await.is_ok() {
+                // Coalesce keystrokes while keeping the newest snapshot on close.
+                tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+                let drafts = rx.borrow_and_update().clone();
+                // Keep the lease even on failure. The next edit can safely retry
+                // with the latest snapshot without reopening a stale file.
+                (store, last_write) = tokio::task::spawn_blocking(move || {
+                    let result = store.save(&drafts);
+                    (store, result)
+                })
+                .await?;
+                status.send_if_modified(|failed| {
+                    let changed = *failed != last_write.is_err();
+                    *failed = last_write.is_err();
+                    changed
+                });
+            }
+            last_write.map_err(|error| io::Error::new(error.kind(), UnsavedDrafts(error)))
+        });
+        (
+            Updates {
+                editor,
+                snapshots,
+                failure,
+                pick,
+            },
+            writer,
+        )
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    async fn open_started(path: &Path) -> (Updates, tokio::task::JoinHandle<io::Result<()>>) {
+        Profile::open(path.to_owned())
+            .await
+            .unwrap()
+            .start(Arc::new(|| None))
+    }
 
     #[test]
     fn renamed_draft_reopens_with_its_current_settings() {
@@ -492,9 +501,17 @@ mod tests {
             let bytes =
                 json!({"items":items,"selected":0,"appearance":Appearance::default()}).to_string();
             fs::write(&path, &bytes).unwrap();
-            assert!(Store::open(dir.path().into()).is_err());
+            let error = Store::open(dir.path().into()).err().unwrap();
+            assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+            assert!(!error.to_string().contains(dir.path().to_str().unwrap()));
             assert_eq!(fs::read_to_string(&path).unwrap(), bytes);
         }
+        let oversized = vec![b' '; usize::try_from(LIMIT).unwrap() + 1];
+        fs::write(&path, &oversized).unwrap();
+        let error = Store::open(dir.path().into()).err().unwrap();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert!(!error.to_string().contains(dir.path().to_str().unwrap()));
+        assert_eq!(fs::read(&path).unwrap(), oversized);
     }
 
     #[tokio::test]
@@ -508,9 +525,9 @@ mod tests {
         let older = "6BA7B810-9DAD-11D1-80B4-00C04FD430C8";
         let initial = json!({"items":[item(known), item(older)],"selected":1,"appearance":Appearance::default()});
         fs::write(&path, initial.to_string()).unwrap();
-        let (updates, task) = start(Storage::Directory(dir.path().into())).await;
-        let expected = updates.initial().0.unwrap();
-        let current = || serde_json::to_value(updates.initial().0.unwrap()).unwrap();
+        let (updates, task) = open_started(dir.path()).await;
+        let expected = updates.initial().0;
+        let current = || serde_json::to_value(updates.initial().0).unwrap();
         let saved = serde_json::to_value(&expected).unwrap();
         assert_eq!(saved["selected"], 1);
         assert_eq!(current(), saved);
@@ -539,8 +556,10 @@ mod tests {
     #[tokio::test]
     async fn close_flushes_latest_draft_and_respects_the_writer_lease() {
         let dir = tempfile::tempdir().unwrap();
-        let (updates, task) = start(Storage::Directory(dir.path().into())).await;
-        assert!(Store::open(dir.path().into()).is_err());
+        let (updates, task) = open_started(dir.path()).await;
+        let locked = Store::open(dir.path().into()).err().unwrap();
+        assert_eq!(locked.kind(), io::ErrorKind::WouldBlock);
+        assert!(!locked.to_string().contains(dir.path().to_str().unwrap()));
         for text in ["early", "final"] {
             updates.remember(Drafts {
                 selected: Some(0),
@@ -569,7 +588,7 @@ mod tests {
     #[tokio::test]
     async fn a_project_survives_draft_updates_and_can_only_come_from_the_desktop() {
         let dir = tempfile::tempdir().unwrap();
-        let (updates, task) = start(Storage::Directory(dir.path().into())).await;
+        let (updates, task) = open_started(dir.path()).await;
         let folder = directory(dir.path()).unwrap();
         let project = updates.register(folder.clone()).unwrap();
         updates.remember(Drafts::default());
@@ -586,7 +605,7 @@ mod tests {
     #[tokio::test]
     async fn forget_a_project_and_keep_its_drafts_even_if_the_window_disappears() {
         let dir = tempfile::tempdir().unwrap();
-        let (updates, task) = start(Storage::Directory(dir.path().into())).await;
+        let (updates, task) = open_started(dir.path()).await;
         let root = directory(dir.path()).unwrap();
         let project = updates.register(root).unwrap();
         let drafts = Drafts {
@@ -605,8 +624,8 @@ mod tests {
         };
         updates.remember(drafts);
         assert!(updates.project(&project.id).is_some());
-        assert!(updates.remove_project(&project.id));
-        assert!(updates.remove_project(&project.id));
+        updates.remove_project(&project.id);
+        updates.remove_project(&project.id);
         assert!(updates.project(&project.id).is_none());
         drop(updates);
         task.await.unwrap().unwrap();
@@ -621,7 +640,7 @@ mod tests {
     #[tokio::test]
     async fn a_delayed_save_keeps_the_edit_without_restoring_a_removed_project() {
         let dir = tempfile::tempdir().unwrap();
-        let (updates, task) = start(Storage::Directory(dir.path().into())).await;
+        let (updates, task) = open_started(dir.path()).await;
         let path = dir.path().join("A");
         let old = updates.register(path.clone()).unwrap().id;
         let live = updates.register(dir.path().join("B")).unwrap().id;
@@ -642,7 +661,7 @@ mod tests {
         };
         updates.remember(queued.clone());
         queued.items[1].text = "Edited before removal".into();
-        assert!(updates.remove_project(&old));
+        updates.remove_project(&old);
         let check = |items: &[Draft], selected: Option<u32>| {
             assert_eq!(items.len(), 2);
             assert_eq!(selected, Some(1));
@@ -652,7 +671,7 @@ mod tests {
             assert!(items[1].project.is_none());
         };
         updates.remember(queued.clone());
-        let unpinned = updates.initial().0.unwrap();
+        let unpinned = updates.initial().0;
         check(&unpinned.items, unpinned.selected);
 
         // Adding the same directory again grants a new, unrelated handle.
@@ -660,7 +679,7 @@ mod tests {
         assert_ne!(old, new);
         queued.appearance.pinned_projects = vec![new.clone(), old, live.clone(), new.clone()];
         updates.remember(queued.clone());
-        let pinned = updates.initial().0.unwrap();
+        let pinned = updates.initial().0;
         check(&pinned.items, pinned.selected);
         assert_eq!(
             pinned.appearance.pinned_projects,
@@ -676,19 +695,19 @@ mod tests {
     #[tokio::test]
     async fn remember_pinned_projects_in_order_even_without_drafts() {
         let dir = tempfile::tempdir().unwrap();
-        let (updates, task) = start(Storage::Directory(dir.path().into())).await;
+        let (updates, task) = open_started(dir.path()).await;
         let a = updates.register(dir.path().join("A")).unwrap().id;
         let b = updates.register(dir.path().join("B")).unwrap().id;
         let mut drafts = Drafts::default();
         drafts.appearance.pinned_projects = vec![b.clone(), a.clone(), b.clone(), "missing".into()];
         updates.remember(drafts.clone());
         assert_eq!(
-            updates.initial().0.unwrap().appearance.pinned_projects,
+            updates.initial().0.appearance.pinned_projects,
             [b.clone(), a.clone()]
         );
-        assert!(updates.remove_project(&b));
+        updates.remove_project(&b);
         assert_eq!(
-            updates.initial().0.unwrap().appearance.pinned_projects,
+            updates.initial().0.appearance.pinned_projects,
             std::slice::from_ref(&a)
         );
         updates.remember(drafts);
@@ -701,7 +720,7 @@ mod tests {
     #[tokio::test]
     async fn rename_only_changes_the_label_and_is_safe_to_retry() {
         let dir = tempfile::tempdir().unwrap();
-        let (updates, task) = start(Storage::Directory(dir.path().into())).await;
+        let (updates, task) = open_started(dir.path()).await;
         let path = dir.path().join("Original");
         let first = updates.register(path.clone()).unwrap();
         let other = updates.register(dir.path().join("Other")).unwrap();
@@ -740,10 +759,10 @@ mod tests {
             ..State::default()
         };
         fs::write(&file, serde_json::to_vec(&state).unwrap()).unwrap();
-        let (updates, task) = start(Storage::Directory(dir.path().into())).await;
+        let (updates, task) = open_started(dir.path()).await;
         assert_eq!(updates.register(path.clone()).unwrap().id, "old");
-        assert!(updates.remove_project("old"));
-        assert!(updates.remove_project("old"));
+        updates.remove_project("old");
+        updates.remove_project("old");
         assert!(updates.register(path).is_err());
         drop(updates);
         task.await.unwrap().unwrap();
@@ -756,12 +775,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("drafts.json");
         fs::write(&path, "broken").unwrap();
-        let (updates, task) = start(Storage::Directory(dir.path().into())).await;
-        assert!(updates.snapshots.borrow().is_none());
-        assert!(!updates.remove_project("missing"));
-        assert!(updates.rename_project("missing", "new").is_none());
-        drop(updates);
-        task.await.unwrap().unwrap();
+        let error = Profile::open(dir.path().into()).await.err().unwrap();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert!(!error.to_string().contains(dir.path().to_str().unwrap()));
+        assert!(!error.to_string().contains("broken"));
         assert_eq!(fs::read_to_string(path).unwrap(), "broken");
     }
 
@@ -769,13 +786,16 @@ mod tests {
     async fn a_failed_write_keeps_the_lease_and_retries_the_latest_text() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("drafts.json");
-        let (mut updates, task) = start(Storage::Directory(dir.path().into())).await;
+        let (mut updates, task) = open_started(dir.path()).await;
         fs::create_dir(&path).unwrap();
         updates.remember(Drafts::default());
         updates.failure.changed().await.unwrap();
         assert!(*updates.failure.borrow_and_update());
         fs::remove_dir(&path).unwrap();
-        assert!(Store::open(dir.path().into()).is_err());
+        assert_eq!(
+            Store::open(dir.path().into()).err().unwrap().kind(),
+            io::ErrorKind::WouldBlock
+        );
         updates.remember(Drafts {
             selected: Some(0),
             appearance: Appearance {
@@ -811,7 +831,7 @@ mod tests {
     async fn closing_with_a_failed_write_explains_that_changes_were_not_saved() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("drafts.json");
-        let (mut updates, task) = start(Storage::Directory(dir.path().into())).await;
+        let (mut updates, task) = open_started(dir.path()).await;
         fs::create_dir(&path).unwrap();
         updates.remember(Drafts::default());
         updates.failure.changed().await.unwrap();

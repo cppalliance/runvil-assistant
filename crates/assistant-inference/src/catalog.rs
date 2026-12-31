@@ -30,6 +30,8 @@ pub struct ModelSettings {
     effort: Option<String>,
     profile: Option<ModelDescriptor>,
     pool: BrokerPool,
+    #[cfg(test)]
+    endpoints: Option<Vec<Endpoint>>,
 }
 
 /// A single completed Runvil discovery. Canceled lookups are discarded.
@@ -44,6 +46,8 @@ pub struct ProviderModels {
 pub struct Catalog {
     entries: Arc<Mutex<BTreeMap<String, ModelDescriptor>>>,
     pool: BrokerPool,
+    #[cfg(test)]
+    endpoints: Option<Vec<Endpoint>>,
 }
 
 impl Catalog {
@@ -76,7 +80,25 @@ impl Catalog {
             selector,
             effort,
             pool: self.pool.clone(),
+            #[cfg(test)]
+            endpoints: self.endpoints.clone(),
         }
+    }
+
+    /// Levels usable alongside tool calls for this verified deployment.
+    /// Missing or unrecognized models offer no override.
+    pub async fn effort_levels(&self, selector: String) -> Vec<String> {
+        let profile = self.entries().get(selector.trim()).cloned();
+        resolve(
+            selector,
+            profile,
+            self.pool.clone(),
+            #[cfg(test)]
+            self.endpoints.clone(),
+        )
+        .await
+        .map(|model| available(model.model_info()))
+        .unwrap_or_default()
     }
 
     /// Request a single configured endpoint's chat models after user selection.
@@ -166,11 +188,20 @@ async fn resolve(
     selector: String,
     profile: Option<ModelDescriptor>,
     pool: BrokerPool,
+    #[cfg(test)] override_endpoints: Option<Vec<Endpoint>>,
 ) -> Result<Model, &'static str> {
     if selector.trim().is_empty() {
         return Err("Choose a model first.");
     }
     tokio::task::spawn_blocking(move || {
+        #[cfg(test)]
+        let endpoints = match override_endpoints {
+            Some(endpoints) => endpoints,
+            None => KeyStore::open_default()
+                .endpoints()
+                .map_err(|_| "Could not read Runvil settings.")?,
+        };
+        #[cfg(not(test))]
         let endpoints = KeyStore::open_default()
             .endpoints()
             .map_err(|_| "Could not read Runvil settings.")?;
@@ -194,15 +225,6 @@ async fn resolve(
 }
 
 impl ModelSettings {
-    /// Levels usable alongside tool calls for this verified deployment.
-    /// Missing or unrecognized models offer no override.
-    pub async fn effort_levels(self) -> Vec<String> {
-        resolve(self.selector, self.profile, self.pool)
-            .await
-            .map(|model| available(model.model_info()))
-            .unwrap_or_default()
-    }
-
     /// Prepare the frozen model and validate tool compatibility.
     /// Pass `has_tools = true` when tools may be offered or already occur in
     /// conversation history during this turn, including its follow-up requests.
@@ -212,7 +234,14 @@ impl ModelSettings {
     /// # Errors
     /// Returns safe configuration or capability guidance without provider diagnostics.
     pub async fn open(self, has_tools: bool) -> Result<ModelSession, &'static str> {
-        let model = resolve(self.selector, self.profile, self.pool).await?;
+        let model = resolve(
+            self.selector,
+            self.profile,
+            self.pool,
+            #[cfg(test)]
+            self.endpoints,
+        )
+        .await?;
         let options = inference_options(model.model_info(), self.effort, has_tools)?;
         Ok(ModelSession { model, options })
     }
@@ -357,6 +386,51 @@ mod tests {
                 .profile
                 .is_some()
         );
+    }
+
+    #[tokio::test]
+    async fn effort_levels_reflects_catalog_updates_without_changing_frozen_settings() {
+        let provider = runvil_host::client::provider_by_name("openai").unwrap();
+        let endpoint = Endpoint::new(
+            "example",
+            provider,
+            runvil_host::client::BaseUrl::new("http://127.0.0.1:11434/v1").unwrap(),
+            None,
+        )
+        .unwrap();
+        let catalog = Catalog {
+            endpoints: Some(vec![endpoint]),
+            ..Catalog::default()
+        };
+        let load = |levels: &[&str]| {
+            let id = ModelId::new("example", "chat").unwrap();
+            let mut info = ModelDescriptor::new(
+                id,
+                "Example",
+                NonZeroU32::new(8192),
+                Some(ThinkingSupport::Switchable),
+            )
+            .with_effort_levels(levels.iter().map(|level| (*level).to_owned()).collect());
+            info.controls.tools = ModelControlSupport::Supported;
+            ProviderModels {
+                provider: "example".into(),
+                entries: BTreeMap::from([("example/chat".into(), info)]),
+            }
+        };
+
+        let _ = catalog.update(load(&["low"]));
+        assert_eq!(catalog.effort_levels("example/chat".into()).await, ["low"]);
+
+        let frozen = catalog.settings("example/chat".into(), Some("low".into()));
+
+        let _ = catalog.update(load(&["high", "medium"]));
+        assert_eq!(
+            catalog.effort_levels(" example/chat ".into()).await,
+            ["high", "medium"]
+        );
+        assert_eq!(available(frozen.profile.as_ref().unwrap()), ["low"]);
+        let session = frozen.open(true).await.unwrap();
+        assert_eq!(session.model_info().effort_levels, ["low"]);
     }
 }
 

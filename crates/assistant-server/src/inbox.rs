@@ -11,11 +11,51 @@ use std::{
 use tokio::task::JoinSet;
 
 use crate::drafts::Updates;
-use assistant_protocol::{Command, McpServer, PreviewContent, ProjectEntry, ServerEvent as Event};
+use assistant_protocol::{
+    Command, Decision, McpServer, PendingMessages, PreviewContent, ProjectEntry, QueuedText,
+    ServerEvent as Event, TurnInput, TurnKey,
+};
+
+pub(super) enum SessionCommand {
+    Steer {
+        key: TurnKey,
+        request: String,
+        text: String,
+    },
+    Stop {
+        key: TurnKey,
+    },
+    Decide {
+        key: TurnKey,
+        step: u32,
+        request: u32,
+        decision: Decision,
+    },
+    RememberFollowUp {
+        key: TurnKey,
+        text: String,
+        queue: Option<Vec<QueuedText>>,
+    },
+    RenameProject {
+        id: String,
+        name: String,
+    },
+    RemoveProject {
+        id: String,
+    },
+    Delete {
+        thread: String,
+    },
+    Ask(Box<TurnInput>),
+    AskQueued {
+        input: Box<TurnInput>,
+        remaining: PendingMessages,
+    },
+}
 
 pub(super) enum Incoming {
-    Command(Command),
-    Notify(Event),
+    Command(SessionCommand),
+    Notify(Box<Event>),
 }
 
 pub(super) struct Inbox {
@@ -124,24 +164,26 @@ impl Inbox {
             .expect("withdrawn key");
     }
 
-    fn panel(&mut self, future: impl Future<Output = Reply> + Send + 'static) {
-        let slot = self
-            .panel_slots
-            .iter()
-            .position(|used| !used)
-            .expect("panel admission checked");
+    fn panel(&mut self, slot: usize, future: impl Future<Output = Reply> + Send + 'static) {
         self.panel_slots[slot] = true;
         self.replace(Job::File(slot), future);
     }
 
     // Cap pending responses as well as the underlying filesystem workers.
-    fn panel_project(&self, project: &str) -> Result<assistant_project::Project, &'static str> {
-        if self.panel_slots.iter().all(|used| *used) {
-            return Err("Too many requests. Try again.");
-        }
-        self.updates
+    fn panel_project(
+        &self,
+        project: &str,
+    ) -> Result<(usize, assistant_project::Project), &'static str> {
+        let slot = self
+            .panel_slots
+            .iter()
+            .position(|used| !used)
+            .ok_or("Too many requests. Try again.")?;
+        let folder = self
+            .updates
             .project(project)
-            .ok_or("Project unavailable. Reopen it and try again.")
+            .ok_or("Project unavailable. Reopen it and try again.")?;
+        Ok((slot, folder))
     }
 
     fn find_files(&mut self, id: String, project: &str, query: String) {
@@ -187,22 +229,24 @@ impl Inbox {
     }
 
     fn inspect(&mut self, model: String) {
-        let settings = self.catalog.settings(model.clone(), None);
+        let catalog = self.catalog.clone();
         self.replace(Job::Inspection, async move {
-            let levels =
-                tokio::time::timeout(std::time::Duration::from_secs(3), settings.effort_levels())
-                    .await
-                    .unwrap_or_default();
+            let levels = tokio::time::timeout(
+                std::time::Duration::from_secs(3),
+                catalog.effort_levels(model.clone()),
+            )
+            .await
+            .unwrap_or_default();
             Reply::Event(Box::new(Event::Levels { model, levels }))
         });
     }
 
     fn list_folder(&mut self, id: String, project: &str, path: String) -> Option<Event> {
-        let folder = match self.panel_project(project) {
-            Ok(folder) => folder,
+        let (slot, folder) = match self.panel_project(project) {
+            Ok(admitted) => admitted,
             Err(error) => return Some(folder_event(id, Err(error))),
         };
-        self.panel(async move {
+        self.panel(slot, async move {
             let entries = folder.list_folder(&path).await.map(|entries| {
                 entries
                     .into_iter()
@@ -218,11 +262,11 @@ impl Inbox {
     }
 
     fn preview_file(&mut self, id: String, project: &str, path: String) -> Option<Event> {
-        let folder = match self.panel_project(project) {
-            Ok(folder) => folder,
+        let (slot, folder) = match self.panel_project(project) {
+            Ok(admitted) => admitted,
             Err(error) => return Some(preview_event(id, Err(error))),
         };
-        self.panel(async move {
+        self.panel(slot, async move {
             Reply::Event(Box::new(preview_event(id, folder.preview(&path).await)))
         });
         None
@@ -233,27 +277,27 @@ impl Inbox {
             let frame = tokio::select! {
                 Ok(()) = self.updates.failure.changed() => {
                     let unsaved = *self.updates.failure.borrow_and_update();
-                    return Some(Incoming::Notify(Event::Storage { unsaved }));
+                    return Some(Incoming::Notify(Box::new(Event::Storage { unsaved })));
                 }
                 Some(result) = self.picking.join_next() => {
                     let picked = result.ok()?.and_then(|path| {
                         path.map(|path| self.updates.register(path)).transpose()
                     });
-                    return Some(Incoming::Notify(Event::ProjectPicked {
+                    return Some(Incoming::Notify(Box::new(Event::ProjectPicked {
                         failed: picked.is_err(), project: picked.unwrap_or_default(),
-                    }));
+                    })));
                 }
                 Some((key, result)) = poll_fn(|cx| self.jobs.poll_next(cx)) => {
                     if let Job::File(slot) = key { self.panel_slots[slot] = false; }
                     if key == Job::Plugin { self.plugin_request = None; }
                     let event = match result.ok()? {
-                        Reply::Event(event) => *event,
+                        Reply::Event(event) => event,
                         Reply::Catalog(id, loaded) => {
                             let models = loaded.map(|list| {
                                 self.jobs.cancel(&[Job::Inspection]);
                                 self.catalog.update(list)
                             });
-                            Event::Catalog { id, models }
+                            Box::new(Event::Catalog { id, models })
                         }
                     };
                     return Some(Incoming::Notify(event));
@@ -274,92 +318,132 @@ impl Inbox {
         }
     }
 
+    fn cancel_plugin(&mut self, id: &str) {
+        if self
+            .plugin_request
+            .as_ref()
+            .is_some_and(|active| active == id)
+        {
+            self.jobs.cancel(&[Job::Plugin]);
+            self.plugin_request = None;
+        }
+    }
+
+    fn cancel_files(&mut self) {
+        self.jobs
+            .cancel(&(0..MAX_PANEL_REQUESTS).map(Job::File).collect::<Vec<_>>());
+        self.panel_slots.fill(false);
+    }
+
+    fn pick_project(&mut self) {
+        if self.picking.is_empty() {
+            let pick = self.updates.pick.clone();
+            self.picking.spawn_blocking(move || {
+                pick().as_deref().map(crate::drafts::directory).transpose()
+            });
+        }
+    }
+
     // Invalid commands close the socket; handled requests keep receiving independently.
     fn dispatch(&mut self, command: Command, bytes: usize) -> Result<Option<Incoming>, ()> {
-        match command {
+        let forwarded = match command {
             Command::InspectPlugin { id, name } => {
-                if uuid::Uuid::parse_str(&id).is_err() || name.is_empty() || name.len() > 256 {
-                    return Err(());
-                }
+                check(uuid::Uuid::parse_str(&id).is_ok() && !name.is_empty() && name.len() <= 256)?;
                 self.inspect_plugin(id, name);
+                return Ok(None);
             }
             Command::CancelPluginInspection { id } => {
-                if uuid::Uuid::parse_str(&id).is_err() {
-                    return Err(());
-                }
-                if self.plugin_request.as_ref() == Some(&id) {
-                    self.jobs.cancel(&[Job::Plugin]);
-                    self.plugin_request = None;
-                }
+                check(uuid::Uuid::parse_str(&id).is_ok())?;
+                self.cancel_plugin(&id);
+                return Ok(None);
             }
             Command::ListMcpServers { id } => {
-                if id.is_empty() || id.len() > 64 {
-                    return Err(());
-                }
+                check(!id.is_empty() && id.len() <= 64)?;
                 self.list_servers(id);
+                return Ok(None);
             }
             Command::FindFiles { id, project, query } => {
-                if id.is_empty() || id.len() > 64 || project.len() > 128 || query.len() > 1024 {
-                    return Err(());
-                }
+                check(
+                    !id.is_empty() && id.len() <= 64 && project.len() <= 128 && query.len() <= 1024,
+                )?;
                 self.find_files(id, &project, query);
+                return Ok(None);
             }
             Command::CancelFindFiles => {
                 self.jobs.cancel(&[Job::Search]);
+                return Ok(None);
             }
             Command::ListFolder { id, project, path } => {
-                if id.is_empty() || id.len() > 64 || project.len() > 128 {
-                    return Err(());
-                }
-                if let Some(reply) = self.list_folder(id, &project, path) {
-                    return Ok(Some(Incoming::Notify(reply)));
-                }
+                check(!id.is_empty() && id.len() <= 64 && project.len() <= 128)?;
+                return Ok(self
+                    .list_folder(id, &project, path)
+                    .map(|reply| Incoming::Notify(Box::new(reply))));
             }
             Command::PreviewFile { id, project, path } => {
-                if id.is_empty() || id.len() > 64 || project.len() > 128 {
-                    return Err(());
-                }
-                if let Some(reply) = self.preview_file(id, &project, path) {
-                    return Ok(Some(Incoming::Notify(reply)));
-                }
+                check(!id.is_empty() && id.len() <= 64 && project.len() <= 128)?;
+                return Ok(self
+                    .preview_file(id, &project, path)
+                    .map(|reply| Incoming::Notify(Box::new(reply))));
             }
             Command::CancelFiles => {
-                self.jobs
-                    .cancel(&(0..MAX_PANEL_REQUESTS).map(Job::File).collect::<Vec<_>>());
-                self.panel_slots.fill(false);
+                self.cancel_files();
+                return Ok(None);
             }
             Command::Inspect { model } => {
-                if model.len() > 1024 {
-                    return Err(());
-                }
+                check(model.len() <= 1024)?;
                 self.inspect(model);
+                return Ok(None);
             }
             Command::AddProject => {
-                if self.picking.is_empty() {
-                    let pick = self.updates.pick.clone();
-                    self.picking.spawn_blocking(move || {
-                        pick().as_deref().map(crate::drafts::directory).transpose()
-                    });
-                }
+                self.pick_project();
+                return Ok(None);
             }
             Command::Remember { drafts } => {
                 if bytes <= 768 * 1024 {
                     self.updates.remember(drafts);
                 }
+                return Ok(None);
             }
             Command::Browse { id, provider } => {
-                if id.is_empty() || id.len() > 64 || provider.len() > 256 {
-                    return Err(());
-                }
+                check(!id.is_empty() && id.len() <= 64 && provider.len() <= 256)?;
                 self.browse(id, provider);
+                return Ok(None);
             }
             Command::CancelBrowse => {
                 self.jobs.cancel(&[Job::Listing]);
+                return Ok(None);
             }
-            command => return Ok(Some(Incoming::Command(command))),
-        }
-        Ok(None)
+            Command::Steer { key, request, text } => SessionCommand::Steer { key, request, text },
+            Command::Stop { key } => SessionCommand::Stop { key },
+            Command::Decide {
+                key,
+                step,
+                request,
+                decision,
+            } => SessionCommand::Decide {
+                key,
+                step,
+                request,
+                decision,
+            },
+            Command::RememberFollowUp { key, text, queue } => {
+                SessionCommand::RememberFollowUp { key, text, queue }
+            }
+            Command::RenameProject { id, name } => SessionCommand::RenameProject { id, name },
+            Command::RemoveProject { id } => SessionCommand::RemoveProject { id },
+            Command::Delete { thread } => SessionCommand::Delete { thread },
+            Command::Ask(input) => SessionCommand::Ask(Box::new(input)),
+            Command::AskQueued { input, remaining } => SessionCommand::AskQueued {
+                input: Box::new(input),
+                remaining,
+            },
+        };
+        Ok(Some(Incoming::Command(forwarded)))
     }
+}
+
+fn check(valid: bool) -> Result<(), ()> {
+    valid.then_some(()).ok_or(())
 }
 
 #[cfg(test)]
@@ -371,7 +455,7 @@ mod tests {
     };
 
     async fn inbox() -> Inbox {
-        let (updates, writer) = crate::drafts::start(crate::drafts::Storage::Memory).await;
+        let (updates, writer) = crate::drafts::Profile::memory().start(Arc::new(|| None));
         writer.await.unwrap().unwrap();
         Inbox::new(updates, assistant_inference::Catalog::default())
     }
@@ -401,10 +485,17 @@ mod tests {
     #[tokio::test]
     async fn panel_limit_and_group_cancellation_preserve_other_jobs() {
         let mut inbox = inbox().await;
+        let dir = tempfile::tempdir().unwrap();
+        let project = inbox
+            .updates
+            .register(dir.path().canonicalize().unwrap())
+            .unwrap();
         let polled = Arc::new(AtomicBool::new(false));
-        for _ in 0..MAX_PANEL_REQUESTS {
+        for expected_slot in 0..MAX_PANEL_REQUESTS {
+            let (slot, _) = inbox.panel_project(&project.id).unwrap();
+            assert_eq!(slot, expected_slot);
             let polled = Arc::clone(&polled);
-            inbox.panel(async move {
+            inbox.panel(slot, async move {
                 polled.store(true, Ordering::SeqCst);
                 reply()
             });
@@ -417,10 +508,16 @@ mod tests {
         inbox.dispatch(Command::CancelFiles, 0).unwrap();
         assert!(!polled.load(Ordering::SeqCst));
         assert!(inbox.panel_slots.iter().all(|used| !used));
+        assert!(matches!(
+            inbox.panel_project("missing"),
+            Err("Project unavailable. Reopen it and try again.")
+        ));
         let (key, result) = poll_fn(|cx| inbox.jobs.poll_next(cx)).await.unwrap();
         assert!(key == Job::Search && result.is_ok());
         assert!(inbox.jobs.is_empty());
-        inbox.panel(async { reply() });
+        let (slot, _) = inbox.panel_project(&project.id).unwrap();
+        assert_eq!(slot, 0);
+        inbox.panel(slot, async { reply() });
         assert_eq!(inbox.jobs.len(), 1);
     }
 

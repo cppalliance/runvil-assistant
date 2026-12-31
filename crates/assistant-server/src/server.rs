@@ -5,6 +5,7 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use assistant_protocol::MAX_COMMAND;
 use axum::extract::{Request, WebSocketUpgrade};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
@@ -15,72 +16,64 @@ use tokio::sync::watch;
 use crate::{assets, drafts, session};
 
 const SOCKET_PATH: &str = "/socket";
-// Prompt and quotes each allow 64 KiB, text snapshots 1 MiB before
-// JSON escaping, plus 4 MiB of images before base64 encoding.
-const MAX_COMMAND: usize = 13 * 1024 * 1024;
 
 /// A reserved loopback address for one desktop session.
 pub struct Server {
     listener: TcpListener,
     address: SocketAddr,
     token: uuid::Uuid,
-    drafts: drafts::Updates,
-    writer: tokio::task::JoinHandle<io::Result<()>>,
+    profile: drafts::Profile,
     threads: assistant_threads::Threads,
     pick: drafts::Picker,
 }
 
 impl Server {
+    async fn listen(
+        profile: drafts::Profile,
+        threads: assistant_threads::Threads,
+    ) -> io::Result<Self> {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
+        let address = listener.local_addr()?;
+        Ok(Self {
+            listener,
+            address,
+            token: uuid::Uuid::new_v4(),
+            profile,
+            threads,
+            pick: Arc::new(|| None),
+        })
+    }
+
     /// Reserve a fresh port. Dropping the server releases the port.
     ///
     /// # Errors
     /// Returns an I/O error if the listener cannot be bound or inspected.
     pub async fn bind() -> io::Result<Self> {
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
-        let address = listener.local_addr()?;
-        let (drafts, writer) = drafts::start(drafts::Storage::Memory).await;
-        Ok(Self {
-            listener,
-            address,
-            token: uuid::Uuid::new_v4(),
-            drafts,
-            writer,
-            threads: assistant_threads::Threads::memory(),
-            pick: Arc::new(|| None),
-        })
+        Self::listen(
+            drafts::Profile::memory(),
+            assistant_threads::Threads::memory(),
+        )
+        .await
     }
 
     /// Open a persistent profile before creating its window.
-    /// The profile lease is acquired before any journal recovery.
+    /// The profile lease is acquired before any journal recovery and is
+    /// released synchronously if the server is dropped before [`Self::serve`].
     ///
     /// # Errors
-    /// Returns an error if the profile is unavailable, already open or corrupt.
+    /// Returns an I/O error if the profile cannot be opened, including
+    /// [`io::ErrorKind::WouldBlock`] when another instance holds the profile
+    /// lease and [`io::ErrorKind::InvalidData`] when saved drafts are corrupt
+    /// or invalid, or if the loopback listener cannot be bound.
     pub async fn open(path: &Path) -> io::Result<Self> {
-        let mut server = Self::bind().await?;
-        let (drafts, writer) = drafts::start(drafts::Storage::Directory(path.to_owned())).await;
-        if drafts.initial().0.is_none() {
-            drop(drafts);
-            let _ = writer.await;
-            return Err(io::Error::other(
-                "Application storage is unavailable or already open",
-            ));
-        }
-        let threads = match assistant_threads::Threads::open(&path.join("chats")).await {
-            Ok(threads) => threads,
-            Err(error) => {
-                drop(drafts);
-                let _ = writer.await;
-                return Err(error);
-            }
-        };
-        server.drafts = drafts;
-        server.writer = writer;
-        server.threads = threads;
-        Ok(server)
+        let profile = drafts::Profile::open(path.to_owned()).await?;
+        let threads = assistant_threads::Threads::open(&path.join("chats")).await?;
+        Self::listen(profile, threads).await
     }
 
     /// Ask the desktop to let the user select a local directory. The
-    /// callback runs on a blocking worker and returns None on cancel.
+    /// callback runs on a blocking worker and returns `None` on cancel.
+    /// If omitted, folder selection requests resolve as canceled (`None`).
     #[must_use]
     pub fn with_project_picker(
         mut self,
@@ -97,7 +90,8 @@ impl Server {
     }
 
     /// Launch credential for the embedded window. Deliver directly to the
-    /// authorized document, never in a URL, served asset, log or error.
+    /// authorized document as `window.assistantToken` so it can authenticate
+    /// the `/socket` `Hello` frame, never in a URL, served asset, log or error.
     #[must_use]
     pub fn window_token(&self) -> String {
         self.token.to_string()
@@ -115,8 +109,7 @@ impl Server {
     ) -> io::Result<()> {
         let origin = self.origin();
         let token = self.window_token();
-        let mut drafts = self.drafts;
-        let writer = self.writer;
+        let (drafts, writer) = self.profile.start(self.pick);
         let registry = self.threads;
         let host = self.address.to_string();
         let (stop, stopped) = watch::channel(false);
@@ -129,7 +122,6 @@ impl Server {
         // Axum clones the handler per request. Completed discoveries are
         // shared across sockets, while pending requests stay in each Inbox.
         let catalog = assistant_inference::Catalog::default();
-        drafts.pick = self.pick;
         let app = assets::routes()
             .route(SOCKET_PATH, routing::get(move |ws: WebSocketUpgrade| async move {
                 ws.max_message_size(MAX_COMMAND).max_frame_size(MAX_COMMAND)
@@ -231,7 +223,7 @@ mod tests {
     #[tokio::test]
     async fn persistent_open_fails_before_serve_for_locked_or_invalid_profiles() {
         let memory = Server::bind().await.unwrap();
-        assert!(memory.drafts.initial().0.is_some());
+        memory.serve(async {}).await.unwrap();
         let dir = tempfile::tempdir().unwrap();
         let first = Server::open(dir.path()).await.unwrap();
         assert!(Server::open(dir.path()).await.is_err());
@@ -239,6 +231,30 @@ mod tests {
         std::fs::write(&invalid, "x").unwrap();
         assert!(Server::open(&invalid).await.is_err());
         first.serve(async {}).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn unserved_open_releases_lease_on_drop_and_reports_lock_and_corruption() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = Server::open(dir.path()).await.unwrap();
+        let locked = Server::open(dir.path()).await.err().unwrap();
+        assert_eq!(locked.kind(), io::ErrorKind::WouldBlock);
+        assert!(!locked.to_string().contains(dir.path().to_str().unwrap()));
+
+        drop(first);
+        let reopened = Server::open(dir.path()).await.unwrap();
+        drop(reopened);
+
+        let file = dir.path().join("drafts.json");
+        std::fs::write(&file, "corrupt saved drafts").unwrap();
+        let corrupt = Server::open(dir.path()).await.err().unwrap();
+        assert_eq!(corrupt.kind(), io::ErrorKind::InvalidData);
+        assert!(!corrupt.to_string().contains(dir.path().to_str().unwrap()));
+        assert!(!corrupt.to_string().contains("corrupt saved drafts"));
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            "corrupt saved drafts"
+        );
     }
 
     #[tokio::test]

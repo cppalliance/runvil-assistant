@@ -7,7 +7,7 @@ use std::time::Duration;
 use assistant_inference::Catalog;
 use assistant_input::Question;
 use assistant_protocol::{
-    ApprovalKey, Attachment, Command, Hello, MAX_RECOVERED_CHATS, PendingMessages, Recovery,
+    ApprovalKey, Attachment, Hello, MAX_RECOVERED_CHATS, PendingMessages, Recovery,
     ServerEvent as Event, TurnEvent, TurnInput, TurnKey, TurnNotification,
 };
 use assistant_threads::{FollowUpWriter, Subscription, Threads};
@@ -16,7 +16,7 @@ use tokio::sync::{Mutex, watch};
 use tokio::time;
 
 use crate::drafts::Updates;
-use crate::inbox::{Inbox, Incoming};
+use crate::inbox::{Inbox, Incoming, SessionCommand};
 
 const WRITE_LIMIT: Duration = Duration::from_secs(1);
 type Histories = Arc<Mutex<Threads>>;
@@ -112,7 +112,7 @@ async fn ready(
             models,
             providers,
             plugins,
-            drafts,
+            drafts: Some(drafts),
             projects,
             unsaved,
         },
@@ -231,23 +231,23 @@ async fn restore_session(
 ) -> Option<(VecDeque<Joined>, watch::Receiver<bool>)> {
     updates.claim_drafts();
     let load_history = hello.history;
-    let active = if load_history {
-        chats.lock().await.active()
-    } else {
-        Vec::new()
-    };
-    for key in &active {
-        if !hello.recover.iter().any(|request| request.key == *key) {
-            hello.recover.push(Recovery {
-                key: key.clone(),
-                seen: 0,
-                restore: true,
-            });
-        }
-    }
-    let recovered = {
+    let (active, recovered, mut history, mut approval_mode) = {
         let threads = chats.lock().await;
-        hello
+        let active = if load_history {
+            threads.active()
+        } else {
+            Vec::new()
+        };
+        for key in &active {
+            if !hello.recover.iter().any(|request| request.key == *key) {
+                hello.recover.push(Recovery {
+                    key: key.clone(),
+                    seen: 0,
+                    restore: true,
+                });
+            }
+        }
+        let recovered = hello
             .recover
             .into_iter()
             .map(|request| {
@@ -256,14 +256,15 @@ async fn restore_session(
                     .map(|turn| join(request.key.clone(), turn));
                 (request, turn)
             })
-            .collect::<Vec<_>>()
+            .collect::<Vec<_>>();
+        let excluded = recovered
+            .iter()
+            .filter_map(|(request, turn)| turn.as_ref().map(|_| request.key.clone()))
+            .collect();
+        let history = threads.history(excluded);
+        let approval_mode = threads.approval_mode();
+        (active, recovered, history, approval_mode)
     };
-    let excluded = recovered
-        .iter()
-        .filter_map(|(request, turn)| turn.as_ref().map(|_| request.key.clone()))
-        .collect();
-    let mut history = chats.lock().await.history(excluded);
-    let mut approval_mode = chats.lock().await.approval_mode();
     ready(socket, updates, &mut approval_mode, active).await?;
     if load_history {
         loop {
@@ -291,6 +292,101 @@ async fn restore_session(
     Some((joined, approval_mode))
 }
 
+async fn steer(
+    socket: &mut WebSocket,
+    joined: &VecDeque<Joined>,
+    key: TurnKey,
+    request: String,
+    text: String,
+) -> Option<()> {
+    if !valid_key(&key) || request.len() > 64 {
+        return None;
+    }
+    let result = match joined
+        .iter()
+        .find(|turn| turn.key == key)
+        .and_then(|turn| turn.active.as_ref())
+    {
+        Some(turn) => turn.steer(&key, request.clone(), text).await,
+        None => Err("This turn has ended."),
+    };
+    if let Err(message) = result {
+        send(
+            socket,
+            &Event::SteerRejected {
+                key,
+                request,
+                message: message.into(),
+            },
+        )
+        .await?;
+    }
+    Some(())
+}
+
+async fn submit(
+    socket: &mut WebSocket,
+    chats: &Histories,
+    catalog: &Catalog,
+    updates: &Updates,
+    joined: &mut VecDeque<Joined>,
+    input: TurnInput,
+    remaining: PendingMessages,
+) -> Option<()> {
+    let key = TurnKey {
+        thread: input.thread.clone(),
+        id: input.id.clone(),
+    };
+    if !valid_key(&key) {
+        return None;
+    }
+    if joined
+        .iter()
+        .any(|turn| turn.key.thread == key.thread && turn.active.is_some())
+    {
+        reject(socket, &key, "Wait for this reply or stop it first.").await?;
+        return Some(());
+    }
+    match admit(chats, catalog, updates, input, remaining).await {
+        Ok(turn) => {
+            joined.retain(|old| old.key.thread != key.thread);
+            joined.push_back(turn);
+        }
+        Err(reason) => reject(socket, &key, reason).await?,
+    }
+    Some(())
+}
+
+async fn delete_thread(
+    socket: &mut WebSocket,
+    chats: &Histories,
+    updates: &Updates,
+    joined: &mut VecDeque<Joined>,
+    thread: String,
+) -> Option<()> {
+    if thread.is_empty() || thread.len() > 64 {
+        return None;
+    }
+    // A draft can have no conversation yet. A repeated request
+    // after a lost acknowledgement must also be safe.
+    let removed = {
+        let mut threads = chats.lock().await;
+        if updates.can_delete() {
+            let removed = threads.forget(&thread).await;
+            if removed {
+                updates.deleted(&thread);
+            }
+            removed
+        } else {
+            false
+        }
+    };
+    if removed {
+        joined.retain(|turn| turn.key.thread != thread);
+    }
+    send(socket, &Event::Deletion { thread, removed }).await
+}
+
 async fn session(
     socket: &mut WebSocket,
     chats: Histories,
@@ -303,81 +399,88 @@ async fn session(
         restore_session(socket, &chats, &mut updates, hello).await?;
     let mut inbox = Inbox::new(updates, catalog);
     loop {
-        let next = next_command(socket, &mut inbox, &mut joined, &mut approval_mode).await?;
-        if let Command::RememberFollowUp { key, text, queue } = next {
-            if let Some(turn) = joined.iter().find(|turn| turn.key == key) {
-                turn.writer.remember(&key, text, queue);
+        match next_command(socket, &mut inbox, &mut joined, &mut approval_mode).await? {
+            SessionCommand::Steer { key, request, text } => {
+                steer(socket, &joined, key, request, text).await?;
             }
-            continue;
-        }
-        if let Command::RenameProject { id, name } = next {
-            // Serialize the project check and mutation with turn admission.
-            let project = {
-                let threads = chats.lock().await;
-                (!threads.project_busy(&id))
-                    .then(|| inbox.updates.rename_project(&id, &name))
-                    .flatten()
-            };
-            send(socket, &Event::ProjectRenamed { project }).await?;
-            continue;
-        }
-        if let Command::RemoveProject { id } = next {
-            let removed = {
-                let threads = chats.lock().await;
-                !threads.project_busy(&id) && inbox.updates.remove_project(&id)
-            };
-            send(socket, &Event::ProjectRemoved { id, removed }).await?;
-            continue;
-        }
-        if let Command::Delete { thread } = next {
-            if thread.is_empty() || thread.len() > 64 {
-                return None;
-            }
-            // A draft can have no conversation yet. A repeated request
-            // after a lost acknowledgement must also be safe.
-            let removed = {
-                let mut threads = chats.lock().await;
-                if inbox.updates.can_delete() {
-                    let removed = threads.forget(&thread).await;
-                    if removed {
-                        inbox.updates.deleted(&thread);
-                    }
-                    removed
-                } else {
-                    false
+            SessionCommand::Stop { key } => {
+                if let Some(turn) = joined
+                    .iter()
+                    .find(|turn| turn.key == key)
+                    .and_then(|turn| turn.active.as_ref())
+                {
+                    turn.stop(&key).await;
                 }
-            };
-            if removed {
-                joined.retain(|turn| turn.key.thread != thread);
             }
-            send(socket, &Event::Deletion { thread, removed }).await?;
-            continue;
-        }
-        let (input, remaining) = match next {
-            Command::Ask(input) => (input, PendingMessages::default()),
-            Command::AskQueued { input, remaining } => (input, remaining),
-            _ => continue,
-        };
-        let key = TurnKey {
-            thread: input.thread.clone(),
-            id: input.id.clone(),
-        };
-        if !valid_key(&key) {
-            return None;
-        }
-        if joined
-            .iter()
-            .any(|turn| turn.key.thread == key.thread && turn.active.is_some())
-        {
-            reject(socket, &key, "Wait for this reply or stop it first.").await?;
-            continue;
-        }
-        match admit(&chats, &inbox.catalog, &inbox.updates, input, remaining).await {
-            Ok(turn) => {
-                joined.retain(|old| old.key.thread != key.thread);
-                joined.push_back(turn);
+            SessionCommand::Decide {
+                key,
+                step,
+                request,
+                decision,
+            } => {
+                if let Some(turn) = joined
+                    .iter()
+                    .find(|turn| turn.key == key)
+                    .and_then(|turn| turn.active.as_ref())
+                {
+                    turn.decide(&key, ApprovalKey { step, request }, decision)
+                        .await;
+                }
             }
-            Err(reason) => reject(socket, &key, reason).await?,
+            SessionCommand::RememberFollowUp { key, text, queue } => {
+                if let Some(turn) = joined.iter().find(|turn| turn.key == key) {
+                    turn.writer.remember(&key, text, queue);
+                }
+            }
+            SessionCommand::RenameProject { id, name } => {
+                // Serialize the project check and mutation with turn admission.
+                let project = {
+                    let threads = chats.lock().await;
+                    (!threads.project_busy(&id))
+                        .then(|| inbox.updates.rename_project(&id, &name))
+                        .flatten()
+                };
+                send(socket, &Event::ProjectRenamed { project }).await?;
+            }
+            SessionCommand::RemoveProject { id } => {
+                let removed = {
+                    let threads = chats.lock().await;
+                    if threads.project_busy(&id) {
+                        false
+                    } else {
+                        inbox.updates.remove_project(&id);
+                        true
+                    }
+                };
+                send(socket, &Event::ProjectRemoved { id, removed }).await?;
+            }
+            SessionCommand::Delete { thread } => {
+                delete_thread(socket, &chats, &inbox.updates, &mut joined, thread).await?;
+            }
+            SessionCommand::Ask(input) => {
+                submit(
+                    socket,
+                    &chats,
+                    &inbox.catalog,
+                    &inbox.updates,
+                    &mut joined,
+                    *input,
+                    PendingMessages::default(),
+                )
+                .await?;
+            }
+            SessionCommand::AskQueued { input, remaining } => {
+                submit(
+                    socket,
+                    &chats,
+                    &inbox.catalog,
+                    &inbox.updates,
+                    &mut joined,
+                    *input,
+                    remaining,
+                )
+                .await?;
+            }
         }
     }
 }
@@ -400,13 +503,13 @@ async fn next_turn(joined: &mut VecDeque<Joined>) -> (usize, Option<Arc<TurnEven
     futures_util::future::select_all(waits).await.0
 }
 
-// Relay public activity until the window needs a workspace operation.
+// Relay public activity until the window needs a session operation.
 async fn next_command(
     socket: &mut WebSocket,
     inbox: &mut Inbox,
     joined: &mut VecDeque<Joined>,
     approval_mode: &mut watch::Receiver<bool>,
-) -> Option<Command> {
+) -> Option<SessionCommand> {
     loop {
         let incoming = tokio::select! {
             changed = approval_mode.changed() => {
@@ -429,73 +532,20 @@ async fn next_command(
             }
             incoming = inbox.next(socket) => incoming?,
         };
-        let next = match incoming {
+        match incoming {
             Incoming::Notify(event) => {
-                send(socket, &event).await?;
-                continue;
+                send(socket, &*event).await?;
             }
-            Incoming::Command(command) => command,
-        };
-        if let Command::Steer { key, request, text } = next {
-            if !valid_key(&key) || request.len() > 64 {
-                return None;
-            }
-            let result = match joined
-                .iter()
-                .find(|turn| turn.key == key)
-                .and_then(|turn| turn.active.as_ref())
-            {
-                Some(turn) => turn.steer(&key, request.clone(), text).await,
-                None => Err("This turn has ended."),
-            };
-            if let Err(message) = result {
-                send(
-                    socket,
-                    &Event::SteerRejected {
-                        key,
-                        request,
-                        message: message.into(),
-                    },
-                )
-                .await?;
-            }
-            continue;
+            Incoming::Command(command) => return Some(command),
         }
-        if let Command::Stop { key } = next {
-            if let Some(turn) = joined
-                .iter()
-                .find(|turn| turn.key == key)
-                .and_then(|turn| turn.active.as_ref())
-            {
-                turn.stop(&key).await;
-            }
-            continue;
-        }
-        if let Command::Decide {
-            key,
-            step,
-            request,
-            decision,
-        } = next
-        {
-            if let Some(turn) = joined
-                .iter()
-                .find(|turn| turn.key == key)
-                .and_then(|turn| turn.active.as_ref())
-            {
-                turn.decide(&key, ApprovalKey { step, request }, decision)
-                    .await;
-            }
-            continue;
-        }
-        return Some(next);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::drafts::{self, Storage};
+    use crate::drafts;
+    use assistant_protocol::Command;
     use std::task::{Context, Waker};
 
     #[test]
@@ -564,7 +614,10 @@ mod tests {
     #[tokio::test]
     async fn delete_retry_during_another_turn_keeps_the_other_edit_and_selection() {
         let dir = tempfile::tempdir().unwrap();
-        let (first, writer) = drafts::start(Storage::Directory(dir.path().into())).await;
+        let (first, writer) = drafts::Profile::open(dir.path().into())
+            .await
+            .unwrap()
+            .start(Arc::new(|| None));
         let removed = uuid::Uuid::new_v4().to_string();
         let kept = uuid::Uuid::new_v4().to_string();
         let mut stale: assistant_protocol::Drafts = serde_json::from_value(serde_json::json!({
@@ -616,7 +669,7 @@ mod tests {
             inbox.updates.remember(stale.clone());
             stale.items[1].text = "Stale".into();
             first.remember(stale);
-            let saved = inbox.updates.initial().0.unwrap();
+            let saved = inbox.updates.initial().0;
             assert_eq!(saved.selected, Some(0));
             assert_eq!(saved.items.len(), 1);
             assert_eq!(saved.items[0].id, kept);
@@ -640,7 +693,7 @@ mod tests {
 
     #[tokio::test]
     async fn removing_a_project_while_ask_waits_prevents_a_stale_grant() {
-        let (updates, writer) = drafts::start(Storage::Memory).await;
+        let (updates, writer) = drafts::Profile::memory().start(Arc::new(|| None));
         writer.await.unwrap().unwrap();
         let dir = tempfile::tempdir().unwrap();
         let project = updates
@@ -674,7 +727,7 @@ mod tests {
                 .poll(&mut Context::from_waker(Waker::noop()))
                 .is_pending()
         );
-        assert!(inbox.updates.remove_project(&project.id));
+        inbox.updates.remove_project(&project.id);
         drop(guard);
         assert_eq!(
             ask.await.err(),
