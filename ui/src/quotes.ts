@@ -190,7 +190,7 @@ export function quoteSelection(
   return () => { hide(); note.cancel(); };
 }
 
-export function quoteChip(quotes: string[]): HTMLElement {
+function quoteView(quotes: string[], remove?: (index: number) => void) {
   const chip = document.createElement("span");
   chip.className = "quote-chip";
   const label = document.createElement("button");
@@ -200,11 +200,24 @@ export function quoteChip(quotes: string[]): HTMLElement {
   preview.popover = "auto";
   preview.className = "quote-preview";
   label.popoverTargetElement = preview;
-  for (const text of quotes) {
+  const buttons: HTMLButtonElement[] = [];
+  for (const [index, text] of quotes.entries()) {
     const passage = document.createElement("span");
     passage.textContent = "“" + text + "”";
-    preview.append(passage);
+    if (!remove) { preview.append(passage); continue; }
+    const button = document.createElement("button");
+    button.type = "button"; button.className = "quote-remove"; button.textContent = "Remove";
+    button.ariaLabel = "Remove selection " + (index + 1).toString();
+    button.onclick = () => { remove(index); };
+    button.onkeydown = event => {
+      if ((event.key === "Enter" || event.key === " ") && (event.repeat || event.isComposing)) event.preventDefault();
+    };
+    buttons.push(button); preview.append(passage, button);
   }
+  if (remove) preview.onkeydown = event => {
+    if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
+    event.preventDefault(); event.stopPropagation(); preview.hidePopover(); label.focus();
+  };
   preview.ontoggle = () => {
     if (!preview.matches(":popover-open")) return;
     const anchor = label.getBoundingClientRect();
@@ -214,27 +227,50 @@ export function quoteChip(quotes: string[]): HTMLElement {
     preview.style.left = Math.max(6, Math.min(anchor.left, innerWidth - preview.offsetWidth - 6)).toString() + "px";
   };
   chip.append(label, preview);
-  return chip;
+  return { chip, preview, label, buttons };
+}
+
+export function quoteChip(quotes: string[]): HTMLElement {
+  return quoteView(quotes).chip;
 }
 
 export function quoteList(
-  host: HTMLElement, canEdit: () => boolean, remove: () => void,
+  host: HTMLElement, canEdit: () => boolean, change: (expected: string[], next: string[]) => boolean,
 ): (quotes?: string[]) => void {
   let displayed: string[] | undefined;
-  const clear = document.createElement("button");
-  clear.type = "button";
-  clear.setAttribute("aria-label", "Remove selected text attachment");
-  clear.textContent = "×";
-  clear.onclick = () => { if (displayed?.length && canEdit()) remove(); };
-  return quotes => {
-    clear.disabled = !canEdit();
+  let view: ReturnType<typeof quoteView> | undefined;
+  let clear: HTMLButtonElement | undefined;
+  function remove(current: string[], index?: number) {
+    if (displayed !== current || !current.length || !canEdit() || !view || !host.contains(view.chip)) return;
+    const opened = view.preview.matches(":popover-open");
+    const next = index === undefined ? [] : current.filter((_, position) => position !== index);
+    if (!change(current, next)) return;
+    show(next);
+    if (index !== undefined && opened && next.length) {
+      view.preview.showPopover();
+      view.buttons[Math.min(index, view.buttons.length - 1)]?.focus();
+    }
+  }
+  function show(quotes?: string[]) {
+    if (clear) clear.disabled = !canEdit();
+    for (const button of view?.buttons ?? []) button.disabled = !canEdit();
     if (displayed === quotes) return;
     displayed = quotes;
+    view = undefined;
+    clear = undefined;
     host.replaceChildren();
     host.hidden = !quotes?.length;
     if (!quotes?.length) return;
-    const chip = quoteChip(quotes);
-    chip.append(clear);
-    host.append(chip);
-  };
+    const current = quoteView(quotes, index => { if (view === current) remove(quotes, index); });
+    view = current;
+    clear = document.createElement("button");
+    clear.type = "button"; clear.textContent = "×";
+    clear.setAttribute("aria-label", "Remove selected text attachment");
+    clear.disabled = !canEdit();
+    clear.onclick = () => { if (view === current) remove(quotes); };
+    for (const button of view.buttons) button.disabled = !canEdit();
+    view.chip.append(clear);
+    host.append(view.chip);
+  }
+  return show;
 }

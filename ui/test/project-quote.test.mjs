@@ -117,6 +117,9 @@ test("file quotes retain exact project paths across same-name tabs, failed reads
     });
   });
   await page.reload(); await page.setViewportSize({ width: 1121, height: 758 });
+  // The seeded project draft must load before attaching creates any new draft.
+  await page.waitForFunction(() => document.querySelector("#prompt").value === "Keep draft");
+  await page.locator("#project-name").getByText("Project", { exact: true }).waitFor();
   const panel = page.locator("#file-viewer"), source = panel.locator("#file-source"), preview = panel.locator("#file-preview");
   const note = panel.getByRole("textbox", { name: "Note", exact: true });
   const chip = page.locator("#quotes"), add = page.locator("#add-quote");

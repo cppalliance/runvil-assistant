@@ -60,12 +60,13 @@ export function composerFiles(
     prompt.focus();
     return true;
   });
-  const showQuotes = quoteList(quotes, canEdit, () => {
-    if (!state.active) return;
-    state.active.quotes = [];
+  const showQuotes = quoteList(quotes, canEdit, (expected, next) => {
+    if (state.active?.quotes !== expected) return false;
+    state.active.quotes = next;
     refresh();
     prompt.setCustomValidity("");
     prompt.focus();
+    return true;
   });
   const filesPanel = projectFiles(command => transmit(command));
   const filenames = fileSearch(command => transmit(command));
