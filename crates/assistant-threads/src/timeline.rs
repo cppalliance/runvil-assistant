@@ -2,10 +2,8 @@
 //! cursor. The inference loop bounds tool steps, and a slow window only
 //! needs one copy of the latest preview instead of a queue of token deltas.
 
-use super::journal::{Record, STREAM};
-use runvil_journal::{Journal, RunId};
+use assistant_journal::{Journal, Replay};
 use std::collections::VecDeque;
-use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use assistant_protocol::{ApprovalKey, QueuedText, Resume, TurnEvent};
@@ -93,8 +91,7 @@ pub(super) struct Cursor {
     seen: usize,
     scanned: usize,
     reader: std::sync::Weak<Journal>,
-    run: RunId,
-    after: Option<runvil_journal::Cursor>,
+    replay: Replay,
     buffered: VecDeque<Arc<TurnEvent>>,
     failed: bool,
     bytes: usize,
@@ -110,8 +107,7 @@ impl Cursor {
         feed: &watch::Receiver<Timeline>,
         seen: usize,
         reader: std::sync::Weak<Journal>,
-        run: RunId,
-        base: runvil_journal::Cursor,
+        replay: Replay,
     ) -> Option<Self> {
         let snapshot = feed.borrow();
         if seen > snapshot.through as usize
@@ -124,8 +120,7 @@ impl Cursor {
             seen,
             scanned: 0,
             reader,
-            run,
-            after: Some(base),
+            replay,
             buffered: VecDeque::new(),
             failed: false,
             bytes: 0,
@@ -160,37 +155,16 @@ impl Cursor {
             }
             if self.seen < self.feed.borrow().through as usize {
                 let reader = self.reader.upgrade()?;
-                let page = reader
-                    .read(
-                        STREAM.parse().expect("fixed stream"),
-                        self.after.clone(),
-                        NonZeroU32::new(64).expect("nonzero page"),
-                    )
-                    .await;
-                let loaded = match page {
+                let loaded = match reader.read(&self.replay).await {
                     Ok(page) => {
-                        let mut valid = true;
-                        for fact in page.facts {
-                            if fact.run != self.run {
-                                break;
-                            }
-                            match serde_json::from_str::<Record>(&fact.value) {
-                                Ok(Record::Event(event)) => {
-                                    self.scanned += 1;
-                                    if self.scanned > self.seen {
-                                        self.buffered.push_back(Arc::new(event));
-                                    }
-                                }
-                                Ok(_) => (),
-                                Err(_) => {
-                                    valid = false;
-                                    break;
-                                }
+                        for event in page.events {
+                            self.scanned += 1;
+                            if self.scanned > self.seen {
+                                self.buffered.push_back(Arc::new(event));
                             }
                         }
-                        let advanced = self.after.as_ref() != Some(&page.next);
-                        self.after = Some(page.next);
-                        valid && (advanced || !self.buffered.is_empty())
+                        self.replay = page.next;
+                        page.advanced || !self.buffered.is_empty()
                     }
                     Err(_) => false,
                 };
@@ -239,48 +213,33 @@ impl Cursor {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        journal::{self, Recording},
-        publish_event,
-    };
+    use crate::{Recording, publish_event};
     use assistant_protocol::TurnInput;
-    use runvil_journal::Begin;
     struct Fixture {
         journal: Arc<Journal>,
         recording: Recording,
         tx: watch::Sender<Timeline>,
         feed: watch::Receiver<Timeline>,
-        base: runvil_journal::Cursor,
-        run: RunId,
+        replay: Replay,
     }
     impl Fixture {
         async fn new() -> Self {
-            let journal = Arc::new(Journal::memory().await.unwrap());
-            journal::initialize(&journal).await.unwrap();
-            let Begin::New(writer) = journal
-                .begin(STREAM.parse().unwrap(), "turn".parse().unwrap(), "input")
-                .await
-                .unwrap()
-            else {
-                panic!("new run")
-            };
-            let run = writer.run();
-            let mut recording = Recording {
-                writer,
-                journal: Arc::clone(&journal),
-            };
-            let base = recording
-                .append(&Record::Input(TurnInput::default()), None, false)
+            let journal = Arc::new(Journal::memory());
+            let recording = journal
+                .admit(&TurnInput {
+                    id: "turn".into(),
+                    ..TurnInput::default()
+                })
                 .await
                 .unwrap();
+            let replay = recording.replay();
             let (tx, feed) = watch::channel(Timeline::default());
             Self {
                 journal,
                 recording,
                 tx,
                 feed,
-                base,
-                run,
+                replay,
             }
         }
         fn cursor(&self, seen: usize) -> Option<Cursor> {
@@ -288,8 +247,7 @@ mod tests {
                 &self.feed,
                 seen,
                 Arc::downgrade(&self.journal),
-                self.run,
-                self.base.clone(),
+                self.replay.clone(),
             )
         }
         async fn publish(&mut self, event: TurnEvent) {
@@ -319,10 +277,7 @@ mod tests {
             f.publish(update("old")).await;
         }
         for _ in 0..70 {
-            f.recording
-                .append(&Record::Checkpoint, None, false)
-                .await
-                .unwrap();
+            f.recording.checkpoint("fixture".into()).await.unwrap();
         }
         let mut resumed = f.cursor(130).unwrap();
         f.publish(update("new")).await;

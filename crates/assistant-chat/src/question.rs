@@ -38,7 +38,7 @@ fn image_size(url: &str, remaining: usize) -> Result<usize, &'static str> {
 pub struct Question {
     text: String,
     quotes: Vec<String>,
-    project: Option<crate::Project>,
+    project: Option<assistant_plugins::Project>,
     instructions: Option<(String, String)>,
     mcp_server: Option<String>,
     plugins: Option<Vec<String>>,
@@ -51,7 +51,7 @@ pub(super) struct Prepared {
     pub message: SharedItem,
     pub instructions: Option<SharedItem>,
     pub snapshot: Snapshot,
-    pub project: Option<crate::Project>,
+    pub project: Option<assistant_plugins::Project>,
     pub mcp_server: Option<String>,
     pub plugins: Option<Vec<String>>,
 }
@@ -75,7 +75,7 @@ impl Question {
 
     /// Scope requests for project files to the folder selected in the desktop.
     #[must_use]
-    pub fn with_project(mut self, project: crate::Project) -> Self {
+    pub fn with_project(mut self, project: assistant_plugins::Project) -> Self {
         self.project = Some(project);
         self
     }
@@ -219,7 +219,7 @@ mod tests {
 
     #[test]
     fn instructions_require_a_project_root_file_and_a_bounded_text_snapshot() {
-        let project = || crate::Project::new("unused".into());
+        let project = || assistant_plugins::Project::new("unused".into());
         let input = || Question::new("Check".into()).with_project(project());
         let path = "/project/AGENTS.md";
         assert!(input().prepare().unwrap().instructions.is_none());

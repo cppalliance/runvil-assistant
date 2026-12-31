@@ -4,7 +4,8 @@ use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::Duration;
 
-use assistant_chat::{Catalog, Question};
+use assistant_chat::Question;
+use assistant_inference::Catalog;
 use assistant_protocol::{
     ApprovalKey, Attachment, Command, Hello, MAX_RECOVERED_CHATS, PendingMessages, Recovery,
     ServerEvent as Event, TurnEvent, TurnInput, TurnKey, TurnNotification,
@@ -84,11 +85,14 @@ async fn ready(
     active: Vec<TurnKey>,
 ) -> Option<()> {
     let (models, providers) = time::timeout(Duration::from_secs(3), async {
-        tokio::join!(assistant_chat::saved_models(), assistant_chat::providers())
+        tokio::join!(
+            assistant_inference::saved_models(),
+            assistant_inference::providers()
+        )
     })
     .await
     .unwrap_or_default();
-    let plugins = tokio::task::spawn_blocking(assistant_chat::installed_plugins)
+    let plugins = tokio::task::spawn_blocking(assistant_plugins::installed_plugins)
         .await
         .ok()?
         .into_iter()
@@ -135,15 +139,14 @@ fn join(key: TurnKey, turn: Subscription) -> Joined {
 
 async fn admit(
     chats: &Histories,
-    inbox: &Inbox,
+    catalog: &Catalog,
+    updates: &Updates,
     input: TurnInput,
     remaining: PendingMessages,
 ) -> Result<Joined, &'static str> {
     // Prepare the potentially large copies outside the admission lock.
     // Keep the submitted input intact for reload.
-    let model = inbox
-        .catalog
-        .settings(input.model.clone(), input.effort.clone());
+    let model = catalog.settings(input.model.clone(), input.effort.clone());
     let mut question = Question::new(input.prompt.clone());
     if let Some(plugins) = &input.plugins {
         question = question.with_plugins(plugins.clone());
@@ -168,8 +171,7 @@ async fn admit(
     // when we can start immediately, keeping its host path out of replay.
     let mut threads = chats.lock().await;
     if let Some(id) = &input.project {
-        let folder = inbox
-            .updates
+        let folder = updates
             .project(id)
             .ok_or("Project unavailable. Reopen the folder and try again.")?;
         question = question.with_project(folder);
@@ -370,7 +372,7 @@ async fn session(
             reject(socket, &key, "Wait for this reply or stop it first.").await?;
             continue;
         }
-        match admit(&chats, &inbox, input, remaining).await {
+        match admit(&chats, &inbox.catalog, &inbox.updates, input, remaining).await {
             Ok(turn) => {
                 joined.retain(|old| old.key.thread != key.thread);
                 joined.push_back(turn);
@@ -594,9 +596,15 @@ mod tests {
             id: "unrelated".into(),
             ..TurnInput::default()
         };
-        let mut joined = admit(&chats, &inbox, input, PendingMessages::default())
-            .await
-            .unwrap();
+        let mut joined = admit(
+            &chats,
+            &inbox.catalog,
+            &inbox.updates,
+            input,
+            PendingMessages::default(),
+        )
+        .await
+        .unwrap();
         // No yield on this single-thread runtime until after the retry. The
         // new turn is busy, then its empty question fails without a provider.
         assert_eq!(chats.try_lock().unwrap().active().len(), 1);
@@ -654,7 +662,13 @@ mod tests {
         // A second socket owns the removal lock. Poll the incoming Ask up
         // to its first wait, then complete removal before admitting it.
         let guard = chats.lock().await;
-        let mut ask = std::pin::pin!(admit(&chats, &inbox, input, PendingMessages::default()));
+        let mut ask = std::pin::pin!(admit(
+            &chats,
+            &inbox.catalog,
+            &inbox.updates,
+            input,
+            PendingMessages::default()
+        ));
         assert!(
             ask.as_mut()
                 .poll(&mut Context::from_waker(Waker::noop()))

@@ -153,7 +153,7 @@ mod tests {
         tx.try_send(Activity::Review {
             step: 2,
             request: 1,
-            permission: assistant_chat::PermissionRequest::new("fixture.inspect", "sample"),
+            permission: runvil_host::plugin::PermissionRequest::new("fixture.inspect", "sample"),
             decision,
         })
         .unwrap();

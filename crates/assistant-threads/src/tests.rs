@@ -3,8 +3,9 @@ mod persistence;
 use std::future::pending;
 use std::time::Duration;
 
-use assistant_chat::{Catalog, PermissionRequest};
+use assistant_inference::Catalog;
 use assistant_protocol::Attachment;
+use runvil_host::plugin::PermissionRequest;
 use tokio::sync::oneshot;
 use tokio::time::timeout;
 
@@ -182,7 +183,7 @@ where
             .is_some_and(Thread::busy)
     );
     if !threads.entries.contains_key(&request.thread) {
-        let journal = Arc::new(Journal::memory().await.unwrap());
+        let journal = Arc::new(Journal::memory());
         threads.entries.insert(
             request.thread.clone(),
             Thread {
@@ -193,27 +194,8 @@ where
         );
     }
     let journal = Arc::clone(&threads.entries[&request.thread].journal);
-    journal::initialize(&journal).await.unwrap();
-    let Begin::New(writer) = journal
-        .begin(
-            STREAM.parse().unwrap(),
-            request.id.clone().try_into().unwrap(),
-            serde_json::to_string(&request).unwrap(),
-        )
-        .await
-        .unwrap()
-    else {
-        panic!("fresh scripted turn")
-    };
-    let run = writer.run();
-    let mut recording = Recording {
-        writer,
-        journal: Arc::clone(&journal),
-    };
-    let base = recording
-        .append(&Record::Input(request.clone()), None, false)
-        .await
-        .unwrap();
+    let recording = journal.admit(&request).await.unwrap();
+    let replay = recording.replay();
     let (tx, rx) = mpsc::channel(2);
     let (control, commands) = mpsc::channel(8);
     let (steering, input) = mpsc::channel(Steering::LIMIT);
@@ -240,8 +222,7 @@ where
         feed,
         control,
         task: Some(task),
-        run,
-        base,
+        replay,
         reader: Arc::downgrade(&journal),
     });
     (tx, input)

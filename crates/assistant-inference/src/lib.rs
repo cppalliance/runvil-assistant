@@ -1,0 +1,23 @@
+//! Discover models and freeze safe inference policy for one turn.
+//! The session owns one model choice; conversation history and private replay
+//! binding belong to the caller (Assistant uses `assistant-chat::Conversation`).
+//!
+//! ```no_run
+//! # async fn example() -> Result<(), Box<dyn std::error::Error>> {
+//! use assistant_inference::Catalog;
+//! use runvil_context::{Conversation, Record};
+//! use std::sync::Arc;
+//! let catalog = Catalog::default();
+//! let session = catalog.settings("provider/model".into(), None).open(false).await?;
+//! let mut history = Conversation::default();
+//! history.push(Record::user("Hello"))?;
+//! let sent = history.project()?;
+//! let reply = session.request(&sent, &[], Arc::new(|text| print!("{text}"))).await?;
+//! println!("{}", reply.visible_text());
+//! # Ok(())
+//! # }
+//! ```
+mod catalog;
+mod session;
+pub use catalog::{Catalog, ModelSettings, ProviderModels, providers, saved_models};
+pub use session::ModelSession;

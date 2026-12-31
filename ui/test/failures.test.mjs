@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { chooseModel, session } from "./desktop.mjs";
 
 test("recover from provider failures with the same attachment and earlier history", {
-  skip: process.platform !== "win32", timeout: 45000,
+  skip: process.platform !== "win32", timeout: 90000,
 }, async t => {
   const { fixture, launch } = await session(t);
   const desktop = await launch();
@@ -43,8 +43,12 @@ test("recover from provider failures with the same attachment and earlier histor
   await reject(403, "private credential", /provider denied access.*credentials/);
   await reject(429, "private insufficient_quota", /usage limit.*quota/);
   await prompt.fill("Shorter");
+  const exchangesBeforeRecovery = fixture.exchanges.length;
   await prompt.press("Enter");
-  await article.getByText("Hello", { exact: true }).waitFor();
+  // Core shares 429 pacing across turns; its rolling token window can delay
+  // the next dispatch for 60 seconds without resubmitting the request.
+  await article.getByText("Hello", { exact: true }).waitFor({ timeout: 70000 });
+  assert.equal(fixture.exchanges.length, exchangesBeforeRecovery + 1);
   const messages = fixture.exchanges.at(-1).messages;
   assert.deepEqual(messages.map(m => m.role), ["user", "assistant", "user"]);
   assert.match(JSON.stringify(messages[0]), /Keep this earlier exchange/);

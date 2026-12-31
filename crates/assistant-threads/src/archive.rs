@@ -5,18 +5,15 @@ use std::io;
 use std::path::Path;
 use std::sync::Arc;
 
+use assistant_journal::{Journal, STORAGE, SavedTurn};
 use assistant_protocol::{HistoricalTurn, TurnKey};
-use runvil_journal::Journal;
 
-use crate::{
-    Thread, Threads, Turn,
-    journal::{self, Saved},
-};
+use crate::{Thread, Threads, Turn};
 
 /// A finite transcript read, independent of the live registry lock.
 pub struct History {
     journals: VecDeque<std::sync::Weak<Journal>>,
-    turns: VecDeque<Saved>,
+    turns: VecDeque<SavedTurn>,
     current: Option<std::sync::Weak<Journal>>,
     excluded: Vec<TurnKey>,
 }
@@ -36,10 +33,10 @@ impl History {
                 {
                     continue;
                 }
-                let Some(journal) = self.current.as_ref().ok_or(journal::STORAGE)?.upgrade() else {
+                let Some(journal) = self.current.as_ref().ok_or(STORAGE)?.upgrade() else {
                     continue;
                 };
-                return journal::events(&journal.reader(), &saved).await.map(Some);
+                return journal.events(&saved).await.map(Some);
             }
             let Some(weak) = self.journals.pop_front() else {
                 return Ok(None);
@@ -47,7 +44,7 @@ impl History {
             let Some(journal) = weak.upgrade() else {
                 continue;
             };
-            self.turns = journal::saved(&journal).await?.into();
+            self.turns = journal.turns().await?.into();
             self.current = Some(weak);
         }
     }
@@ -91,6 +88,12 @@ impl Threads {
                         continue;
                     };
                     if uuid::Uuid::parse_str(&name).is_ok() {
+                        if !entry.path().join("journal.sqlite").exists() {
+                            if std::fs::read_dir(entry.path())?.next().is_none() {
+                                continue;
+                            }
+                            return Err(io::Error::other("Conversation journal is missing"));
+                        }
                         paths.push((name, entry.path()));
                     }
                 }
@@ -103,32 +106,11 @@ impl Threads {
         let mut threads = Self::memory();
         threads.root = Some(root);
         for (name, path) in paths {
-            if !path.join("journal.sqlite").exists() {
-                if std::fs::read_dir(&path)?.next().is_none() {
-                    continue;
-                }
-                return Err(io::Error::other("Conversation journal is missing"));
-            }
-            let journal = Arc::new(
-                Journal::open_existing(path.join("journal.sqlite"))
-                    .await
-                    .map_err(io::Error::other)?,
-            );
-            let initialized = journal
-                .status(
-                    journal::STREAM.parse().map_err(io::Error::other)?,
-                    journal::INITIALIZATION.parse().map_err(io::Error::other)?,
-                )
-                .await
-                .map_err(io::Error::other)?;
-            if initialized.is_none_or(|status| status.terminal.is_none()) {
+            let Some(journal) = Journal::open_existing(path.join("journal.sqlite")).await? else {
                 continue;
-            }
-            journal::settle(&journal).await.map_err(io::Error::other)?;
-            let saved = journal::saved(&journal)
-                .await
-                .map_err(io::Error::other)?
-                .pop();
+            };
+            let journal = Arc::new(journal);
+            let saved = journal.turns().await.map_err(io::Error::other)?.pop();
             let identity = saved
                 .as_ref()
                 .map_or(name.as_str(), |saved| saved.input.thread.as_str())

@@ -1,16 +1,17 @@
 //! Keep returned answers, including partial text. Dropping an unfinished request discards its prompt.
 
+use assistant_inference::{ModelSession, ModelSettings};
 use assistant_plugins::{ThreadPlugins, Tools};
 use runvil_context::{
     Conversation as ContextConversation, InferenceResponse, Projection, Record, SharedItem,
     chat_has_tools, validate_history,
 };
-use runvil_host::client::{BaseUrl, Dialect, Model};
+use runvil_host::client::{BaseUrl, Dialect};
 use runvil_types::{BlockContent, InferenceStopReason, MessageRole, ModelId};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, oneshot};
 
-use crate::{Activity, ModelSettings, Question, Steering, inference::Inference, turn};
+use crate::{Activity, Question, Steering, inference::Inference, turn};
 
 /// History and reusable plugin handles for one chat in the current desktop session.
 /// Each question supplies its own files and optional project. Temporary files
@@ -37,10 +38,10 @@ struct ReplayTarget {
 }
 
 impl ReplayTarget {
-    fn from_model(model: &Model) -> Self {
+    fn from_model(model: &ModelSession) -> Self {
         Self {
             model: model.model_id().clone(),
-            endpoint: model.endpoint().base_url().url().to_owned(),
+            endpoint: model.endpoint_url().to_owned(),
             dialect: model.dialect(),
         }
     }
@@ -185,7 +186,9 @@ impl Conversation {
     /// and continue. Dropping its decision sender aborts the turn.
     ///
     /// Every returned answer enters history, including a partial answer.
-    /// Reasoning or private replay data binds that history to the original model.
+    /// Plain public history can continue on another model. Reasoning or private
+    /// replay data binds that history to the original model, endpoint and dialect;
+    /// a rejected switch preserves the history so switching back is safe.
     /// Dropping this future cancels local waiting. It cannot undo provider
     /// usage or a dispatched MCP action. Check the outcome before retrying.
     /// A retry starts a fresh turn with fresh approvals.
@@ -222,7 +225,7 @@ impl Conversation {
             .turn(&input.snapshot, input.project, input.plugins.as_deref())
             .await?;
         let prompt = self.prompt(
-            &ReplayTarget::from_model(&model.model),
+            &ReplayTarget::from_model(&model),
             input.message,
             input.instructions,
             &tools,
@@ -234,7 +237,7 @@ impl Conversation {
             .map_err(|_| "Conversation could not be prepared.")?;
         turn::check_input(&initial, model.model_id(), model.budget(), None, false)?;
         let tools = tools
-            .for_model(model.model.model_info(), input.mcp_server)
+            .for_model(model.model_info(), input.mcp_server)
             .await?;
         self.execute(prompt, model, tools, progress, steering).await
     }
@@ -805,7 +808,7 @@ mod tests {
         ];
         let mut chat = with_history(previous.clone());
         let input = Question::new("b".repeat(4100))
-            .with_project(crate::Project::new(
+            .with_project(assistant_plugins::Project::new(
                 std::env::temp_dir().canonicalize().unwrap(),
             ))
             .with_project_instructions("/project/AGENTS.md".into(), "c".repeat(4000))
@@ -851,7 +854,7 @@ mod tests {
         ]);
         let input = Question::new("Check".into())
             .with_project_instructions("/project/AGENTS.md".into(), "Use tabs.\r\n".into())
-            .with_project(crate::Project::new(
+            .with_project(assistant_plugins::Project::new(
                 std::env::temp_dir().canonicalize().unwrap(),
             ))
             .prepare()
@@ -1344,7 +1347,7 @@ mod tests {
         for (model, text) in [(" ", "Hello"), ("openai/model", " ")] {
             assert!(
                 chat.ask_with_steering(
-                    crate::Catalog::default().settings(model.to_owned(), None),
+                    assistant_inference::Catalog::default().settings(model.to_owned(), None),
                     Question::new(text.to_owned()),
                     mpsc::channel(1).0,
                     mpsc::channel(1).1,

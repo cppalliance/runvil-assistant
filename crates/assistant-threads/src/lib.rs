@@ -6,7 +6,6 @@ mod archive;
 pub use archive::History;
 mod events;
 mod follow_up;
-mod journal;
 mod timeline;
 
 #[cfg(test)]
@@ -17,7 +16,8 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use assistant_chat::{Activity, Answer, Conversation, ModelSettings, Question, Steering};
+use assistant_chat::{Activity, Answer, Conversation, Question, Steering};
+use assistant_inference::ModelSettings;
 use assistant_protocol::{
     ApprovalKey, Decision, MAX_RECOVERED_CHATS, PendingMessages, QueuedText, RestoredTurn, Resume,
     TurnEvent, TurnInput, TurnKey,
@@ -26,10 +26,9 @@ use tokio::sync::{Mutex, mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
+use assistant_journal::{Journal, Recording, Replay, STORAGE, SavedTurn};
 use follow_up::FollowUp;
 pub use follow_up::FollowUpWriter;
-use journal::{Record, Recording, STORAGE, STREAM, Saved};
-use runvil_journal::{Begin, Journal, RunId};
 use timeline::{Cursor, Timeline};
 
 const TURN_ENDED: &str = "This turn is no longer running.";
@@ -75,8 +74,7 @@ struct Turn {
     feed: watch::Receiver<Timeline>,
     control: mpsc::Sender<Control>,
     task: Option<JoinHandle<()>>,
-    run: RunId,
-    base: runvil_journal::Cursor,
+    replay: Replay,
     reader: std::sync::Weak<Journal>,
 }
 
@@ -167,9 +165,6 @@ impl Threads {
                 return Err("Use this conversation's original identifier.");
             }
         }
-        if input.id == journal::INITIALIZATION {
-            return Err("Invalid request identifier.");
-        }
         if self.entries.get(&input.thread).is_some_and(Thread::busy) {
             return Err("Wait for this reply or stop it first.");
         }
@@ -177,8 +172,9 @@ impl Threads {
         if self.entries.values().filter(|thread| thread.busy()).count() >= MAX_RECOVERED_CHATS {
             return Err("64 chats are already running. Stop a reply or wait for one to finish.");
         }
-        let (recording, base, prior) = self.record_input(&input).await?;
-        let run = recording.writer.run();
+        let recording = self.record_input(&input).await?;
+        let replay = recording.replay();
+        let prior = recording.prior_checkpoint().map(str::to_owned);
         let history = self.entries.get_mut(&input.thread).ok_or(STORAGE)?;
         let reader = Arc::downgrade(&history.journal);
         let conversation = Arc::clone(&history.conversation);
@@ -213,8 +209,7 @@ impl Threads {
             feed,
             control,
             task: Some(task),
-            run,
-            base,
+            replay,
             reader,
         };
         let stream = turn.subscribe(0).ok_or("Unable to open this turn.")?;
@@ -222,10 +217,7 @@ impl Threads {
         Ok(stream)
     }
 
-    async fn record_input(
-        &mut self,
-        input: &TurnInput,
-    ) -> Result<(Recording, runvil_journal::Cursor, Option<String>), &'static str> {
+    async fn record_input(&mut self, input: &TurnInput) -> Result<Recording, &'static str> {
         if !self.entries.contains_key(&input.thread) {
             let journal = if let Some(root) = &self.root {
                 let id = uuid::Uuid::parse_str(&input.thread)
@@ -240,7 +232,7 @@ impl Threads {
                     .await
                     .map_err(|_| STORAGE)?
             } else {
-                Journal::memory().await.map_err(|_| STORAGE)?
+                Journal::memory()
             };
             self.entries.insert(
                 input.thread.clone(),
@@ -252,57 +244,12 @@ impl Threads {
             );
         }
         let history = self.entries.get_mut(&input.thread).ok_or(STORAGE)?;
-        journal::initialize(&history.journal).await?;
         if let Some(turn) = history.latest.as_mut()
             && let Some(task) = turn.task.take()
         {
             let _ = task.await;
         }
-        let recovered = journal::settle(&history.journal).await?;
-        if recovered || history.latest.is_none() {
-            history.latest = journal::saved(&history.journal)
-                .await?
-                .pop()
-                .map(|saved| Turn::archived(&history.journal, saved));
-        }
-        let prior = if let Some(turn) = &history.latest {
-            history
-                .journal
-                .recover(turn.run)
-                .await
-                .map_err(|_| STORAGE)?
-                .private
-        } else {
-            None
-        };
-        let mut durable_input = input.clone();
-        durable_input.instructions = None;
-        let encoded = serde_json::to_string(&durable_input).map_err(|_| STORAGE)?;
-        let writer = match history
-            .journal
-            .begin(
-                STREAM.parse().map_err(|_| STORAGE)?,
-                input
-                    .id
-                    .clone()
-                    .try_into()
-                    .map_err(|_| "Invalid request identifier.")?,
-                encoded,
-            )
-            .await
-            .map_err(|_| STORAGE)?
-        {
-            Begin::New(writer) => writer,
-            Begin::Existing(_) => return Err("This request has already been submitted."),
-        };
-        let mut recording = Recording {
-            writer,
-            journal: history.journal.clone(),
-        };
-        let base = recording
-            .append(&Record::Input(durable_input), prior.clone(), false)
-            .await?;
-        Ok((recording, base, prior))
+        history.journal.admit(input).await
     }
 
     /// Rejoin a matching turn after the given number of non-preview items.
@@ -331,17 +278,17 @@ impl Threads {
             {
                 let _ = task.await;
             }
-            if entry.journal.unfinished().await.is_err() {
-                self.entries.insert(thread.to_owned(), entry);
-                return false;
-            }
             let Thread {
                 conversation,
                 journal,
                 latest,
             } = entry;
             match Arc::try_unwrap(journal) {
-                Ok(journal) => drop(journal),
+                Ok(journal) => {
+                    if journal.close().await.is_err() {
+                        return false;
+                    }
+                }
                 Err(journal) => {
                     self.entries.insert(
                         thread.to_owned(),
@@ -389,7 +336,11 @@ impl Threads {
                 let _ = task.await;
             }
         }
-        self.entries.clear();
+        for (_, entry) in self.entries.drain() {
+            if let Ok(journal) = Arc::try_unwrap(entry.journal) {
+                let _ = journal.close().await;
+            }
+        }
     }
 }
 
@@ -419,7 +370,7 @@ impl Thread {
 }
 
 impl Turn {
-    fn archived(journal: &Arc<Journal>, saved: Saved) -> Self {
+    fn archived(journal: &Arc<Journal>, saved: SavedTurn) -> Self {
         let (control, _) = mpsc::channel(1);
         let (_, feed) = watch::channel(Timeline::restored(saved.count, saved.elapsed_ms));
         Self {
@@ -429,8 +380,7 @@ impl Turn {
             feed,
             control,
             task: None,
-            run: saved.run,
-            base: saved.base,
+            replay: saved.replay,
             reader: Arc::downgrade(journal),
         }
     }
@@ -444,13 +394,7 @@ impl Turn {
             input: Arc::clone(&self.input),
             follow_up: Arc::clone(&self.follow_up),
             started: self.started,
-            cursor: Cursor::open(
-                &self.feed,
-                seen,
-                self.reader.clone(),
-                self.run,
-                self.base.clone(),
-            )?,
+            cursor: Cursor::open(&self.feed, seen, self.reader.clone(), self.replay.clone())?,
             control: self.control.clone(),
         })
     }
@@ -657,7 +601,7 @@ async fn run_turn(
                             if let Err(error) = reviews.request(&id, ApprovalKey { step, request }, (permission, decision), &publish, disabled, &mut recording).await { break Some(Err(error)); }
                         }
                         Activity::Checkpoint { state, committed } => {
-                            if let Err(error) = recording.append(&Record::Checkpoint, Some(state), false).await { break Some(Err(error)); }
+                            if let Err(error) = recording.checkpoint(state).await { break Some(Err(error)); }
                             let _ = committed.send(());
                         }
                         update => {
@@ -691,9 +635,7 @@ async fn publish_event(
         event,
         TurnEvent::Preview { .. } | TurnEvent::ToolProgress { .. }
     ) {
-        recording
-            .append(&Record::Event(event.clone()), None, event.is_terminal())
-            .await?;
+        recording.event(&event).await?;
     }
     publish.send_modify(|state| state.push(event));
     Ok(())

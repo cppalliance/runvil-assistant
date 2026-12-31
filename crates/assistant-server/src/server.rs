@@ -128,7 +128,7 @@ impl Server {
         let chats = Arc::clone(&threads);
         // Axum clones the handler per request. Completed discoveries are
         // shared across sockets, while pending requests stay in each Inbox.
-        let catalog = assistant_chat::Catalog::default();
+        let catalog = assistant_inference::Catalog::default();
         drafts.pick = self.pick;
         let app = assets::routes()
             .route(SOCKET_PATH, routing::get(move |ws: WebSocketUpgrade| async move {

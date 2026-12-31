@@ -12,7 +12,6 @@ use runvil_host::vfs::{VfsError, VfsOp, VfsOutcome};
 use runvil_host::{AttachedPlugins, HostResources, PluginRun, PluginSet};
 use runvil_types::{
     BoxFuture, ModelDescriptor, SecretString, ToolCallOrigin, ToolCaller, ToolId, ToolOutput,
-    ToolOutputTrust,
 };
 use serde_json::{Value, json};
 use tokio::sync::{Mutex, OnceCell};
@@ -209,12 +208,7 @@ impl Run {
             .with_resources(current.expose_secret())
             .map_err(|_| UNAVAILABLE)?;
         match self.pack.call(context, arguments).await {
-            Ok(value)
-                if value.trust() == ToolOutputTrust::Untrusted
-                    && value.text().len() as u64 <= MAX_RESULT =>
-            {
-                Ok(value)
-            }
+            Ok(value) => Ok(value),
             Err(error) if error.code == runvil_types::ErrorCode::ToolInvalidArguments => Err(
                 "The MCP server rejected the arguments. Check the tool parameters and the \
                  previous outcome before requesting a corrected call.",

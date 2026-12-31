@@ -14,7 +14,7 @@ async fn installed_catalog_and_explicit_selection_survive_drafts_reconnect_and_r
             let (stop, stopped) = oneshot::channel();
             let serving = tokio::spawn(server.serve(async move { let _ = stopped.await; }));
             let (mut socket, ready) = rejoin(address, &origin, json!({"token":token,"history":launch==1})).await;
-            let expected: Vec<_> = assistant_chat::installed_plugins().into_iter().map(|plugin|
+            let expected: Vec<_> = assistant_plugins::installed_plugins().into_iter().map(|plugin|
                 json!({"name":plugin.name(),"version":plugin.version()})).collect();
             assert_eq!(ready["plugins"], json!(expected));
             assert_ne!(expected.len(), 0);

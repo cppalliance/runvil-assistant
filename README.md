@@ -857,6 +857,29 @@ extracts the single executable into an isolated directory, verifies that
 it uses the Windows GUI subsystem and runs every desktop scenario. Use the ZIP
 after the script reports that verification passed.
 
+## Rust responsibilities
+
+`assistant-inference` owns model discovery and selection, validates a turn's
+settings, and requests responses through Runvil's shared broker pool. Its
+`ModelSession` provides public text previews, a bounded request deadline and
+safe errors. `assistant-chat` owns conversation history and the repeated
+model/tool loop using Core context and tool primitives.
+
+`assistant-plugins` owns turn workspaces and generic tool dispatch.
+`assistant-mcp` adapts the selected server and chat lifetime to Core's linked
+MCP plugin. Core owns the MCP transport, connections, discovery cache and
+permission enforcement; the adapter supplies configuration and UI-safe errors.
+
+`assistant-journal` records and recovers Assistant turns through Core's journal.
+It owns transcript encoding and runs synchronous storage off the async executor.
+`assistant-threads` owns live tasks, Stop, approvals and subscriptions. Recovering
+stored history never repeats a tool operation. This development update uses a
+fresh conversation store; it does not migrate older Core journal files.
+
+`assistant-server` translates window requests and uses Core's keyed scheduler
+for cancellable model discovery and file/plugin inspection. It calls inference
+and plugin services directly, without routing unrelated operations through chat.
+
 ## Where UI behavior lives
 
 `ui/src/app.ts` connects the window, active chat and feature modules. For

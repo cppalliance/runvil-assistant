@@ -26,7 +26,7 @@ async fn inspected_metadata_matches_its_bounded_domain_projection_and_keeps_sele
             assert_eq!(event["id"], id);
             assert_eq!(event["name"], name);
             assert_eq!(event["result"]["kind"], "ready");
-            let expected = assistant_chat::inspect_plugin(name.to_owned()).await.unwrap();
+            let expected = assistant_plugins::inspect_plugin(name.to_owned()).await.unwrap();
             let serialized = serde_json::to_value(expected).unwrap();
             assert_eq!(event["result"]["plugin"], serialized);
             assert!(serde_json::to_vec(&serialized).unwrap().len() <= 256 * 1024);

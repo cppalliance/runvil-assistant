@@ -1,7 +1,7 @@
 //! Generic consent belongs to a turn, independently of its subscribers.
 
-use assistant_chat::PermissionRequest;
 use assistant_protocol::{ApprovalKey, Decision, TurnEvent};
+use runvil_host::plugin::PermissionRequest;
 use tokio::sync::{oneshot, watch};
 
 use super::{Recording, Timeline, publish_event};

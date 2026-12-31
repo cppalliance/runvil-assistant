@@ -1,6 +1,6 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use runvil_journal::Batch;
+use runvil_journal::{SqliteJournal, StreamJournal};
 
 use super::*;
 
@@ -110,19 +110,18 @@ async fn committed_checkpoint_survives_a_lost_acknowledgment_and_preserves_hot_c
 }
 
 async fn end_writer(recording: &mut Recording) {
-    let mut batch = Batch::new(
-        uuid::Uuid::new_v4().to_string().parse().unwrap(),
-        "closed fixture",
-    );
-    batch.terminal = Some("closed".into());
-    recording.writer.commit(batch).await.unwrap();
+    recording
+        .event(&TurnEvent::Stopped {
+            id: "fixture".into(),
+        })
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
 async fn failed_intent_output_or_checkpoint_barrier_never_releases_the_next_step() {
     for barrier in ["intent", "output", "checkpoint"] {
-        let journal = Arc::new(Journal::memory().await.unwrap());
-        journal::initialize(&journal).await.unwrap();
+        let journal = Arc::new(Journal::memory());
         let mut recording = recording(&journal, &input("chat", "turn")).await;
         end_writer(&mut recording).await;
         let (publish, feed) = watch::channel(Timeline::default());
@@ -180,8 +179,7 @@ async fn failed_intent_output_or_checkpoint_barrier_never_releases_the_next_step
 
 #[tokio::test]
 async fn failed_approval_commit_never_grants_or_disables_reviews() {
-    let journal = Arc::new(Journal::memory().await.unwrap());
-    journal::initialize(&journal).await.unwrap();
+    let journal = Arc::new(Journal::memory());
     let mut recording = recording(&journal, &input("chat", "turn")).await;
     let (publish, _feed) = watch::channel(Timeline::default());
     let mode = watch::Sender::new(false);
@@ -269,49 +267,26 @@ fn checkpoint() -> String {
 }
 
 async fn recording(journal: &Arc<Journal>, request: &TurnInput) -> Recording {
-    let Begin::New(writer) = journal
-        .begin(
-            STREAM.parse().unwrap(),
-            request.id.clone().try_into().unwrap(),
-            serde_json::to_string(request).unwrap(),
-        )
-        .await
-        .unwrap()
-    else {
-        panic!("new submission")
-    };
-    Recording {
-        writer,
-        journal: Arc::clone(journal),
-    }
+    journal.admit(request).await.unwrap()
 }
 
 async fn disk_journal(root: &std::path::Path, thread: &str) -> Arc<Journal> {
     let directory = root.join(thread);
     std::fs::create_dir_all(&directory).unwrap();
-    let journal = Arc::new(
+    Arc::new(
         Journal::open_or_create(directory.join("journal.sqlite"))
             .await
             .unwrap(),
-    );
-    journal::initialize(&journal).await.unwrap();
-    journal
+    )
 }
 
 async fn completed(journal: &Arc<Journal>, request: &TurnInput, saved: &str) {
     let mut recording = recording(journal, request).await;
+    recording.checkpoint(saved.into()).await.unwrap();
     recording
-        .append(&Record::Input(request.clone()), Some(saved.into()), false)
-        .await
-        .unwrap();
-    recording
-        .append(
-            &Record::Event(TurnEvent::Stopped {
-                id: request.id.clone(),
-            }),
-            None,
-            true,
-        )
+        .event(&TurnEvent::Stopped {
+            id: request.id.clone(),
+        })
         .await
         .unwrap();
 }
@@ -326,10 +301,22 @@ async fn begin_only_recovery_preserves_prior_history_in_process_and_after_restar
         completed(&journal, &input(&thread, "first"), &saved).await;
         drop(journal);
         let mut threads = Threads::open(directory.path()).await.unwrap();
-        let journal = Arc::clone(&threads.entries[&thread].journal);
-        // Admission committed, but the first public record never reached storage.
-        drop(recording(&journal, &input(&thread, "interrupted")).await);
-        drop(journal);
+        // Simulate process loss between Core admission and the first public record.
+        let path = directory.path().join(&thread).join("journal.sqlite");
+        let request = input(&thread, "interrupted");
+        tokio::task::spawn_blocking(move || {
+            let raw = SqliteJournal::open_existing(&path).unwrap();
+            drop(
+                raw.admit(
+                    &"chat".parse().unwrap(),
+                    &request.id.parse().unwrap(),
+                    &serde_json::to_string(&request).unwrap(),
+                )
+                .unwrap(),
+            );
+        })
+        .await
+        .unwrap();
         if restart {
             threads.shutdown().await;
             threads = Threads::open(directory.path()).await.unwrap();
@@ -377,28 +364,27 @@ async fn empty_creation_boundaries_do_not_hide_other_conversations() {
     let empty_journal = uuid::Uuid::new_v4().to_string();
     let path = directory.path().join(&empty_journal);
     std::fs::create_dir(&path).unwrap();
-    drop(
-        Journal::open_or_create(path.join("journal.sqlite"))
-            .await
-            .unwrap(),
-    );
+    tokio::task::spawn_blocking(move || {
+        drop(SqliteJournal::open_or_create(&path.join("journal.sqlite")).unwrap());
+    })
+    .await
+    .unwrap();
     let interrupted_initialization = uuid::Uuid::new_v4().to_string();
     let path = directory.path().join(&interrupted_initialization);
     std::fs::create_dir(&path).unwrap();
-    let journal = Journal::open_or_create(path.join("journal.sqlite"))
-        .await
-        .unwrap();
-    drop(
-        journal
-            .begin(
-                STREAM.parse().unwrap(),
-                journal::INITIALIZATION.parse().unwrap(),
+    tokio::task::spawn_blocking(move || {
+        let raw = SqliteJournal::open_or_create(&path.join("journal.sqlite")).unwrap();
+        drop(
+            raw.admit(
+                &"chat".parse().unwrap(),
+                &"assistant.initialize".parse().unwrap(),
                 "",
             )
-            .await
             .unwrap(),
-    );
-    drop(journal);
+        );
+    })
+    .await
+    .unwrap();
     let existing = uuid::Uuid::new_v4().to_string();
     let journal = disk_journal(directory.path(), &existing).await;
     completed(&journal, &input(&existing, "saved"), &checkpoint()).await;

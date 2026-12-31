@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use crate::inference::Runvil;
+use crate::session::ModelSession;
 use runvil_host::client::{BrokerConfig, BrokerPool, Endpoint, Model};
 use runvil_host::keys::{KeyStore, ModelSourceState};
 use runvil_types::{
@@ -52,7 +52,8 @@ impl Catalog {
     }
 
     /// Replace just this provider's results and return the selectors and
-    /// token limits safe to display in the picker.
+    /// context limits safe to display in the picker (`None` means unknown).
+    /// Previously frozen `ModelSettings` remain unchanged.
     #[must_use]
     pub fn update(&self, loaded: ProviderModels) -> BTreeMap<String, Option<u32>> {
         let windows = loaded
@@ -202,10 +203,18 @@ impl ModelSettings {
             .unwrap_or_default()
     }
 
-    pub(crate) async fn open(self, has_tools: bool) -> Result<Runvil, &'static str> {
+    /// Prepare the frozen model and validate tool compatibility.
+    /// Pass `has_tools = true` when tools may be offered or already occur in
+    /// conversation history during this turn, including its follow-up requests.
+    /// Every request is revalidated by Core; incompatible later offers fail
+    /// rather than changing the frozen options.
+    ///
+    /// # Errors
+    /// Returns safe configuration or capability guidance without provider diagnostics.
+    pub async fn open(self, has_tools: bool) -> Result<ModelSession, &'static str> {
         let model = resolve(self.selector, self.profile, self.pool).await?;
         let options = inference_options(model.model_info(), self.effort, has_tools)?;
-        Ok(Runvil { model, options })
+        Ok(ModelSession { model, options })
     }
 }
 

@@ -1,0 +1,16 @@
+[package]
+name = "assistant-inference"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+runvil-context.workspace = true
+runvil-host.workspace = true
+runvil-types.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true
