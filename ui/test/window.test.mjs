@@ -747,15 +747,17 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   assert.equal(await prompt.inputValue(), "<b>another draft</b>");
   await page.getByRole("button", { name: "Search", exact: true }).click();
   await search.fill("LINE TWO");
-  assert.equal(await page.getByRole("option").count(), 1);
-  await page.getByRole("option", { name: "First draft" }).click();
+  const chatResults = page.getByRole("listbox", { name: "Chats", exact: true });
+  assert.equal(await chatResults.getByRole("option").count(), 1);
+  await chatResults.getByRole("option", { name: "First draft" }).click();
   await page.waitForFunction(() => document.querySelector("#prompt").value === "First draft\nline two");
   assert.equal(await prompt.inputValue(), "First draft\nline two");
   await prompt.press("Control+k");
   await search.fill("draft");
-  assert.equal(await page.getByRole("option").count(), 2);
+  assert.equal(await chatResults.getByRole("option").count(), 2);
   await search.press("ArrowDown");
-  assert.equal(await page.getByRole("option", { selected: true }).textContent(), "First draft");
+  assert.deepEqual(await chatResults.getByRole("option", { selected: true }).evaluate(node =>
+    [node.firstChild.textContent, node.querySelector("small").textContent]), ["First draft", "No project"]);
   await search.press("ArrowUp");
   if (process.env.ASSISTANT_SCREENSHOT) {
     await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../search.png"), scale: "css" });

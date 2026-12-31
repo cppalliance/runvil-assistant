@@ -3,7 +3,13 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 
 // Leave the OS title bar intact until the replacement can control this window.
 // Desktop commands remain independent of the chat socket.
-export async function titlebar(host: HTMLElement): Promise<void> {
+export function initializeTitlebar(host: HTMLElement): void {
+  void titlebar(host).catch(() => {
+    // This host keeps the native title bar if the replacement is unavailable.
+  });
+}
+
+async function titlebar(host: HTMLElement) {
   if (!isTauri()) return;
   const minimize = host.querySelector<HTMLButtonElement>(".minimize");
   const maximize = host.querySelector<HTMLButtonElement>(".maximize");

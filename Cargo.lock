@@ -4154,9 +4154,12 @@ version = "0.1.0"
 dependencies = [
  "assistant-server",
  "rfd",
+ "runvil-host",
+ "serde",
  "tauri",
  "tauri-build",
  "tauri-plugin-opener",
+ "tempfile",
  "tokio",
 ]
 

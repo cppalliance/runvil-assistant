@@ -19,6 +19,14 @@ an excerpt and open the matching turn. Use the arrow keys and Enter to switch,
 or Escape to return to the editor. Restored conversations are searchable too;
 provisional output, tool summaries and attachment bodies are excluded.
 
+After opening a result from Search chats, reopen Search chats and choose
+**Return to <chat title>**, or use **Return to search origin** in the Command
+palette. Consecutive result searches keep the same starting chat. Return
+preserves its unfinished draft, attachments, caret and reading position;
+a pending approval keeps focus. The action is temporary, disappears after
+returning, and is unavailable while the starting chat is archived or removed.
+It never restores an archived chat automatically.
+
 Open **View → Command palette…** or press **Ctrl+Shift+P** to find existing
 actions such as Files, Activity, Settings, model selection and opening a
 project. It also offers window zoom, full screen, sidebar and theme toggles,
@@ -743,6 +751,16 @@ switching. The copy includes sent messages, quoted passages, attachment
 names, public progress, tool commands and final answers. It omits unsent
 drafts, attachment bodies and raw tool results. Review the text before
 sharing it, since commands and answers may include sensitive information.
+
+Choose **Save loaded chat as Markdown…** in that menu, or press **S**, to
+save the same public text through the native Save dialog. It captures the
+currently loaded transcript once; it does not fetch missing history. You
+can save another chat from its menu without switching or changing your draft.
+The dialog chooses the destination and confirms replacing an existing file.
+Closing it without choosing a file writes nothing. If writing fails, choose
+a writable destination and try again. If saving cannot be confirmed, check
+the chosen file before **Save again…**, which opens a new dialog. No retry
+sends a message or runs a tool.
 
 Chats run independently: send in chat A, switch to B, and send another
 request while A continues. Each chat has its own progress, approvals, Stop

@@ -93,6 +93,7 @@ export type ChatActions = {
   toggleUnread: () => void;
   canCopy: () => boolean;
   copyMarkdown: () => void;
+  saveMarkdown: () => void;
   archived: () => boolean;
   archiveReason: () => string | null;
   toggleArchive: () => void;
@@ -121,6 +122,7 @@ export function chatMenu(options: HTMLButtonElement, actions: ChatActions): HTML
     { label: "Rename", shortcut: "R", select: actions.rename },
     { label: () => actions.pinned() ? "Unpin" : "Pin", shortcut: "P", select: actions.togglePin },
     { label: () => actions.canCopy() ? "Copy as Markdown" : null, shortcut: "M", select: actions.copyMarkdown },
+    { label: () => actions.canCopy() ? "Save loaded chat as Markdown…" : null, shortcut: "S", select: actions.saveMarkdown },
     {
       label: () => {
         const unread = actions.unread();

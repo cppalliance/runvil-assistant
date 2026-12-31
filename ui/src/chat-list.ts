@@ -3,7 +3,7 @@ import { chatArchive } from "./chat-archive";
 import { chatSettings } from "./chat-settings";
 import { newChat, type Chat, type Workspace } from "./chat";
 import { chatNumbers } from "./chat-numbers";
-import { conversationMarkdown } from "./conversation-copy";
+import { chatExports, type ChatExportHost } from "./chat-export";
 import { element } from "./element";
 import { projectControls, type ProjectActions, type ProjectEvent } from "./project-controls";
 import type { Appearance, ChatSettings, Draft, Drafts, Project, ServerEvent } from "./protocol";
@@ -23,7 +23,7 @@ export type SidebarShortcuts = {
   archives: ReturnType<typeof chatArchive>;
 };
 
-type Actions = ProjectActions & { copyMarkdown: (text: string) => Promise<void>; storageStatus: () => string };
+type Actions = ProjectActions & Pick<ChatExportHost, "copyMarkdown" | "save"> & { storageStatus: () => string };
 type ListEvent = ProjectEvent | Extract<ServerEvent, { kind: "deletion" }>;
 
 export function chatList(workspace: Workspace, actions: Actions): {
@@ -106,6 +106,7 @@ export function chatList(workspace: Workspace, actions: Actions): {
     rowsChanged: chat => { groups.find(chat.project)?.refresh(); },
   });
   primary.append(archives.trigger);
+  const exports = chatExports(workspace, { ...actions, archived: id => archives.archived(id) });
 
   const visibleChats = () => workspace.chats.filter(chat => !archives.archived(chat.id));
   const position = () => workspace.active ? visibleChats().indexOf(workspace.active) : visibleChats().length;
@@ -172,6 +173,7 @@ export function chatList(workspace: Workspace, actions: Actions): {
       return chat?.hasTurns && !actions.pending(chat.id) ? chat : undefined;
     }
     return {
+      ...exports.actions(get),
       archived: () => { const chat = get(); return !!chat && archives.archived(chat.id); },
       archiveReason: () => { const chat = get(); return chat ? archives.reason(chat.id, archives.archived(chat.id)) : "No chat selected."; },
       toggleArchive() { const chat = get(); if (chat) { if (archives.archived(chat.id)) archives.restoreAndOpen(chat.id); else archives.archive(chat.id); } },
@@ -194,11 +196,6 @@ export function chatList(workspace: Workspace, actions: Actions): {
         if (chat) togglePin(chat);
       },
       unread: () => readable()?.button.classList.contains("unread"),
-      canCopy: () => readable() !== undefined,
-      copyMarkdown() {
-        const chat = readable();
-        if (chat) void actions.copyMarkdown(conversationMarkdown(chat.button.textContent, chat.body));
-      },
       toggleUnread() {
         const button = readable()?.button;
         if (button) markUnread(button, !button.classList.contains("unread"));
@@ -267,6 +264,7 @@ export function chatList(workspace: Workspace, actions: Actions): {
       showSectionActivity(running);
       projects.sync(writable, current.hidden);
       archives.sync();
+      exports.sync();
     },
     appearance: () => appearance.read(groups.pinnedIds()),
     preferences: appearance,

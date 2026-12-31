@@ -22,7 +22,8 @@ import { MAX_RECOVERED_CHATS, type Command, type Event } from "./protocol";
 import { referenceMenu } from "./reference-menu";
 import { desktopShortcuts } from "./shortcuts";
 import { markUnread } from "./sidebar";
-import { titlebar } from "./titlebar";
+import { initializeTitlebar } from "./titlebar";
+import { textSaveNotice } from "./save-text";
 import { windowFullscreen } from "./window-fullscreen";
 import { windowZoom } from "./window-zoom";
 import { turnController } from "./turn-controller";
@@ -37,12 +38,11 @@ const fullscreen = windowFullscreen(element("window-fullscreen-notice", HTMLElem
 const zoom = windowZoom(element("window-zoom-notice", HTMLElement));
 let offlineLabel = "Connecting…";
 
-void titlebar(element("window-controls", HTMLElement)).catch(() => {
-  // This host keeps the native title bar if the replacement is unavailable.
-});
+initializeTitlebar(element("window-controls", HTMLElement));
 
 const transcript = element("transcript", HTMLElement);
 const clipboard = chatClipboard(transcript, element("copy-notice", HTMLElement));
+const saveNotice = textSaveNotice(document.body);
 const dismissWebLinks = webLinks(transcript, clipboard.url);
 const dismissReferenceMenu = referenceMenu(transcript, clipboard.path);
 const messages = messageNavigation(transcript, element("message-nav", HTMLElement));
@@ -61,6 +61,7 @@ const list = chatList(workspace, {
   select, refresh, remember, transmit,
   pending: thread => controller.all.some(turn => turn.chat.id === thread),
   copyMarkdown: clipboard.markdown,
+  save: saveNotice,
   storageStatus: () => drafts.status(),
   dismissReferences() {
     files.dismissMentions();
@@ -156,6 +157,7 @@ function select(chat?: Chat, project = chat?.project ?? null, view: "chat" | "pr
   dismissReferenceMenu();
   dismissWebLinks();
   clipboard.clear();
+  saveNotice.clear();
   if (chat !== active) find.reset();
   if (active) {
     active.button.removeAttribute("aria-current");

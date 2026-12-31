@@ -2,6 +2,8 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod text_export;
+
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::ffi::OsStr;
@@ -20,6 +22,7 @@ const WINDOW_PERMISSIONS: &[&str] = &[
     "core:window:allow-is-fullscreen",
     "core:window:allow-set-fullscreen",
     "core:window:allow-request-user-attention",
+    "allow-save-text-copy",
 ];
 #[cfg(any(windows, test))]
 const TITLEBAR_CAPABILITY: &str = "assistant-titlebar";
@@ -122,6 +125,8 @@ fn draft_directory(
 
 fn launch(hidden_test: bool, data_dir: Option<PathBuf>) -> Result<(), Problem> {
     let app = tauri::Builder::default()
+        .manage(text_export::SaveGate::default())
+        .invoke_handler(tauri::generate_handler![text_export::save_text_copy])
         .plugin(
             tauri_plugin_opener::Builder::new()
                 .open_js_links_on_click(false)
@@ -303,6 +308,9 @@ mod tests {
 
     #[test]
     fn window_and_titlebar_capabilities_split_cross_platform_and_windows_permissions() {
+        use tauri::ipc::RuntimeCapability;
+        use tauri::utils::acl::capability::CapabilityFile;
+
         assert_eq!(WINDOW_CAPABILITY, "assistant-window");
         assert_eq!(TITLEBAR_CAPABILITY, "assistant-titlebar");
         assert_eq!(
@@ -312,6 +320,7 @@ mod tests {
                 "core:window:allow-is-fullscreen",
                 "core:window:allow-set-fullscreen",
                 "core:window:allow-request-user-attention",
+                "allow-save-text-copy",
             ]
         );
         assert_eq!(
@@ -329,7 +338,15 @@ mod tests {
         for permission in WINDOW_PERMISSIONS {
             assert!(!TITLEBAR_PERMISSIONS.contains(permission));
         }
-        let _ = capability(WINDOW_CAPABILITY, "http://127.0.0.1:1/", WINDOW_PERMISSIONS);
+        let origin = "http://127.0.0.1:1/";
+        let CapabilityFile::Capability(allowed) =
+            capability(WINDOW_CAPABILITY, origin, WINDOW_PERMISSIONS).build()
+        else {
+            panic!("expected one window capability");
+        };
+        assert!(!allowed.local);
+        assert_eq!(allowed.remote.unwrap().urls, [origin]);
+        assert_eq!(allowed.windows, [WINDOW_LABEL]);
         let _ = capability(
             TITLEBAR_CAPABILITY,
             "http://127.0.0.1:1/",
