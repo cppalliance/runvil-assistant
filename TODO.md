@@ -1,27 +1,31 @@
 # Working memory
 
-## Active: keep an interrupted answer inspectable
+## Active: send an image without placeholder text
 
-A user whose response stream fails should retain its already-received public text, copy it and reopen it after reconnect, while understanding that this display-only fragment is excluded from later model requests.
+A user attaches a screenshot and sends it with an empty Message field. Preserve the exact image on provider rejection, permit explicit text recovery, and support queued image-only messages without empty recall entries or misleading copy controls.
 
-Acceptance: retain only the bounded latest public preview, include queued final deltas, explain truncation, preserve the original failure diagnosis and restored draft, and never dispatch work on reload. Keep successful Answer, explicit Stop and authoritative incomplete replies distinct.
+Acceptance: validated image blocks preserve order and existing limits, blank text-only input remains rejected, and queue/edit/reload/Stop behavior remains coherent. The configured local deployment rejects both image-only and image-plus-text via public Model.infer while text works; report that limitation honestly rather than claiming live vision success.
 
 ## Parallel assignments
 
-- UI attention, worktree 1: Copy project path delivered; build Activity search/status filters and keyboard navigation in Activity-owned files. Global Mark all chats as read keeps its existing scope. Branch UI stopped on the documented journal gap.
-- UI composer, worktree 2: prompt recall delivered; allow image-only Send using validated image blocks without placeholder text. Own input validation, composer availability, pending-turn/transcript labels, queue labels and image tests. Model image incompatibility remains blocked by the public capability distinction in GAPS.
-- Agent/inference, worktree 3: preserve bounded public text after an interrupted response as display-only output before Failed. Own protocol, timeline/drain, journal/listener tests, dedicated UI renderer and turn-controller/chat-history hooks. Do not modify image-worker pending-turn/transcript files. Forking and plural MCP readiness remain blocked by public API gaps.
-- Coordinator: review, shared tracking, integration, combined verification and delivery. Serialize desktop tests when native focus matters. Keep all workers on the consumed dependency revision; preserve concurrent work.
+- UI attention, worktree 1: Activity search/status filters are integrated and verified, awaiting their separate feature commit. Build Find across collapsed public tool output in Find-owned files and dedicated tests; reveal only the active match and retain manual disclosure choices. Native verification is in progress.
+- UI composer, worktree 2: image-only Send is frozen and under combined verification. Build expanded Message editing using the same textarea, preserving Undo/caret and attachments. Own expansion module/style/tests, narrow composer/markup/style hooks and app navigation hooks that restore the transcript before approval, Find or message navigation.
+- Agent/inference, worktree 3: interrupted failed responses are delivered as bounded saved-reference fragments. Next preserve received public text after explicit Stop without changing terminal Stop, private checkpoints, queue pause or Answer-won races. A dedicated Stop test is prepared; begin core changes only after the current feature sync.
+- Coordinator: review, tracking, integration, combined checks and delivery. Serialize native windows, preserve exclusive ownership and in-flight work. Forking, plural MCP readiness and model image-capability distinctions remain blocked by documented public API gaps.
 
 ## Verified state and next action
 
-All three existing detached worktrees are synced after each delivery while preserving in-flight edits. The 30-minute instruction refresh and feature-parity goal are active. Delivered feature balance this cycle: four UI, one agent-loop. The user explicitly authorized pushing verified feature commits to the existing origin/master throughout this run. The remote accepted earlier deliveries; no Actions runs were visible for their push at the latest check.
+The goal and 30-minute instruction refresh are active. Three existing detached worktrees are synced after deliveries. Delivered feature balance: four UI, two agent-loop. The user authorized pushes of verified commits to existing origin/master for this run. Earlier pushes were accepted; no Actions runs were visible at the latest check.
 
-Integrated recovery passed full Rust checks, five desktop cases and both local Unsloth Allow/Deny turns. Prompt recall and Copy project path pass UI checks/all 126 units, Rust checks and all six combined desktop cases. The combined run caught a Files overlap: moving the recall popover after Files restored the existing adjacent-sibling layout contract. Fixed Files and narrow recall screenshots were visually reviewed. Prior attention coverage is native API acceptance and synthetic return-focus handling, not an OS taskbar click. Restricted execution causes startup/esbuild failures; approved unrestricted execution resolves them with isolated profiles. Preserve external test exit codes through PowerShell finally blocks. No dependency changes introduced.
+Integrated Activity and failure recovery passed full Rust checks, protocol drift, real-listener coverage, dependency boundary inspection, UI checks and eight desktop scenarios. Final lost-terminal-frame correction passed its focused reconnect/reload/restart/copy/retry scenario in the worker; exact code is integrated and all 135 UI units pass. Required local Unsloth Allow/Deny turns passed on the recovery implementation. The only new dependency edge is an existing journal crate used by server tests; no Engine/Harness packages occur.
+
+Image-only Send passed input/listener and four worker desktop cases. Combined full Rust and UI checks pass; next run combined image desktop cases, live image rejection-to-text recovery and local Allow/Deny turns. Keep image code uncommitted until these complete. Activity can ship independently using its completed checks. Keep provider bodies and private reasoning out of public recovery records; saved reference text never replaces authoritative checkpoints.
 
 ## Ranked next opportunities
 
-1. Complete interrupted public-answer recovery, image-only Send and Activity filtering with their focused and integrated checks.
-3. Recheck other substantive Codex workflows against pinned public APIs. Project status/diff and compacted-history resume remain blocked by the documented Runvil gaps; do not duplicate their mechanisms.
+1. Deliver Activity filtering and image-only Send after their required checks.
+2. Finish collapsed-output Find and expanded Message editing with actual window navigation checks.
+3. Preserve public text after explicit Stop; verify completion races and unchanged follow-up context.
+4. Recheck substantive Codex workflows against pinned public APIs. Do not duplicate blocked project status/diff, compacted-history resume or journal fork machinery.
 
-Keep the default profile untouched. Keep approval bypass visible, resolve pending and subsequent requests when enabled, and reset it on restart. Never persist grants. Respect excluded product areas and read-only sibling repositories.
+Keep the default profile untouched and use isolated hidden tests. Preserve external exit codes through PowerShell finally blocks. Prior attention coverage is native API acceptance and synthetic focus, not an OS taskbar click. Never persist grants; approval bypass resets on restart. Respect excluded product areas and read-only sibling repositories.

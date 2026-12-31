@@ -2,6 +2,7 @@
 
 mod images;
 mod independent;
+mod interrupted;
 mod persistence;
 mod plugin_details;
 mod plugins;

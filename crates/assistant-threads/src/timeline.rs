@@ -84,7 +84,10 @@ impl Timeline {
             self.preview = String::new();
             self.approval = None;
             self.steering = None;
-        } else if matches!(event, TurnEvent::Update { .. }) {
+        } else if matches!(
+            event,
+            TurnEvent::Update { .. } | TurnEvent::InterruptedAnswer { .. }
+        ) {
             self.preview.clear();
             self.clipped = false;
         }
@@ -95,6 +98,14 @@ impl Timeline {
 
     pub(super) fn finished(&self) -> bool {
         self.ended || self.failure.is_some()
+    }
+
+    pub(super) fn interrupted_answer(&self, id: &str) -> Option<TurnEvent> {
+        (!self.preview.trim().is_empty()).then(|| TurnEvent::InterruptedAnswer {
+            id: id.to_owned(),
+            text: self.preview.clone(),
+            truncated: self.clipped,
+        })
     }
 
     pub(super) fn explain_failure(&self, event: &mut TurnEvent) {
@@ -308,6 +319,99 @@ mod tests {
             tokens: Some(10_000),
             window: Some(32_000),
         }
+    }
+    #[tokio::test]
+    async fn failure_retains_only_latest_public_preview_for_live_and_cold_replay() {
+        let mut f = Fixture::new().await;
+        let mut live = f.cursor(0).unwrap();
+        f.publish(preview("superseded")).await;
+        f.publish(update("authoritative intermediate")).await;
+        f.publish(preview("Unfinished **answer α")).await;
+        f.publish(TurnEvent::Failed {
+            id: "turn".into(),
+            message: "Provider failed.".into(),
+        })
+        .await;
+        let mut events = Vec::new();
+        while let Some(event) = live.next("turn").await {
+            events.push(event);
+        }
+        assert!(matches!(events.as_slice(), [first, interrupted, last]
+            if matches!(&**first, TurnEvent::Update { .. })
+            && matches!(&**interrupted, TurnEvent::InterruptedAnswer { text, truncated: false, .. } if text == "Unfinished **answer α")
+            && matches!(&**last, TurnEvent::Failed { message, .. } if message == "Provider failed.")));
+        let mut resumed = f.cursor(1).unwrap();
+        assert!(matches!(
+            &*resumed.next("turn").await.unwrap(),
+            TurnEvent::InterruptedAnswer { .. }
+        ));
+        assert!(matches!(
+            &*resumed.next("turn").await.unwrap(),
+            TurnEvent::Failed { .. }
+        ));
+        let saved = f.journal.turns().await.unwrap().remove(0);
+        let cold = f.journal.events(&saved).await.unwrap();
+        assert_eq!(cold.events.len(), 3);
+        assert!(
+            matches!(&cold.events[1], TurnEvent::InterruptedAnswer { text, .. } if text == "Unfinished **answer α")
+        );
+        assert_eq!(f.tx.borrow().preview, "");
+    }
+
+    #[test]
+    fn interrupted_preview_is_bounded_and_whitespace_is_not_an_answer() {
+        let mut timeline = Timeline::default();
+        timeline.push(preview(" \n\t"));
+        assert!(timeline.interrupted_answer("turn").is_none());
+        timeline.push(update("done"));
+        let prefix = "α".repeat(PREVIEW_LIMIT / 2);
+        timeline.push(preview(&prefix));
+        timeline.push(preview("β"));
+        assert!(matches!(timeline.interrupted_answer("turn"),
+            Some(TurnEvent::InterruptedAnswer { id, text, truncated: true }) if id == "turn" && text == prefix));
+        timeline.push(update("done"));
+        assert!(timeline.interrupted_answer("turn").is_none());
+    }
+
+    #[tokio::test]
+    async fn interrupted_display_does_not_replace_an_already_committed_checkpoint() {
+        let mut f = Fixture::new().await;
+        let mut chat = assistant_chat::Conversation::default();
+        chat.restore_checkpoint(
+            &serde_json::json!({
+                "history": [
+                    {"role":"user","blocks":[{"type":"text","text":"Question"}]},
+                    {"role":"assistant","blocks":[{"type":"text","text":"Already committed"}]}
+                ], "replay_model":null
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let saved = chat.checkpoint().unwrap();
+        f.publish(preview("Already committed")).await;
+        // A checkpoint may commit before its acknowledgment is lost. Display
+        // recovery must neither claim absence from context nor replace it.
+        f.recording.checkpoint(saved.clone()).await.unwrap();
+        f.publish(TurnEvent::Failed {
+            id: "turn".into(),
+            message: "Checkpoint acknowledgment lost.".into(),
+        })
+        .await;
+        let next = f
+            .journal
+            .admit(&TurnInput {
+                id: "next".into(),
+                ..TurnInput::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(next.prior_checkpoint(), Some(saved.as_str()));
+        let first = f.journal.turns().await.unwrap().remove(0);
+        assert!(
+            matches!(f.journal.events(&first).await.unwrap().events.as_slice(), [
+            TurnEvent::InterruptedAnswer { text, .. }, TurnEvent::Failed { .. }
+        ] if text == "Already committed")
+        );
     }
     #[tokio::test]
     async fn recovery_guidance_tracks_execution_and_survives_replay() {

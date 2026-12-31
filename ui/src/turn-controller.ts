@@ -1,5 +1,6 @@
 import type { Chat, Workspace } from "./chat";
 import { reportedUsage, type Usage } from "./context";
+import { finishInterruptedAnswer, showInterruptedAnswer } from "./interrupted-answer";
 import { resumeTurn, retryStop } from "./turn-replay";
 import { MAX_RECOVERED_CHATS } from "./protocol";
 import { sendTurn } from "./follow-up-sync";
@@ -8,10 +9,8 @@ import { displayTurn, rebuildTurn, showReply, type Pending } from "./pending-tur
 import type { Command, Draft, Hello, Recovery, ServerEvent, TurnInput, TurnKey, TurnNotification } from "./protocol";
 import { markUnread } from "./sidebar";
 import { forgetTurn, interruptedTurns, rememberStop, rememberTurn } from "./turn-recovery";
-
 type Resumed = Extract<ServerEvent, { kind: "resumed" }>;
 type Incoming = TurnNotification | Extract<ServerEvent, { kind: "steerRejected" }>;
-
 type Host = {
   transmit: (command: Command) => boolean;
   refresh: () => void;
@@ -129,7 +128,7 @@ export function turnController(workspace: Workspace, host: Host): TurnController
     if (chat !== workspace.active) markUnread(chat.button, true);
     chat.queue.pause(pending.stopping !== undefined || label === "Stopped");
     view.activity.end(label);
-    view.finish(label);
+    if (!finishInterruptedAnswer(view, label)) view.finish(label);
     if (restore) host.restorePrompt(pending);
     releaseTurn(pending);
   }
@@ -215,6 +214,7 @@ export function turnController(workspace: Workspace, host: Host): TurnController
       case "preview":
         view.answer.append(event.text);
         break;
+      case "interruptedAnswer": showInterruptedAnswer(view, event); break;
       case "answer": {
         const { chat, stopping } = pending;
         host.usedModel(pending.model, pending.effort);

@@ -14,8 +14,11 @@ pub(super) fn finish(
     elapsed_ms: u32,
 ) -> Vec<Event> {
     let mut events = Vec::new();
+    // On failure these final public deltas still belong to the interrupted
+    // response. Success supersedes them; explicit Stop retains its old meaning.
+    let retain_preview = matches!(result, Some(Err(_)));
     while let Ok(update) = rx.try_recv() {
-        if !matches!(update, Activity::Preview(_))
+        if (retain_preview || !matches!(update, Activity::Preview(_)))
             && let (Some(event), _) = progress(&id, update)
         {
             events.push(event);
@@ -99,6 +102,25 @@ pub(super) fn progress(id: &str, update: Activity) -> (Option<Event>, Option<one
 mod tests {
     use super::*;
     use tokio::sync::oneshot;
+
+    #[test]
+    fn failure_keeps_buffered_public_deltas_in_response_order() {
+        let (tx, rx) = mpsc::channel(3);
+        tx.try_send(Activity::Preview("superseded".into())).unwrap();
+        tx.try_send(Activity::Update {
+            text: "committed intermediate".into(),
+            tokens: None,
+            window: None,
+        })
+        .unwrap();
+        tx.try_send(Activity::Preview("latest unfinished".into()))
+            .unwrap();
+        let events = finish("turn".into(), Some(Err("stream failed")), rx, 10);
+        assert!(matches!(events.as_slice(), [
+            Event::Preview { text: old, .. }, Event::Update { .. },
+            Event::Preview { text: latest, .. }, Event::Failed { .. },
+        ] if old == "superseded" && latest == "latest unfinished"));
+    }
 
     #[test]
     fn consumed_input_precedes_the_terminal_record_even_when_buffered() {

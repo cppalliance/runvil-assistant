@@ -833,7 +833,19 @@ id: string,
 /**
  * Visible text.
  */
-text: string, } | { "kind": "answer" } & Reply | { "kind": "failed",
+text: string, } | { "kind": "interruptedAnswer",
+/**
+ * Originating turn.
+ */
+id: string,
+/**
+ * Public text received before failure, bounded to a 1 MiB UTF-8 prefix.
+ */
+text: string,
+/**
+ * Additional public text was received beyond the retained prefix.
+ */
+truncated: boolean, } | { "kind": "answer" } & Reply | { "kind": "failed",
 /**
  * Identifier of the corresponding request or resource.
  */

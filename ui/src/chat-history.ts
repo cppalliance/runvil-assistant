@@ -4,6 +4,7 @@ import { displayTurn, showReply } from "./pending-turn";
 import type { Draft, HistoricalTurn } from "./protocol";
 import { selectedChat } from "./turn-recovery";
 import { samePlugins } from "./follow-ups";
+import { finishInterruptedAnswer, showInterruptedAnswer } from "./interrupted-answer";
 
 // Cold history is display only. It must never enter the active-turn controller,
 // restore a queue, expose a decision callback, or resubmit an old attachment.
@@ -51,9 +52,13 @@ export function chatHistory(
           case "blocked": view.activity.blocked(event.reason); break;
           case "update": view.answer.replaceChildren(); view.activity.update(event.text); break;
           case "preview": break;
+          case "interruptedAnswer": showInterruptedAnswer(view, event); break;
           case "steered": chat.history.record(event.text); view.steer(event.text); break;
           case "answer": showReply(pending, event, chat); break;
-          case "failed": view.activity.end(event.message); view.finish(event.message); break;
+          case "failed":
+            view.activity.end(event.message);
+            if (!finishInterruptedAnswer(view, event.message)) view.finish(event.message);
+            break;
           case "stopped": view.activity.end("Stopped"); view.finish("Stopped"); break;
         }
       }

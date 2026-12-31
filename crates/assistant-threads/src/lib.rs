@@ -649,6 +649,15 @@ async fn publish_event(
     publish: &watch::Sender<Timeline>,
     mut event: TurnEvent,
 ) -> Result<(), &'static str> {
+    let interrupted = if let TurnEvent::Failed { id, .. } = &event {
+        publish.borrow().interrupted_answer(id)
+    } else {
+        None
+    };
+    if let Some(interrupted) = interrupted {
+        recording.event(&interrupted).await?;
+        publish.send_modify(|state| state.push(interrupted));
+    }
     publish.borrow().explain_failure(&mut event);
     if !event.is_provisional() {
         recording.event(&event).await?;

@@ -847,6 +847,16 @@ pub enum TurnEvent {
         /// Visible text.
         text: String,
     },
+    /// Preserve the latest public preview when a turn fails. This is display
+    /// history only, never an authoritative response or model continuation.
+    InterruptedAnswer {
+        /// Originating turn.
+        id: String,
+        /// Public text received before failure, bounded to a 1 MiB UTF-8 prefix.
+        text: String,
+        /// Additional public text was received beyond the retained prefix.
+        truncated: bool,
+    },
     /// Commit the final answer.
     Answer(Reply),
     /// The operation ended with an error.
@@ -892,6 +902,7 @@ impl TurnEvent {
             | Self::Output { .. }
             | Self::Steered { .. }
             | Self::Update { .. }
+            | Self::InterruptedAnswer { .. }
             | Self::Preview { .. } => false,
         }
     }
@@ -909,6 +920,7 @@ impl TurnEvent {
             | Self::Output { .. }
             | Self::Steered { .. }
             | Self::Update { .. }
+            | Self::InterruptedAnswer { .. }
             | Self::Answer(_)
             | Self::Failed { .. }
             | Self::Stopped { .. } => false,
@@ -998,9 +1010,14 @@ mod tests {
         assert_eq!(event.is_provisional(), provisional);
     }
 
-    fn non_terminal_committed_events() -> [TurnEvent; 8] {
+    fn non_terminal_committed_events() -> [TurnEvent; 9] {
         let s = String::new;
         [
+            TurnEvent::InterruptedAnswer {
+                id: s(),
+                text: s(),
+                truncated: false,
+            },
             TurnEvent::ToolStarted {
                 id: s(),
                 step: 1,

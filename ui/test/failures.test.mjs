@@ -3,6 +3,95 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { chooseModel, session } from "./desktop.mjs";
 
+test("interrupted public answer can be copied after reload and restart without entering retry context", {
+  skip: process.platform !== "win32", timeout: 65000,
+}, async t => {
+  const { fixture, launch } = await session(t);
+  let desktop = await launch(), page = desktop.page;
+  let droppedFailure = false;
+  const recoveries = [];
+  await page.routeWebSocket("**/socket", client => {
+    const server = client.connectToServer();
+    client.onMessage(frame => {
+      const command = JSON.parse(frame);
+      if (command.recover?.length) recoveries.push(...command.recover);
+      server.send(frame);
+    });
+    server.onMessage(async frame => {
+      const wire = JSON.parse(frame);
+      if (wire.kind === "turn" && wire.event.kind === "failed" && !droppedFailure) {
+        // Ensure InterruptedAnswer was applied before losing only its terminal
+        // frame, so reconnect must resume after the durable fragment's cursor.
+        await page.locator("article").last().getByRole("note").waitFor();
+        droppedFailure = true;
+        await Promise.all([client.close(), server.close()]);
+      } else client.send(frame);
+    });
+  });
+  await page.reload();
+  await chooseModel(page);
+  await page.locator("#prompt").fill("Keep the completed exchange");
+  await page.locator("#send").click();
+  await page.locator("article .answer").last().getByText("Hello", { exact: true }).waitFor();
+  fixture.finish(" baseline");
+  await page.locator("article .answer").last().getByText("Hello baseline", { exact: true }).waitFor();
+  await page.locator("#prompt").fill("Interrupted request");
+  await page.locator("#send").click();
+  await page.locator("article .answer").last().getByText("Hello", { exact: true }).waitFor();
+  fixture.preview(" **unfinished α");
+  await page.locator("article .answer").last().getByText("Hello **unfinished α", { exact: true }).waitFor();
+  // Neither reasoning nor incomplete tool arguments are public answer text.
+  fixture.exchanges.at(-1).res.write("data: " + JSON.stringify({ choices: [{ index: 0, delta: {
+    reasoning_content: "PRIVATE-REASONING-MARKER",
+    tool_calls: [{ index: 0, id: "never-dispatched", type: "function",
+      function: { name: "Read", arguments: '{"path":"PRIVATE-ARGUMENT-MARKER' } }],
+  }, finish_reason: null }] }) + "\n\n");
+  fixture.preview(" retained");
+  const text = "Hello **unfinished α retained";
+  await page.locator("article .answer").last().getByText(text, { exact: true }).waitFor();
+  fixture.exchanges.at(-1).res.destroy();
+
+  async function inspect() {
+    const article = page.locator("article").last();
+    await article.getByRole("note").getByText(/Incomplete response.*Saved for reference/).waitFor();
+    const copy = article.getByRole("button", { name: "Copy", exact: true });
+    await copy.waitFor();
+    assert.equal(await article.locator(".answer").textContent(), text);
+    await page.evaluate(() => Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async value => { window.copiedInterrupted = value; } }, configurable: true,
+    }));
+    await copy.click();
+    assert.equal(await page.evaluate(() => window.copiedInterrupted), text);
+    await article.getByRole("button", { name: "Copy turn as Markdown", exact: true }).click();
+    const markdown = await page.evaluate(() => window.copiedInterrupted);
+    assert.match(markdown, /Hello \*\*unfinished α/);
+    assert.match(markdown, /Saved for reference/);
+    assert.doesNotMatch(await page.locator("body").textContent(), /PRIVATE-REASONING|PRIVATE-ARGUMENT/);
+    assert.equal(fixture.exchanges.length, 2);
+  }
+  await inspect();
+  assert.equal(droppedFailure, true);
+  assert.ok(recoveries.some(recovery => recovery.seen === 1 && recovery.restore === false));
+  await page.reload();
+  await inspect();
+  await desktop.close(true);
+  desktop = await launch(); page = desktop.page;
+  await page.locator("nav .chat").first().click();
+  await inspect();
+  await page.locator("#prompt").fill("Retry explicitly");
+  await page.locator("#send").click();
+  await page.locator("article .answer").last().getByText("Hello", { exact: true }).waitFor();
+  assert.equal(fixture.exchanges.length, 3);
+  const messages = fixture.exchanges.at(-1).messages;
+  assert.deepEqual(messages.map(message => message.role), ["user", "assistant", "user"]);
+  assert.match(JSON.stringify(messages), /Hello baseline/);
+  assert.match(JSON.stringify(messages), /Retry explicitly/);
+  assert.doesNotMatch(JSON.stringify(messages), /unfinished|Interrupted request|PRIVATE-REASONING|PRIVATE-ARGUMENT/);
+  fixture.finish(" recovered");
+  await page.locator("article .answer").last().getByText("Hello recovered", { exact: true }).waitFor();
+  await desktop.close(true);
+});
+
 test("recover from provider failures with the same attachment and earlier history", {
   skip: process.platform !== "win32", timeout: 90000,
 }, async t => {

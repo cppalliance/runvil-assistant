@@ -31,6 +31,7 @@ const turn = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("steered"), id: z.string(), request: z.string(), text: z.string() }),
   update.extend({ kind: z.literal("update") }),
   z.object({ kind: z.literal("preview"), id: z.string(), text: z.string() }),
+  z.object({ kind: z.literal("interruptedAnswer"), id: z.string(), text: z.string(), truncated: z.boolean() }),
   reply.extend({ kind: z.literal("answer") }),
   z.object({ kind: z.literal("failed"), id: z.string(), message: z.string() }),
   z.object({ kind: z.literal("stopped"), id: z.string() }),

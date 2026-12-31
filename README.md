@@ -434,13 +434,21 @@ While a tool is waiting for approval, use **Stop** to cancel the turn.
 
 If you see **Incomplete**, the model stopped
 early. The next message still includes the visible reply. You can ask
-the model to continue. A failed or canceled turn stays out of follow-ups.
+the model to continue. Follow-ups use the saved conversation history;
+an uncommitted response from a failed or canceled turn is not added.
 If the chat reaches the model’s context limit, shorten the request,
 remove attachments or select a model with a larger context window.
 You can also start a new chat. Assistant keeps the current chat intact.
 A rejected credential, a temporary rate limit and an exhausted quota
 each show different guidance. The app keeps provider error bodies out
 of the chat.
+
+If a response fails after public text arrives, the received fragment remains
+available to copy and reopen after reconnect or restart. It is labeled
+**Incomplete response. Saved for reference.** The app keeps up to the first
+1 MiB of its received preview and labels fragments truncated by this limit.
+This display record does not replace the saved history used for later model
+requests.
 
 Retrying starts a new turn with fresh approvals and may use the provider
 again. Stopping cannot undo provider usage. On a failure or cancellation
