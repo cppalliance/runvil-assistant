@@ -15,6 +15,26 @@ function startWith(transmit) {
   };
 }
 
+test("manual pause holds waiting messages through completion and failed Resume without changing their contents", () => {
+  const queue = new FollowUps();
+  queue.add(message("Wait until I am ready"));
+  queue.add(message("Then continue"));
+  const before = queue.snapshot("Newer draft");
+  queue.pause(false);
+  queue.endTurn();
+  queue.advance("Newer draft", false, () => assert.fail("completion must not dispatch a paused row"));
+  assert.deepEqual(queue.snapshot("Newer draft"), before);
+  queue.advance("Newer draft", true, () => "unavailable");
+  assert.deepEqual(queue.snapshot("Newer draft"), before);
+  assert.ok(queue.paused);
+  const sent = [];
+  queue.advance("Newer draft", true, submission => { sent.push(submission); return "sent"; });
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].message.prompt, "Wait until I am ready");
+  assert.deepEqual(sent[0].remaining, { text: "Newer draft", queue: before.queue.slice(1) });
+  assert.equal(queue.paused, "");
+});
+
 test("a paused manual send preserves every row and Resume removes only the selected copy", () => {
   const queue = new FollowUps();
   const sent = [];

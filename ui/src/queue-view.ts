@@ -102,15 +102,29 @@ export function queueView(
   const status = host.querySelector("p");
   const button = host.querySelector("button");
   if (!list || !status || !button) throw new Error("Missing queue controls");
+  const pause = document.createElement("button");
+  pause.type = "button";
+  pause.textContent = "Pause queue";
+  pause.title = "Let the current response finish and keep waiting messages paused";
+  button.before(pause);
+  let currentQueue: FollowUps | undefined;
+  pause.onclick = () => {
+    if (!currentQueue || pause.hidden || pause.disabled || !pause.isConnected || host.hidden || !writable()) return;
+    currentQueue.pause(false);
+    refresh();
+  };
   button.onclick = () => { if (writable()) resume(); };
   let displayed: readonly QueuedMessage[] | undefined;
   let controls: ((canSteer: boolean, locked: boolean) => void)[] = [];
   let stopReordering: (() => void) | undefined;
   return (queue, idle, canSteer) => {
+    currentQueue = queue;
     host.hidden = !queue?.messages.length;
     status.hidden = !queue?.paused;
     button.hidden = status.hidden;
     const locked = !writable();
+    pause.hidden = !queue?.messages.length || !!queue.paused;
+    pause.disabled = locked || !!queue?.editing || !!queue?.steering;
     button.disabled = locked || !idle || !!queue?.steering;
     const label = queue?.paused ?? "";
     if (status.textContent !== label) status.textContent = label;
