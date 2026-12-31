@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { loadSource } from "../load-source.mjs";
 
 const { chatInstructions, capturedChatInstructions } = await loadSource("composer/chat-instructions.ts");
-const { chatSettings } = await loadSource("chats/chat-settings.ts");
+const { chatSettings } = await loadSource("chats/chat-list.ts");
 const { draftSnapshot, draftStorage } = await loadSource("chats/draft-storage.ts", { "./element": "./plain-composer.mjs" });
 const { buildTurnInput } = await loadSource("composer/follow-up-sync.ts");
 const { restoredTurn } = await loadSource("turns/turn-recovery.ts");

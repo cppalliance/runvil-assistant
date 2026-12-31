@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadSource } from "../load-source.mjs";
-const { imageOrder } = await loadSource("composer/image-order.ts");
+const { imageOrder } = await loadSource("composer/image-copy.ts");
 const image = data => ({ name: "same.png", payload: { kind: "image", data }, size: 8 });
 const text = kind => ({ name: kind + ".txt", payload: { kind, name: kind + ".txt", text: "Exact contents" }, size: 14 });
 function fixture(files) {

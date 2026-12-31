@@ -1445,7 +1445,7 @@ you cannot remove it or move pasted text into the locked draft.
 `turns/turn-controller.ts` submits and reconnects a turn. `turns/pending-turn.ts`
 renders it, and `chats/chat-history.ts` renders journal history without creating
 active work or approval callbacks. `chats/draft-storage.ts` projects unsent chats,
-recoverable text and cosmetic chat settings into the existing workspace snapshot. `chats/chat-settings.ts`
+recoverable text and cosmetic chat settings into the existing workspace snapshot. `chats/chat-list.ts`
 retains unseen names and pins while history loads. `composer/idle-drafts.ts` reconciles
 saved follow-up text with submission receipts and exact public input, keeping
 uncertain references separate from the composer. `composer/queued-drafts.ts` retains

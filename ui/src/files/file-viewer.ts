@@ -1,6 +1,6 @@
 // Scope: #file-viewer split/overlay/full-view coordinator, closed-tab reopen history, focus routing, and .open-file / .file-reference click handling.
 // Excludes: Tab strip DOM (file-tabs.ts), project preview loading (project-browser.ts), viewer options menu (file-options.ts), go-to-line bar (go-to-line.ts), and pane resize handles (file-pane-resize.ts).
-import { fileOptions, type FileSharing } from "./file-options";
+import { fileOptions, fileOrigin, type FileSharing } from "./file-options";
 import { lookupSnapshot, type Snapshot } from "./file-snapshot";
 import { draftMentions } from "../composer/draft-mentions";
 import type { findInView } from "../transcript/find";
@@ -9,7 +9,6 @@ import { projectBrowser, type ProjectWorkspace } from "./project-browser";
 import { referencePath } from "./project-reference";
 import { fileTabs } from "./file-tabs";
 import { filePaneResize } from "./file-pane-resize";
-import { fileOrigin } from "./file-origin";
 
 // A text attachment always opens the exact snapshot shown on its chip.
 // Never resolve the provider-facing path against the local machine.

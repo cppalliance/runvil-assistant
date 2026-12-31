@@ -1,5 +1,5 @@
 // Scope: Coordinator for the prompt textarea, Send/Queue/Stop controls, follow-up queue actions, prompt recall, and draft restoration.
-// Excludes: Attachment/file/plugin wiring (composer-files.ts), capability policy computation (composer-actions.ts), and FollowUps state (follow-ups.ts).
+// Excludes: Attachment/file wiring (composer-files.ts), model/plugin controls (models/model-controls.ts), capability policy (composer-actions.ts), and FollowUps state (follow-ups.ts).
 import { element } from "../shell/element";
 import { hasMessage, labelDraft, type Chat, type Workspace } from "../chats/chat";
 import { composerContents, fitsPrompt, samePlugins, type Outgoing, type QueuedMessage } from "./follow-ups";

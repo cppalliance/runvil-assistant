@@ -1,3 +1,3 @@
 # composer
 
-Verify composer actions, expanded editing, Find in draft, attachments, bulk removal undo, quotes, inline **@** mention highlights, prompt recall, per-chat instructions, queued follow-ups and in-turn steering in WebView2. Leave pure state logic to `ui/unit/composer/`, **@** filename lookup and project `AGENTS.md` sharing to `ui/test/files/`, and draft duplication to `ui/test/chats/`. Supply attachments and clipboard payloads synthetically, preserving native text Undo.
+Verifies composer actions, expanded editing, draft search, attachments, bulk removal undo, quotes, inline mention highlights, prompt recall, per-chat instructions, queued follow-ups, and in-turn steering in a real webview. It refuses to duplicate pure state unit tests, project filename lookup suites, or chat-duplication suites. Synthetic attachment and clipboard payloads exercise uploads while preserving native text undo.

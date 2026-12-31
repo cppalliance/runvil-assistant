@@ -1,3 +1,3 @@
 # assistant-inference
 
-Discover models and freeze validated settings for a turn. Leave history and tool loops to the caller and provider protocols to Runvil. Derive choices from actual capabilities; a refresh cannot change an active turn or silently replace an unavailable selection. Stream only visible text and map provider failures to safe messages.
+Discovers available models and freezes validated inference settings for a single turn. It refuses to own conversation history, tool loops, or wire provider protocols. Selectable options come strictly from live provider capabilities, so catalog refreshes leave active turns unchanged and unavailable selections require explicit user choice. Streaming emits only visible answer text and safe error messages.

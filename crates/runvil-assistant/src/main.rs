@@ -1,4 +1,20 @@
 //! Open the local chat window and stop the embedded server on exit.
+//!
+//! ## Invariants
+//!
+//! - **Role:** Desktop Shell - local Tauri window launcher, origin capability
+//!   scoping, startup and shutdown error alerts, and client-side
+//!   `save_text_copy` export IPC.
+//! - **Allowed workspace dependencies:** `assistant-server` exclusively among
+//!   workspace crates; sole workspace owner of `tauri`,
+//!   `tauri-plugin-opener`, `tauri-build`, and `rfd`.
+//! - **Core guarantees:** Starts `assistant-server` first, opens the webview
+//!   only after the loopback listener is ready, and restricts navigation and
+//!   capabilities (`WINDOW_CAPABILITY`, `TITLEBAR_CAPABILITY`) to that exact
+//!   origin. Keeps native dialogs strictly on client-device actions
+//!   (`text_export` and startup/shutdown alerts) so host services stay
+//!   headless, rejects invalid profile overrides, and isolates
+//!   `ASSISTANT_TEST_HIDDEN` sessions.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 

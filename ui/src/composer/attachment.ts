@@ -1,5 +1,5 @@
 // Scope: Composer attachment reading, batch size/type validation, drag-drop/paste capture, and file/paste chip rendering.
-// Excludes: Removal Undo banner (attachment-undo.ts), image slot reordering (image-order.ts), and lightbox preview (image-preview.ts).
+// Excludes: Removal Undo banner (attachment-undo.ts), image slot reordering (image-copy.ts), and lightbox preview (image-preview.ts).
 import type { Attachment } from "../protocol";
 import { openFileButton } from "../files/file-snapshot";
 

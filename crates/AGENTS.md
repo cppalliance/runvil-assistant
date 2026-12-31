@@ -1,16 +1,11 @@
-# Assistant crates
+# Assistant Crates
 
-Keep application code in focused, acyclic components. Test conversation work without a server and the server without a window. Add a shared abstraction only when real callers need it.
+Workspace crates implement host capabilities, wire contracts, repo verification, and the desktop shell as flat, acyclic packages. Each domain role or binary lives in its own crate subdirectory. Only this guide stays at the directory root; workspace configuration lives at the repository root. Shared Rust helpers go in the lowest owning crate rather than utility crates to keep tiers decoupled.
 
-- Rust owns work, authorization and outcomes. Clients submit intent and render confirmed events. A disconnect detaches a subscriber. Only an explicit Stop requests cancellation from the client. Treat the host service as headless: never add new host GUI dialogs (`with_project_picker` in `assistant-server` is legacy local-only scaffolding) or assume client and host share a filesystem, clipboard or display.
-- Separate durable public facts, private model history and temporary resources. Recovery must never recreate grants, repeat effects or infer success from a closed connection.
-- Bound queues and waits. Keep blocking work off async executors and release synchronous locks before awaiting. Cancel owned work and await cleanup. Retry only safe operations with bounded backoff.
-- Keep credentials and private data out of public events, errors and logs. Validate untrusted inputs at each boundary. Replace saved files atomically using synced private same-directory temporary files.
-
-## Where code belongs in `crates/`
-
-Keep the crate dependency graph strictly acyclic across three roles:
-- **Foundations (`assistant-protocol`, `assistant-project`, `assistant-input`):** Wire types (`assistant-protocol`), bounded read-only `/project` access (`assistant-project`), and prompt, attachment and chat-instruction validation (`assistant-input`).
-- **Execution and storage (`assistant-inference`, `assistant-mcp`, `assistant-plugins`, `assistant-journal`, `assistant-chat`):** Model discovery and sessions (`assistant-inference`), MCP configuration adaptation (`assistant-mcp`), generic pack/tool dispatch and **@** mention search (`assistant-plugins`), durable Runvil journal encoding (`assistant-journal`, built on `assistant-protocol`), and single-turn model/tool loops (`assistant-chat`).
-- **Coordination and shell (`assistant-threads`, `assistant-server`, `runvil-assistant`):** Multi-chat task lifetimes, journal reconciliation, archive/follow-up state and terminal heads (`assistant-threads`); loopback HTTP/WebSocket serving, embedded `ui/` builds and profile draft/read-state writers (`assistant-server`); and the client-side Tauri window and export shell (`runvil-assistant`).
-- **When NOT to create or place code in a domain crate:** Keep Tauri windowing strictly in `crates/runvil-assistant`, keep adapter test binaries (such as `crates/assistant-mcp/examples/mcp-fixture.rs`) inside their owning crate's `examples/`, and place shared domain logic in the lowest owning crate rather than creating utility crates.
+- Keep dependency flow strictly downward across tiers: pure wire and project foundations at the bottom, storage and external adapters above them, conversation orchestration next, HTTP and socket serving above orchestration, and the native desktop window shell at the top.
+- Keep verification automation isolated in its own standalone crate free of product dependencies, and document each crate's tier, allowed workspace dependencies, and guarantees in its crate root.
+- Rust owns work, authorization, and durable outcomes while clients submit intent and render confirmed events; a closed socket only detaches that subscriber, and only an explicit stop command requests cancellation.
+- Keep the host service headless so every server operation succeeds without a display, native modal dialog, shared filesystem, or shared clipboard.
+- Separate durable public transcript events, private model context, and temporary turn resources; recovery reports interrupted work as uncertain without recreating grants or repeating external effects.
+- Bound queues and waits, run blocking work off async executors, release synchronous locks before awaiting, and replace saved files atomically through synced same-directory temporary files.
+- Validate untrusted input at every boundary and keep credentials and private host paths out of public events, errors, and logs.

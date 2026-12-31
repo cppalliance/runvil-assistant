@@ -1,5 +1,21 @@
 //! Session-owned conversations. A socket owns a subscription, never the
 //! task that runs inference or the authority to answer a later turn's review.
+//!
+//! ## Invariants
+//!
+//! - **Role:** Tier 2: Conversation & Runtime - host-owned multi-chat task
+//!   lifetimes (`Threads`), journal reconciliation, turn admission, archive and
+//!   follow-up queues (`FollowUpWriter`), and `TerminalHeads`.
+//! - **Allowed workspace dependencies:** `assistant-chat`,
+//!   `assistant-inference`, `assistant-input`, `assistant-journal`, and
+//!   `assistant-protocol`; HTTP/WebSocket serving and profile writers live in
+//!   `assistant-server`.
+//! - **Core guarantees:** Owns running turn tasks on the host so client
+//!   disconnects only drop subscriptions. Admits at most one active turn per
+//!   chat while sibling conversations progress concurrently, commits project
+//!   updates atomically with admission, restricts follow-up edits to the latest
+//!   `FollowUpWriter` lease, and accepts each `ApprovalKey` decision at most
+//!   once from a caught-up subscriber.
 
 mod approvals;
 mod archive;

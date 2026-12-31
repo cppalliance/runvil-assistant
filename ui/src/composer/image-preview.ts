@@ -1,7 +1,6 @@
 // Scope: Modal #image-preview lightbox dialog, sibling attachment navigation, and image pan/zoom controls.
 // Excludes: Image context-menu copy/reorder menu (image-copy.ts) and thumbnail chip rendering (attachment.ts).
-import { imageCopy } from "./image-copy";
-import type { ImageOrder } from "./image-order";
+import { imageCopy, type ImageOrder } from "./image-copy";
 
 const steps = [25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500];
 

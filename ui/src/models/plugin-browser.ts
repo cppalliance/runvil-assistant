@@ -1,5 +1,5 @@
 // Scope: #plugin-browser modal dialog for inspecting installed plugin catalogs and toggling composer plugin selection.
-// Excludes: Compact #plugin-menu popover (plugin-picker.ts) and per-chat plugin draft state (composer/composer-files.ts, chats/chat.ts).
+// Excludes: Compact #plugin-menu popover (plugin-picker.ts) and per-chat plugin draft state (model-controls.ts, chats/chat.ts).
 import { element } from "../shell/element";
 import type { Command, Event, InstalledPlugin, PluginDetails } from "../protocol";
 

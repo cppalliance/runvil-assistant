@@ -20,7 +20,7 @@ import { conversationRecovery } from "./composer/conversation-recovery";
 import { latestMessage } from "./transcript/latest-message";
 import { webLinks } from "./shell/web-links";
 import { messageNavigation } from "./transcript/message-navigation";
-import { draftActions } from "./chats/draft-actions";
+import { draftActions } from "./chats/duplicate-draft";
 import { modelControls } from "./models/model-controls";
 import { MAX_RECOVERED_CHATS, type Command, type Event } from "./protocol";
 import { referenceMenu } from "./files/reference-menu";
@@ -131,18 +131,17 @@ const history = chatHistory(
   recovery.queued.observedSteered,
 );
 const models = modelControls(workspace, prompt, {
+  actions,
   ensureChat,
   transmit,
   refresh,
   remember,
-  available: () => actions().canChoose,
 });
 const files = composerFiles(workspace, prompt, transcript, find, {
   actions,
   ensureChat,
   transmit,
   refresh,
-  remember,
   visibilityChanged: readStates.sync,
 });
 const controller = turnController(workspace, {
@@ -273,6 +272,7 @@ function renderSelection(chat?: Chat, project = chat?.project ?? null, view: "ch
   if (chat && !workspace.chats.includes(chat)) return;
   editor.collapseEditor();
   const { active } = workspace;
+  models.leave();
   files.leave(chat !== active || workspace.project !== project);
   dismissReferenceMenu();
   dismissWebLinks();
@@ -321,7 +321,6 @@ function receive(event: Event) {
     list.reconcile(event.projects);
     list.archives.ready(event.archivedThreads, event.active);
     list.reconnect();
-    files.configure(event.plugins);
     recovery.ready(event);
     if (workspace.online) list.archives.caughtUp();
     refresh();
@@ -371,16 +370,19 @@ function receive(event: Event) {
     return;
   }
   if (
-    event.kind === "mcpServers"
-    || event.kind === "folder"
+    event.kind === "folder"
     || event.kind === "filePreview"
     || event.kind === "fileMatches"
-    || event.kind === "pluginDetails"
   ) {
     files.receive(event);
     return;
   }
-  if (event.kind === "levels" || event.kind === "catalog") {
+  if (
+    event.kind === "levels"
+    || event.kind === "catalog"
+    || event.kind === "mcpServers"
+    || event.kind === "pluginDetails"
+  ) {
     models.receive(event);
     return;
   }

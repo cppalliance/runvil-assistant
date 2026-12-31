@@ -1,3 +1,3 @@
 # assistant-protocol
 
-Define one shared wire contract independent of runtime services, storage and transport. Regenerate `ui/src/protocol.ts` via `cargo test --locked -p assistant-protocol` with `UPDATE_ASSISTANT_TYPES` set to 1, and update the UI wire decoder in lockstep. Identify work by conversation and turn, with stable item and decision identities; previews and progress never advance replay cursors. Pass file snapshots or virtual paths, never host paths, and keep new client-device preferences out of host state.
+Defines the shared wire contract between the host server and connected clients. It refuses to own runtime execution, storage, or network transport. Work and approvals bind to exact conversation and turn identities, while transient previews and progress stay out of durable replay cursors. Wire payloads carry explicit snapshots or virtual project paths rather than host filesystem paths.

@@ -1,3 +1,3 @@
 # shell
 
-Verify menu bar, command palette, Keyboard Shortcuts help, cross-focus Escape and Edit routing, window and image zoom, fullscreen, taskbar attention, answer and chat copy or export, external links, settings and startup profile rules in WebView2. Leave pure state logic to `ui/unit/shell/` and real GTK Save dialogs to `ui/test/container/`. Intercept `save_text_copy` IPC after proving interception so hidden runs avoid OS modals.
+Verifies menu bar navigation, command palette, shortcut help, Escape and Edit focus routing, window and image zoom, fullscreen, attention cues, copy and export actions, external links, settings, and profile startup rules in a real webview. It refuses to duplicate pure state unit tests or containerized Linux dialog runs. Export bridge calls use deterministic intercepts during hidden runs so automated suites avoid blocking OS modals.

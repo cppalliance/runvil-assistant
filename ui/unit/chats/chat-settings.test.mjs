@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadSource } from "../load-source.mjs";
 
-const { chatSettings } = await loadSource("chats/chat-settings.ts");
+const { chatSettings } = await loadSource("chats/chat-list.ts");
 const { draftStorage, draftSnapshot } = await loadSource("chats/draft-storage.ts", { "./element": "./plain-composer.mjs" });
 const appearance = { theme: "dark", sendKey: "enter", hidePinned: false, hideProjects: false, pinnedProjects: [] };
 const draft = (id, text = "Original first prompt") => ({ id, text, title: null, pinned: false, chatInstructions: null, project: null, model: "model", effort: null, plugins: null });

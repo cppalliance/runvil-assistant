@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 // Both exports must use the real shared snapshot registry.
 const { outputFiles } = await build({
-  stdin: { contents: 'export { fileOrigin } from "./files/file-origin"; export { openFileButton } from "./files/file-snapshot";',
+  stdin: { contents: 'export { fileOrigin } from "./files/file-options"; export { openFileButton } from "./files/file-snapshot";',
     resolveDir: fileURLToPath(new URL("../../src/", import.meta.url)) },
   bundle: true, platform: "node", format: "esm", write: false,
 });

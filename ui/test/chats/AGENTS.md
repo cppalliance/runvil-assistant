@@ -1,3 +1,3 @@
 # chats
 
-Verify sidebar sections, Alt numbering, conversation history loading, chat search and previews, Return to origin, pinning, renaming, archive and restore, delete acknowledgments, draft duplication, Activity and durable read or unread marks. Leave pure state logic to `ui/unit/chats/`, sidebar project folders, pins and renames to `ui/test/files/`, and chat export saving to `ui/test/shell/`. Confirm unacknowledged deletions stay read-only and stale revisions skip cleanly.
+Verifies sidebar sections, shortcut numbering, history loading, chat search and previews, return-origin jumps, pinning, renaming, archiving, delete acknowledgments, draft duplication, activity overview, and durable read marks in a real webview. It refuses to duplicate pure state unit tests, project folder suites, or shell export suites. Unacknowledged deletions remain read-only until confirmed and stale read revisions skip cleanly.

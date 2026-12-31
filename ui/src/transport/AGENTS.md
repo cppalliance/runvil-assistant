@@ -1,3 +1,3 @@
 # transport
 
-Own authenticated WebSocket framing, exhaustive Zod wire decoding, handshake catch-up, bounded reconnect backoff and connection status indicators for one selected host. Leave turn lifecycles, drafts and feature views to callers. Validate every incoming frame before dispatch, reject outgoing commands immediately while offline so callers control retry, and keep connections retargetable across hosts.
+Owns authenticated socket framing, exhaustive wire decoding, handshake catch-up, bounded reconnect backoff, and connection status indicators for the selected host. It refuses to own turn lifecycles, workspace drafts, or feature views. Every incoming frame validates before dispatch, offline sends fail immediately so callers control retry, and connections stay retargetable across hosts.

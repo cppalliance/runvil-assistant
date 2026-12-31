@@ -1,6 +1,7 @@
-// Scope: Coordinator wiring the #picker model dialog, saved/recent choices, effort selector, context meter, and generation/tool limits.
-// Excludes: Leaf implementations for catalog browsing (model-catalog.ts), effort state (effort.ts), quick menu (recent-models.ts), context gauge (context.ts), and limit modals (numeric-limit.ts).
+// Scope: Coordinator wiring the #picker model dialog, saved/recent choices, effort selector, context meter, generation/tool limits, and MCP/plugin controls.
+// Excludes: Leaf catalog, effort, quick-menu, context-gauge, numeric-limit, MCP, and plugin picker/browser implementations.
 import type { Workspace, Chat } from "../chats/chat";
+import type { ComposerActions } from "../composer/composer-actions";
 import type { Command, Event } from "../protocol";
 import { element } from "../shell/element";
 import { modelCatalog } from "./model-catalog";
@@ -8,22 +9,27 @@ import { effortPicker } from "./effort";
 import { recentModels } from "./recent-models";
 import { contextMeter, type Usage } from "./context";
 import { generationLimit, toolLimit } from "./numeric-limit";
+import { mcpPicker } from "./mcp";
+import { pluginPicker } from "./plugin-picker";
+import { pluginBrowser } from "./plugin-browser";
+
+type ModelEvent = Extract<Event, { kind: "levels" | "catalog" | "mcpServers" | "pluginDetails" }>;
 
 export function modelControls(
   state: Workspace,
   prompt: HTMLTextAreaElement,
   {
+    actions,
     ensureChat,
     transmit,
     refresh,
     remember,
-    available,
   }: {
+    actions: () => ComposerActions;
     ensureChat: () => Chat;
     transmit: (command: Command) => boolean;
     refresh: () => void;
     remember: () => void;
-    available: () => boolean;
   },
 ): {
   readonly defaultModel: string;
@@ -32,8 +38,9 @@ export function modelControls(
   openRecent: () => void;
   used: ReturnType<typeof recentModels>["used"];
   configure: (settings: Extract<Event, { kind: "ready" }>) => void;
+  leave: () => void;
   disconnect: () => void;
-  receive: (event: Extract<Event, { kind: "levels" | "catalog" }>) => void;
+  receive: (event: ModelEvent) => void;
   show: (usage: Usage | undefined) => void;
   showContext: ReturnType<typeof contextMeter>;
 } {
@@ -47,6 +54,7 @@ export function modelControls(
   let saved: Partial<Record<string, string>> = {};
   const recent = new Set<string>();
   const choices = element("choices", HTMLElement);
+  const available = () => actions().canChoose;
   const limitHost = {
     ensureChat,
     available,
@@ -57,6 +65,24 @@ export function modelControls(
   };
   const generation = generationLimit(state, limitHost);
   const tools = toolLimit(state, limitHost);
+
+  // Only a fresh, explicit submission can use this selection. It is never
+  // persisted, inherited by a queued turn or restored on a failed turn.
+  const mcp = mcpPicker(name => {
+    if (!state.online || !actions().canShare) return;
+    if (name) {
+      ensureChat().mcp = name;
+    } else if (state.active) delete state.active.mcp;
+    refresh();
+  }, id => transmit({ kind: "listMcpServers", id }));
+  const choosePlugins = (selection: string[] | null) => {
+    if (!state.online || !actions().writable) return;
+    ensureChat().plugins = selection;
+    refresh();
+    remember();
+  };
+  const plugins = pluginPicker(choosePlugins);
+  const browser = pluginBrowser(choosePlugins, transmit);
 
   const effort = effortPicker(
     element("effort", HTMLSelectElement),
@@ -185,24 +211,44 @@ export function modelControls(
     show(usage) {
       generation.sync();
       tools.sync();
-      const locked = !available();
+      const current = actions();
+      const locked = !current.canChoose;
       choose.disabled = locked;
-      const selector = state.active?.model || defaultModel;
+      const { active, online } = state;
+      const selector = active?.model || defaultModel;
       modelName.textContent = selector || "Choose model";
-      effort.show(state.online ? selector : "", state.active?.effort ?? null, locked);
+      effort.show(online ? selector : "", active?.effort ?? null, locked);
       showContext(usage?.model === selector ? usage : undefined);
+      const editing = active?.queue.editing;
+      mcp.sync(editing ? null : active?.mcp ?? null, online && current.canShare);
+      plugins.sync(active?.plugins ?? null, online && current.writable);
+      browser.sync(active?.plugins ?? null, online, current.writable);
     },
     configure(settings) {
       catalog.configure(settings.providers);
       saved = settings.models;
       defaultModel = saved.default ?? "";
+      plugins.configure(settings.plugins);
+      browser.configure(settings.plugins);
+    },
+    leave() {
+      mcp.close();
+      plugins.close();
+      browser.close();
     },
     disconnect() {
       effort.clear();
       catalog.configure(null);
+      mcp.close();
+      plugins.close();
+      browser.close();
     },
     receive(event) {
-      if (event.kind === "levels") {
+      if (event.kind === "pluginDetails") {
+        browser.receive(event);
+      } else if (event.kind === "mcpServers") {
+        mcp.receive(event.id, event.servers);
+      } else if (event.kind === "levels") {
         effort.receive(event.model, event.levels);
         refresh();
       } else {

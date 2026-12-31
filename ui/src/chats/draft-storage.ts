@@ -1,5 +1,5 @@
 // Scope: Unsent draft and workspace preference persistence, byte-budget checks, Ready restoration, and storage warning status.
-// Excludes: Per-chat settings (chat-settings.ts), idle drafts (composer/idle-drafts.ts), and queued drafts (composer/queued-drafts.ts).
+// Excludes: Per-chat settings (chat-list.ts), idle drafts (composer/idle-drafts.ts), and queued drafts (composer/queued-drafts.ts).
 import { hasMessage, type Chat, type Workspace } from "./chat";
 import { element } from "../shell/element";
 import { rememberChat, selectedChat, selectedProject } from "../turns/turn-recovery";

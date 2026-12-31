@@ -1,5 +1,5 @@
 // Scope: Transcript "Use text in new chat" action buttons and delegated click/Enter draft handoff.
-// Excludes: New-chat creation and draft population (chats/draft-actions.ts) and transcript turn rendering (transcript/transcript.ts).
+// Excludes: New-chat creation and draft population (chats/duplicate-draft.ts) and transcript turn rendering (transcript/transcript.ts).
 import { hasMessage } from "../chats/chat";
 
 const prompts = new WeakMap<HTMLButtonElement, string>();

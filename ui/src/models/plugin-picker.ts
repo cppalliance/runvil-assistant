@@ -1,8 +1,8 @@
 // Scope: Composer #plugin-menu popover for toggling active-chat plugin offers and flagging missing installs.
-// Excludes: Full #plugin-browser catalog inspector (plugin-browser.ts), per-chat plugin state (composer/composer-files.ts), and label escaping (turns/tool-labels.ts).
+// Excludes: Full #plugin-browser catalog inspector (plugin-browser.ts), per-chat plugin state (model-controls.ts), and label escaping (tool-labels.ts).
 import { element } from "../shell/element";
 import type { InstalledPlugin } from "../protocol";
-import { toolLabel } from "../turns/tool-labels";
+import { toolLabel } from "./tool-labels";
 
 // Choices determine offers for future input, never approval grants.
 export function pluginPicker(select: (plugins: string[] | null) => void): {

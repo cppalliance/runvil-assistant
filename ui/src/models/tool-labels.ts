@@ -1,5 +1,5 @@
 // Scope: Display-safe escaping of invisible format characters, backslashes, and repeated spaces in tool or server identifiers.
-// Excludes: Tool selection state and command dispatch identifiers (models/mcp.ts, models/plugin-picker.ts).
+// Excludes: Per-turn MCP and plugin selection state and command dispatch identifiers (mcp.ts, plugin-picker.ts).
 
 function escapeUnits(text: string): string {
   // JSON represents supplementary characters with two UTF-16 escapes.

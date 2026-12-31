@@ -1,3 +1,3 @@
 # models
 
-Own model discovery, recent selectors, reasoning effort, context meters, token and tool limit dialogs, static plugin pickers and browsers, and per-turn MCP staging. Leave outgoing queue and submission plugin capture and per-chat instructions to `composer/`, and provider or MCP execution to the host. Derive options strictly from host-reported capabilities, cancel superseded lookups, and block Send on unconfirmed choices while preserving drafts.
+Owns model discovery, recent selectors, reasoning effort, context meters, token and tool limit dialogs, plugin pickers and browsers, and per-turn external server staging. It refuses to own prompt drafting, per-chat instructions, or host provider and plugin execution. Selectable choices come strictly from host-reported capabilities, superseded lookups cancel cleanly, and unconfirmed selections block submission while preserving drafts.

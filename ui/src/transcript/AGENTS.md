@@ -1,3 +1,3 @@
 # transcript
 
-Own turn skeleton DOM, safe Markdown and code blocks, public turn and chat Markdown extraction, shared in-view Find across transcript and file previews, Go to turn and window-local turn bookmarks. Leave reply and activity state to `turns/`, clipboard and save execution to `shell/`, chat search to `chats/`, and draft Find to `composer/`. Render untrusted Markdown into inert local DOM, restore temporary Find disclosures, and cancel cleanly on stale turns.
+Owns turn skeleton DOM, safe Markdown and code blocks, public Markdown extraction, shared in-view search across transcripts and file previews, turn jumping, and window-local turn bookmarks. It refuses to own live turn state, clipboard or export execution, sidebar chat search, or composer draft search. Untrusted Markdown renders into inert DOM, and temporary search disclosures restore or cancel cleanly when turns change.

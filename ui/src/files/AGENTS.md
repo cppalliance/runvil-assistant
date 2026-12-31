@@ -1,3 +1,3 @@
 # files
 
-Own the Files panel, tabs, immutable text and code snapshots, diff previews, sidebar project folders, pins and renames, **@** filename lookup and one-turn `AGENTS.md` sharing. Leave host filesystem access to the host, selection quotes and per-chat instructions to `composer/`, and Markdown rendering and Find to `transcript/`. Address project files strictly by project ID and virtual `/project` paths while keeping snapshot tabs immutable.
+Owns the file panel, tabs, immutable text and code snapshots, diff previews, sidebar project trees, project pins and renames, filename mention lookup, and reviewed project instruction sharing. It refuses to own host filesystem access, prompt quotes, per-chat instructions, or Markdown and search rendering. Project files resolve strictly by project identity and virtual project paths, while snapshot tabs stay immutable.

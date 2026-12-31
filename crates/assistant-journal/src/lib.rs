@@ -2,6 +2,21 @@
 //! transactions and receipts; this crate owns transcript encoding and the policy
 //! that interrupted work is reported, never executed during recovery.
 //!
+//! ## Invariants
+//!
+//! - **Role:** Tier 1: Adapters & Storage - durable turn admission, milestone
+//!   recording (`Recording`), and transcript replay (`Journal`) over
+//!   `runvil-journal`.
+//! - **Allowed workspace dependencies:** `assistant-protocol` for public wire
+//!   transcript records; live execution and multi-chat lifetimes live in higher
+//!   tiers.
+//! - **Core guarantees:** Runs synchronous `runvil-journal` operations on
+//!   Tokio's blocking pool serialized per `Journal`. Commits `TurnInput`
+//!   admission before external dispatch and records confirmed `TurnEvent`
+//!   milestones before continuing. Reconciliation reports uncheckpointed turns
+//!   as interrupted without repeating external effects, and replay surfaces
+//!   only durable public events.
+//!
 //! ```no_run
 //! # async fn example() -> Result<(), Box<dyn std::error::Error>> {
 //! use assistant_journal::Journal;

@@ -1,42 +1,63 @@
-// Scope: Coordinator wiring composer attachments, quotes, image preview/order, file viewer, @ mentions, and MCP/plugin pickers.
-// Excludes: Core prompt submission/queue editing (composer.ts) and leaf attachment, file-viewer, or model-picker implementations.
+// Scope: Coordinator wiring composer attachments, quotes, image preview/order, file viewer, @ mentions, and #project-instructions chip.
+// Excludes: Prompt submission/queue editing (composer.ts), MCP/plugin pickers (models/model-controls.ts), and leaf attachment or file-viewer implementations.
 import { fileList, fileTransfers, pastedText, read, type Selection } from "./attachment";
 import { attachmentUndo } from "./attachment-undo";
 import { imagePreview } from "./image-preview";
-import { imageOrder } from "./image-order";
+import { imageOrder } from "./image-copy";
 import { fileViewer } from "../files/file-viewer";
 import { projectFiles } from "../files/project-files";
 import { fileSearch } from "../files/file-search";
-import { projectInstructions } from "../files/project-instructions";
-import { mcpPicker } from "../models/mcp";
-import { pluginPicker } from "../models/plugin-picker";
-import { pluginBrowser } from "../models/plugin-browser";
 import { fileMentions, insertProjectMention } from "../files/file-mentions";
 import { quoteSelection, quoteList } from "./quotes";
 import { element } from "../shell/element";
 import type { Chat, Workspace } from "../chats/chat";
 import type { findInView } from "../transcript/find";
 import type { ComposerActions } from "./composer-actions";
-import type { Command, Event, InstalledPlugin } from "../protocol";
+import type { Command, Event } from "../protocol";
 
-type FileEvent = Extract<Event, { kind: "mcpServers" | "fileMatches" | "folder" | "filePreview" | "pluginDetails" }>;
+type FileEvent = Extract<Event, { kind: "fileMatches" | "folder" | "filePreview" }>;
+
+function projectInstructions(
+  prompt: HTMLTextAreaElement,
+  canEdit: () => boolean,
+  remove: () => void,
+): (path: string | null) => void {
+  const chip = document.getElementById("project-instructions");
+  const name = chip?.querySelector("bdi");
+  const button = chip?.querySelector("button");
+  if (!chip || !name || !button) {
+    throw new Error("Missing project instructions controls");
+  }
+
+  button.onclick = () => {
+    if (!canEdit()) return;
+    remove();
+    prompt.focus();
+  };
+
+  return path => {
+    button.disabled = !canEdit();
+    if (name.title === (path ?? "")) return;
+    chip.hidden = path === null;
+    name.title = path ?? "";
+    name.textContent = path?.slice(path.lastIndexOf("/") + 1) ?? "";
+  };
+}
 
 export function composerFiles(
   state: Workspace,
   prompt: HTMLTextAreaElement,
   transcript: HTMLElement,
   find: ReturnType<typeof findInView>,
-  { actions, ensureChat, transmit, refresh, remember, visibilityChanged }: {
+  { actions, ensureChat, transmit, refresh, visibilityChanged }: {
     actions: () => ComposerActions;
     ensureChat: () => Chat;
     transmit: (command: Command) => boolean;
     refresh: () => void;
-    remember: () => void;
     visibilityChanged: () => void;
   },
 ): {
   viewer: ReturnType<typeof fileViewer>;
-  configure: (plugins: InstalledPlugin[]) => void;
   attachPaste: (text: string) => boolean;
   clearAttachmentUndo: () => void;
   dismissMentions: () => void;
@@ -76,10 +97,9 @@ export function composerFiles(
   });
   const filesPanel = projectFiles(command => transmit(command));
   const filenames = fileSearch(command => transmit(command));
-  const showInstructions = projectInstructions(canEdit, () => {
+  const showInstructions = projectInstructions(prompt, canEdit, () => {
     if (state.active) delete state.active.instructions;
     refresh();
-    prompt.focus();
   });
   const viewer = fileViewer(panel, () => state.active, find, clearSelection, {
     files: filesPanel,
@@ -109,24 +129,6 @@ export function composerFiles(
   const clearImageCopy = imagePreview(element("image-preview", HTMLDialogElement), imageOrder(
     selected, () => state.active, () => canEdit() && actions().canAttach, removedAttachment.change,
   ));
-
-  // Only a fresh, explicit submission can use this selection. It is never
-  // persisted, inherited by a queued turn or restored on a failed turn.
-  const mcp = mcpPicker(name => {
-    if (!state.online || !actions().canShare) return;
-    if (name) {
-      ensureChat().mcp = name;
-    } else if (state.active) delete state.active.mcp;
-    refresh();
-  }, id => transmit({ kind: "listMcpServers", id }));
-  const choosePlugins = (selection: string[] | null) => {
-    if (!state.online || !actions().writable) return;
-    ensureChat().plugins = selection;
-    refresh();
-    remember();
-  };
-  const plugins = pluginPicker(choosePlugins);
-  const browser = pluginBrowser(choosePlugins, transmit);
 
   attach.onclick = () => { fileInput.click(); };
   fileInput.onchange = () => {
@@ -172,12 +174,8 @@ export function composerFiles(
     attachPaste,
     clearAttachmentUndo: removedAttachment.clear,
     dismissMentions: mentions.dismiss,
-    configure(available) {
-      plugins.configure(available);
-      browser.configure(available);
-    },
     sync(available) {
-      const { active, online } = state;
+      const { active } = state;
       if (!available.writable) clearSelection();
       showQuotes(active?.quotes);
       showFiles(active?.selection);
@@ -193,32 +191,21 @@ export function composerFiles(
       viewer.sync();
       attach.disabled = !available.canAttach;
       const editing = active?.queue.editing;
-      mcp.sync(editing ? null : active?.mcp ?? null, online && available.canShare);
-      plugins.sync(active?.plugins ?? null, online && available.writable);
-      browser.sync(active?.plugins ?? null, online, available.writable);
       showInstructions(editing ? null : active?.instructions?.path ?? null);
     },
     leave(changed) {
       if (changed) removedAttachment.clear();
-      mcp.close();
-      plugins.close();
-      browser.close();
       if (changed) viewer.leaveProject();
       mentions.dismiss();
       clearImageCopy();
       clearSelection();
     },
     receive(event) {
-      if (event.kind === "pluginDetails") browser.receive(event);
-      else if (event.kind === "mcpServers") mcp.receive(event.id, event.servers);
-      else if (event.kind === "fileMatches") filenames.receive(event.id, event.paths);
+      if (event.kind === "fileMatches") filenames.receive(event.id, event.paths);
       else filesPanel.receive(event);
     },
     disconnected() {
       filesPanel.cancel();
-      mcp.close();
-      plugins.close();
-      browser.close();
       mentions.dismiss();
       filenames.interrupt();
     },

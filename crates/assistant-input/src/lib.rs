@@ -1,4 +1,18 @@
 //! User turn input validation and attachment snapshotting.
+//!
+//! ## Invariants
+//!
+//! - **Role:** Tier 0: Foundations - prompt text, per-chat instruction
+//!   (`validate_chat_instructions`), and client snapshot (`Snapshot`,
+//!   `Question`) validation.
+//! - **Allowed workspace dependencies:** `assistant-project` for virtual
+//!   `/project` path and visibility checks; project filename mention search
+//!   lives in `assistant-plugins` and execution lives in higher tiers.
+//! - **Core guarantees:** Enforces shared UTF-8 byte bounds (`MAX_TEXT_BYTES`
+//!   and snapshot limits) before admission, preserves user selection order, and
+//!   treats attachment names strictly as display labels rather than host paths.
+//!   Only explicitly shared content enters the prompt, while tool-only files
+//!   expose metadata and inline images stay outside the tool workspace.
 
 mod chat_instructions;
 mod question;

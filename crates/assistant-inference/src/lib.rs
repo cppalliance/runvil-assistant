@@ -2,6 +2,20 @@
 //! The session owns one model choice; conversation history and private replay
 //! binding belong to the caller (Assistant uses `assistant-chat::Conversation`).
 //!
+//! ## Invariants
+//!
+//! - **Role:** Tier 1: Adapters & Storage - model catalog discovery (`Catalog`)
+//!   and immutable per-turn inference settings (`ModelSettings`,
+//!   `ModelSession`).
+//! - **Allowed workspace dependencies:** Standalone within `crates/*` (relies
+//!   on `runvil-context`, `runvil-host`, `runvil-types`, and `tokio`);
+//!   conversation history and tool loops live in `assistant-chat`.
+//! - **Core guarantees:** Derives selectable models and reasoning options from
+//!   live Runvil provider capabilities. Opening a `ModelSession` freezes
+//!   validated settings so concurrent catalog refreshes leave active turns
+//!   unchanged and unavailable selections require explicit user choice. Streams
+//!   only visible answer text and maps provider errors to safe messages.
+//!
 //! ```no_run
 //! # async fn example() -> Result<(), Box<dyn std::error::Error>> {
 //! use assistant_inference::Catalog;

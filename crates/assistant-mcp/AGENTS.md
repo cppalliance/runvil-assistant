@@ -1,3 +1,3 @@
 # assistant-mcp
 
-Connect the explicitly selected server through the installed plugin and seed isolated test vaults when exercised by fixtures. Leave transport, credential management and catalog freshness to Runvil. Listing settings must not launch a server. Reject changed settings between discovery and invocation, including changes during review.
+Connects the external tool server selected for a turn and seeds isolated vaults for test fixtures. It refuses to own wire transport, credential storage, or catalog caching. Listing local settings reads saved configuration without starting servers. Invocation aborts whenever server configuration changes after discovery, including changes made during user review.

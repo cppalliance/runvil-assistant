@@ -1,4 +1,17 @@
 //! Read-only local project roots, folder browsing, and bounded file previews.
+//!
+//! ## Invariants
+//!
+//! - **Role:** Tier 0: Foundations - scoped read-only project roots (`Project`),
+//!   directory listings (`FolderEntry`), and bounded file previews (`Preview`).
+//! - **Allowed workspace dependencies:** Standalone within `crates/*` (relies
+//!   only on `runvil-host` and `tokio`, plus `tempfile` in tests); project
+//!   registration and tool dispatch belong in higher tiers.
+//! - **Core guarantees:** Keeps physical host roots private inside `Project`
+//!   and revalidates path containment on every operation. Listing entries,
+//!   previewing contents, and granting tool access remain separate operations
+//!   that reject symlinks, aliases, control-character names (`is_visible`), and
+//!   repository metadata (`visible_child`) even inside an authorized root.
 
 mod listing;
 mod preview;

@@ -1,3 +1,3 @@
 # assistant-chat
 
-Drive one conversation through model responses, tool reviews and steering. Leave task ownership and storage to callers. A response can require another sample; pair calls with replies and wait for durable acknowledgments before advancing. Compact only model input through Runvil, preserving public history and the original context until a validated replacement fits and its revision still matches. Bind private replay to the original model, endpoint and dialect.
+Drives a single conversation turn across model sampling, tool reviews, context compaction, and live steering. It refuses to own multi-chat task lifetimes or durable journal storage. Every tool call pairs with a durable acknowledgment before the loop advances, and private replay data binds to its original model, endpoint, and dialect. Context compaction keeps public history intact until a validated replacement fits.

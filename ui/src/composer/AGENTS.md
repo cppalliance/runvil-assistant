@@ -1,3 +1,3 @@
 # composer
 
-Own prompt drafting, expanded editing, inline **@** mention highlights, attachments, image previews, selection quotes, prompt recall, per-chat instructions, follow-up queues and cross-area composer wiring. Leave **@** filename lookup and text or code tab snapshots to `files/`, model and plugin pickers to `models/`, and turn execution to `turns/`. Snapshot client files before sending, preserve native text Undo, and isolate uncertain saved submissions until confirmed.
+Owns prompt drafting, expanded editing, inline mention highlights, attachments, image previews, selection quotes, prompt recall, per-chat instructions, and follow-up queues. It refuses to own project filename lookup, model or plugin pickers, or turn execution. Client files snapshot before sending while preserving native text undo, and uncertain saved submissions stay isolated until the host confirms them.

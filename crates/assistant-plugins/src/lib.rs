@@ -1,4 +1,18 @@
 //! Plugin integration and turn-scoped files; plugins own permission policy.
+//!
+//! ## Invariants
+//!
+//! - **Role:** Tier 1: Adapters & Storage - installed Runvil Plugin catalog
+//!   inspection (`inspect_plugin`), project filename mention lookup
+//!   (`mention_files`), turn-scoped VFS mounting, and generic tool dispatch
+//!   (`ThreadPlugins`, `Callbacks`).
+//! - **Allowed workspace dependencies:** `assistant-input`, `assistant-mcp`,
+//!   and `assistant-project`.
+//! - **Core guarantees:** Treats Plugins as generic authorities over schemas,
+//!   permission policy, and enforcement without branching on plugin identity or
+//!   inferring tool status from output text. Schema inspection leaves
+//!   permissions unchanged. Execution deadlines pause while `Reviewing` awaits
+//!   user consent and pending requests deny immediately if the reviewer drops.
 use assistant_input::Snapshot;
 use assistant_project::{Project, visible_child};
 use runvil_host::plugin::{Approval, PermissionRequest, RenderContext, ToolContext, ToolFiles};

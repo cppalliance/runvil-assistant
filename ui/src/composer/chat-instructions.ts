@@ -1,5 +1,5 @@
 // Scope: Per-chat custom instructions schema, #chat-instructions-dialog modal editor, and historical turn-capture disclosure.
-// Excludes: Durable chat settings persistence (chats/chat-settings.ts), turn input assembly (follow-up-sync.ts), and project AGENTS.md sharing (files/project-instructions.ts).
+// Excludes: Durable chat settings persistence (chats/chat-list.ts), turn input assembly (follow-up-sync.ts), and project AGENTS.md sharing (composer-files.ts).
 import { z } from "zod";
 import type { Chat, Workspace } from "../chats/chat";
 import { element } from "../shell/element";

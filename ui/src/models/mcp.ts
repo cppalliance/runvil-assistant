@@ -1,8 +1,8 @@
 // Scope: Per-turn #mcp-menu server popover, loading status disclosure, and #mcp-selected chip.
-// Excludes: Per-chat MCP draft ownership (composer/composer-files.ts, chats/chat.ts) and display-label escaping (turns/tool-labels.ts).
+// Excludes: Per-chat MCP draft ownership (model-controls.ts, chats/chat.ts) and display-label escaping (tool-labels.ts).
 import { menuNavigation } from "../shell/menus";
 import type { McpServer } from "../protocol";
-import { toolLabel } from "../turns/tool-labels";
+import { toolLabel } from "./tool-labels";
 
 // Opening the menu checks local configuration only. The chat owns the choice
 // and decides when to consume it for the next turn.

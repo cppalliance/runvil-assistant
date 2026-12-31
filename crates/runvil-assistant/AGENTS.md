@@ -1,3 +1,3 @@
 # runvil-assistant
 
-Own client-device Tauri window startup, native startup/shutdown error dialogs, local file-export IPC and shutdown. Leave conversations and persistence to `assistant-server`. Open only after the server is ready and restrict navigation and native privileges to its exact origin. Keep native hooks strictly for client-side windowing and file export so the client can target remote hosts later. Reject invalid profile overrides and isolate hidden-test profiles.
+Launches the local desktop window, scopes native webview capabilities, displays startup or shutdown alerts, and runs client file exports. It refuses to own conversation state, inference, or persistence outside the embedded server. The window opens only after the loopback server is ready and restricts navigation and native privileges to that exact origin. Invalid profile overrides abort startup and hidden test runs use isolated profiles.

@@ -1,3 +1,3 @@
 # turns
 
-Test live turn state machines, replay cursor catch-up, permission resolution, per-turn and process approval modes, Stop retry markers, interrupted-answer retention, tool-output snapshots and activity disclosure. Leave real provider fixtures and socket drops to `ui/test/turns/`. Verify `resumed` snapshots reconcile pending state and spend a recorded Stop retry at most once at the replay boundary.
+Tests live turn state machines, replay cursor catch-up, approval resolution, approval modes, stop retry markers, interrupted answers, tool-output snapshots, and activity disclosures in memory. It refuses to depend on live provider fixtures or real socket drops. Replay snapshots reconcile pending state deterministically and spend recorded stop retries at most once at the catch-up boundary.

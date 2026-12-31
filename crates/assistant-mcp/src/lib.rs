@@ -1,4 +1,19 @@
 //! Connect only the MCP server selected for this turn through Runvil.
+//!
+//! ## Invariants
+//!
+//! - **Role:** Tier 1: Adapters & Storage - per-turn MCP server discovery
+//!   (`servers`) and Runvil MCP client attachment (`ThreadPlugins`,
+//!   `plugin_set`).
+//! - **Allowed workspace dependencies:** Standalone within `crates/*` (relies
+//!   on `runvil-host`, `plugin-mcp-client`, `runvil-plugin-sdk`,
+//!   `runvil-types`, `runvil-tools`, `serde_json`, and `tokio`, plus `axum` in
+//!   `[dev-dependencies]` for `examples/mcp-fixture.rs` and loopback tests).
+//! - **Core guarantees:** Reads enabled local MCP settings without launching
+//!   servers during picker listing, filters hidden formatting characters from
+//!   names, and connects only the server selected for the active turn. Aborts
+//!   invocation if server settings change after discovery, including changes
+//!   made while awaiting user approval.
 
 mod plugin;
 #[cfg(test)]

@@ -1,8 +1,7 @@
-// Scope: Sidebar chat list coordinator wiring chat lifecycle, pin state, deletion, archive, export, and project controls.
+// Scope: Sidebar chat list coordinator wiring chat lifecycle, presentation settings, pin state, deletion, archive, export, and project controls.
 // Excludes: Sidebar DOM widgets (sidebar.ts), project folder trees (files/project-controls.ts), and draft storage (draft-storage.ts).
 import { windowAppearance } from "../shell/appearance";
 import { chatArchive } from "./chat-archive";
-import { chatSettings } from "./chat-settings";
 import { newChat, type Chat, type Workspace } from "./chat";
 import { chatReadActions } from "./read-state-view";
 import { chatExports, type ChatExportHost } from "./chat-export";
@@ -36,6 +35,43 @@ export type SidebarShortcuts = {
 
 type Actions = ProjectActions & Pick<ChatExportHost, "copyMarkdown" | "save"> & { storageStatus: () => string };
 type ListEvent = ProjectEvent | Extract<ServerEvent, { kind: "deletion" }>;
+
+// Ready precedes history. Keep unseen chat preferences through automatic
+// saves, and overlay loaded chats without ever retaining their conversation data.
+export function chatSettings(chats: () => readonly Chat[]): {
+  restore: (entries: readonly ChatSettings[]) => void;
+  apply: (draft: Draft) => Draft;
+  snapshot: () => ChatSettings[];
+  forget: (id: string) => void;
+} {
+  let saved = new Map<string, ChatSettings>();
+  return {
+    restore(entries) {
+      saved = new Map(entries.map(({ id, title, pinned, chatInstructions }) =>
+        [id, { id, title, pinned, chatInstructions: chatInstructions ?? null }]));
+    },
+    apply(draft) {
+      const entry = saved.get(draft.id);
+      return entry
+        ? { ...draft, title: entry.title, pinned: entry.pinned, chatInstructions: entry.chatInstructions }
+        : draft;
+    },
+    snapshot() {
+      const current = new Map(saved);
+      for (const { id, title, pinned, hasTurns, chatInstructions } of chats()) {
+        // Unsent chats carry their own settings in Drafts.items. Sending a
+        // started draft transfers its preferences to this collection. Historical
+        // turn captures never supply or replace the current preference.
+        if (hasTurns && (title !== null || pinned || chatInstructions)) {
+          current.set(id, { id, title, pinned, chatInstructions: chatInstructions ?? null });
+        }
+        else current.delete(id);
+      }
+      return [...current.values()];
+    },
+    forget(id) { saved.delete(id); },
+  };
+}
 
 export function chatList(workspace: Workspace, actions: Actions): {
   shortcuts: SidebarShortcuts;

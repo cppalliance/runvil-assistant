@@ -1,8 +1,45 @@
-// Scope: Image context menu (.image-actions) for copying lossless PNG bytes to the clipboard and invoking thumbnail slot moves.
-// Excludes: Modal #image-preview lightbox navigation/zoom (image-preview.ts), image slot mutation (image-order.ts), and text clipboard helpers (shell/clipboard.ts).
+// Scope: Image context menu (.image-actions) for copying lossless PNG bytes to the clipboard and reordering composer image attachment slots.
+// Excludes: Modal #image-preview lightbox navigation/zoom (image-preview.ts), attachment chip rendering (attachment.ts), and text clipboard helpers (shell/clipboard.ts).
+import type { Chat } from "../chats/chat";
 import { copyIcon, copyNotice } from "../shell/clipboard";
 import { menuNavigation, showContextMenu } from "../shell/menus";
-import type { ImageOrder } from "./image-order";
+import type { Picked } from "./attachment";
+
+export type ImageOrder = { earlier?: () => void; later?: () => void };
+
+// Capture the draft and exact image when its menu opens. Only image slots
+// move; text sharing modes, stored bytes and the text editor stay untouched.
+export function imageOrder(
+  root: HTMLElement,
+  current: () => Chat | undefined,
+  writable: () => boolean,
+  change: (files: Picked[]) => void,
+): (image: HTMLImageElement) => ImageOrder | undefined {
+  return image => {
+    const chat = current();
+    const selection = chat?.selection;
+    if (!chat || selection?.kind !== "ready" || !writable() || !root.contains(image)) return;
+    const images = selection.files.filter(file => file.payload.kind === "image");
+    const position = Array.from(root.querySelectorAll<HTMLImageElement>(".open-image img")).indexOf(image);
+    const file = images[position];
+    if (!file || images.length < 2 || file.payload.kind !== "image" || file.payload.data !== image.src) return;
+    const move = (delta: number) => {
+      const neighbor = images[position + delta];
+      if (!neighbor || current() !== chat || chat.selection !== selection || !writable()
+        || !root.contains(image) || !image.checkVisibility()) return;
+      const files = [...selection.files];
+      const from = files.indexOf(file), to = files.indexOf(neighbor);
+      files[from] = neighbor;
+      files[to] = file;
+      change(files);
+      root.querySelectorAll<HTMLButtonElement>(".open-image")[position + delta]?.focus({ preventScroll: true });
+    };
+    return {
+      earlier: position > 0 ? () => { move(-1); } : undefined,
+      later: position < images.length - 1 ? () => { move(1); } : undefined,
+    };
+  };
+}
 
 // Only use the attachment's original local data. Neither the dimensions of
 // its thumbnail nor any panning or zooming affect the clipboard.

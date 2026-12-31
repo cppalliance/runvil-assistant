@@ -1,4 +1,21 @@
 //! The wire contract for the embedded chat client.
+//!
+//! ## Invariants
+//!
+//! - **Role:** Tier 0: Foundations - shared wire vocabulary for client
+//!   commands, host events, recovery envelopes, and workspace snapshots.
+//! - **Allowed workspace dependencies:** Standalone at runtime (only `serde`),
+//!   with `assistant-input` permitted in `[dev-dependencies]` to lock wire byte
+//!   bounds to input validation limits.
+//! - **Core guarantees:** Pure data definitions free of I/O, async runtimes,
+//!   storage, and transport. Regenerate `ui/src/protocol.ts` via
+//!   `cargo test --locked -p assistant-protocol` with `UPDATE_ASSISTANT_TYPES`
+//!   set to 1 and update `ui/src/transport/socket-events.ts` in lockstep. Work
+//!   and approvals bind to exact `TurnKey` and `ApprovalKey` identities, while
+//!   `TurnEvent::Preview` and `TurnEvent::ToolProgress` stay out of durable
+//!   replay cursors (`Recovery::seen`). Payloads carry explicit snapshots or
+//!   virtual `/project` paths rather than host filesystem paths, and new
+//!   client-device preferences stay in `ui/src/shell/` rather than `Drafts`.
 
 use std::num::NonZeroU32;
 
