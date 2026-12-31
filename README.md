@@ -92,6 +92,11 @@ Choose a row to return to that chat. **Mark all as read** clears current
 unread marks; running work and pending approvals remain, and later results
 can become unread again. Opening Activity never answers an approval.
 
+When a turn finishes or needs approval while you are away, the taskbar asks
+for attention. Returning preserves your current chat and draft. Open Activity
+to choose the waiting chat; returning never answers an approval. If the native
+attention signal is unavailable, Activity remains usable.
+
 To group chats under a folder, choose **+** beside **Projects**, use
 **File → Open Folder…** or press **Ctrl+O**. Select a folder to start
 a draft there. Click the folder to collapse or expand it. Hover or tab

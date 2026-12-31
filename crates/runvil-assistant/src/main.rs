@@ -18,6 +18,7 @@ const WINDOW_PERMISSIONS: &[&str] = &[
     "core:webview:allow-set-webview-zoom",
     "core:window:allow-is-fullscreen",
     "core:window:allow-set-fullscreen",
+    "core:window:allow-request-user-attention",
 ];
 #[cfg(any(windows, test))]
 const TITLEBAR_CAPABILITY: &str = "assistant-titlebar";
@@ -258,6 +259,7 @@ mod tests {
                 "core:webview:allow-set-webview-zoom",
                 "core:window:allow-is-fullscreen",
                 "core:window:allow-set-fullscreen",
+                "core:window:allow-request-user-attention",
             ]
         );
         assert_eq!(
