@@ -8,14 +8,16 @@ Acceptance: stable preassigned submission identity and explicit idle-text record
 
 ## Parallel assignments
 
-- UI attention, worktree 1: ChatSettings delivered; release chat-list to UI2 after sync. Next explicit completed-answer HTTP/S links: renderer, delegated Open/Copy UI, app wiring, scoped established native opener and tests. No eager fetch or tool-output parsing. Main owns dependency integration and native default-browser verification coordination. Ordinary tests must not open external browser tabs.
-- UI composer, worktree 2: selection-to-Find delivered. Project-scoped chat search uses approved project names/IDs, a native Project filter and preserved query. Non-overlapping implementation is ready; finish shortcuts mapping after Find sync. Own chat-list's small project-name callback, chat-search/style/index, searchResults query-preserving update and tests.
-- Agent/inference, worktree 3: idle-text backend owns journal/Threads receipt query, protocol, server drafts/session/listener tests and generated wire/validator fixtures. Ready recovery reflects the same snapshot and uses unused/used/unavailable; raw text is retained. A consumed receipt is not proof of visible input or completed effects. Separate MAX_IDLE_DRAFTS limits saved idle text without linking it to running capacity. Reserve frontend hooks with coordinator; source-links app files and project-search chat-list remain exclusive.
+- UI attention, worktree 1: explicit completed-answer HTTP/S links, delegated Open/Copy UI and scoped native opener. Native selection diagnosis remains in progress. Ordinary tests intercept valid opens; only a coordinated opt-in test may open the owned local browser page. Keep app wiring exclusive until delivery, then hand it to idle-text recovery.
+- UI composer, worktree 2: project-scoped chat search integrated. Next quote source labels retain the approved project path, distinguish same-named files and preserve attachment filenames. Own quotes.ts and project-quote native tests only.
+- Agent/inference, worktree 3: idle-text backend and frontend owner, storage/history/controller/composer hooks and tests. Ready recovery reflects the same snapshot and uses unused/used/unavailable; raw text is retained. Only exact admitted Input or guaranteed post-Input durable events clear matching recovery text. Socket send and Failed are not admission evidence. Finish Archive/deletion edit guards, then app wiring after source-link handoff and end-to-end verification.
 - Coordinator: review, tracking, integration, combined checks and delivery. Serialize native windows, preserve exclusive ownership and in-flight work. Forking, plural MCP readiness and model image-capability distinctions remain blocked by documented public API gaps.
 
 ## Verified state and next action
 
-The goal and 30-minute instruction refresh are active. Three existing detached worktrees are synced after deliveries. Delivered feature balance: thirteen UI, five agent-loop. Prioritize idle-text recovery while integrating verified independent UI work. The user authorized pushes of verified commits to existing origin/master for this run. Earlier pushes were accepted; no Actions runs were visible at the latest exact-SHA check.
+The goal and 30-minute instruction refresh are active. Three existing detached worktrees are synced after deliveries. Delivered feature balance: fourteen UI, five agent-loop. Prioritize idle-text recovery while integrating verified independent UI work. The user authorized pushes of verified commits to existing origin/master for this run. Earlier pushes were accepted; no Actions runs were visible at the latest exact-SHA check.
+
+Project-scoped chat search passes integrated full Rust/UI checks, all 175 UI units and five native scenarios. Project names distinguish results; exact IDs filter while retaining the query. Cancel preserves draft, caret and attachment; selection sends no model request. Archive action labels remain explicit. The narrow screenshot is reviewed. Codex uses working-directory filtering; Assistant uses its existing approved project identity and loaded chat snapshot.
 
 Historical chat names and pins pass integrated full Rust/UI checks, protocol drift, real-listener coverage, all 173 UI units and seven native scenarios. Tests cover restart, Archive, original prompt labels, first automatic Remember before history, duplicate rejection, stale editor/deletion snapshots, inert missing-journal metadata and saving failure/retry. Metadata never creates history or model work; empty settings remain omitted on disk and explicit on the wire.
 
@@ -32,7 +34,7 @@ Earlier Stop fragments, Find, expanded Message, tab closing and attachment Undo 
 ## Ranked next opportunities
 
 1. Implement idle follow-up text with receipt-aware reconciliation and explicit retry, keeping uncertain recovery text available.
-2. Integrate project-scoped chat search and explicit answer links after validation. Opener dependency resolution now retains existing Tauri versions; reviewed graph adds only required packages and excludes Engine/Harness.
+2. Integrate explicit answer links and project quote labels after validation. Opener dependency resolution retains existing Tauri versions; reviewed graph adds only required packages and excludes Engine/Harness.
 3. Later extend recovery to queues only with consumption/steering semantics. Current draftSnapshot excludes chats with history and releaseTurn drops recovery identity; the limitation is documented.
 4. Do not duplicate blocked project status/diff, compacted-history resume, plural MCP readiness or journal fork machinery.
 

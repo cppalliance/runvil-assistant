@@ -5,13 +5,15 @@ type Entry = {
   choose: () => void;
 };
 
+// Opening a picker resets its query. Narrowing its entries can preserve the
+// user's current text while rebuilding matches and keyboard selection together.
 export function searchResults<T extends Entry = Entry>(
   input: HTMLInputElement,
   results: HTMLElement,
   empty: HTMLElement,
   match: (entry: T, query: string) => Entry | undefined = (entry, query) =>
     entry.title.toLocaleLowerCase().includes(query) || entry.detail?.toLocaleLowerCase().includes(query) ? entry : undefined,
-): (entries: T[]) => void {
+): (entries: T[], options?: { preserveQuery?: boolean }) => void {
   let items: T[] = [];
   let matches: Entry[] = [];
   let current = -1;
@@ -75,9 +77,9 @@ export function searchResults<T extends Entry = Entry>(
     const delta = event.key === "ArrowUp" ? -1 : 1;
     highlight((current + matches.length + delta) % matches.length, true);
   };
-  return entries => {
+  return (entries, { preserveQuery = false } = {}) => {
     items = entries;
-    input.value = "";
+    if (!preserveQuery) input.value = "";
     filter();
   };
 }

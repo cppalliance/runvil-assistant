@@ -13,6 +13,7 @@ import { chatMenu, type ChatActions, markApproval, markUnread, renameDialog, sec
 
 export type SidebarShortcuts = {
   currentActions: ChatActions;
+  projectName: (id: string) => string | undefined;
   openFolder: () => void;
   moveInSidebar: (previous: boolean) => void;
   toggleSidebar: () => void;
@@ -223,6 +224,7 @@ export function chatList(workspace: Workspace, actions: Actions): {
   return {
     shortcuts: {
       currentActions, moveInSidebar, toggleSidebar, dismissSidebar, openFolder: projects.openFolder,
+      projectName: id => groups.find(id)?.name,
       archives,
       overlayOpen: () => narrow.matches && !sidebar.hidden, toggleTheme: appearance.toggleTheme,
     },

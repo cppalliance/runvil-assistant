@@ -42,6 +42,7 @@ export function desktopShortcuts(
     element("no-results", HTMLElement),
     () => workspace.chats.slice().reverse().map(chat => ({
       title: chat.button.textContent || "New chat",
+      project: chat.project === null ? null : { id: chat.project, name: sidebar.projectName(chat.project) ?? "Unavailable project" },
       archived: sidebar.archives.archived(chat.id),
       draft: chat.text, body: chat.body,
       choose(row) {

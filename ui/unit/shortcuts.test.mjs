@@ -48,6 +48,7 @@ function fixture(t) {
   });
   const record = name => () => { calls.push(name); };
   const sidebar = {
+    projectName: () => undefined,
     dismissSidebar: record("dismiss-sidebar"), overlayOpen: () => state.overlay,
     toggleSidebar: record("sidebar"), openFolder: record("folder"), toggleTheme: record("theme"),
     moveInSidebar(previous) { calls.push(previous ? "previous" : "next"); },

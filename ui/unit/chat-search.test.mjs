@@ -19,14 +19,15 @@ class Node {
   }
 }
 test("chat search retains recent/title/draft matching and waits for modal close before keyboard handoff", t => {
-  const dialog = new Node(), input = new Node(), results = new Node(), empty = new Node();
+  const dialog = new Node(), input = new Node(), results = new Node(), empty = new Node(), project = new Node();
+  dialog.querySelector = () => project;
   const calls = [];
   globalThis.document = Object.assign(new Node(), { createElement: () => new Node(), querySelector: () => dialog.open ? dialog : null });
   t.after(() => { delete globalThis.document; });
   dialog.showModal = () => { dialog.open = true; }; dialog.close = () => { dialog.open = false; };
   const entries = [
-    { title: "Same title", draft: "First draft", body: { children: [] }, choose: row => calls.push(["first", row]) },
-    { title: "Same title", draft: "Second draft", body: { children: [] }, choose: row => calls.push(["second", row]) },
+    { title: "Same title", draft: "First draft", project: null, body: { children: [] }, choose: row => calls.push(["first", row]) },
+    { title: "Same title", draft: "Second draft", project: null, body: { children: [] }, choose: row => calls.push(["second", row]) },
   ];
   const open = chatSearch(dialog, input, results, empty, () => entries);
   open(); assert.equal(results.children.length, 2);
@@ -45,4 +46,38 @@ test("chat search retains recent/title/draft matching and waits for modal close 
   open(); input.event("compositionstart"); dialog.close(); dialog.onclose(); assert.equal(calls.length, 2);
   open(); input.event("keydown", { key: "Enter" }); dialog.onclose();
   assert.deepEqual(calls.at(-1), ["first", undefined]);
+});
+
+test("project filters retain the query and exact IDs, label archived results, and reset on reopening", t => {
+  const dialog = new Node(), input = new Node(), results = new Node(), empty = new Node(), project = new Node();
+  const calls = [];
+  dialog.querySelector = () => project;
+  globalThis.document = Object.assign(new Node(), { createElement: () => new Node(), querySelector: () => dialog.open ? dialog : null });
+  t.after(() => { delete globalThis.document; });
+  dialog.showModal = () => { dialog.open = true; }; dialog.close = () => { dialog.open = false; };
+  const entries = [
+    { title: "Review", draft: "Alpha draft", project: { id: "null", name: "Same project name" }, body: { children: [] }, choose: () => calls.push("alpha") },
+    { title: "Review", draft: "Beta draft", project: { id: "beta", name: "Same project name" }, archived: true, body: { children: [] }, choose: () => calls.push("beta") },
+    { title: "Review", draft: "Loose draft", project: null, body: { children: [] }, choose: () => calls.push("loose") },
+    { title: "Unrelated", draft: "Other", project: { id: "beta", name: "Same project name" }, body: { children: [] }, choose: () => calls.push("other") },
+  ];
+  const open = chatSearch(dialog, input, results, empty, () => entries);
+  open(); input.value = "review"; input.event("input");
+  assert.equal(results.children.length, 3);
+  assert.deepEqual(Array.from(project.children, node => node.value), ["", "null", '"null"', '"beta"']);
+  project.value = '"beta"'; project.event("change");
+  assert.equal(input.value, "review"); assert.equal(results.children.length, 1);
+  assert.equal(results.children[0].children[0].textContent, "Archived · Restore and open · Same project name");
+  input.event("compositionstart"); input.event("keydown", { key: "Enter", isComposing: true }); assert.equal(dialog.open, true);
+  input.event("compositionend"); input.event("keydown", { key: "Enter", repeat: true }); assert.equal(dialog.open, true);
+  project.value = "null"; project.event("change");
+  assert.equal(results.children[0].children[0].textContent, "No project");
+  input.event("keydown", { key: "Enter" }); assert.deepEqual(calls, []);
+  dialog.onclose(); assert.deepEqual(calls, ["loose"]);
+  open(); assert.equal(project.value, ""); assert.equal(input.value, ""); assert.equal(results.children.length, 4);
+  project.value = '"null"'; project.event("change"); input.value = "missing"; input.event("input");
+  assert.equal(empty.hidden, false); assert.equal(input.value, "missing");
+  dialog.close(); dialog.onclose(); project.event("change"); assert.deepEqual(calls, ["loose"]);
+  entries[0].project.name = "Renamed project"; open();
+  assert.ok(project.children.some(node => node.textContent === "Renamed project"));
 });
