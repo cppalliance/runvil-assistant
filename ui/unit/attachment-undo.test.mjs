@@ -80,3 +80,70 @@ test("admission uncertainty disables Undo and stale activation cannot alter the 
   f.state.writable = true; f.ui.sync(); f.undo.onclick();
   assert.deepEqual(f.chat.selection.files, [image, text]);
 });
+
+test("removeAll restores the original array, object identities and sharing modes while keeping later draft edits", t => {
+  const inline = { name: "inline.txt", payload: { kind: "text", name: "inline.txt", text: "Inline snapshot" }, size: 15 };
+  const f = fixture(t, [image, text, inline]);
+  f.chat.plugins = ["chosen-plugin"]; f.chat.instructions = { path: "AGENTS.md", text: "Instructions" };
+  const original = f.chat.selection, quotes = f.chat.quotes, plugins = f.chat.plugins, instructions = f.chat.instructions;
+  f.ui.removeAll(f.chat, original);
+  assert.equal(f.chat.selection, undefined); assert.equal(f.notice.hidden, false);
+  assert.equal(f.label.textContent, "Removed all attachments");
+  assert.deepEqual([f.prompt.value, f.prompt.selectionStart, f.prompt.selectionEnd], ["Current draft", 2, 6]);
+  f.prompt.value = f.chat.text = "Edited after removal";
+  f.prompt.selectionStart = 4; f.prompt.selectionEnd = 12; f.prompt.selectionDirection = "backward";
+  f.undo.onclick();
+  assert.equal(f.chat.selection.files, original.files);
+  for (let i = 0; i < original.files.length; i++) assert.equal(f.chat.selection.files[i], original.files[i]);
+  assert.deepEqual([f.prompt.value, f.chat.text, f.prompt.selectionStart, f.prompt.selectionEnd, f.prompt.selectionDirection],
+    ["Edited after removal", "Edited after removal", 4, 12, "backward"]);
+  assert.equal(f.chat.quotes, quotes); assert.equal(f.chat.plugins, plugins); assert.equal(f.chat.instructions, instructions);
+  assert.equal(f.refreshed(), 2); assert.equal(document.activeElement, f.prompt);
+});
+
+test("every rejected removeAll preserves the current draft and valid earlier Undo", t => {
+  const f = fixture(t, [image, text, image]);
+  f.ui.change([text, image], image);
+  const current = f.chat.selection;
+  const rejected = [
+    () => f.ui.removeAll({ selection: current }, current),
+    () => f.ui.removeAll(f.chat, { kind: "ready", files: current.files }),
+    () => { f.state.writable = false; f.ui.removeAll(f.chat, current); f.state.writable = true; },
+  ];
+  for (const reject of rejected) {
+    reject();
+    assert.equal(f.chat.selection, current); assert.equal(f.refreshed(), 1);
+    assert.equal(f.notice.hidden, false); assert.equal(f.label.textContent, "Removed screen.png");
+  }
+  f.undo.onclick(); assert.deepEqual(f.chat.selection.files, [image, text, image]);
+  for (const selection of [
+    { kind: "ready", files: [] }, { kind: "ready", files: [image] },
+    { kind: "reading", files: [image, text] }, { kind: "failed", files: [image, text], message: "Failed" },
+  ]) {
+    f.chat.selection = selection;
+    f.ui.removeAll(f.chat, selection);
+    assert.equal(f.chat.selection, selection); assert.equal(f.refreshed(), 2);
+  }
+});
+
+test("bulk removal shares single-removal expiry, locking and latest-removal ownership", t => {
+  const f = fixture(t, [image, text, image]);
+  f.ui.change([text, image], image);
+  f.ui.removeAll(f.chat, f.chat.selection);
+  f.state.writable = false; f.ui.sync(); f.undo.onclick();
+  assert.equal(f.undo.disabled, true); assert.equal(f.chat.selection, undefined);
+  f.state.writable = true; f.ui.sync(); f.undo.onclick();
+  assert.deepEqual(f.chat.selection.files, [text, image]);
+  for (const expire of [
+    () => f.ui.clear(),
+    () => f.dismiss.onclick(),
+    () => { f.state.chat = {}; f.ui.sync(); f.state.chat = f.chat; },
+    () => { f.chat.selection = { kind: "reading", files: [] }; f.ui.sync(); },
+    () => { f.ui.change([image, text]); },
+  ]) {
+    f.chat.selection = { kind: "ready", files: [image, text] };
+    f.ui.removeAll(f.chat, f.chat.selection); expire();
+    const after = f.chat.selection;
+    f.undo.onclick(); assert.equal(f.chat.selection, after); assert.equal(f.notice.hidden, true);
+  }
+});

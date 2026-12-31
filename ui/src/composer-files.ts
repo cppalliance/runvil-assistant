@@ -96,6 +96,10 @@ export function composerFiles(
     current: () => state.active, writable: canEdit, canUndo: () => canEdit() && actions().canAttach, refresh,
   });
   const showFiles = fileList(selected, element("remove-file", HTMLTemplateElement), prompt, canEdit, removedAttachment.change);
+  const removeAll = document.createElement("button");
+  removeAll.type = "button";
+  removeAll.className = "attachment-remove-all";
+  removeAll.textContent = "Remove all attachments";
   const clearImageCopy = imagePreview(element("image-preview", HTMLDialogElement), imageOrder(
     selected, () => state.active, () => canEdit() && actions().canAttach, removedAttachment.change,
   ));
@@ -163,6 +167,14 @@ export function composerFiles(
       if (!available.writable) clearSelection();
       showQuotes(active?.quotes);
       showFiles(active?.selection);
+      const selection = active?.selection;
+      if (active && selection?.kind === "ready" && selection.files.length >= 2) {
+        removeAll.disabled = !available.writable;
+        removeAll.onclick = () => {
+          if (removeAll.isConnected && selected.contains(removeAll)) removedAttachment.removeAll(active, selection);
+        };
+        if (removeAll.parentElement !== selected) selected.append(removeAll);
+      } else removeAll.remove();
       removedAttachment.sync();
       viewer.sync();
       attach.disabled = !available.canAttach;

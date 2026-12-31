@@ -8,7 +8,12 @@ export function attachmentUndo(
   { current, writable, canUndo, refresh }: {
     current: () => Chat | undefined; writable: () => boolean; canUndo: () => boolean; refresh: () => void;
   },
-): { change: (files: Picked[], removed?: Picked) => void; sync: () => void; clear: () => void } {
+): {
+  change: (files: Picked[], removed?: Picked) => void;
+  removeAll: (chat: Chat, selection: Selection) => void;
+  sync: () => void;
+  clear: () => void;
+} {
   const notice = document.createElement("div");
   notice.className = "attachment-undo";
   notice.role = "status";
@@ -42,6 +47,16 @@ export function attachmentUndo(
   dismiss.onclick = () => { clear(); prompt.focus({ preventScroll: true }); };
   return {
     clear,
+    removeAll(chat, selection) {
+      if (current() !== chat || chat.selection !== selection || selection.kind !== "ready"
+        || selection.files.length < 2 || !writable()) return;
+      pending = { chat, files: selection.files, expected: undefined };
+      delete chat.selection;
+      label.textContent = "Removed all attachments";
+      notice.hidden = false;
+      refresh();
+      prompt.focus({ preventScroll: true });
+    },
     sync() {
       if (pending && !currentRemoval()) clear();
       undo.disabled = !canUndo();

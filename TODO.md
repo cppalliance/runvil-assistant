@@ -1,19 +1,21 @@
 # Working memory
 
-## Active: remove all draft attachments with one Undo
+## Active: preserve unread reminders across restarts
 
-Remove a ready group of attachments in one action, then restore exact objects, order and sharing modes with Undo. Preserve newer message edits, selection, quotes, Plugins and instructions. Keep loading/failed selections unavailable, reject stale or locked actions, and retain existing lifecycle expiry. Finish targeted native verification, integrate the corrected guide and run combined checks.
+Mark a chat unread while drafting elsewhere, restart and find the reminder in Activity or next-unread navigation. A stale Read must not erase a newer completion or reminder. Persist explicit writes through the existing profile owner, keep replay/restoration from acknowledging content, and show confirmed, pending and uncertain outcomes without silently retrying. Implement coordinated backend and UI controller, then wire callers and verify restart, concurrency and failure paths.
 
 ## Parallel assignments
 
-- UI, worktree 1: five batch attachment-removal paths pass source/unit/build checks. Focused native rerun remains after correcting test setup: close Files before narrowing to composer, respect native single-character text Undo, and wait for deletion-dialog close refresh. No production defect established. The corrected guide and identity-bound API passed a fresh reader; README follows inference delivery.
-- UI, worktree 2: matching-turn search is delivered. A read-only peer review checks attachment removal while a clean reader evaluates the next durable-unread contract. No unread implementation is approved yet.
-- Agent/inference, worktree 3: incomplete-answer reasons are delivered. Refine the backend-only unread manifest around the existing profile writer and cached terminal heads. Expected write failures discard candidates; unexpected writer exit makes state unavailable. No speculative recovery subsystem or new store. Preserve deletion rollback and retry behavior. Unread implementation still requires final contract and ownership approval.
+- UI, worktree 1: batch attachment removal is delivered. Prepare durable-unread caller wiring and visibility policy; begin implementation after final scope approval. No controller, decoder or generated-protocol ownership.
+- UI, worktree 2: implement the approved durable-unread controller, socket decoder and their unit tests. Latest explicit action owns one dismissible notice; each chat allows one outstanding write. Overlapping batches skip busy chats, and reconciliation confirms current state without claiming a lost request succeeded. Coordinate generated types with the backend worker and callers with UI1.
+- Agent/inference, worktree 3: implement the approved backend-only unread manifest around the existing profile writer and cached terminal heads. Expected write failures discard candidates; unexpected writer exit makes state unavailable. No speculative recovery subsystem or new store. Preserve deletion rollback and retry behavior. Own Rust and generated protocol only.
 - Coordinator owns tracking, review, integration, verification and Git. Maintain three active workers, serialize native Windows runs, preserve in-flight work during fast-forward sync, and rotate finished slots into genuinely fresh readers when required.
 
 ## Verified state and next action
 
-Goal and instruction reminder remain active. Delivered balance: thirty-one UI, eleven agent-loop. Verified pushes to origin/master are authorized. Exact-commit Actions checks have returned no runs; local checks do not establish a released build. The requested top-level AGENTS edit is already committed and pushed.
+Goal and instruction reminder remain active. Delivered balance: thirty-two UI, eleven agent-loop. Verified pushes to origin/master are authorized. Exact-commit Actions checks have returned no runs; local checks do not establish a released build. The requested top-level AGENTS edit is already committed and pushed.
+
+Remove all attachments uses the existing latest-removal Undo owner and restores exact objects, order and sharing modes while preserving newer text edits, selection, quotes, Plugins and instructions. Loading, failed, stale and locked actions are guarded; existing lifecycle expiry remains. Full integrated Rust/UI and native bulk/Undo/image-order/smoke checks passed. Normal and narrow screenshots were reviewed; at narrow widths the attachment area scrolls. The corrected guide passed a fresh reader. Native tests use fixture files, never the host picker.
 
 Incomplete replies now preserve recognized token-limit/content-filter reasons with their existing durable answer event. Unknown provider labels never escape; older omissions become generic guidance. Tooltip/accessible description explains explicit follow-up or Resume; filtered committed text remains in context, unlike reference fragments. Full integrated Rust/drift/listener/UI, native completion/failure/restart and actual local Allow/Deny passed. Rich drafts remain intact live; existing persistence still excludes idle drafts with queued rows. Narrow layout reviewed and corrected guide passed a clean retest.
 
@@ -35,8 +37,8 @@ Latest VibeLight checkpoint covered all crates and architecture. Generated repor
 
 ## Ranked next opportunities
 
-1. Deliver batch attachment removal after integrated verification and its corrected guide.
-2. Finalize durable unread reminders with acknowledged terminal frontiers, revision-bound actions and profile-write acknowledgment. Missing receipts with terminal history initially mean unread; restore/replay never creates an acknowledgment. Visibility loss cancels undispatched opening intent. Keep latest-gesture feedback and one outstanding write per chat; no unbounded feedback history. Existing public journal primitives suffice, but implementation ownership is not yet approved.
+1. Deliver durable unread reminders with acknowledged terminal frontiers, revision-bound actions and profile-write acknowledgment. Missing receipts with terminal history initially mean unread; restore/replay never creates an acknowledgment. Visibility loss cancels undispatched opening intent. Keep latest-gesture feedback and one outstanding write per chat; no unbounded feedback history. Existing public journal primitives suffice. Backend/controller implementation is approved; caller wiring follows the final visibility decision.
+2. Re-rank the remaining standalone UI workflows after unread delivery, using observed Codex behavior and existing public capabilities.
 3. Keep generic API gaps blocked: token provenance, journal fork, compacted-history resume, plural MCP readiness, model image capability and project status/diff. Do not parse private provider bodies, duplicate Runvil internals or change sibling repositories.
 
 Use hidden isolated tests and restore environment values/exit codes. Touch copied source timestamps before Cargo builds. No merge commits or new branches. Other repositories are read-only; exclude Engine/Harness from the entire dependency graph and respect excluded product areas.

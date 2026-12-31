@@ -638,8 +638,24 @@ Escape returns to the thumbnail.
 
 After removing a selected file or image, choose **Undo** to restore the most
 recent removal with the same content and order. Text Undo stays independent.
-Sending, queueing, changing drafts or chats, replacing attachments, reloading,
-or choosing **Dismiss** clears this temporary recovery option.
+
+When all attachments have finished loading and the draft has at least two,
+choose **Remove all attachments** beside the selected attachments. The button
+is hidden while attachments are loading or a file-selection error is shown,
+and disabled when the draft cannot be edited. This removes the whole attachment
+selection in one action without changing your message text, current text
+selection or caret, quoted passages, Plugins or project instructions.
+
+In the notice below the attachment area, choose **Undo** to restore the same
+attachments in their original order and sharing modes. Undo leaves your current
+text selection and caret in place, and text edits made since removal stay intact.
+The action sends no message and changes no files on disk. Undo is disabled while
+the draft cannot be edited.
+
+As with individual removal, only the latest removal can be undone. Sending or
+queueing immediately clears Undo; switching chats, replacing or reordering
+attachments, selecting, pasting or dropping more files, reloading, or dismissing
+the notice also clears it. After that, attach the files again if needed.
 
 Right-click a thumbnail or the image in the preview and choose **Copy image**.
 On a focused thumbnail press **Shift+F10** to open the menu with the keyboard.

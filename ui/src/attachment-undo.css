@@ -1,4 +1,11 @@
 @layer chat {
+  .attachment-remove-all {
+    flex: none;
+    min-height: 28px;
+    padding: 3px 7px;
+    font-size: 12px;
+  }
+
   .attachment-undo:not([hidden]) {
     display: flex;
     align-items: center;
