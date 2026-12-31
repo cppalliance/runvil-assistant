@@ -10,4 +10,16 @@ export default [
       "@typescript-eslint/switch-exhaustiveness-check": "error",
     },
   },
+  {
+    files: ["src/**/*.ts"],
+    ignores: ["src/shell/**"],
+    rules: {
+      "no-restricted-imports": ["error", {
+        patterns: [{
+          group: ["@tauri-apps/*"],
+          message: "Isolate native client-device hooks inside src/shell/ behind capability checks.",
+        }],
+      }],
+    },
+  },
 ];

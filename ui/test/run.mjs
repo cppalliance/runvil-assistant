@@ -2,13 +2,29 @@
 // No arguments runs every desktop scenario, including newly added files.
 import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
-const suites = new Map(readdirSync(root).filter(name => name.endsWith(".test.mjs"))
-  .map(name => [name.slice(0, -".test.mjs".length), join(root, name)]));
-const requested = process.argv.slice(2);
+const suites = new Map();
+const areas = new Map();
+for (const entry of readdirSync(root, { recursive: true })) {
+  const rel = entry.replaceAll("\\", "/");
+  if (!rel.endsWith(".test.mjs") || rel.startsWith("container/") || rel.startsWith("live/")) continue;
+  const name = basename(rel, ".test.mjs");
+  if (suites.has(name)) throw new Error("Duplicate desktop suite name " + name);
+  suites.set(name, join(root, entry));
+  const area = dirname(rel);
+  if (area !== ".") {
+    const group = areas.get(area) ?? [];
+    group.push(name);
+    areas.set(area, group);
+  }
+}
+const requested = process.argv.slice(2).flatMap(arg => {
+  const clean = arg.replace(/\/+$/, "");
+  return areas.get(clean) ?? [clean];
+});
 const names = new Set(["smoke", ...(requested.length ? requested : suites.keys())]);
 const paths = Array.from(names, name => {
   const path = suites.get(name);

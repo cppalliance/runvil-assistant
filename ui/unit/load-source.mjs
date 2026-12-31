@@ -1,4 +1,5 @@
 import { build } from "esbuild";
+import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // Run the same TypeScript modules as the desktop without building Rust,
@@ -14,8 +15,8 @@ export async function loadSource(name, fixtures) {
     plugins: fixtures ? [{
       name: "unit-fixtures",
       setup(builder) {
-        builder.onResolve({ filter: /^\.\// }, ({ path }) => {
-          const fixture = fixtures[path];
+        builder.onResolve({ filter: /^\.\.?\// }, ({ path }) => {
+          const fixture = fixtures[path] ?? fixtures["./" + basename(path)];
           if (fixture) return { path: fileURLToPath(new URL(fixture, import.meta.url)) };
         });
       },

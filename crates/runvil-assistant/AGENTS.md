@@ -1,3 +1,3 @@
 # runvil-assistant
 
-Own native window startup, dialogs and shutdown. Leave conversations and persistence to application services. Open only after the local server is ready and restrict navigation and native privileges to its exact origin. Isolate untrusted browsing from application credentials and commands. Reject invalid profile overrides and require isolated data and webview profiles for hidden tests.
+Own client-device Tauri startup, local export/error dialogs (`ui/src/shell/`) and shutdown. Leave conversations and persistence to `assistant-server`. Open only after the server is ready and restrict navigation and native privileges to its exact origin. Keep native hooks strictly for client-side windowing and export (`with_project_picker` is legacy local scaffolding) so the client can target remote hosts. Reject invalid profile overrides and isolate hidden-test profiles.

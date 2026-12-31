@@ -1,11 +1,14 @@
 # Working memory
 
-## Paused at the user's request
+## Paused after UI reorganization and architecture boundaries
 
-The user requested a clean stopping point to reorganize TypeScript files into
-subdirectories and add or revise AGENTS.md files themselves. The two features
-already underway are finished. Do not start new work, resume the old continuous
-goal, or perform that restructuring without a new user instruction.
+The TypeScript client (`ui/src/`, `ui/unit/` and `ui/test/`) is now organized into
+eight area subdirectories (`transport`, `shell`, `turns`, `composer`, `chats`,
+`files`, `models` and `transcript`, plus `ui/test/live/` and `ui/test/container/`),
+with `AGENTS.md` boundary charters across root, crates and UI directories and
+ESLint enforcement isolating `@tauri-apps/*` inside `ui/src/shell/`. Do not start
+new autonomous feature work or resume the continuous goal without an explicit
+user instruction.
 
 Workers are stopped and the thirty-minute instruction reminder is paused. The
 coordinator's only remaining closeout actions are delivering the verified final

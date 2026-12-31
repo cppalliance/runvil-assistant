@@ -1436,25 +1436,25 @@ and plugin services directly, without routing unrelated operations through chat.
 
 ## Where UI behavior lives
 
-`ui/src/app.ts` connects the window, active chat and feature modules. For
+`ui/src/app.ts` connects the client shell, active chat and area subdirectories (`transport/`, `shell/`, `turns/`, `composer/`, `chats/`, `files/`, `models/` and `transcript/`). For
 example, clicking Send and pressing Enter use the same decisions in
-`composer-actions.ts`. The editor and file controls apply those decisions.
+`composer/composer-actions.ts`. The editor and file controls apply those decisions.
 When Delete is unconfirmed you can still preview an attachment, but
 you cannot remove it or move pasted text into the locked draft.
 
-`turn-controller.ts` submits and reconnects a turn. `pending-turn.ts`
-renders it, and `chat-history.ts` renders journal history without creating
-active work or approval callbacks. `draft-storage.ts` projects unsent chats,
-recoverable text and cosmetic chat settings into the existing workspace snapshot. `chat-settings.ts`
-retains unseen names and pins while history loads. `idle-drafts.ts` reconciles
+`turns/turn-controller.ts` submits and reconnects a turn. `turns/pending-turn.ts`
+renders it, and `chats/chat-history.ts` renders journal history without creating
+active work or approval callbacks. `chats/draft-storage.ts` projects unsent chats,
+recoverable text and cosmetic chat settings into the existing workspace snapshot. `chats/chat-settings.ts`
+retains unseen names and pins while history loads. `composer/idle-drafts.ts` reconciles
 saved follow-up text with submission receipts and exact public input, keeping
-uncertain references separate from the composer. `queued-drafts.ts` retains
+uncertain references separate from the composer. `composer/queued-drafts.ts` retains
 waiting text and uncertain submissions separately from the eight visible
-waiting rows. `conversation-recovery.ts` loads both text owners before the
-first save and forwards exact input evidence. `follow-ups.ts` owns queued
-edits, ordering and steering; `turn-submission.ts` preserves captured queue
+waiting rows. `composer/conversation-recovery.ts` loads both text owners before the
+first save and forwards exact input evidence. `composer/follow-ups.ts` owns queued
+edits, ordering and steering; `turns/turn-submission.ts` preserves captured queue
 identities when sending. The queue view renders rows and explicit reference
-controls, while `follow-up-sync.ts` sends recoverable text to Rust.
+controls, while `composer/follow-up-sync.ts` sends recoverable text to Rust.
 
 ## Check a change
 
@@ -1534,11 +1534,12 @@ Hidden tests suppress native dialogs. Use a visible window for native
 controls such as maximize and restore in the `window` suite. Normal app
 launches keep their usual behavior.
 
-Run `npm test --prefix ui` without names for the full desktop suite.
-Use it for shared test infrastructure changes or when coverage is unclear.
-Put new independent gestures in `ui/test/<name>.test.mjs` using the shared
-session in `desktop.mjs`. The runner picks these up automatically. Keep
-the smoke test small.
+Run `npm test --prefix ui` without names for the full desktop suite, or pass
+suite names or an area directory (such as `files` or `composer/`).
+Use the full suite for shared test infrastructure changes or when coverage is unclear.
+Put new independent gestures in `ui/test/<area>/<name>.test.mjs` using the shared
+session in `ui/test/desktop.mjs` (or at `ui/test/` root for whole-window journeys).
+The runner picks these up automatically. Keep the smoke test small.
 
 GitHub Actions runs headless UI type, lint and unit checks; Rust formatting,
 dependency-boundary, Clippy and test checks; and application builds on the
@@ -1585,7 +1586,7 @@ npm run test:live --prefix ui
 ```
 
 For two turns covering queue recovery, use
-`node ui/test/live-queue.mjs` (or pass `<selector> --select`).
+`node ui/test/live/live-queue.mjs` (or pass `<selector> --select`).
 This reloads during each approval and checks that the unsent draft
 and remaining queue stay out of the submitted prompt.
 

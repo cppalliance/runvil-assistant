@@ -6,7 +6,7 @@ import {
   parameterBillions,
   parseLiveArgs,
   readPrompt,
-} from "../test/live-model.mjs";
+} from "../test/live/live-model.mjs";
 
 test("parameterBillions parses dense, MoE and trillion-scale names without version noise", () => {
   assert.equal(parameterBillions("unsloth/unsloth/Ornith-1.5-122B-GGUF"), 122);

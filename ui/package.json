@@ -6,12 +6,12 @@
     "node": ">=22"
   },
   "scripts": {
-    "check": "tsc --noEmit && eslint src && stylelint src/*.css && node unit/check-size.mjs",
-    "test:unit": "node --test unit/*.test.mjs",
+    "check": "tsc --noEmit && eslint src && stylelint \"src/**/*.css\" && node unit/check-size.mjs",
+    "test:unit": "node --test \"unit/**/*.test.mjs\"",
     "pretest": "cargo build --locked --quiet --bins --examples",
     "test": "node test/run.mjs",
     "pretest:live": "cargo build --locked --quiet --bin runvil-assistant",
-    "test:live": "node test/live.mjs"
+    "test:live": "node test/live/live.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
