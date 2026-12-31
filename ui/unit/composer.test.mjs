@@ -12,7 +12,7 @@ const { composer } = await loadSource("composer.ts", {
 });
 
 function draft(id, text) {
-  return { id, text, model: "model", project: null, pinned: false, title: null, effort: null, plugins: null };
+  return { id, text, model: "model", project: null, pinned: false, title: null, effort: null, maxTokens: null, plugins: null };
 }
 function chat(id, text) {
   return { ...draft(id, text), hasTurns: false, queue: { editing: false, paused: "", references: [] }, quotes: [] };

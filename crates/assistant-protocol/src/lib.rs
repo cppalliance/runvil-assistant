@@ -1,5 +1,7 @@
 //! The wire contract for the embedded chat client.
 
+use std::num::NonZeroU32;
+
 use serde::{Deserialize, Serialize};
 
 /// First frame from the authorized webview.
@@ -191,6 +193,9 @@ pub struct Draft {
     pub title: Option<String>,
     /// Requested reasoning level.
     pub effort: Option<String>,
+    /// Generated-token limit for each model request; None uses model defaults.
+    #[serde(rename = "maxTokens")]
+    pub max_tokens: Option<NonZeroU32>,
     /// Exact installed plugin names. None enables all; an empty list enables none.
     pub plugins: Option<Vec<String>>,
     /// Registered project identifier, if any.
@@ -444,6 +449,10 @@ pub struct TurnInput {
     pub model: String,
     /// Requested reasoning level.
     pub effort: Option<String>,
+    /// Frozen per-request generation limit, including reasoning where counted.
+    /// None uses model defaults; this is not a whole-turn or spending limit.
+    #[serde(rename = "maxTokens")]
+    pub max_tokens: Option<NonZeroU32>,
     /// Exact installed plugin names. None enables all; an empty list enables none.
     pub plugins: Option<Vec<String>>,
     /// Enabled Runvil MCP server chosen explicitly for this turn.

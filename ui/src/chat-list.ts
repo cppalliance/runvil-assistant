@@ -225,7 +225,7 @@ export function chatList(workspace: Workspace, actions: Actions): {
     add, archives, chatSettings: saved.snapshot,
     create(text, model) {
       const chat = add({
-        id: crypto.randomUUID(), text, model, effort: null, project: workspace.project, title: null, pinned: false, plugins: null,
+        id: crypto.randomUUID(), text, model, effort: null, maxTokens: null, project: workspace.project, title: null, pinned: false, plugins: null,
       });
       const group = groups.find(chat.project);
       if (group) group.reveal();

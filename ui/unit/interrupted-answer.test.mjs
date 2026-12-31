@@ -57,7 +57,7 @@ test("the runtime contract accepts interrupted display records for live events a
   assert.deepEqual(message.parse({ kind: "turn", key, event }).event, event);
   assert.equal(message.safeParse({ kind: "turn", key, event: { ...event, truncated: "false" } }).success, false);
   const input = { thread: key.thread, id: key.id, model: "fixture", prompt: "Prompt", project: null,
-    effort: null, plugins: null, mcp: null, instructions: null, files: [], quotes: [] };
+    effort: null, maxTokens: null, plugins: null, mcp: null, instructions: null, files: [], quotes: [] };
   const history = { kind: "history", turn: { input, elapsedMs: 1,
     events: [event, { kind: "failed", id: key.id, message: "Failure" }] } };
   assert.deepEqual(message.parse(history), history);

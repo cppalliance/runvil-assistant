@@ -6,7 +6,7 @@ const { chatHistory } = await loadSource("chat-history.ts", {
   "./pending-turn": "./history-view.mjs", "./attachment": "./history-view.mjs",
 });
 const input = { thread: crypto.randomUUID(), id: crypto.randomUUID(), project: null, prompt: "Original",
-  model: "original/model", effort: null, mcp: null, instructions: null, files: [], quotes: [], plugins: null };
+  model: "original/model", effort: null, maxTokens: null, mcp: null, instructions: null, files: [], quotes: [], plugins: null };
 
 function open(existing) {
   const workspace = { chats: existing ? [existing] : [], active: existing };
@@ -165,4 +165,23 @@ test("cold history restores the last plugin choice without erasing edits or unav
   append(null);
   append([]);
   assert.deepEqual(chat.plugins, ["new-choice"]);
+});
+
+test("history restores the last submitted cap and preserves a cap-only edit during streaming history", () => {
+  const { history, workspace } = open();
+  const append = maxTokens => {
+    const id = crypto.randomUUID();
+    history.append({ input: { ...input, id, maxTokens }, elapsedMs: 10, events: [{ kind: "stopped", id }] });
+  };
+  append(null);
+  const chat = workspace.chats[0];
+  assert.equal(chat.maxTokens, null);
+  append(1024);
+  assert.equal(chat.maxTokens, 1024);
+  chat.maxTokens = 2048;
+  append(4096);
+  append(null);
+  assert.equal(chat.maxTokens, 2048);
+  assert.equal(chat.model, input.model);
+  assert.equal(chat.effort, input.effort);
 });

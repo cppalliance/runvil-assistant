@@ -78,7 +78,7 @@ test("answer validation accepts only recognized reasons consistent with finality
 
 test("historical answers use the same reason and finality validation", () => {
   const input = { ...key, prompt: "First", model: "fixture/model",
-    effort: null, project: null, mcp: null, plugins: null, quotes: [], files: [], instructions: null };
+    effort: null, maxTokens: null, project: null, mcp: null, plugins: null, quotes: [], files: [], instructions: null };
   const history = event => ({ kind: "history", turn: { input, events: [event], elapsedMs: 17 } });
   assert.equal(message.safeParse(history(answer)).success, true);
   assert.equal(message.parse(history({ ...answer, incompleteReason: undefined })).turn.events[0].incompleteReason, null);

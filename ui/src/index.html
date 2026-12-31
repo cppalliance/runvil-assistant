@@ -296,6 +296,7 @@
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4"/></svg>
             </button>
             <select id="effort" hidden aria-label="Reasoning effort" aria-describedby="effort-notice" title="Reasoning effort"></select>
+            <button type="button" id="generation-limit" class="generation-limit-opener" aria-haspopup="dialog" aria-controls="generation-limit-dialog" title="Generation limit">Generation limit: <span id="generation-limit-value">Default</span></button>
             <span id="context" class="context" hidden>
               <span class="gauge" role="img" tabindex="0" aria-describedby="context-tip">
                 <svg viewBox="0 0 12 12" aria-hidden="true">
@@ -652,6 +653,23 @@
       </div>
       <div id="results" role="listbox" aria-label="Chats"></div>
       <p id="no-results" role="status" hidden>No matches</p>
+    </dialog>
+    <dialog id="generation-limit-dialog" class="generation-limit-dialog" aria-labelledby="generation-limit-title" aria-describedby="generation-limit-help">
+      <form id="generation-limit-form" class="generation-limit-form" novalidate>
+        <h2 id="generation-limit-title">Generated tokens per request</h2>
+        <p id="generation-limit-help">Limit each model request in this chat, including tool follow-ups. Reasoning counts where the model includes it. This is not a total turn or cost budget.</p>
+        <label class="generation-limit-default"><input type="checkbox" id="generation-limit-default"> Default — use model settings</label>
+        <div class="generation-limit-field">
+          <label for="generation-limit-input">Limit</label>
+          <input id="generation-limit-input" type="text" inputmode="numeric" autocomplete="off" aria-describedby="generation-limit-range generation-limit-error">
+          <small id="generation-limit-range">Whole number from 1 to 4294967295.</small>
+        </div>
+        <p id="generation-limit-error" class="generation-limit-error" role="status"></p>
+        <div class="dialog-actions">
+          <button type="button" id="generation-limit-cancel">Cancel</button>
+          <button type="submit">Apply</button>
+        </div>
+      </form>
     </dialog>
     <dialog id="picker" aria-labelledby="picker-title">
       <form id="model-form">

@@ -2,6 +2,52 @@
 use super::*;
 
 #[tokio::test]
+async fn generation_limit_survives_saved_draft_and_failed_turn_restart_without_resubmission() {
+    time::timeout(Duration::from_secs(20), async {
+        let profile = tempfile::tempdir().unwrap();
+        let thread = uuid::Uuid::new_v4().to_string();
+        let draft_id = uuid::Uuid::new_v4().to_string();
+        let draft = json!({"id":draft_id,"text":"Keep unsent","model":"local/chat","effort":null,
+            "maxTokens":2048,"plugins":null,"title":null,"project":null,"pinned":false});
+        for launch in 0..2 {
+            let server = Server::open(profile.path()).await.unwrap();
+            let token = server.window_token();
+            let origin = server.origin();
+            let address = origin.strip_prefix("http://").unwrap();
+            let (stop, stopped) = oneshot::channel();
+            let serving = tokio::spawn(server.serve(async move { let _ = stopped.await; }));
+            let (mut socket, ready) = rejoin(address, &origin, json!({"token":token,"history":true})).await;
+            assert_eq!(ready["active"], json!([]));
+            if launch == 0 {
+                assert_eq!(frame(&mut socket).await["kind"], "historyComplete");
+                let failed = round_trip(&mut socket, json!({"kind":"ask","thread":thread,
+                    "id":"submitted","model":" ","maxTokens":1024,"prompt":"Keep failed prompt"})).await;
+                assert_eq!(failed["event"]["kind"], "failed");
+                socket.send(Message::text(json!({"kind":"remember","drafts":{
+                    "items":[draft.clone()],"selected":0,"appearance":assistant_protocol::Appearance::default()
+                }}).to_string())).await.unwrap();
+                // A subsequent command confirms receipt of the snapshot before closing.
+                let folder = round_trip(&mut socket, json!({"kind":"listFolder",
+                    "id":"receipt","project":"missing","path":"/project"})).await;
+                assert_eq!(folder["kind"], "folder");
+            } else {
+                assert_eq!(ready["drafts"]["items"], json!([draft]));
+                let history = frame(&mut socket).await;
+                assert_eq!(history["kind"], "history");
+                assert_eq!(history["turn"]["input"]["maxTokens"], 1024);
+                assert_eq!(history["turn"]["input"]["prompt"], "Keep failed prompt");
+                assert_eq!(history["turn"]["events"].as_array().unwrap().len(), 1);
+                assert_eq!(history["turn"]["events"][0]["kind"], "failed");
+                assert_eq!(frame(&mut socket).await["kind"], "historyComplete");
+            }
+            socket.close(None).await.unwrap();
+            stop.send(()).unwrap();
+            serving.await.unwrap().unwrap();
+        }
+    }).await.unwrap();
+}
+
+#[tokio::test]
 async fn answer_reasons_survive_listener_restart_and_keyed_replay() {
     use assistant_journal::Journal;
     use assistant_protocol::{TurnEvent, TurnInput};

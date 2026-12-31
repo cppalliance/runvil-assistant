@@ -8,12 +8,14 @@ const { message } = await loadSource("socket-events.ts");
 const input = plugins => ({ prompt: "Read later", files: [], quotes: [], plugins });
 
 test("turn input preserves captured plugins while only direct sends include current MCP and instructions", () => {
-  const chat = { id: "chat", project: "project", effort: "high", mcp: "server", instructions: "current" };
+  const chat = { id: "chat", project: "project", effort: "high", maxTokens: 1024, mcp: "server", instructions: "current" };
   const submission = { message: input(["captured"]), fromQueue: false, remaining: { text: "", queue: [] } };
   const direct = buildTurnInput(chat, submission, "saved-id", "model");
   assert.equal(direct.id, "saved-id");
   assert.equal(direct.mcp, "server");
   assert.equal(direct.instructions, "current");
+  assert.equal(direct.maxTokens, 1024);
+  chat.maxTokens = 2048;
   const queued = buildTurnInput(chat, { ...submission, fromQueue: true }, "queued-id", "model");
   assert.equal(queued.mcp, null);
   assert.equal(queued.instructions, null);
@@ -22,6 +24,8 @@ test("turn input preserves captured plugins while only direct sends include curr
   assert.deepEqual(queued.plugins, ["captured"]);
   assert.equal(queued.project, "project");
   assert.equal(queued.effort, "high");
+  assert.equal(queued.maxTokens, 2048, "queued messages use the setting when they start");
+  assert.equal(direct.maxTokens, 1024, "the earlier turn remains frozen");
 });
 
 test("queued input captures plugins independently of later edits and keeps them through reload", () => {
@@ -64,7 +68,7 @@ test("plugin-only queue edits get a new identity and selection changes are sent 
 
 test("explicit all, none and unavailable plugin choices survive decoding", () => {
   const draft = { id: crypto.randomUUID(), text: "Keep", model: "test", title: null,
-    effort: null, project: null, pinned: false, plugins: null };
+    effort: null, maxTokens: null, project: null, pinned: false, plugins: null };
   const ready = { kind: "ready", readStates: { states: [] }, active: [], archivedThreads: [], idleDraftRecovery: [], queuedDraftRecovery: [], projects: [], unsaved: false, approvalsDisabled: false,
     providers: [], models: {}, plugins: [{ name: "installed-plugin", version: "1" }],
     drafts: { chatSettings: [], idleDrafts: [], queuedDrafts: [], appearance: { theme: "dark", sendKey: "enter", taskbarAttention: "all", hidePinned: false, hideProjects: false, pinnedProjects: [] },

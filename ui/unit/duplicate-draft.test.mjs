@@ -12,7 +12,7 @@ beforeEach(t => {
 });
 
 function chat(overrides = {}) {
-  return newChat({ id: crypto.randomUUID(), text: "Draft", model: "provider/model", effort: "high",
+  return newChat({ id: crypto.randomUUID(), text: "Draft", model: "provider/model", effort: "high", maxTokens: 1024,
     project: "project", plugins: ["files", "terminal"], title: "Named source", pinned: true, ...overrides });
 }
 
@@ -42,12 +42,13 @@ test("duplicates the activation-time rich snapshot with fresh chat state and ind
   source.usage = { model: source.model, tokens: 10, window: 100 };
   const action = f.action();
   source.text = "  Edited after opening\n\tExact text  ";
+  source.maxTokens = 2048;
   source.selection.files[2].payload.text = "Latest loaded bytes";
   assert.equal(f.action(), action);
   action.run();
   const copy = f.workspace.active;
   assert.notEqual(copy, source); assert.notEqual(copy.id, source.id);
-  for (const field of ["text", "model", "effort", "project", "plugins", "selection", "quotes", "instructions", "mcp"]) {
+  for (const field of ["text", "model", "effort", "maxTokens", "project", "plugins", "selection", "quotes", "instructions", "mcp"]) {
     assert.deepEqual(copy[field], source[field], field);
   }
   assert.equal(copy.title, null); assert.equal(copy.pinned, false); assert.equal(copy.hasTurns, false);
@@ -61,6 +62,8 @@ test("duplicates the activation-time rich snapshot with fresh chat state and ind
   copy.selection.files.reverse(); copy.selection.files.pop();
   copy.quotes.push("Only copy"); copy.plugins.push("new"); copy.instructions.text = "Only copy";
   copy.model = "other/model"; copy.text = "Only copy";
+  copy.maxTokens = 4096;
+  assert.equal(source.maxTokens, 2048);
   assert.equal(source.selection.files[0].payload.data, "data:image/png;base64,YWJj");
   assert.equal(source.selection.files[2].payload.kind, "toolFile");
   assert.deepEqual(source.quotes, ["Exact quote", "Next quote"]);

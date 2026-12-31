@@ -106,7 +106,7 @@ const schema = z.discriminatedUnion("kind", [
       }),
       items: z.array(z.object({
         id: z.uuid(), project: z.string().nullable(), pinned: z.boolean(), text: z.string(),
-        model: z.string(), title: z.string().nullable(), effort: z.string().nullable(),
+        model: z.string(), title: z.string().nullable(), effort: z.string().nullable(), maxTokens: z.uint32().positive().nullable(),
         plugins: z.array(z.string()).nullable(),
       })),
       selected: z.int().nonnegative().nullable(),

@@ -1063,6 +1063,7 @@ mod tests {
             model: "one".into(),
             title: None,
             effort: None,
+            max_tokens: std::num::NonZeroU32::new(1024),
             plugins: None,
             project: None,
             pinned: false,
@@ -1077,6 +1078,7 @@ mod tests {
         let (_, updated) = Store::open(dir.path().into()).unwrap();
         assert_eq!(updated.items[0].title.as_deref(), Some("A new name"));
         assert_eq!(updated.items[0].text, "original");
+        assert_eq!(updated.items[0].max_tokens, std::num::NonZeroU32::new(1024));
         assert_eq!(updated.appearance.theme, assistant_protocol::Theme::Dark);
         assert_eq!(updated.selected, Some(0));
     }
@@ -1171,6 +1173,7 @@ mod tests {
                     model: "one".into(),
                     title: None,
                     effort: None,
+                    max_tokens: None,
                     project: None,
                     pinned: false,
                 }],
@@ -1223,6 +1226,7 @@ mod tests {
                 pinned: true,
                 title: None,
                 effort: None,
+                max_tokens: None,
             }],
         };
         updates.remember(drafts);
@@ -1255,6 +1259,7 @@ mod tests {
             model: "local".into(),
             title: None,
             effort: None,
+            max_tokens: None,
             pinned: false,
         };
         let mut queued = Drafts {
@@ -1426,6 +1431,7 @@ mod tests {
                 model: "local".into(),
                 title: None,
                 effort: None,
+                max_tokens: std::num::NonZeroU32::new(2048),
                 project: None,
                 pinned: false,
             }],
@@ -1436,6 +1442,7 @@ mod tests {
         task.await.unwrap().unwrap();
         let (_, drafts) = Store::open(dir.path().into()).unwrap();
         assert_eq!(drafts.items[0].text, "latest");
+        assert_eq!(drafts.items[0].max_tokens, std::num::NonZeroU32::new(2048));
         assert_eq!(drafts.appearance.theme, assistant_protocol::Theme::System);
         assert_eq!(
             drafts.appearance.send_key,

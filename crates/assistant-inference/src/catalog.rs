@@ -2,6 +2,7 @@
 //! receives identifiers and context limits, never credentials or raw errors.
 
 use std::collections::BTreeMap;
+use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -28,6 +29,7 @@ pub async fn saved_models() -> BTreeMap<String, String> {
 pub struct ModelSettings {
     selector: String,
     effort: Option<String>,
+    max_tokens: Option<NonZeroU32>,
     profile: Option<ModelDescriptor>,
     pool: BrokerPool,
     #[cfg(test)]
@@ -79,6 +81,7 @@ impl Catalog {
             profile: self.entries().get(selector.trim()).cloned(),
             selector,
             effort,
+            max_tokens: None,
             pool: self.pool.clone(),
             #[cfg(test)]
             endpoints: self.endpoints.clone(),
@@ -148,16 +151,20 @@ impl Catalog {
 fn available(info: &ModelDescriptor) -> Vec<String> {
     // A catalog can list levels without confirming that thinking is usable.
     let mut levels = info.effort_levels.clone();
-    levels.retain(|level| inference_options(info, Some(level.clone()), true).is_ok());
+    levels.retain(|level| inference_options(info, Some(level.clone()), None, true).is_ok());
     levels
 }
 
 fn inference_options(
     info: &ModelDescriptor,
     effort: Option<String>,
+    max_tokens: Option<NonZeroU32>,
     has_tools: bool,
 ) -> Result<InferenceOptions, &'static str> {
     let mut options = InferenceOptions::default();
+    if let Some(cap) = max_tokens {
+        options = options.with_max_tokens(cap);
+    }
     if let Some(level) = effort {
         if !info.effort_levels.contains(&level) {
             return Err(
@@ -175,7 +182,9 @@ fn inference_options(
     // Check compatibility before opening plugins. Runvil applies transport
     // defaults when it prepares each request, including tool follow-ups.
     options.resolve_for(info, has_tools).map_err(|_| {
-        if has_tools {
+        if max_tokens.is_some() {
+            "These model settings cannot be used together. Change the generated-token limit, model or reasoning level."
+        } else if has_tools {
             "These model settings cannot be used with tools. Choose another model or reasoning level."
         } else {
             "These model settings are unavailable. Choose another model or reasoning level."
@@ -225,6 +234,24 @@ async fn resolve(
 }
 
 impl ModelSettings {
+    /// Limit generated tokens in each request of this turn, including reasoning
+    /// where the model counts it. None keeps model defaults. Tool follow-ups use
+    /// the same limit; this is not a whole-turn or spending limit.
+    /// Compatibility is checked by [`Self::open`] before plugin or model work.
+    ///
+    /// ```
+    /// use assistant_inference::Catalog;
+    /// use std::num::NonZeroU32;
+    /// let settings = Catalog::default()
+    ///     .settings("local/chat".into(), None)
+    ///     .with_max_tokens(NonZeroU32::new(1024));
+    /// ```
+    #[must_use]
+    pub fn with_max_tokens(mut self, max_tokens: Option<NonZeroU32>) -> Self {
+        self.max_tokens = max_tokens;
+        self
+    }
+
     /// Prepare the frozen model and validate tool compatibility.
     /// Pass `has_tools = true` when tools may be offered or already occur in
     /// conversation history during this turn, including its follow-up requests.
@@ -242,7 +269,8 @@ impl ModelSettings {
             self.endpoints,
         )
         .await?;
-        let options = inference_options(model.model_info(), self.effort, has_tools)?;
+        let options =
+            inference_options(model.model_info(), self.effort, self.max_tokens, has_tools)?;
         Ok(ModelSession { model, options })
     }
 }
@@ -286,9 +314,9 @@ mod tests {
         let info = ModelDescriptor::new(id, "Example", None, None)
             .with_effort_levels(vec!["low".into(), "high".into()]);
         assert_eq!(available(&info), Vec::<String>::new());
-        assert!(inference_options(&info, Some("high".into()), true).is_err());
+        assert!(inference_options(&info, Some("high".into()), None, true).is_err());
         assert_eq!(
-            inference_options(&info, None, true).unwrap(),
+            inference_options(&info, None, None, true).unwrap(),
             InferenceOptions::default()
         );
     }
@@ -421,7 +449,9 @@ mod tests {
         let _ = catalog.update(load(&["low"]));
         assert_eq!(catalog.effort_levels("example/chat".into()).await, ["low"]);
 
-        let frozen = catalog.settings("example/chat".into(), Some("low".into()));
+        let frozen = catalog
+            .settings("example/chat".into(), Some("low".into()))
+            .with_max_tokens(NonZeroU32::new(1024));
 
         let _ = catalog.update(load(&["high", "medium"]));
         assert_eq!(
@@ -431,6 +461,23 @@ mod tests {
         assert_eq!(available(frozen.profile.as_ref().unwrap()), ["low"]);
         let session = frozen.open(true).await.unwrap();
         assert_eq!(session.model_info().effort_levels, ["low"]);
+        assert_eq!(session.options.max_tokens, NonZeroU32::new(1024));
+        let reset = catalog
+            .settings("example/chat".into(), None)
+            .with_max_tokens(NonZeroU32::new(1024))
+            .with_max_tokens(None)
+            .open(true)
+            .await
+            .unwrap();
+        assert_eq!(reset.options.max_tokens, None);
+        assert!(
+            catalog
+                .settings("example/chat".into(), None)
+                .with_max_tokens(NonZeroU32::new(8192))
+                .open(true)
+                .await
+                .is_err()
+        );
     }
 }
 

@@ -617,6 +617,37 @@ keeps the previous options.
 A selection applies to each request in the turn,
 including tool follow-ups. Switching models resets the override.
 
+Choose **Generation limit** beside the model controls to limit generated tokens
+per model request. Clear **Default**, enter a positive whole number in **Limit**,
+then choose **Apply**. **Cancel** or Escape leaves the applied choice unchanged.
+Invalid input stays in the dialog for correction. Applying a limit preserves
+your message, attachments and other draft choices, and sends nothing.
+
+**Default** uses the model's settings. An explicit limit includes reasoning
+where the model counts it, and remains selected when you change models. Every
+model request in the submitted turn, including tool follow-ups and steering,
+uses that turn's captured limit. A turn can make several requests; this is
+neither a whole-turn token budget nor a spending limit. Other chats keep their
+own choices. Controls are unavailable while the chat runs or while editing a
+queued message. To change the limit for queued work, choose **Pause queue**
+before the current turn finishes, wait until idle, apply the limit, then
+**Resume**. Queued messages take the current choices when they start.
+
+Send uses the applied local choice immediately. In a new chat with unsent text,
+the text and settings save through the existing draft mechanism; attachments
+and other rich context remain in this window. Use **Retry saving** if storage
+reports a problem. Empty drafts are not saved.
+An already-started chat restores its last submitted choice after reopening,
+so a later unsent settings change in that chat is not retained across restart.
+
+Models may reject a limit or its combination with reasoning and tools. If
+Assistant reports that these model settings cannot be used together, that
+failed turn has made no model or plugin call. Recover the prompt, change the
+limit, model or effort, then Send explicitly. Later provider or transport
+failures can have effects; inspect the activity before repeating work.
+If an answer is marked **Incomplete** because it reached its output limit,
+review it before explicitly asking for a continuation.
+
 You can continue ordinary text and tool exchanges on a different model.
 If a provider returns private data needed to resume the exchange, the
 app binds that chat to its original Runvil server/model ID, endpoint URL,

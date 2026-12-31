@@ -274,6 +274,10 @@ title: string | null,
  */
 effort: string | null,
 /**
+ * Generated-token limit for each model request; None uses model defaults.
+ */
+maxTokens: number | null,
+/**
  * Exact installed plugin names. None enables all; an empty list enables none.
  */
 plugins: Array<string> | null,
@@ -422,6 +426,11 @@ model: string,
  * Requested reasoning level.
  */
 effort: string | null,
+/**
+ * Frozen per-request generation limit, including reasoning where counted.
+ * None uses model defaults; this is not a whole-turn or spending limit.
+ */
+maxTokens: number | null,
 /**
  * Exact installed plugin names. None enables all; an empty list enables none.
  */

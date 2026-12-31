@@ -1,0 +1,23 @@
+@layer chat {
+  .composer .actions {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .composer [id="choose"] {
+    flex: 1 1 8rem;
+    max-inline-size: 100%;
+  }
+
+  .composer [id="connection"]:not(:empty) {
+    flex: 1 1 10rem;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .composer .approval-jump {
+    inline-size: 100%;
+    overflow-wrap: anywhere;
+  }
+}

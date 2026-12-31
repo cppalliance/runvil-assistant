@@ -200,7 +200,9 @@ async fn admit(
 ) -> Result<Joined, &'static str> {
     // Prepare the potentially large copies outside the admission lock.
     // Keep the submitted input intact for reload.
-    let model = catalog.settings(input.model.clone(), input.effort.clone());
+    let model = catalog
+        .settings(input.model.clone(), input.effort.clone())
+        .with_max_tokens(input.max_tokens);
     let mut question = Question::new(input.prompt.clone());
     if let Some(plugins) = &input.plugins {
         question = question.with_plugins(plugins.clone());
@@ -656,6 +658,52 @@ mod tests {
     use crate::drafts;
     use assistant_protocol::Command;
     use std::task::{Context, Waker};
+
+    #[test]
+    fn generated_token_limits_accept_only_positive_whole_u32_values() {
+        use assistant_protocol::Draft;
+        use serde_json::{Value, json};
+
+        let draft = json!({"id":"chat","text":"Keep","model":"local","pinned":false});
+        let input = json!({"thread":"chat","id":"turn","model":"local","prompt":"Keep"});
+        assert!(
+            serde_json::from_value::<Draft>(draft.clone())
+                .unwrap()
+                .max_tokens
+                .is_none()
+        );
+        assert!(
+            serde_json::from_value::<TurnInput>(input.clone())
+                .unwrap()
+                .max_tokens
+                .is_none()
+        );
+        for value in [Value::Null, json!(1), json!(1024), json!(u32::MAX)] {
+            let mut draft = draft.clone();
+            let mut input = input.clone();
+            draft["maxTokens"] = value.clone();
+            input["maxTokens"] = value.clone();
+            let draft: Draft = serde_json::from_value(draft).unwrap();
+            let input: TurnInput = serde_json::from_value(input).unwrap();
+            assert_eq!(draft.max_tokens, input.max_tokens);
+            assert_eq!(serde_json::to_value(draft).unwrap()["maxTokens"], value);
+            assert_eq!(serde_json::to_value(input).unwrap()["maxTokens"], value);
+        }
+        for value in [
+            json!(0),
+            json!(-1),
+            json!(1.5),
+            json!(4_294_967_296_u64),
+            json!("1024"),
+        ] {
+            let mut draft = draft.clone();
+            let mut input = input.clone();
+            draft["maxTokens"] = value.clone();
+            input["maxTokens"] = value;
+            assert!(serde_json::from_value::<Draft>(draft).is_err());
+            assert!(serde_json::from_value::<TurnInput>(input).is_err());
+        }
+    }
 
     #[test]
     fn omitted_plugin_selection_enables_all_but_empty_selection_disables_all() {

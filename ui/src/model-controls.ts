@@ -5,6 +5,7 @@ import { modelCatalog } from "./model-catalog";
 import { effortPicker } from "./effort";
 import { recentModels } from "./recent-models";
 import { contextMeter, type Usage } from "./context";
+import { generationLimit } from "./generation-limit";
 
 export function modelControls(
   state: Workspace, prompt: HTMLTextAreaElement,
@@ -37,6 +38,7 @@ export function modelControls(
   let saved: Partial<Record<string, string>> = {};
   const recent = new Set<string>();
   const choices = element("choices", HTMLElement);
+  const generation = generationLimit(state, { ensureChat, available, changed() { remember(); refresh(); } });
 
   const effort = effortPicker(element("effort", HTMLSelectElement), model => transmit({ kind: "inspect", model }), level => {
     if (!available()) return;
@@ -132,6 +134,7 @@ export function modelControls(
     open() { if (available()) openPicker(); },
     openRecent: quickModels.open,
     show(usage) {
+      generation.sync();
       const locked = !available();
       choose.disabled = locked;
       const selector = state.active?.model || defaultModel;

@@ -96,7 +96,7 @@ const attachment = z.discriminatedUnion("kind", [
 
 export const restoredTurn = z.object({
   input: key.extend({
-    project: z.string().nullable(), model: z.string(), effort: z.string().nullable(),
+    project: z.string().nullable(), model: z.string(), effort: z.string().nullable(), maxTokens: z.uint32().positive().nullable(),
     mcp: z.string().nullable(), instructions: z.object({ path: z.string(), text: z.string() }).nullable(),
     plugins: z.array(z.string()).nullable(),
     prompt: z.string(), quotes: z.array(z.string()), files: z.array(attachment),
