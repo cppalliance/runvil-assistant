@@ -1,5 +1,6 @@
 import { copyIcon, copyNotice } from "./clipboard";
 import { menuNavigation, showContextMenu } from "./menus";
+import type { ImageOrder } from "./image-order";
 
 // Only use the attachment's original local data. Neither the dimensions of
 // its thumbnail nor any panning or zooming affect the clipboard.
@@ -40,7 +41,10 @@ function writeImage(source: string): Promise<void> {
   return navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
 }
 
-export function imageCopy(dialog: HTMLDialogElement, preview: HTMLImageElement): () => void {
+export function imageCopy(
+  dialog: HTMLDialogElement, preview: HTMLImageElement,
+  order?: (image: HTMLImageElement) => ImageOrder | undefined,
+): () => void {
   const menu = document.createElement("div");
   menu.className = "chat-menu image-actions";
   menu.setAttribute("role", "menu");
@@ -52,7 +56,15 @@ export function imageCopy(dialog: HTMLDialogElement, preview: HTMLImageElement):
   item.autofocus = true;
   item.append(copyIcon().svg, "Copy image");
   menu.append(item);
-  menuNavigation(menu, [item]);
+  const moves = (["earlier", "later"] as const).map(direction => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.role = "menuitem";
+    button.textContent = "Move image " + direction;
+    menu.append(button);
+    return { direction, button };
+  });
+  menuNavigation(menu, [item, ...moves.map(move => move.button)]);
   menu.addEventListener("keydown", event => {
     if (event.key.startsWith("Arrow")) event.stopPropagation();
   });
@@ -66,22 +78,42 @@ export function imageCopy(dialog: HTMLDialogElement, preview: HTMLImageElement):
     feedback.clear();
   }
   menu.onbeforetoggle = event => {
-    if (event.newState === "closed") item.onclick = null;
+    if (event.newState === "closed") {
+      item.onclick = null;
+      for (const { button } of moves) button.onclick = null;
+    }
   };
   document.addEventListener("contextmenu", event => {
     if (!(event.target instanceof Element)) return;
     const image = event.target === preview ? preview : event.target.closest(".open-image")?.querySelector("img");
-    if (!image || !canCopy(navigator.clipboard)) return;
+    if (!image) return;
+    const ordering = order?.(image);
+    const copying = canCopy(navigator.clipboard);
+    if (!copying && !ordering) return;
     event.preventDefault();
     reset();
     const parent = image === preview ? dialog : document.body;
     parent.append(menu, notice);
+    item.disabled = !copying;
+    for (const { direction, button } of moves) {
+      const move = ordering?.[direction];
+      button.hidden = !ordering;
+      button.disabled = !move;
+      button.onclick = () => {
+        if (!menu.matches(":popover-open") || button.disabled) return;
+        menu.hidePopover();
+        move?.();
+      };
+    }
     item.onclick = () => {
+      if (!menu.matches(":popover-open") || item.disabled) return;
       const source = image.src;
       menu.hidePopover();
       if (image.isConnected) void feedback.copy(() => writeImage(source), "", "Could not copy image");
     };
+    image.closest<HTMLButtonElement>(".open-image")?.focus({ preventScroll: true });
     showContextMenu(menu, event);
+    if (!copying) moves.find(move => !move.button.disabled)?.button.focus();
   });
   return reset;
 }

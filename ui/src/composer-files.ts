@@ -1,6 +1,7 @@
 import { fileList, fileTransfers, pastedText, read, type Selection } from "./attachment";
 import { attachmentUndo } from "./attachment-undo";
 import { imagePreview } from "./image-preview";
+import { imageOrder } from "./image-order";
 import { fileViewer } from "./file-viewer";
 import { projectFiles } from "./project-files";
 import { fileSearch } from "./file-search";
@@ -66,7 +67,6 @@ export function composerFiles(
     prompt.setCustomValidity("");
     prompt.focus();
   });
-  const clearImageCopy = imagePreview(element("image-preview", HTMLDialogElement));
   const filesPanel = projectFiles(command => transmit(command));
   const filenames = fileSearch(command => transmit(command));
   const showInstructions = projectInstructions(canEdit, () => {
@@ -95,6 +95,9 @@ export function composerFiles(
     current: () => state.active, writable: canEdit, canUndo: () => canEdit() && actions().canAttach, refresh,
   });
   const showFiles = fileList(selected, element("remove-file", HTMLTemplateElement), prompt, canEdit, removedAttachment.change);
+  const clearImageCopy = imagePreview(element("image-preview", HTMLDialogElement), imageOrder(
+    selected, () => state.active, () => canEdit() && actions().canAttach, removedAttachment.change,
+  ));
 
   // Only a fresh, explicit submission can use this selection. It is never
   // persisted, inherited by a queued turn or restored on a failed turn.

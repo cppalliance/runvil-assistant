@@ -574,6 +574,11 @@ On a focused thumbnail press **Shift+F10** to open the menu with the keyboard.
 Copying puts a full-size PNG on the clipboard, even for JPEGs and zoomed
 previews. It leaves the draft and any sent message unchanged.
 
+With multiple selected images, that thumbnail menu also offers **Move image
+earlier** and **Move image later**. The chosen order is sent to the model.
+Text attachments keep their positions and sharing choices; the moved thumbnail
+keeps focus. Reordering clears the previous attachment-removal Undo option.
+
 Choose **Zoom** at the top of the preview. Select a percentage to read
 small details, or **Zoom to fit** to see the whole screenshot. At 100%,
 one image pixel takes up one CSS pixel, up to a limit of five times the
@@ -1010,6 +1015,7 @@ and reload after the first Send,
 `archive-authority` checks that streaming and pending approvals reject archive changes,
 `queue-effort` checks Stop and Resume when a level disappears,
 `image-copy` checks the clipboard at different zoom levels,
+`image-order` checks keyboard movement, exact sent order and unchanged text editing,
 `escape-stop` checks cancellation and controls that handle Escape first,
 `bookmarks` checks message navigation, `failures` checks provider errors,
 `sidebar` covers collapsed sections, `chat-numbers` checks Alt shortcuts
