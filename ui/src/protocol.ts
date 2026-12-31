@@ -589,15 +589,15 @@ model: string,
  */
 levels: Array<string>, } | { "kind": "projectPicked",
 /**
- * Project scope for this operation.
+ * Newly registered project, or null when the dialog was canceled or registration failed.
  */
 project: Project | null,
 /**
- * Whether registration failed.
+ * True when registration failed; false with a null project means the user canceled.
  */
 failed: boolean, } | { "kind": "projectRenamed",
 /**
- * Project scope for this operation.
+ * Updated project handle, or null when the project was busy or the new name was rejected.
  */
 project: Project | null, } | { "kind": "projectRemoved",
 /**
@@ -638,7 +638,7 @@ plugins: Array<InstalledPlugin>,
  */
 providers: Array<string>,
 /**
- * Model settings reported for this request.
+ * Saved Runvil role names mapped to their configured model selectors.
  */
 models: { [key in string]?: string }, } | { "kind": "resumed",
 /**
@@ -650,7 +650,7 @@ key: TurnKey,
  */
 resume: Resume | null,
 /**
- * Submitted input only when explicitly requested with `seen == 0`.
+ * Submitted input when resume is present and the caller requested restore with seen == 0.
  */
 restore: RestoredTurn | null, } | { "kind": "approvalMode",
 /**
@@ -662,7 +662,7 @@ disabled: boolean, } | { "kind": "catalog",
  */
 id: string,
 /**
- * Model settings reported for this request.
+ * Discovered model selectors mapped to context window tokens (null when unknown), or null on lookup failure.
  */
 models: { [key in string]?: number | null } | null, } | { "kind": "storage",
 /**
@@ -857,3 +857,4 @@ key: TurnKey,
 event: TurnEvent, };
 export type Event = ServerEvent | TurnNotification;
 export const MAX_RECOVERED_CHATS = 64;
+export const MAX_COMMAND = 13631488;

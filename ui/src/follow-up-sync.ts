@@ -1,5 +1,5 @@
 import { samePlugins, type StartResult, type Submission } from "./follow-ups";
-import type { Command, PendingMessages, TurnInput, TurnKey } from "./protocol";
+import { MAX_COMMAND, type Command, type PendingMessages, type TurnInput, type TurnKey } from "./protocol";
 
 type Send = (command: Command) => boolean;
 
@@ -12,7 +12,7 @@ export function sendTurn(input: TurnInput, submission: Submission, transmit: Sen
     : { kind: "ask", ...input };
   // Only attachments plus heavily escaped text can exceed Rust's MAX_COMMAND.
   if (command.kind === "askQueued" && input.files.length
-    && new TextEncoder().encode(JSON.stringify(command)).length > 13 * 1024 * 1024) return "tooLarge";
+    && new TextEncoder().encode(JSON.stringify(command)).length > MAX_COMMAND) return "tooLarge";
   return transmit(command) ? "sent" : "unavailable";
 }
 

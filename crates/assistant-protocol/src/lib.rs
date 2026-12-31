@@ -21,6 +21,11 @@ pub struct Hello {
 /// Completed conversations do not consume active capacity.
 pub const MAX_RECOVERED_CHATS: usize = 64;
 
+/// Maximum serialized size of one incoming client command frame in bytes.
+/// Prompt and quotes each allow 64 KiB, text snapshots 1 MiB before
+/// JSON escaping, plus 4 MiB of images before base64 encoding.
+pub const MAX_COMMAND: usize = 13 * 1024 * 1024;
+
 /// One independent replay request. A missing turn does not affect other chats.
 #[derive(Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -434,7 +439,7 @@ pub enum Command {
         /// Virtual folder under /project.
         path: String,
     },
-    /// Read the text of one explicitly opened file into the panel.
+    /// Read one explicitly opened UTF-8 text file or PNG/JPEG image into the panel.
     PreviewFile {
         /// Request identifier.
         id: String,
@@ -624,14 +629,14 @@ pub enum ServerEvent {
     },
     /// Result of the native directory picker.
     ProjectPicked {
-        /// Project scope for this operation.
+        /// Newly registered project, or null when the dialog was canceled or registration failed.
         project: Option<Project>,
-        /// Whether registration failed.
+        /// True when registration failed; false with a null project means the user canceled.
         failed: bool,
     },
     /// Result of changing a display label.
     ProjectRenamed {
-        /// Project scope for this operation.
+        /// Updated project handle, or null when the project was busy or the new name was rejected.
         project: Option<Project>,
     },
     /// Result of unregistering a folder.
@@ -659,7 +664,7 @@ pub enum ServerEvent {
         plugins: Vec<InstalledPlugin>,
         /// Configured Runvil providers.
         providers: Vec<String>,
-        /// Model settings reported for this request.
+        /// Saved Runvil role names mapped to their configured model selectors.
         models: std::collections::BTreeMap<String, String>,
     },
     /// Recovery result for one requested key, before any of its replay events.
@@ -669,7 +674,7 @@ pub enum ServerEvent {
         key: TurnKey,
         /// Matching turn available for continued delivery.
         resume: Option<Resume>,
-        /// Submitted input only when explicitly requested with `seen == 0`.
+        /// Submitted input when resume is present and the caller requested restore with seen == 0.
         restore: Option<Box<RestoredTurn>>,
     },
     /// Process-local interactive approval mode changed.
@@ -681,7 +686,7 @@ pub enum ServerEvent {
     Catalog {
         /// Identifier of the corresponding request or resource.
         id: String,
-        /// Model settings reported for this request.
+        /// Discovered model selectors mapped to context window tokens (null when unknown), or null on lookup failure.
         models: Option<std::collections::BTreeMap<String, Option<u32>>>,
     },
     /// An update about the last draft save.
@@ -873,13 +878,41 @@ pub enum TurnNotification<'a> {
 }
 
 impl TurnEvent {
-    /// No more events will follow this outcome.
+    /// Whether this event ends the turn (Answer, Failed, or Stopped); no more events follow.
     #[must_use]
     pub fn is_terminal(&self) -> bool {
-        matches!(
-            self,
-            Self::Answer(_) | Self::Failed { .. } | Self::Stopped { .. }
-        )
+        match self {
+            Self::Answer(_) | Self::Failed { .. } | Self::Stopped { .. } => true,
+            Self::ToolStarted { .. }
+            | Self::Permission { .. }
+            | Self::PermissionResolved { .. }
+            | Self::ToolProgress { .. }
+            | Self::Blocked { .. }
+            | Self::Started { .. }
+            | Self::Output { .. }
+            | Self::Steered { .. }
+            | Self::Update { .. }
+            | Self::Preview { .. } => false,
+        }
+    }
+
+    /// Whether this event is provisional (`Preview` or `ToolProgress`) and excluded from replay.
+    #[must_use]
+    pub fn is_provisional(&self) -> bool {
+        match self {
+            Self::Preview { .. } | Self::ToolProgress { .. } => true,
+            Self::ToolStarted { .. }
+            | Self::Permission { .. }
+            | Self::PermissionResolved { .. }
+            | Self::Blocked { .. }
+            | Self::Started { .. }
+            | Self::Output { .. }
+            | Self::Steered { .. }
+            | Self::Update { .. }
+            | Self::Answer(_)
+            | Self::Failed { .. }
+            | Self::Stopped { .. } => false,
+        }
     }
 }
 
@@ -942,6 +975,7 @@ mod tests {
             "export const MAX_RECOVERED_CHATS = {MAX_RECOVERED_CHATS};"
         )
         .unwrap();
+        writeln!(source, "export const MAX_COMMAND = {MAX_COMMAND};").unwrap();
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ui/src/protocol.ts");
         if std::env::var_os("UPDATE_ASSISTANT_TYPES").is_some() {
             std::fs::write(path, &source).unwrap();
@@ -953,5 +987,99 @@ mod tests {
             source,
             "set UPDATE_ASSISTANT_TYPES=1 and rerun this test to regenerate"
         );
+    }
+
+    fn assert_classification(event: &TurnEvent, terminal: bool, provisional: bool) {
+        assert!(
+            !(event.is_terminal() && event.is_provisional()),
+            "terminal and provisional must be mutually exclusive"
+        );
+        assert_eq!(event.is_terminal(), terminal);
+        assert_eq!(event.is_provisional(), provisional);
+    }
+
+    fn non_terminal_committed_events() -> [TurnEvent; 8] {
+        let s = String::new;
+        [
+            TurnEvent::ToolStarted {
+                id: s(),
+                step: 1,
+                name: s(),
+            },
+            TurnEvent::Permission {
+                id: s(),
+                step: 1,
+                request: 1,
+                action: s(),
+                target: s(),
+                details: Vec::new(),
+                automatic: false,
+            },
+            TurnEvent::PermissionResolved {
+                id: s(),
+                step: 1,
+                request: 1,
+                approved: true,
+            },
+            TurnEvent::Blocked {
+                id: s(),
+                step: 1,
+                reason: s(),
+            },
+            TurnEvent::Started { id: s(), step: 1 },
+            TurnEvent::Output {
+                id: s(),
+                step: 1,
+                outcome: Outcome::Completed,
+                duration_ms: None,
+                text: s(),
+            },
+            TurnEvent::Steered {
+                id: s(),
+                request: s(),
+                text: s(),
+            },
+            TurnEvent::Update {
+                id: s(),
+                text: s(),
+                tokens: None,
+                window: None,
+            },
+        ]
+    }
+
+    #[test]
+    fn turn_event_classification_covers_every_variant() {
+        let s = String::new;
+        for event in non_terminal_committed_events() {
+            assert_classification(&event, false, false);
+        }
+        for event in [
+            TurnEvent::Preview { id: s(), text: s() },
+            TurnEvent::ToolProgress {
+                id: s(),
+                step: 1,
+                text: s(),
+            },
+        ] {
+            assert_classification(&event, false, true);
+        }
+        for event in [
+            TurnEvent::Answer(Reply {
+                id: s(),
+                text: s(),
+                partial: false,
+                elapsed_ms: 0,
+                tokens: None,
+                window: None,
+            }),
+            TurnEvent::Failed {
+                id: s(),
+                message: s(),
+            },
+            TurnEvent::Stopped { id: s() },
+        ] {
+            assert_classification(&event, true, false);
+        }
     }
 }
