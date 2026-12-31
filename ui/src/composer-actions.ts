@@ -42,6 +42,7 @@ export function composerActions(
   const blank = !active || (!hasMessage(active.text)
     && !selection?.files.some(file => file.payload.kind === "image"));
   const locked = !!block;
+  const references = !!active?.queue.references.length;
   const problem = block?.kind === "deletion" ? "Deletion is unconfirmed. Reconnect or try deleting this chat again."
     : block?.reason ?? (online && !running ? effortProblem : "");
   const canStop = online && running && !stopping;
@@ -55,8 +56,8 @@ export function composerActions(
     queue: !showQueue ? "hidden" : blocked || blank || locked || (!online && !editing) ? "disabled"
       : editing ? "save" : "add",
     canEdit: !!active && !locked && !editing && !blocked,
-    canResume: online && !running && !locked && !problem,
-    canSteer: canStop && !locked,
+    canResume: online && !running && !locked && !problem && !references,
+    canSteer: canStop && !locked && !references,
     canAttach: !locked && selection?.kind !== "reading",
     canShare: !running && !editing && !locked,
     canChoose: !locked && !running,

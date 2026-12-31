@@ -30,6 +30,7 @@ export function archiveBlocker(chat: Chat, busy: boolean): string | null {
   if (chat.quotes.length) return "Remove this chat’s quoted passages before archiving it.";
   if (chat.mcp) return "Clear this chat’s pending MCP server selection before archiving it.";
   if (chat.instructions) return "Remove this chat’s pending project instructions before archiving it.";
+  if (chat.queue.references.length) return "Review or dismiss this chat’s saved queued messages before archiving it.";
   if (chat.queue.messages.length || chat.queue.editing || chat.queue.steering) return "Finish or remove this chat’s queued messages before archiving it.";
   return null;
 }

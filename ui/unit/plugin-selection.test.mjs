@@ -65,9 +65,9 @@ test("plugin-only queue edits get a new identity and selection changes are sent 
 test("explicit all, none and unavailable plugin choices survive decoding", () => {
   const draft = { id: crypto.randomUUID(), text: "Keep", model: "test", title: null,
     effort: null, project: null, pinned: false, plugins: null };
-  const ready = { kind: "ready", active: [], archivedThreads: [], idleDraftRecovery: [], projects: [], unsaved: false, approvalsDisabled: false,
+  const ready = { kind: "ready", active: [], archivedThreads: [], idleDraftRecovery: [], queuedDraftRecovery: [], projects: [], unsaved: false, approvalsDisabled: false,
     providers: [], models: {}, plugins: [{ name: "installed-plugin", version: "1" }],
-    drafts: { chatSettings: [], idleDrafts: [], appearance: { theme: "dark", sendKey: "enter", hidePinned: false, hideProjects: false, pinnedProjects: [] },
+    drafts: { chatSettings: [], idleDrafts: [], queuedDrafts: [], appearance: { theme: "dark", sendKey: "enter", hidePinned: false, hideProjects: false, pinnedProjects: [] },
       selected: 0, items: [draft, { ...draft, plugins: [] }, { ...draft, plugins: ["missing-plugin"] }] } };
   const parsed = message.parse(ready);
   assert.deepEqual(parsed.drafts.items.map(item => item.plugins), [null, [], ["missing-plugin"]]);

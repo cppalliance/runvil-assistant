@@ -2,6 +2,7 @@ import type { FollowUps, QueuedMessage } from "./follow-ups";
 import { menuNavigation } from "./menus";
 import { reorderMessages } from "./queue-reorder";
 import { hasMessage } from "./chat";
+import { queuedReferences, type ReferenceActions } from "./queued-references";
 
 function summary(message: string) {
   return message.length > 80 ? message.slice(0, 79) + "…" : message;
@@ -95,6 +96,7 @@ export function queueView(
     edit: (message: QueuedMessage) => void;
     steer: (message: QueuedMessage) => void;
     steerReason: (message: QueuedMessage) => string;
+    references: ReferenceActions;
   },
 ): (queue: FollowUps | undefined, idle: boolean, canSteer: boolean) => void {
   const { resume, refresh, writable, canEdit, edit, steer } = actions;
@@ -102,6 +104,9 @@ export function queueView(
   const status = host.querySelector("p");
   const button = host.querySelector("button");
   if (!list || !status || !button) throw new Error("Missing queue controls");
+  const references = document.createElement("div");
+  host.append(references);
+  const showReferences = queuedReferences(references, actions.references);
   const pause = document.createElement("button");
   pause.type = "button";
   pause.textContent = "Pause queue";
@@ -119,7 +124,8 @@ export function queueView(
   let stopReordering: (() => void) | undefined;
   return (queue, idle, canSteer) => {
     currentQueue = queue;
-    host.hidden = !queue?.messages.length;
+    host.hidden = !queue?.messages.length && !queue?.references.length;
+    showReferences(queue?.references ?? []);
     status.hidden = !queue?.paused;
     button.hidden = status.hidden;
     const locked = !writable();

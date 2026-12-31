@@ -1,16 +1,17 @@
 import { hasMessage, type Chat, type Workspace } from "./chat";
 import { element } from "./element";
 import { rememberChat, selectedChat, selectedProject } from "./turn-recovery";
-import type { Appearance, ChatSettings, Command, Drafts, IdleDraft } from "./protocol";
+import type { Appearance, ChatSettings, Command, Drafts, IdleDraft, SavedQueue } from "./protocol";
 import type { chatList } from "./chat-list";
+import type { QueuedDrafts } from "./queued-drafts";
 
 // Persist only unsent text and preferences. An attachment, approval, MCP
 // selection or rendered transcript must never become a draft on disk.
-export function draftSnapshot({ active, chats }: Workspace, appearance: Appearance, chatSettings: ChatSettings[], idleDrafts: IdleDraft[]): Drafts {
+export function draftSnapshot({ active, chats }: Workspace, appearance: Appearance, chatSettings: ChatSettings[], idleDrafts: IdleDraft[], queuedDrafts: SavedQueue[]): Drafts {
   const open = chats.filter(chat => !chat.hasTurns && hasMessage(chat.text));
   const selected = active ? open.indexOf(active) : -1;
   return {
-    appearance, chatSettings, idleDrafts,
+    appearance, chatSettings, idleDrafts, queuedDrafts,
     items: open.map(({ id, text, model, title, effort, project, pinned, plugins }) =>
       ({ id, text, model, title, effort, project, pinned, plugins })),
     selected: selected === -1 ? null : selected,
@@ -22,6 +23,7 @@ export function draftStorage(
   list: Pick<ReturnType<typeof chatList>, "appearance" | "chatSettings" | "restore" | "hasProject">,
   transmit: (command: Command) => boolean, select: (chat?: Chat, project?: string | null) => void,
   idle: { snapshot: () => IdleDraft[]; warning: () => string },
+  queued: Pick<QueuedDrafts, "snapshot">,
 ): {
   readonly restored: boolean;
   readonly writable: boolean;
@@ -62,8 +64,11 @@ export function draftStorage(
 
   function remember() {
     if (!workspace.online || !restored || !writable) return;
-    const snapshot = draftSnapshot(workspace, list.appearance(), list.chatSettings(), idle.snapshot());
-    capacity = idle.warning();
+    const queue = queued.snapshot();
+    const idleDrafts = idle.snapshot();
+    capacity = queue.kind === "unsaved" ? queue.message : idle.warning();
+    if (queue.kind === "unsaved") { draftWarning(); return; }
+    const snapshot = draftSnapshot(workspace, list.appearance(), list.chatSettings(), idleDrafts, queue.queues);
     oversized = new TextEncoder().encode(JSON.stringify(snapshot)).length > 760 * 1024;
     draftWarning();
     if (!oversized && !capacity) transmit({ kind: "remember", drafts: snapshot });

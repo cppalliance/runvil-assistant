@@ -109,6 +109,12 @@ test("pausing waiting messages leaves approval intact across reconnect and a fai
   await queue.getByText("Queue paused", { exact: true }).waitFor();
   assert.equal(await prompt.inputValue(), "Independent draft");
   assert.equal(commands.filter(command => command.kind === "stop").length, 0);
+  const reference = queue.locator(".idle-draft");
+  await reference.getByText("Wait for my review", { exact: true }).waitFor();
+  assert.ok(await resume.isDisabled(), "Failed alone does not confirm a queued input was admitted");
+  assert.ok(await reference.getByRole("button", { name: "Use as new message", exact: true }).isDisabled());
+  await reference.getByRole("button", { name: "Dismiss saved queued reference", exact: true }).click();
+  assert.equal(await prompt.inputValue(), "Independent draft");
   await resume.click();
   await page.locator(".answer").last().getByText("Hello", { exact: true }).waitFor();
   assert.equal(requests(commands)[2].input.prompt, "Keep this after a failure");

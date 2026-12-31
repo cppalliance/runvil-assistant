@@ -76,6 +76,7 @@ test("replay restores typed review identity without new decisions and failure la
   const commands = [];
   const controller = turnController(workspace, {
     idle: { submission: () => crypto.randomUUID(), sent() {}, observed() {} },
+    queued: { observedInput() {}, observedSteered() {}, submitted() {}, recovered() {}, references: () => [] },
     addChat(draft) {
       const value = { ...chat(draft.id), ...draft, queue: new FollowUps(), history: { record() {} }, body: { append() {} } };
       workspace.chats.push(value);

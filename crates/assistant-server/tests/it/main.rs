@@ -9,6 +9,7 @@ mod interrupted;
 mod persistence;
 mod plugin_details;
 mod plugins;
+mod queued_drafts;
 
 use std::time::Duration;
 

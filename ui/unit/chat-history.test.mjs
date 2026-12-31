@@ -10,13 +10,13 @@ const input = { thread: crypto.randomUUID(), id: crypto.randomUUID(), project: n
 
 function open(existing) {
   const workspace = { chats: existing ? [existing] : [], active: existing };
-  const selected = [], observed = [];
+  const selected = [], observed = [], steered = [];
   const history = chatHistory(workspace, draft => {
     const chat = { ...draft, rendered: [], history: { record() {} }, queue: { untouched: true } };
     workspace.chats.push(chat);
     return chat;
-  }, chat => selected.push(chat), key => observed.push(key));
-  return { workspace, selected, observed, history };
+  }, chat => selected.push(chat), key => observed.push(key), (...args) => steered.push(args));
+  return { workspace, selected, observed, steered, history };
 }
 
 test("cold tool history never recreates approval callbacks or queues and repeated frames are inert", () => {
@@ -87,6 +87,17 @@ test("history failure stays visible and blocks completion until a successful rel
   history.finish();
   assert.equal(history.error, undefined);
   assert.equal(history.complete, true);
+});
+
+test("cold steering reports exact durable identity and text once before history becomes resumable", () => {
+  const s = open(), request = crypto.randomUUID();
+  const turn = { input, elapsedMs: 0, events: [{ kind: "steered", id: input.id, request, text: "Exact correction" }, { kind: "stopped", id: input.id }] };
+  s.history.append(turn);
+  s.history.append(turn);
+  assert.deepEqual(s.steered, [[input.thread, request, "Exact correction"]]);
+  assert.equal(s.history.complete, false);
+  s.history.fail("History unavailable");
+  assert.equal(s.history.complete, false);
 });
 
 test("cold history restores the last plugin choice without erasing edits or unavailable names", () => {

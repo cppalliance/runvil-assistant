@@ -11,6 +11,7 @@ import { finishInterruptedAnswer, showInterruptedAnswer } from "./interrupted-an
 export function chatHistory(
   workspace: Workspace, add: (draft: Draft) => Chat, select: (chat: Chat) => void,
   observed: (key: TurnKey) => void,
+  steered: (thread: string, request: string, text: string) => void,
 ): { readonly complete: boolean; readonly error: string | undefined;
   append: (turn: HistoricalTurn) => void; finish: () => void; fail: (message: string) => void } {
   let complete = false;
@@ -54,7 +55,9 @@ export function chatHistory(
           case "update": view.answer.replaceChildren(); view.activity.update(event.text); break;
           case "preview": break;
           case "interruptedAnswer": showInterruptedAnswer(view, event); break;
-          case "steered": chat.history.record(event.text); view.steer(event.text); break;
+          case "steered":
+            steered(input.thread, event.request, event.text);
+            chat.history.record(event.text); view.steer(event.text); break;
           case "answer": showReply(pending, event, chat); break;
           case "failed":
           case "stopped": {

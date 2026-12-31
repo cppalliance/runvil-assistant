@@ -28,7 +28,7 @@ function fixture(t) {
   } });
   function chat(id) {
     const row = new Node("li"), button = new Node("button"); button.textContent = id; row.append(button); rows.append(row);
-    return { id, button, hasTurns: true, text: "", quotes: [], pinned: false, queue: { messages: [], editing: false } };
+    return { id, button, hasTurns: true, text: "", quotes: [], pinned: false, queue: { messages: [], editing: false, references: [] } };
   }
   const a = chat("a"), b = chat("b");
   const state = { online: true, active: a, chats: [a, b] }, busy = new Set(), sent = [], selected = [], changes = [];
@@ -55,7 +55,8 @@ test("Archive requires terminal history without transient draft or next-turn con
     ["selection", { kind: "reading", files: [] }, /loading/u], ["selection", { kind: "failed", files: [] }, /attachments/u],
     ["selection", { kind: "ready", files: [{}] }, /attachments/u], ["quotes", ["quoted"], /quoted/u],
     ["mcp", "server", /MCP/u], ["instructions", { path: "AGENTS.md" }, /instructions/u],
-    ["queue", { messages: [], editing: true }, /queued/u],
+    ["queue", { messages: [], editing: true, references: [] }, /queued/u],
+    ["queue", { messages: [], editing: false, references: [{}] }, /saved queued/u],
   ]) assert.match(archiveBlocker({ ...a, [field]: value }, false), pattern);
 });
 

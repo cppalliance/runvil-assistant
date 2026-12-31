@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { restoredTurn } from "./turn-recovery";
 import type { Event, Reply, TurnEvent } from "./protocol";
-import { MAX_IDLE_DRAFTS } from "./protocol";
+import { MAX_IDLE_DRAFTS, MAX_SAVED_QUEUES, MAX_SAVED_QUEUED_MESSAGES } from "./protocol";
 
 const project = z.object({ id: z.string(), name: z.string() });
 const update = z.object({
@@ -62,6 +62,9 @@ const schema = z.discriminatedUnion("kind", [
     idleDraftRecovery: z.array(z.object({
       thread: z.uuid(), submission: z.uuid(), state: z.enum(["unused", "used", "unavailable"]),
     })).max(MAX_IDLE_DRAFTS),
+    queuedDraftRecovery: z.array(z.object({
+      thread: z.uuid(), submission: z.uuid(), state: z.enum(["unused", "used", "unavailable"]),
+    })).max(MAX_SAVED_QUEUES * MAX_SAVED_QUEUED_MESSAGES),
     projects: z.array(project),
     unsaved: z.boolean(),
     approvalsDisabled: z.boolean(),
@@ -71,6 +74,10 @@ const schema = z.discriminatedUnion("kind", [
     drafts: z.object({
       chatSettings: z.array(z.object({ id: z.uuid(), title: z.string().nullable(), pinned: z.boolean() })),
       idleDrafts: z.array(z.object({ thread: z.uuid(), submission: z.uuid(), text: z.string() })).max(MAX_IDLE_DRAFTS),
+      queuedDrafts: z.array(z.object({ thread: z.uuid(), rows: z.array(z.object({
+        message: z.object({ id: z.uuid(), text: z.string(), plugins: z.array(z.string()).nullable() }),
+        reference: z.boolean(),
+      })).max(MAX_SAVED_QUEUED_MESSAGES) })).max(MAX_SAVED_QUEUES),
       appearance: z.object({
         hidePinned: z.boolean(), hideProjects: z.boolean(), pinnedProjects: z.array(z.string()),
         theme: z.enum(["light", "dark", "system"]),

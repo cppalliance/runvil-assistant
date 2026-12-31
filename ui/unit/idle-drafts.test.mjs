@@ -40,6 +40,29 @@ function settle(s) {
   s.owner.sync();
 }
 
+test("explicit new use refuses saved idle text and replaces only an otherwise unused identity", () => {
+  const s = session();
+  s.workspace.online = true;
+  assert.equal(s.owner.prepareNew(s.current), false, "An unused receipt still has independently saved text");
+  assert.match(s.owner.newMessageProblem(s.current), /Review or dismiss the saved composer message/);
+  assert.equal(s.owner.submission(s.current), s.draft.submission);
+  assert.deepEqual(s.owner.snapshot(), [s.draft]);
+  s.owner.observed({ thread: s.current.id, id: s.draft.submission });
+  const prior = s.owner.submission(s.current);
+  s.current.text = "Newer text";
+  assert.equal(s.owner.prepareNew(s.current), false);
+  s.current.text = "";
+  assert.equal(s.owner.submission(s.current), prior, "A rejected new use cannot rotate identity");
+  s.setPending(true);
+  assert.equal(s.owner.prepareNew(s.current), false);
+  s.setPending(false);
+  assert.equal(s.owner.prepareNew(s.current), true);
+  const fresh = s.owner.submission(s.current);
+  assert.notEqual(fresh, prior);
+  assert.notEqual(fresh, s.draft.submission);
+  assert.equal(s.current.text, "", "Preparing identity cannot restore or send text");
+});
+
 test("unseen idle text survives early snapshots and only restores after history and recovery settle", () => {
   const s = session();
   s.owner.sync();
@@ -244,7 +267,7 @@ test("over-cap editor snapshots stay local until the user frees space and retrie
   const commands = [], appearance = { theme: "dark", sendKey: "enter", hidePinned: false, hideProjects: false, pinnedProjects: [] };
   const storage = draftStorage(s.workspace, {
     appearance: () => appearance, chatSettings: () => [], hasProject: () => false, restore() {},
-  }, command => { commands.push(command); return true; }, () => {}, s.owner);
+  }, command => { commands.push(command); return true; }, () => {}, s.owner, { snapshot: () => ({ kind: "saveable", queues: [] }) });
   storage.restore({ items: [], chatSettings: [], idleDrafts: [], selected: null, appearance }, false);
   assert.equal(commands.length, 0);
   assert.match(storage.status(), /64 idle messages/);

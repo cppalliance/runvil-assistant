@@ -239,8 +239,8 @@ submission: string,
  * User-authored text only, excluding attachments, quotes and queue entries.
  */
 text: string, };
-export type IdleDraftState = "unused" | "used" | "unavailable";
-export type IdleDraftRecovery = {
+export type SubmissionState = "unused" | "used" | "unavailable";
+export type SubmissionRecovery = {
 /**
  * Exact conversation identity.
  */
@@ -252,7 +252,27 @@ submission: string,
 /**
  * Receipt observation; used text stays available until input is visible.
  */
-state: IdleDraftState, };
+state: SubmissionState, };
+export type SavedQueuedText = {
+/**
+ * Exact row identity, text and captured plugin selection.
+ */
+message: QueuedText,
+/**
+ * Held after a send attempt, uncertain receipt or conflicting live snapshot.
+ * This does not establish sending, admission or execution. Only history
+ * evidence or explicit user action can settle this reference.
+ */
+reference: boolean, };
+export type SavedQueue = {
+/**
+ * Exact conversation identity.
+ */
+thread: string,
+/**
+ * Waiting rows and unresolved references, bounded separately from live work.
+ */
+rows: Array<SavedQueuedText>, };
 export type Drafts = {
 /**
  * Unsent chats in display order.
@@ -267,6 +287,10 @@ chatSettings: Array<ChatSettings>,
  * Complete idle follow-up text snapshot, including entries awaiting history.
  */
 idleDrafts: Array<IdleDraft>,
+/**
+ * Complete plain queue snapshot, retaining unseen and uncertain records.
+ */
+queuedDrafts: Array<SavedQueue>,
 /**
  * Index of the selected draft.
  */
@@ -680,7 +704,11 @@ archivedThreads: Array<string>,
  * Observations for the exact idle drafts in this frame's saved snapshot.
  * Restore only after history and active-turn recovery have settled.
  */
-idleDraftRecovery: Array<IdleDraftRecovery>,
+idleDraftRecovery: Array<SubmissionRecovery>,
+/**
+ * Receipt observations for exact saved queue row identities.
+ */
+queuedDraftRecovery: Array<SubmissionRecovery>,
 /**
  * Whether interactive approval is disabled until process restart.
  */
@@ -955,3 +983,5 @@ export type Event = ServerEvent | TurnNotification;
 export const MAX_RECOVERED_CHATS = 64;
 export const MAX_COMMAND = 13631488;
 export const MAX_IDLE_DRAFTS = 64;
+export const MAX_SAVED_QUEUES = 64;
+export const MAX_SAVED_QUEUED_MESSAGES = 16;

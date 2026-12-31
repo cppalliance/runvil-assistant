@@ -14,7 +14,7 @@ function draft(id, text) {
   return { id, text, model: "model", project: null, pinned: false, title: null, effort: null, plugins: null };
 }
 function chat(id, text) {
-  return { ...draft(id, text), hasTurns: false, queue: { editing: false, paused: "" }, quotes: [] };
+  return { ...draft(id, text), hasTurns: false, queue: { editing: false, paused: "", references: [] }, quotes: [] };
 }
 
 test("retry restoration preserves newer plugin choices and retracts only its own complete draft", t => {
@@ -96,10 +96,10 @@ test("draft persistence follows chat state and omits all private or already-sent
     instructions: { path: "private" }, quotes: ["private"] };
   const state = { chats: [first, sent, empty, selected], active: selected };
   const appearance = { pinnedProjects: ["project"], theme: "dark", sendKey: "enter", hidePinned: false, hideProjects: true };
-  const snapshot = draftSnapshot(state, appearance, [], []);
-  assert.deepEqual(snapshot, { items: [draft("a", "One"), draft("d", "  Keep\n")], appearance, chatSettings: [], idleDrafts: [], selected: 1 });
+  const snapshot = draftSnapshot(state, appearance, [], [], []);
+  assert.deepEqual(snapshot, { items: [draft("a", "One"), draft("d", "  Keep\n")], appearance, chatSettings: [], idleDrafts: [], queuedDrafts: [], selected: 1 });
   state.active = sent;
-  assert.equal(draftSnapshot(state, appearance, [], []).selected, null);
+  assert.equal(draftSnapshot(state, appearance, [], [], []).selected, null);
 });
 
 test("every route to Send, Queue, and Stop uses the current thread and approval", () => {
@@ -124,6 +124,17 @@ test("every route to Send, Queue, and Stop uses the current thread and approval"
   assert.equal(actions().send, "send");
   assert.equal(actions().canShare, true);
   assert.equal(actions().canChoose, true);
+});
+
+test("saved references block queue consumption without disabling the current permission or Stop", () => {
+  const active = chat("a", ""), state = { active, online: true };
+  active.queue.references = [{}];
+  const pending = { chat: active, view: { activity: { approval: {} } } };
+  assert.equal(composerActions(state, undefined, undefined, "model", "").canResume, false);
+  const running = composerActions(state, pending, undefined, "model", "");
+  assert.equal(running.canSteer, false);
+  assert.equal(running.send, "stop");
+  assert.equal(running.writable, true);
 });
 
 test("a queued edit remains editable offline, but uncertain deletion locks every input", () => {

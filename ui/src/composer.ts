@@ -1,18 +1,14 @@
 import { element } from "./element";
 import { hasMessage, labelDraft, type Chat, type Workspace } from "./chat";
-import { fitsPrompt, samePlugins, type Outgoing, type QueuedMessage } from "./follow-ups";
+import { composerContents, fitsPrompt, samePlugins, type Outgoing, type QueuedMessage } from "./follow-ups";
 import { queueView } from "./queue-view";
 import type { Pending } from "./pending-turn";
 import type { TurnController } from "./turn-controller";
 import { submitKey, type ComposerActions } from "./composer-actions";
 import type { SendKey } from "./protocol";
+import { queuedReferenceActions, type SavedQueueActions } from "./queued-references";
 import { promptRecall } from "./prompt-recall";
 import { composerExpand } from "./composer-expand";
-
-function composerContents(chat: Chat): Outgoing {
-  return { prompt: chat.text, files: chat.selection?.files ?? [], quotes: chat.quotes,
-    plugins: chat.plugins ? [...chat.plugins] : null };
-}
 
 type Host = {
   actions: () => ComposerActions;
@@ -25,11 +21,12 @@ type Host = {
   beforeExpand: () => void;
   clearAttachmentUndo: () => void;
   canRestoreText: (chat: Chat) => boolean;
+  queued: SavedQueueActions;
 };
 
 export function composer(
   workspace: Workspace, prompt: HTMLTextAreaElement, controller: TurnController,
-  { actions, ensureChat, chooseModel, remember, refresh, scrollToEnd, sendKey, beforeExpand, clearAttachmentUndo, canRestoreText }: Host,
+  { actions, ensureChat, chooseModel, remember, refresh, scrollToEnd, sendKey, beforeExpand, clearAttachmentUndo, canRestoreText, queued }: Host,
 ): {
   sync: (available: ComposerActions) => void;
   collapseEditor: () => void;
@@ -43,11 +40,19 @@ export function composer(
   const showQueue = queueView(
     element("follow-ups", HTMLElement), element("follow-up", HTMLTemplateElement), prompt,
     {
-      refresh: controller.refreshFollowUps, canEdit: canEditQueued, edit: editQueued,
+      refresh: controller.refreshFollowUps, canEdit: () => actions().canEdit, edit: editQueued,
       steer: controller.steerQueued, resume: controller.resumeQueue,
       writable: () => actions().writable,
       steerReason: message => controller.current && !samePlugins(message.plugins, controller.current.plugins)
         ? "Next turn only: this message uses different plugins." : "",
+      references: queuedReferenceActions(workspace, {
+        ...queued, writable: canRestoreText, busy: chat => controller.all.some(turn => turn.chat === chat),
+        restore(chat, text) {
+          showText(chat, text, true);
+          refresh();
+          remember();
+        },
+      }),
     },
   );
   const effortNotice = element("effort-notice", HTMLElement);
@@ -139,10 +144,6 @@ export function composer(
     prompt.focus();
   }
 
-  function canEditQueued() {
-    return actions().canEdit;
-  }
-
   function loadComposer(chat: Chat, message: Outgoing) {
     clearAttachmentUndo();
     chat.history.reset();
@@ -157,7 +158,7 @@ export function composer(
   }
 
   function editQueued(message: QueuedMessage) {
-    if (!workspace.active || !canEditQueued()) return;
+    if (!workspace.active || !actions().canEdit) return;
     if (!workspace.active.queue.beginEdit(message, {
       ...composerContents(workspace.active),
       start: prompt.selectionStart, end: prompt.selectionEnd, direction: prompt.selectionDirection,
@@ -217,6 +218,11 @@ export function composer(
       || chat.selection || chat.quotes.length || chat.mcp || chat.instructions
       || chat.queue.editing || chat.queue.messages.length || chat.queue.steering
       || !hasMessage(text) || !fitsPrompt(text)) return false;
+    showText(chat, text, focus);
+    return true;
+  }
+
+  function showText(chat: Chat, text: string, focus: boolean) {
     if (chat === workspace.active) {
       clearAttachmentUndo();
       expandedEditor.collapse();
@@ -227,7 +233,6 @@ export function composer(
       prompt.value = text;
       if (focus) prompt.focus();
     }
-    return true;
   }
 
   function retractRetryDraft(turn: Pending) {
@@ -255,7 +260,7 @@ export function composer(
     if (!older && event.key !== "ArrowDown") return;
     const last = workspace.active.queue.messages.at(-1);
     if (older && !prompt.value && last) {
-      if (canEditQueued()) {
+      if (actions().canEdit) {
         event.preventDefault();
         editQueued(last);
       }

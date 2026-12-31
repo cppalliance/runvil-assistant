@@ -1,13 +1,19 @@
 import type { Picked } from "./attachment";
-import type { PendingMessages, QueuedText } from "./protocol";
+import type { PendingMessages, QueuedText, SavedQueuedText } from "./protocol";
 
 // Capture the contents of the composer at the time the user queued it.
 // The next draft can change independently, including its attachments.
 export type Outgoing = { prompt: string; files: Picked[]; quotes: string[]; plugins: string[] | null };
 export type QueuedMessage = Outgoing & { id: string };
-export type Submission = { message: Outgoing; fromQueue: boolean; remaining: PendingMessages };
+export type Submission = { message: Outgoing; fromQueue: false; remaining: PendingMessages }
+  | { message: QueuedMessage; fromQueue: true; remaining: PendingMessages };
 export type StartResult = "sent" | "unavailable" | "tooLarge";
 type Start = (submission: Submission) => StartResult;
+
+export function composerContents(chat: { text: string; selection?: { files: Picked[] }; quotes: string[]; plugins: string[] | null }): Outgoing {
+  return { prompt: chat.text, files: chat.selection?.files ?? [], quotes: chat.quotes,
+    plugins: chat.plugins ? [...chat.plugins] : null };
+}
 
 export function samePlugins(a: readonly string[] | null, b: readonly string[] | null): boolean {
   if (a === null || b === null) return a === b;
@@ -37,12 +43,17 @@ export class FollowUps {
   private reason = "";
   private edit: Edit | undefined;
   private inFlight: QueuedMessage | undefined;
+  private savedReferences: readonly SavedQueuedText[] = [];
 
   get messages(): readonly QueuedMessage[] { return this.rows; }
   get paused(): string { return this.reason; }
   get editing(): boolean { return !!this.edit; }
   get editingPrompt(): string | undefined { return this.edit?.original.prompt; }
   get steering(): QueuedMessage | undefined { return this.inFlight; }
+  get references(): readonly SavedQueuedText[] { return this.savedReferences; }
+
+  // A read-only projection from the durable owner, never a second saved queue.
+  showReferences(references: readonly SavedQueuedText[]): void { this.savedReferences = references; }
 
   restore(rows: QueuedText[], steering: string | null): void {
     this.edit = undefined;
@@ -81,7 +92,7 @@ export class FollowUps {
 
   // A socket write alone never consumes the row. Keep it until Steered.
   steer(message: QueuedMessage, send: (request: string, text: string) => boolean): void {
-    if (this.inFlight || !this.rows.includes(message) || !plainText(message)) return;
+    if (this.savedReferences.length || this.inFlight || !this.rows.includes(message) || !plainText(message)) return;
     if (send(message.id, message.prompt)) this.inFlight = message;
     else this.pause(false);
   }
@@ -195,7 +206,7 @@ export class FollowUps {
   // identical prompts with distinct IDs and leave everything intact on failure.
   advance(composer: string, resume: boolean, start: Start): void {
     const message = this.rows[0];
-    if (!message || this.inFlight || (this.reason && !resume)) return;
+    if (!message || this.savedReferences.length || this.inFlight || (this.reason && !resume)) return;
     const remaining = this.snapshot(composer);
     remaining.queue = remaining.queue.filter(row => row.id !== message.id);
     if (!this.send({ message, fromQueue: true, remaining }, start)) return;

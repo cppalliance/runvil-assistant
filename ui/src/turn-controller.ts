@@ -3,17 +3,18 @@ import { reportedUsage, type Usage } from "./context";
 import { confirmsSubmittedInput, type idleDrafts } from "./idle-drafts";
 import { finishInterruptedAnswer, showInterruptedAnswer } from "./interrupted-answer";
 import { resumeTurn, retryStop } from "./turn-replay";
-import { MAX_RECOVERED_CHATS } from "./protocol";
-import { buildTurnInput, sendTurn } from "./follow-up-sync";
-import { samePlugins, type Outgoing, type QueuedMessage, type StartResult, type Submission } from "./follow-ups";
-import { displayTurn, rebuildTurn, showReply, type Pending } from "./pending-turn";
-import type { Command, Draft, Hello, Recovery, ServerEvent, TurnKey, TurnNotification } from "./protocol";
+import { turnSubmission } from "./turn-submission";
+import { samePlugins, type Outgoing, type QueuedMessage } from "./follow-ups";
+import { rebuildTurn, showReply, type Pending } from "./pending-turn";
+import { MAX_RECOVERED_CHATS, type Command, type Draft, type Hello, type Recovery, type ServerEvent, type TurnKey, type TurnNotification } from "./protocol";
 import { markUnread } from "./sidebar";
-import { forgetTurn, interruptedTurns, rememberStop, rememberTurn } from "./turn-recovery";
+import type { QueuedDrafts } from "./queued-drafts";
+import { forgetTurn, interruptedTurns, rememberStop } from "./turn-recovery";
 type Resumed = Extract<ServerEvent, { kind: "resumed" }>;
 type Incoming = TurnNotification | Extract<ServerEvent, { kind: "steerRejected" }>;
 type Host = {
   idle: Pick<ReturnType<typeof idleDrafts>, "submission" | "sent" | "observed">;
+  queued: Pick<QueuedDrafts, "submitted" | "observedInput" | "observedSteered" | "recovered" | "references">;
   transmit: (command: Command) => boolean;
   refresh: () => void;
   addChat: (draft: Draft) => Chat;
@@ -78,7 +79,11 @@ export function turnController(workspace: Workspace, host: Host): TurnController
     if (!pending || !workspace.active || pending.chat !== workspace.active || pending.stopping || !workspace.online) return;
     if (!samePlugins(message.plugins, pending.plugins)) return;
     const { key } = pending;
-    workspace.active.queue.steer(message, (request, text) => transmit({ kind: "steer", key, request, text }));
+    workspace.active.queue.steer(message, (request, text) => {
+      if (!transmit({ kind: "steer", key, request, text })) return false;
+      host.queued.submitted(key.thread, message);
+      return true;
+    });
     refresh();
   }
 
@@ -88,21 +93,8 @@ export function turnController(workspace: Workspace, host: Host): TurnController
     refresh();
   }
 
-  // A queued turn can start in another chat. Appending it must not clear
-  // the live composer, switch threads, or move the user's reading position.
-  function startTurn(chat: Chat, submission: Submission): StartResult {
-    const model = host.modelFor(chat);
-    if (turns.has(chat.id) || turns.size >= MAX_RECOVERED_CHATS || !workspace.online || !model) return "unavailable";
-    const { message, fromQueue, remaining } = submission;
-    const id = fromQueue ? crypto.randomUUID() : host.idle.submission(chat);
-    const input = buildTurnInput(chat, submission, id, model);
-    const result = sendTurn(input, submission, transmit);
-    if (result !== "sent") return result;
-    host.idle.sent({ thread: chat.id, id });
-    rememberTurn(input);
-    attach(displayTurn(chat, message, input, remaining));
-    return "sent";
-  }
+  const startTurn = turnSubmission({ ...host, attach, modelFor: chat =>
+    turns.has(chat.id) || turns.size >= MAX_RECOVERED_CHATS || !workspace.online ? undefined : host.modelFor(chat) });
 
   function attach(current: Pending) {
     turns.set(current.key.thread, current);
@@ -126,11 +118,14 @@ export function turnController(workspace: Workspace, host: Host): TurnController
     chat.queue.pause(pending.stopping !== undefined || label === "Stopped");
     view.activity.end(label);
     if (!finishInterruptedAnswer(view, label)) view.finish(label);
-    if (restore) host.restorePrompt(pending);
+    if (restore && !unconfirmedQueue(pending)) host.restorePrompt(pending);
     releaseTurn(pending);
   }
 
   const replayHost = { transmit, refresh, rememberFollowUp, workspace, transcript, host };
+  function unconfirmedQueue(pending: Pending) {
+    return host.queued.references(pending.key.thread).some(value => value.message.id === pending.key.id);
+  }
 
   function receive(incoming: Incoming) {
     const pending = turns.get(incoming.key.thread);
@@ -142,7 +137,10 @@ export function turnController(workspace: Workspace, host: Host): TurnController
       refresh();
       return;
     }
-    if (confirmsSubmittedInput(event)) host.idle.observed(pending.key);
+    if (confirmsSubmittedInput(event)) {
+      host.idle.observed(pending.key);
+      host.queued.observedInput(pending.key);
+    }
     if (event.kind !== "preview" && event.kind !== "toolProgress") pending.seen++;
     if (pending.replay && pending.seen > pending.replay.through) delete pending.replay;
     const follow = pending.chat === workspace.active && host.shouldFollow();
@@ -167,6 +165,7 @@ export function turnController(workspace: Workspace, host: Host): TurnController
         break;
       case "steered": {
         const { chat } = pending;
+        host.queued.observedSteered(chat.id, event.request, event.text);
         chat.queue.consume(event.request, event.text);
         // A failed turn leaves no model history. Keep accepted corrections in
         // its retry copy, separate from the transcript and any newer draft.
@@ -270,6 +269,8 @@ export function turnController(workspace: Workspace, host: Host): TurnController
         const edited = chat && recoveryDrafts.has(chat.id) && chat.text !== recoveryDrafts.get(chat.id) ? chat.text : undefined;
         pending = rebuildTurn(event.restore, host.addChat);
         host.idle.observed(event.key);
+        host.queued.observedInput(event.key);
+        host.queued.recovered(event.key.thread);
         if (edited !== undefined) pending.chat.text = edited;
         attach(pending);
       }
@@ -287,7 +288,7 @@ export function turnController(workspace: Workspace, host: Host): TurnController
         pending.followUp.disconnected();
         pending.chat.queue.pause(pending.stopping !== undefined);
         pending.view.activity.suspend();
-        pending.retryDraft ||= host.restorePrompt(pending);
+        if (!unconfirmedQueue(pending)) pending.retryDraft ||= host.restorePrompt(pending);
       }
     },
     recovery(restored) {

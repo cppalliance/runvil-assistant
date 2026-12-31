@@ -800,17 +800,19 @@ reply finishes, even if you switch chats. You can keep drafting in either chat.
 Choose **Pause queue** to keep waiting messages unsent while the current turn
 finishes. It leaves the current work and approval decisions intact, along
 with your draft and the waiting order. Choose **Resume** when ready to send
-the next message. Pausing does not make the queue survive an app restart.
+the next message. Plain-text waiting messages can survive closing the app;
+restored queues always start paused.
 
 Use **Steer** on a queued text message to redirect the current turn. It
 takes effect after the current model response and any tool replies. You
 still decide each approval separately. The instruction appears in the
 conversation once the turn uses it. If the turn ends first, the message
 stays in the paused queue. You can steer up to eight times per turn.
-If a connection drops before the app accepts **Steer**, the row becomes
-editable again on reconnect. The app won't retry it automatically. A late
+If a connection drops before **Steer** is confirmed, its saved text remains
+available for review. The app won't retry it automatically. A late
 confirmation removes only the exact message used, keeping any edits you
-saved and other rows with the same text.
+saved and other rows with the same text. A rejection alone does not prove
+that an earlier attempt was unused.
 Messages containing attachments or selected passages need a new turn.
 
 Choose **… → Edit message** to take a waiting message out of the queue
@@ -843,8 +845,34 @@ Stop, a provider error, an incomplete answer or a disconnect pauses the
 remaining messages. Choose **Resume** to continue with the model selected in
 that chat. Check the last answer first. A lost connection can leave the last
 request’s outcome uncertain. Reconnecting never sends waiting messages.
-Only a pending turn can recover its text queue on reload. Relaunching the
-app clears the queue and never starts a model request.
+Plain-text waiting messages, their order and plugin choices can survive a
+reload or restart, including after the current turn ends. Restoration waits
+for saved conversation history to load, then leaves the queue paused. An
+unfinished queue edit restores its last saved version. A waiting message
+containing attachments or quoted passages is not saved across restart,
+including its text.
+
+A saved queued message that may have been sent or removed appears as a
+reference in the queue. **Resume** and **Steer** wait until these references
+are resolved. **Copy saved queued message** copies its text to the clipboard. After
+the chat is idle, **Dismiss saved queued reference** removes that saved copy
+without changing newer composer text. **Use as new message** requires an
+empty composer, the current Plugins selector matching the choices shown on
+the reference, and no separately saved composer message awaiting review.
+It fills the composer as a new message;
+press **Send** yourself. To keep different plugin choices, copy the text instead.
+These controls never resolve an approval or stop current work.
+
+Up to 64 chats can retain saved queues, with at most 16 saved messages per
+chat, counting waiting messages and unresolved references together. The
+waiting queue still holds eight.
+Exceeding those limits or the shared storage size limit leaves the whole
+draft and chat-settings snapshot unsaved. The last successfully saved
+snapshot remains, but newer draft and settings changes are not saved.
+Follow the saving notice: copy any text you want to keep before dismissing
+references, or shorten or clear a draft, then retry saving. No older saved
+message is silently evicted. If
+another window owns the saved messages, reconnect before resuming or steering.
 
 After a turn ends, plain follow-up text can survive a reload or restart without
 sending it. Drafts with attachments, quoted passages, queued work or selected
@@ -1043,12 +1071,17 @@ you cannot remove it or move pasted text into the locked draft.
 
 `turn-controller.ts` submits and reconnects a turn. `pending-turn.ts`
 renders it, and `chat-history.ts` renders journal history without creating
-active work or approval callbacks. `draft-storage.ts` projects unsent chats and
-cosmetic chat settings into the existing workspace snapshot. `chat-settings.ts`
+active work or approval callbacks. `draft-storage.ts` projects unsent chats,
+recoverable text and cosmetic chat settings into the existing workspace snapshot. `chat-settings.ts`
 retains unseen names and pins while history loads. `idle-drafts.ts` reconciles
 saved follow-up text with submission receipts and exact public input, keeping
-uncertain references separate from the composer. `follow-ups.ts` owns queued edits, ordering and steering. The queue
-view renders rows and `follow-up-sync.ts` sends recoverable text to Rust.
+uncertain references separate from the composer. `queued-drafts.ts` retains
+waiting text and uncertain submissions separately from the eight visible
+waiting rows. `conversation-recovery.ts` loads both text owners before the
+first save and forwards exact input evidence. `follow-ups.ts` owns queued
+edits, ordering and steering; `turn-submission.ts` preserves captured queue
+identities when sending. The queue view renders rows and explicit reference
+controls, while `follow-up-sync.ts` sends recoverable text to Rust.
 
 ## Check a change
 
@@ -1072,6 +1105,8 @@ suites that cover it with `ASSISTANT_TEST_HIDDEN=1`, alongside the checks
 required by [AGENTS.md](AGENTS.md). For example, `paste`
 checks long clipboard text, `files` checks on-request sharing,
 `reload` covers webview recovery between two tool reviews and during completion,
+`queued-drafts` checks paused restart, stale saved rows and explicit uncertain-message review,
+`queue-authority` checks queued sending and steering on both sides of an editor-window handoff,
 `live-context` checks the context ring through approvals, reconnect and Stop,
 `input-limit` retries an oversized message and its file on a larger model,
 `large-output` compares complete tool output with the excerpt in model history,

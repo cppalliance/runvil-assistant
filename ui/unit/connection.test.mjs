@@ -7,10 +7,24 @@ const { message: socketMessage } = await loadSource("socket-events.ts");
 const key = { thread: "chat", id: "turn" };
 const resume = { id: key.id, through: 1, approval: null, steering: null };
 const ready = {
-  active: [], archivedThreads: [], idleDraftRecovery: [],
+  active: [], archivedThreads: [], idleDraftRecovery: [], queuedDraftRecovery: [],
   kind: "ready", approvalsDisabled: false, projects: [], unsaved: false,
   providers: [], plugins: [], models: {}, drafts: null,
 };
+
+test("saved queue receipts remain distinct from reference flags and reject invalid identity or state", () => {
+  const thread = crypto.randomUUID(), submission = crypto.randomUUID();
+  const record = { message: { id: submission, text: "Saved", plugins: null }, reference: true };
+  const drafts = { items: [], selected: null, chatSettings: [], idleDrafts: [], queuedDrafts: [{ thread, rows: [record] }],
+    appearance: { theme: "dark", sendKey: "enter", hidePinned: false, hideProjects: false, pinnedProjects: [] } };
+  for (const state of ["unused", "used", "unavailable"]) {
+    const decoded = socketMessage.parse({ ...ready, drafts, queuedDraftRecovery: [{ thread, submission, state }] });
+    assert.deepEqual(decoded.drafts.queuedDrafts, drafts.queuedDrafts);
+  }
+  assert.equal(socketMessage.safeParse({ ...ready, drafts, queuedDraftRecovery: [{ thread, submission, state: "completed" }] }).success, false);
+  assert.equal(socketMessage.safeParse({ ...ready, drafts: { ...drafts, queuedDrafts: [{ thread, rows: [{ ...record, message: { ...record.message, id: "not-an-identity" } }] }] } }).success, false);
+  assert.equal(socketMessage.safeParse({ ...ready, drafts: { ...drafts, queuedDrafts: [{ thread, rows: Array(17).fill(record) }] } }).success, false);
+});
 
 function session(t, jitter = [], history = false) {
   const timers = new Map();
@@ -90,7 +104,7 @@ test("archive confirmations stay correlated and reconnect never repeats the muta
 
 test("Ready exposes typed cosmetic settings separately from unsent drafts", () => {
   const settings = [{ id: crypto.randomUUID(), title: "Build notes", pinned: true }];
-  const drafts = { items: [], selected: null, chatSettings: settings, idleDrafts: [],
+  const drafts = { items: [], selected: null, chatSettings: settings, idleDrafts: [], queuedDrafts: [],
     appearance: { theme: "dark", sendKey: "enter", hidePinned: false, hideProjects: false, pinnedProjects: [] } };
   const event = { ...ready, drafts };
   assert.deepEqual(socketMessage.parse(event).drafts.chatSettings, settings);
@@ -102,7 +116,7 @@ test("Ready exposes typed cosmetic settings separately from unsent drafts", () =
 
 test("idle text recovery separates used identities from execution and preserves uncertain text", () => {
   const draft = { thread: crypto.randomUUID(), submission: crypto.randomUUID(), text: "Keep this follow-up" };
-  const drafts = { items: [], selected: null, chatSettings: [], idleDrafts: [draft],
+  const drafts = { items: [], selected: null, chatSettings: [], idleDrafts: [draft], queuedDrafts: [],
     appearance: { theme: "dark", sendKey: "enter", hidePinned: false, hideProjects: false, pinnedProjects: [] } };
   for (const state of ["unused", "used", "unavailable"]) {
     const idleDraftRecovery = [{ thread: draft.thread, submission: draft.submission, state }];

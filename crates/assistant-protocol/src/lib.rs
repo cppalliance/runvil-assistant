@@ -24,6 +24,13 @@ pub const MAX_RECOVERED_CHATS: usize = 64;
 /// Maximum number of saved idle follow-up texts in one editor snapshot.
 pub const MAX_IDLE_DRAFTS: usize = 64;
 
+/// Maximum chats retaining plain queued messages in an editor snapshot.
+pub const MAX_SAVED_QUEUES: usize = 64;
+
+/// Waiting messages and unresolved submitted references retained per chat.
+/// This does not change the eight-message waiting queue limit.
+pub const MAX_SAVED_QUEUED_MESSAGES: usize = 16;
+
 /// Maximum serialized size of one incoming client command frame in bytes.
 /// Prompt and quotes each allow 64 KiB, text snapshots 1 MiB before
 /// JSON escaping, plus 4 MiB of images before base64 encoding.
@@ -251,7 +258,7 @@ pub struct IdleDraft {
 #[derive(Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
-pub enum IdleDraftState {
+pub enum SubmissionState {
     /// No receipt existed at the recovery boundary. Never authorizes replay.
     Unused,
     /// The identity was consumed, possibly before any public input was recorded.
@@ -260,16 +267,40 @@ pub enum IdleDraftState {
     Unavailable,
 }
 
-/// Receipt state for an exact saved draft. Text remains in the editor snapshot.
+/// Receipt state for an exact saved submission. Text stays in its editor snapshot.
 #[derive(Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub struct IdleDraftRecovery {
+pub struct SubmissionRecovery {
     /// Exact conversation identity.
     pub thread: String,
     /// Exact saved submission identity.
     pub submission: String,
     /// Receipt observation; used text stays available until input is visible.
-    pub state: IdleDraftState,
+    pub state: SubmissionState,
+}
+
+/// One saved plain message, including a possibly unacknowledged send attempt.
+#[derive(Clone, Deserialize, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub struct SavedQueuedText {
+    /// Exact row identity, text and captured plugin selection.
+    pub message: QueuedText,
+    /// Held after a send attempt, uncertain receipt or conflicting live snapshot.
+    /// This does not establish sending, admission or execution. Only history
+    /// evidence or explicit user action can settle this reference.
+    pub reference: bool,
+}
+
+/// Retained queue records in user order. Restoring these never submits work.
+#[derive(Clone, Deserialize, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub struct SavedQueue {
+    /// Exact conversation identity.
+    pub thread: String,
+    /// Waiting rows and unresolved references, bounded separately from live work.
+    pub rows: Vec<SavedQueuedText>,
 }
 
 /// The saved workspace summary, excluding attachment contents.
@@ -286,6 +317,9 @@ pub struct Drafts {
     /// Complete idle follow-up text snapshot, including entries awaiting history.
     #[serde(default, rename = "idleDrafts")]
     pub idle_drafts: Vec<IdleDraft>,
+    /// Complete plain queue snapshot, retaining unseen and uncertain records.
+    #[serde(default, rename = "queuedDrafts")]
+    pub queued_drafts: Vec<SavedQueue>,
     /// Index of the selected draft.
     pub selected: Option<u32>,
     /// Persistent window preferences.
@@ -730,7 +764,10 @@ pub enum ServerEvent {
         /// Observations for the exact idle drafts in this frame's saved snapshot.
         /// Restore only after history and active-turn recovery have settled.
         #[serde(rename = "idleDraftRecovery")]
-        idle_draft_recovery: Vec<IdleDraftRecovery>,
+        idle_draft_recovery: Vec<SubmissionRecovery>,
+        /// Receipt observations for exact saved queue row identities.
+        #[serde(rename = "queuedDraftRecovery")]
+        queued_draft_recovery: Vec<SubmissionRecovery>,
         /// Whether interactive approval is disabled until process restart.
         #[serde(rename = "approvalsDisabled")]
         approvals_disabled: bool,
@@ -1057,8 +1094,10 @@ mod tests {
             Draft::decl(),
             ChatSettings::decl(),
             IdleDraft::decl(),
-            IdleDraftState::decl(),
-            IdleDraftRecovery::decl(),
+            SubmissionState::decl(),
+            SubmissionRecovery::decl(),
+            SavedQueuedText::decl(),
+            SavedQueue::decl(),
             Drafts::decl(),
             Attachment::decl(),
             Instructions::decl(),
@@ -1088,6 +1127,16 @@ mod tests {
         .unwrap();
         writeln!(source, "export const MAX_COMMAND = {MAX_COMMAND};").unwrap();
         writeln!(source, "export const MAX_IDLE_DRAFTS = {MAX_IDLE_DRAFTS};").unwrap();
+        writeln!(
+            source,
+            "export const MAX_SAVED_QUEUES = {MAX_SAVED_QUEUES};"
+        )
+        .unwrap();
+        writeln!(
+            source,
+            "export const MAX_SAVED_QUEUED_MESSAGES = {MAX_SAVED_QUEUED_MESSAGES};"
+        )
+        .unwrap();
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ui/src/protocol.ts");
         if std::env::var_os("UPDATE_ASSISTANT_TYPES").is_some() {
             std::fs::write(path, &source).unwrap();

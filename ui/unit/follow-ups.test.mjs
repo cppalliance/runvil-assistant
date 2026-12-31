@@ -4,6 +4,22 @@ import { loadSource } from "./load-source.mjs";
 
 const { FollowUps } = await loadSource("follow-ups.ts");
 const { FollowUpSync, sendTurn } = await loadSource("follow-up-sync.ts");
+
+test("saved references gate Resume and steering but preserve manual send and Stop ownership", () => {
+  const queue = new FollowUps();
+  queue.add({ prompt: "Waiting", files: [], quotes: [], plugins: null });
+  const waiting = queue.messages[0];
+  queue.showReferences([{ message: { id: "uncertain", text: "Maybe sent", plugins: null }, reference: true }]);
+  let sends = 0;
+  queue.advance("Draft", true, () => { sends++; return "sent"; });
+  queue.steer(waiting, () => { sends++; return true; });
+  assert.equal(sends, 0);
+  assert.equal(queue.messages[0], waiting);
+  queue.showReferences([]);
+  queue.advance("Draft", true, submission => { assert.equal(submission.message.id, waiting.id); sends++; return "sent"; });
+  assert.equal(sends, 1);
+});
+
 const key = { thread: "chat", id: "turn" };
 const message = prompt => ({ prompt, files: [], quotes: [], plugins: null });
 const input = { ...key, model: "test", ...message("Manual") };

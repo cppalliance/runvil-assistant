@@ -7,8 +7,8 @@ use std::time::Duration;
 use assistant_inference::Catalog;
 use assistant_input::Question;
 use assistant_protocol::{
-    ApprovalKey, Attachment, Hello, IdleDraftRecovery, IdleDraftState, MAX_RECOVERED_CHATS,
-    PendingMessages, Recovery, ServerEvent as Event, TurnEvent, TurnInput, TurnKey,
+    ApprovalKey, Attachment, Hello, MAX_RECOVERED_CHATS, PendingMessages, Recovery,
+    ServerEvent as Event, SubmissionRecovery, SubmissionState, TurnEvent, TurnInput, TurnKey,
     TurnNotification,
 };
 use assistant_threads::{FollowUpWriter, Subscription, Threads};
@@ -105,7 +105,7 @@ async fn ready(
         .collect();
     // Capture one editor snapshot, then observe its exact submission identities
     // under the same lock as admission. Receipt presence never removes text.
-    let (drafts, projects, archived_threads, idle_draft_recovery) = {
+    let (drafts, projects, archived_threads, idle_draft_recovery, queued_draft_recovery) = {
         let threads = chats.lock().await;
         let (drafts, projects) = updates.initial();
         let mut recovery = Vec::with_capacity(drafts.idle_drafts.len());
@@ -115,17 +115,42 @@ async fn ready(
                 id: draft.submission.clone(),
             };
             let state = match threads.contains_submission(&key).await {
-                Ok(false) => IdleDraftState::Unused,
-                Ok(true) => IdleDraftState::Used,
-                Err(_) => IdleDraftState::Unavailable,
+                Ok(false) => SubmissionState::Unused,
+                Ok(true) => SubmissionState::Used,
+                Err(_) => SubmissionState::Unavailable,
             };
-            recovery.push(IdleDraftRecovery {
+            recovery.push(SubmissionRecovery {
                 thread: draft.thread.clone(),
                 submission: draft.submission.clone(),
                 state,
             });
         }
-        (drafts, projects, updates.archived_threads(), recovery)
+        let mut queued = Vec::new();
+        for queue in &drafts.queued_drafts {
+            for row in &queue.rows {
+                let key = TurnKey {
+                    thread: queue.thread.clone(),
+                    id: row.message.id.clone(),
+                };
+                let state = match threads.contains_submission(&key).await {
+                    Ok(false) => SubmissionState::Unused,
+                    Ok(true) => SubmissionState::Used,
+                    Err(_) => SubmissionState::Unavailable,
+                };
+                queued.push(SubmissionRecovery {
+                    thread: queue.thread.clone(),
+                    submission: row.message.id.clone(),
+                    state,
+                });
+            }
+        }
+        (
+            drafts,
+            projects,
+            updates.archived_threads(),
+            recovery,
+            queued,
+        )
     };
     let unsaved = *updates.failure.borrow_and_update();
     let approvals_disabled = *approvals_disabled.borrow_and_update();
@@ -135,6 +160,7 @@ async fn ready(
             active,
             archived_threads,
             idle_draft_recovery,
+            queued_draft_recovery,
             approvals_disabled,
             models,
             providers,
@@ -169,7 +195,7 @@ async fn admit(
     catalog: &Catalog,
     updates: &Updates,
     input: TurnInput,
-    remaining: PendingMessages,
+    queued: Option<PendingMessages>,
 ) -> Result<Joined, &'static str> {
     // Prepare the potentially large copies outside the admission lock.
     // Keep the submitted input intact for reload.
@@ -197,6 +223,9 @@ async fn admit(
     // Rename and removal take this same lock. Resolve the folder only
     // when we can start immediately, keeping its host path out of replay.
     let mut threads = chats.lock().await;
+    if queued.is_some() && !updates.is_editor() {
+        return Err("Another window owns these queued messages. Reconnect before sending them.");
+    }
     if updates.is_archived(&input.thread) {
         return Err("Restore this chat before sending another message.");
     }
@@ -211,7 +240,7 @@ async fn admit(
         id: input.id.clone(),
     };
     threads
-        .start(input, model, question, remaining)
+        .start(input, model, question, queued.unwrap_or_default())
         .await
         .map(|turn| join(key, turn))
 }
@@ -323,35 +352,47 @@ async fn restore_session(
 }
 
 async fn steer(
-    socket: &mut WebSocket,
+    chats: &Histories,
+    updates: &Updates,
     joined: &VecDeque<Joined>,
     key: TurnKey,
     request: String,
     text: String,
-) -> Option<()> {
-    if !valid_key(&key) || request.len() > 64 {
-        return None;
+) -> Result<(), &'static str> {
+    // Serialize editor handoff with immediate queue admission, not consumption.
+    // Existing storage work may delay the actor; no model or review is awaited.
+    let _threads = chats.lock().await;
+    if !updates.is_editor() {
+        return Err("Another window owns these queued messages. Reconnect before steering.");
     }
-    let result = match joined
-        .iter()
-        .find(|turn| turn.key == key)
-        .and_then(|turn| turn.active.as_ref())
-    {
+    match active_turn(joined, &key) {
         Some(turn) => turn.steer(&key, request.clone(), text).await,
         None => Err("This turn has ended."),
-    };
-    if let Err(message) = result {
-        send(
-            socket,
-            &Event::SteerRejected {
-                key,
-                request,
-                message: message.into(),
-            },
-        )
-        .await?;
     }
-    Some(())
+}
+
+fn active_turn<'a>(joined: &'a VecDeque<Joined>, key: &TurnKey) -> Option<&'a Subscription> {
+    joined
+        .iter()
+        .find(|turn| turn.key == *key)
+        .and_then(|turn| turn.active.as_ref())
+}
+
+async fn reject_steering(
+    socket: &mut WebSocket,
+    key: TurnKey,
+    request: String,
+    message: &'static str,
+) -> Option<()> {
+    send(
+        socket,
+        &Event::SteerRejected {
+            key,
+            request,
+            message: message.into(),
+        },
+    )
+    .await
 }
 
 async fn submit(
@@ -361,7 +402,7 @@ async fn submit(
     updates: &Updates,
     joined: &mut VecDeque<Joined>,
     input: TurnInput,
-    remaining: PendingMessages,
+    queued: Option<PendingMessages>,
 ) -> Option<()> {
     let key = TurnKey {
         thread: input.thread.clone(),
@@ -377,7 +418,7 @@ async fn submit(
         reject(socket, &key, "Wait for this reply or stop it first.").await?;
         return Some(());
     }
-    match admit(chats, catalog, updates, input, remaining).await {
+    match admit(chats, catalog, updates, input, queued).await {
         Ok(turn) => {
             joined.retain(|old| old.key.thread != key.thread);
             joined.push_back(turn);
@@ -401,7 +442,7 @@ async fn delete_thread(
     // after a lost acknowledgement must also be safe.
     let removed = {
         let mut threads = chats.lock().await;
-        if updates.can_delete() {
+        if updates.is_editor() {
             let removed = threads.forget(&thread).await;
             if removed {
                 updates.deleted(&thread);
@@ -431,14 +472,22 @@ async fn session(
     loop {
         match next_command(socket, &mut inbox, &mut joined, &mut approvals_disabled).await? {
             SessionCommand::Steer { key, request, text } => {
-                steer(socket, &joined, key, request, text).await?;
+                (valid_key(&key) && request.len() <= 64).then_some(())?;
+                if let Err(message) = steer(
+                    &chats,
+                    &inbox.updates,
+                    &joined,
+                    key.clone(),
+                    request.clone(),
+                    text,
+                )
+                .await
+                {
+                    reject_steering(socket, key, request, message).await?;
+                }
             }
             SessionCommand::Stop { key } => {
-                if let Some(turn) = joined
-                    .iter()
-                    .find(|turn| turn.key == key)
-                    .and_then(|turn| turn.active.as_ref())
-                {
+                if let Some(turn) = active_turn(&joined, &key) {
                     turn.stop(&key).await;
                 }
             }
@@ -448,11 +497,7 @@ async fn session(
                 request,
                 decision,
             } => {
-                if let Some(turn) = joined
-                    .iter()
-                    .find(|turn| turn.key == key)
-                    .and_then(|turn| turn.active.as_ref())
-                {
+                if let Some(turn) = active_turn(&joined, &key) {
                     turn.decide(&key, ApprovalKey { step, request }, decision)
                         .await;
                 }
@@ -500,7 +545,7 @@ async fn session(
                     &inbox.updates,
                     &mut joined,
                     *input,
-                    PendingMessages::default(),
+                    None,
                 )
                 .await?;
             }
@@ -512,7 +557,7 @@ async fn session(
                     &inbox.updates,
                     &mut joined,
                     *input,
-                    remaining,
+                    Some(remaining),
                 )
                 .await?;
             }
@@ -665,7 +710,7 @@ mod tests {
         let chats = Arc::new(Mutex::new(Threads::memory()));
         let delete = async |window: &Updates| {
             let mut threads = chats.lock().await;
-            if !window.can_delete() {
+            if !window.is_editor() {
                 return false;
             }
             let gone = threads.forget(&removed).await;
@@ -684,15 +729,9 @@ mod tests {
             id: "unrelated".into(),
             ..TurnInput::default()
         };
-        let mut joined = admit(
-            &chats,
-            &inbox.catalog,
-            &inbox.updates,
-            input,
-            PendingMessages::default(),
-        )
-        .await
-        .unwrap();
+        let mut joined = admit(&chats, &inbox.catalog, &inbox.updates, input, None)
+            .await
+            .unwrap();
         // No yield on this single-thread runtime until after the retry. The
         // new turn is busy, then its empty question fails without a provider.
         assert_eq!(chats.try_lock().unwrap().active().len(), 1);
@@ -725,6 +764,92 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn editor_handoff_serializes_queued_admission_and_steering() {
+        for handoff_first in [false, true] {
+            let (old, writer) = drafts::Profile::memory().start(Arc::new(|| None));
+            writer.await.unwrap().unwrap();
+            let mut current = old.clone();
+            let chats = Arc::new(Mutex::new(Threads::memory()));
+            let catalog = Catalog::default();
+            let key = TurnKey {
+                thread: uuid::Uuid::new_v4().to_string(),
+                id: uuid::Uuid::new_v4().to_string(),
+            };
+            let input = TurnInput {
+                thread: key.thread.clone(),
+                id: key.id.clone(),
+                ..TurnInput::default()
+            };
+            let guard = chats.lock().await;
+            let mut ask = Box::pin(admit(
+                &chats,
+                &catalog,
+                &old,
+                input,
+                Some(PendingMessages::default()),
+            ));
+            assert!(
+                ask.as_mut()
+                    .poll(&mut Context::from_waker(Waker::noop()))
+                    .is_pending()
+            );
+            if handoff_first {
+                current.claim_drafts();
+            }
+            drop(guard);
+            let result = ask.await;
+            if handoff_first {
+                assert_eq!(
+                    result.err(),
+                    Some(
+                        "Another window owns these queued messages. Reconnect before sending them."
+                    )
+                );
+                assert!(!chats.lock().await.contains_submission(&key).await.unwrap());
+                continue;
+            }
+            let joined = VecDeque::from([result.unwrap()]);
+            // No executor yield after admission: enqueue precedes the blank
+            // model's local failure. This asserts admission, not consumption.
+            assert!(
+                steer(
+                    &chats,
+                    &old,
+                    &joined,
+                    key.clone(),
+                    "first".into(),
+                    "Accepted instruction".into()
+                )
+                .await
+                .is_ok()
+            );
+            let guard = chats.lock().await;
+            let mut pending = Box::pin(steer(
+                &chats,
+                &old,
+                &joined,
+                key.clone(),
+                "late".into(),
+                "Stale instruction".into(),
+            ));
+            assert!(
+                pending
+                    .as_mut()
+                    .poll(&mut Context::from_waker(Waker::noop()))
+                    .is_pending()
+            );
+            current.claim_drafts();
+            drop(guard);
+            assert_eq!(
+                pending.await,
+                Err("Another window owns these queued messages. Reconnect before steering.")
+            );
+            assert!(chats.lock().await.contains_submission(&key).await.unwrap());
+            chats.lock().await.shutdown().await;
+        }
+    }
+
+    #[tokio::test]
     async fn archiving_while_ask_waits_rejects_admission_without_new_history() {
         let (updates, writer) = drafts::Profile::memory().start(Arc::new(|| None));
         writer.await.unwrap().unwrap();
@@ -740,7 +865,7 @@ mod tests {
                 id: "first".into(),
                 ..TurnInput::default()
             },
-            PendingMessages::default(),
+            None,
         )
         .await
         .unwrap();
@@ -760,13 +885,7 @@ mod tests {
             id: "late".into(),
             ..TurnInput::default()
         };
-        let mut ask = std::pin::pin!(admit(
-            &chats,
-            &catalog,
-            &updates,
-            input,
-            PendingMessages::default()
-        ));
+        let mut ask = std::pin::pin!(admit(&chats, &catalog, &updates, input, None));
         assert!(
             ask.as_mut()
                 .poll(&mut Context::from_waker(Waker::noop()))
@@ -818,13 +937,7 @@ mod tests {
         // A second socket owns the removal lock. Poll the incoming Ask up
         // to its first wait, then complete removal before admitting it.
         let guard = chats.lock().await;
-        let mut ask = std::pin::pin!(admit(
-            &chats,
-            &inbox.catalog,
-            &inbox.updates,
-            input,
-            PendingMessages::default()
-        ));
+        let mut ask = std::pin::pin!(admit(&chats, &inbox.catalog, &inbox.updates, input, None));
         assert!(
             ask.as_mut()
                 .poll(&mut Context::from_waker(Waker::noop()))

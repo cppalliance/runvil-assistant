@@ -33,11 +33,11 @@ test("sending a renamed draft transfers only presentation fields, including an a
     quotes: ["Private quote"], selection: { files: ["Private file"] }, queue: { messages: ["Private queue"] } };
   const chats = [chat], settings = chatSettings(() => chats);
   const workspace = { chats, active: chat };
-  let snapshot = draftSnapshot(workspace, appearance, settings.snapshot(), []);
+  let snapshot = draftSnapshot(workspace, appearance, settings.snapshot(), [], []);
   assert.equal(snapshot.items[0].title, "My label");
   assert.deepEqual(snapshot.chatSettings, []);
   chat.hasTurns = true;
-  snapshot = draftSnapshot(workspace, appearance, settings.snapshot(), []);
+  snapshot = draftSnapshot(workspace, appearance, settings.snapshot(), [], []);
   assert.deepEqual(snapshot.items, []);
   assert.deepEqual(snapshot.chatSettings, [{ id: "one", title: "My label", pinned: true }]);
   assert.doesNotMatch(JSON.stringify(snapshot), /Private/);
@@ -57,9 +57,9 @@ test("Ready metadata precedes the first automatic Remember and reconnect preserv
     appearance: () => appearance, chatSettings: settings.snapshot, hasProject: () => false,
     restore(value) { restores++; settings.restore(value.chatSettings); },
   };
-  const storage = draftStorage(workspace, list, command => { commands.push(command); return true; }, () => {}, { snapshot: () => [], warning: () => "" });
+  const storage = draftStorage(workspace, list, command => { commands.push(command); return true; }, () => {}, { snapshot: () => [], warning: () => "" }, { snapshot: () => ({ kind: "saveable", queues: [] }) });
   const entries = [{ id: "unseen", title: "Title before history", pinned: true }];
-  const ready = { items: [], selected: null, appearance, chatSettings: entries, idleDrafts: [] };
+  const ready = { items: [], selected: null, appearance, chatSettings: entries, idleDrafts: [], queuedDrafts: [] };
   storage.restore(ready, false);
   assert.equal(commands.length, 1);
   assert.deepEqual(commands[0], { kind: "remember", drafts: ready });

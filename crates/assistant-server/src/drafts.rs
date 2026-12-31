@@ -11,7 +11,8 @@ use tempfile::NamedTempFile;
 use tokio::sync::watch;
 
 use assistant_protocol::{
-    Appearance, ChatSettings, Draft, Drafts, IdleDraft, MAX_IDLE_DRAFTS, Project,
+    Appearance, ChatSettings, Draft, Drafts, IdleDraft, MAX_IDLE_DRAFTS, MAX_SAVED_QUEUED_MESSAGES,
+    MAX_SAVED_QUEUES, Project, SavedQueue,
 };
 
 const LIMIT: u64 = 1024 * 1024;
@@ -44,6 +45,27 @@ fn valid_idle_drafts(items: &[Draft], idle: &[IdleDraft]) -> bool {
             draft_id(&draft.thread).is_some_and(|id| threads.insert(id))
                 && draft_id(&draft.submission).is_some()
                 && assistant_input::validate_text(&draft.text).is_ok()
+        })
+}
+
+fn valid_saved_queues(items: &[Draft], idle: &[IdleDraft], queues: &[SavedQueue]) -> bool {
+    let mut threads: std::collections::HashSet<_> =
+        items.iter().filter_map(|item| draft_id(&item.id)).collect();
+    let mut submissions: std::collections::HashSet<_> = idle
+        .iter()
+        .filter_map(|draft| Some((draft_id(&draft.thread)?, draft_id(&draft.submission)?)))
+        .collect();
+    queues.len() <= MAX_SAVED_QUEUES
+        && queues.iter().all(|queue| {
+            let Some(thread) = draft_id(&queue.thread) else {
+                return false;
+            };
+            threads.insert(thread)
+                && queue.rows.len() <= MAX_SAVED_QUEUED_MESSAGES
+                && queue.rows.iter().all(|row| {
+                    draft_id(&row.message.id).is_some_and(|id| submissions.insert((thread, id)))
+                        && assistant_input::validate_text(&row.message.text).is_ok()
+                })
         })
 }
 
@@ -83,6 +105,12 @@ struct State {
     chat_settings: Vec<ChatSettings>,
     #[serde(default, rename = "idleDrafts", skip_serializing_if = "Vec::is_empty")]
     idle_drafts: Vec<IdleDraft>,
+    #[serde(
+        default,
+        rename = "queuedDrafts",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    queued_drafts: Vec<SavedQueue>,
     selected: Option<u32>,
     appearance: Appearance,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -97,8 +125,12 @@ impl State {
         self.chat_settings.retain(|chat| chat.id != id);
         let previous_idle = self.idle_drafts.len();
         self.idle_drafts.retain(|draft| draft.thread != id);
+        let previous_queues = self.queued_drafts.len();
+        self.queued_drafts.retain(|queue| queue.thread != id);
         let Some(index) = self.items.iter().position(|draft| draft.id == id) else {
-            return self.chat_settings.len() != previous || self.idle_drafts.len() != previous_idle;
+            return self.chat_settings.len() != previous
+                || self.idle_drafts.len() != previous_idle
+                || self.queued_drafts.len() != previous_queues;
         };
         self.items.remove(index);
         self.selected = self
@@ -171,6 +203,7 @@ impl Store {
         };
         if !valid_editor_ids(&drafts.items, &drafts.chat_settings)
             || !valid_idle_drafts(&drafts.items, &drafts.idle_drafts)
+            || !valid_saved_queues(&drafts.items, &drafts.idle_drafts, &drafts.queued_drafts)
         {
             return Err(invalid_drafts());
         }
@@ -234,7 +267,7 @@ pub(super) struct Updates {
 }
 
 impl Updates {
-    pub(super) fn can_delete(&self) -> bool {
+    pub(super) fn is_editor(&self) -> bool {
         Arc::ptr_eq(&self.snapshots.borrow().editor, &self.editor)
     }
 
@@ -331,6 +364,7 @@ impl Updates {
             items: state.items.clone(),
             chat_settings: state.chat_settings.clone(),
             idle_drafts: state.idle_drafts.clone(),
+            queued_drafts: state.queued_drafts.clone(),
             selected: state.selected,
             appearance: state.appearance.clone(),
         };
@@ -340,6 +374,7 @@ impl Updates {
     pub(super) fn remember(&self, drafts: Drafts) {
         if !valid_editor_ids(&drafts.items, &drafts.chat_settings)
             || !valid_idle_drafts(&drafts.items, &drafts.idle_drafts)
+            || !valid_saved_queues(&drafts.items, &drafts.idle_drafts, &drafts.queued_drafts)
         {
             return;
         }
@@ -349,6 +384,11 @@ impl Updates {
             }
             state.items = drafts.items;
             state.idle_drafts = drafts.idle_drafts;
+            state.queued_drafts = drafts
+                .queued_drafts
+                .into_iter()
+                .filter(|queue| !queue.rows.is_empty())
+                .collect();
             state.chat_settings = drafts
                 .chat_settings
                 .into_iter()
@@ -547,6 +587,74 @@ mod tests {
             submission: uuid::Uuid::new_v4().to_string(),
             text: "Keep my follow-up".into(),
         }
+    }
+
+    #[tokio::test]
+    async fn queued_rows_keep_eight_waiting_and_a_sent_reference_without_eviction() {
+        use assistant_protocol::{QueuedText, SavedQueuedText};
+        let directory = tempfile::tempdir().unwrap();
+        let (mut old, writer) = open_started(directory.path()).await;
+        let row = || SavedQueuedText {
+            message: QueuedText {
+                id: uuid::Uuid::new_v4().to_string(),
+                text: "Keep exact text\nα".into(),
+                plugins: Some(vec!["files".into()]),
+            },
+            reference: false,
+        };
+        let mut rows: Vec<_> = (0..9).map(|_| row()).collect();
+        rows[0].reference = true;
+        let snapshot = Drafts {
+            queued_drafts: vec![SavedQueue {
+                thread: uuid::Uuid::new_v4().to_string(),
+                rows,
+            }],
+            ..Drafts::default()
+        };
+        old.remember(snapshot.clone());
+        let expected = serde_json::to_value(old.initial().0).unwrap();
+        let mut invalid = Vec::new();
+        let mut duplicate = snapshot.clone();
+        duplicate.queued_drafts[0].rows[1].message.id =
+            duplicate.queued_drafts[0].rows[0].message.id.to_uppercase();
+        invalid.push(duplicate);
+        let mut oversized = snapshot.clone();
+        oversized.queued_drafts[0].rows = (0..=MAX_SAVED_QUEUED_MESSAGES).map(|_| row()).collect();
+        invalid.push(oversized);
+        let mut chats = snapshot.clone();
+        chats.queued_drafts = (0..=MAX_SAVED_QUEUES)
+            .map(|_| SavedQueue {
+                thread: uuid::Uuid::new_v4().to_string(),
+                rows: vec![row()],
+            })
+            .collect();
+        invalid.push(chats);
+        let mut collision = snapshot.clone();
+        collision.idle_drafts.push(IdleDraft {
+            thread: snapshot.queued_drafts[0].thread.clone(),
+            submission: snapshot.queued_drafts[0].rows[0].message.id.clone(),
+            text: "Other text".into(),
+        });
+        invalid.push(collision);
+        for changed in invalid {
+            old.remember(changed);
+            assert_eq!(serde_json::to_value(old.initial().0).unwrap(), expected);
+        }
+        let mut current = old.clone();
+        current.claim_drafts();
+        old.remember(Drafts::default());
+        assert_eq!(serde_json::to_value(current.initial().0).unwrap(), expected);
+        old.claim_drafts();
+        current.remember(Drafts::default());
+        assert_eq!(serde_json::to_value(old.initial().0).unwrap(), expected);
+        drop(current);
+        drop(old);
+        writer.await.unwrap().unwrap();
+        let (_, state) = Store::open(directory.path().into()).unwrap();
+        assert_eq!(
+            serde_json::to_value(state.queued_drafts).unwrap(),
+            expected["queuedDrafts"]
+        );
     }
 
     #[tokio::test]
@@ -990,6 +1098,7 @@ mod tests {
             updates.remember(Drafts {
                 chat_settings: Vec::new(),
                 idle_drafts: Vec::new(),
+                queued_drafts: Vec::new(),
                 selected: Some(0),
                 appearance: Appearance::default(),
                 items: vec![Draft {
@@ -1039,6 +1148,7 @@ mod tests {
         let drafts = Drafts {
             chat_settings: Vec::new(),
             idle_drafts: Vec::new(),
+            queued_drafts: Vec::new(),
             selected: Some(0),
             appearance: Appearance::default(),
             items: vec![Draft {
@@ -1087,6 +1197,7 @@ mod tests {
         let mut queued = Drafts {
             chat_settings: Vec::new(),
             idle_drafts: Vec::new(),
+            queued_drafts: Vec::new(),
             items: vec![row(&live), row(&old)],
             selected: Some(1),
             appearance: Appearance::default(),
@@ -1231,6 +1342,7 @@ mod tests {
         updates.remember(Drafts {
             chat_settings: Vec::new(),
             idle_drafts: Vec::new(),
+            queued_drafts: Vec::new(),
             selected: Some(0),
             appearance: Appearance {
                 theme: assistant_protocol::Theme::System,

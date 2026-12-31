@@ -1,7 +1,7 @@
 import { hasMessage, type Chat, type Workspace } from "./chat";
 import { copyButton } from "./clipboard";
 import { fitsPrompt } from "./follow-ups";
-import { MAX_IDLE_DRAFTS, type Drafts, type IdleDraft, type IdleDraftRecovery, type IdleDraftState, type TurnEvent, type TurnKey } from "./protocol";
+import { MAX_IDLE_DRAFTS, type Drafts, type IdleDraft, type SubmissionRecovery, type SubmissionState, type TurnEvent, type TurnKey } from "./protocol";
 
 // These keyed durable events are emitted only by an admitted thread, after its
 // Input record. Failed also represents pre-admission rejection; provisional
@@ -17,7 +17,7 @@ export function confirmsSubmittedInput(event: TurnEvent): boolean {
 
 type Saved = {
   draft: IdleDraft;
-  state: IdleDraftState | "local" | "sending";
+  state: SubmissionState | "local" | "sending";
   notice?: { root: HTMLElement; message: HTMLElement; use: HTMLButtonElement; dismiss: HTMLButtonElement };
   seenText?: string;
 };
@@ -33,10 +33,13 @@ type Host = {
 // submissions separate from the editable composer. The store remains a plain
 // snapshot; no restoration path dispatches model work.
 export function idleDrafts(workspace: Workspace, host: Host): {
-  ready: (drafts: Drafts | null, recovery: readonly IdleDraftRecovery[]) => void;
+  ready: (drafts: Drafts | null, recovery: readonly SubmissionRecovery[]) => void;
   // Exact public Input or a durable keyed event proving that Input was committed.
   observed: (key: TurnKey) => void;
   submission: (chat: Chat) => string;
+  // Explicit new use only: refuse retained idle text and preserve it on failure.
+  prepareNew: (chat: Chat) => boolean;
+  newMessageProblem: (chat: Chat) => string;
   sent: (key: TurnKey) => void;
   snapshot: () => IdleDraft[];
   warning: () => string;
@@ -78,6 +81,15 @@ export function idleDrafts(workspace: Workspace, host: Host): {
   function changed() {
     dirty = false;
     host.changed();
+  }
+
+  function newMessageProblem(chat: Chat) {
+    if (!workspace.online || !host.writable(chat) || host.pending(chat.id)) return "Wait until this chat is connected, idle and editable.";
+    if (chat.text || chat.selection || chat.quotes.length || chat.mcp || chat.instructions || chat.queue.editing || chat.queue.steering) {
+      return "Keep or clear the current composer contents before using a saved message.";
+    }
+    if (saved.has(chat.id)) return "Review or dismiss the saved composer message before using this queued reference.";
+    return "";
   }
 
   function makeLocal(entry: Saved) {
@@ -172,6 +184,12 @@ export function idleDrafts(workspace: Workspace, host: Host): {
       capture();
       return submissionId(chat.id);
     },
+    prepareNew(chat) {
+      if (newMessageProblem(chat)) return false;
+      nextSubmission.set(chat.id, crypto.randomUUID());
+      return true;
+    },
+    newMessageProblem,
     sent(key) {
       const entry = saved.get(key.thread);
       if (nextSubmission.get(key.thread) === key.id) nextSubmission.delete(key.thread);

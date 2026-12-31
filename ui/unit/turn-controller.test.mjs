@@ -31,10 +31,14 @@ beforeEach(t => {
 // Start each window at Ready, just before the restored chat is selected.
 function open(turnKey = key, through = 0, restore = true) {
   const workspace = { online: true, chats: [] };
-  const sent = [], observed = [], submitted = [];
+  const sent = [], observed = [], submitted = [], queued = [], references = [], restoredPrompts = [];
   const submission = crypto.randomUUID();
+  let writable = true;
   const controller = turnController(workspace, {
     idle: { submission: () => submission, sent: key => submitted.push(key), observed: key => observed.push(key) },
+    queued: { submitted: (thread, message) => queued.push(["submitted", thread, message]),
+      observedInput: key => queued.push(["input", key]), observedSteered: (...args) => queued.push(["steered", ...args]),
+      recovered: thread => queued.push(["recovered", thread]), references: () => references },
     addChat: draft => {
       const existing = workspace.chats.find(chat => chat.id === draft.id);
       if (existing) return existing;
@@ -42,8 +46,8 @@ function open(turnKey = key, through = 0, restore = true) {
       workspace.chats.push(chat);
       return chat;
     },
-    transmit(command) { sent.push(command); return true; },
-    prompt: { focus() {} }, transcript: {}, messages: { append() {} }, modelFor: () => "test", refresh() {}, shouldFollow: () => false, restorePrompt: () => false, retractRetryDraft() {},
+    transmit(command) { sent.push(command); return writable; },
+    prompt: { focus() {} }, transcript: {}, messages: { append() {} }, modelFor: () => "test", refresh() {}, shouldFollow: () => false, restorePrompt: turn => { restoredPrompts.push(turn.prompt); return false; }, retractRetryDraft() {},
   });
   const input = { ...turnKey, prompt: "Check", model: "test", effort: null, project: null,
     mcp: null, instructions: null, files: [], quotes: [] };
@@ -52,7 +56,8 @@ function open(turnKey = key, through = 0, restore = true) {
     restore: { input, followUp: "", queue: [], steering: null, elapsedMs: 50 },
     resume: { ...resume(through), id: turnKey.id },
   });
-  return { controller, sent, workspace, observed, submitted, submission };
+  return { controller, sent, workspace, observed, submitted, submission, queued, references, restoredPrompts,
+    failWrites() { writable = false; } };
 }
 
 test("direct Send keeps the saved identity while socket success and Failed never prove admission", () => {
@@ -68,6 +73,42 @@ test("direct Send keeps the saved identity while socket success and Failed never
   receive(controller, { kind: "preview", id: submission, text: "partial" }, next);
   receive(controller, { kind: "failed", id: submission, message: "Rejected before admission" }, next);
   assert.deepEqual(observed, []);
+});
+
+test("queued submission keeps its captured ID and an unconfirmed failure stays out of the composer", () => {
+  const s = open();
+  receive(s.controller, { kind: "stopped", id: key.id });
+  const chat = s.workspace.active;
+  chat.queue.add({ prompt: "Waiting instruction", files: [], quotes: [], plugins: null });
+  const message = chat.queue.messages[0];
+  chat.queue.pause(false);
+  s.restoredPrompts.length = 0;
+  s.controller.resumeQueue();
+  const sent = s.sent.findLast(command => command.kind === "askQueued");
+  assert.equal(sent.input.id, message.id);
+  assert.notEqual(sent.input.id, s.submission);
+  assert.deepEqual(s.queued.at(-1), ["submitted", chat.id, message]);
+  assert.deepEqual(s.submitted, [], "A queued attempt cannot rotate the unrelated idle composer identity");
+  s.references.push({ message: { id: message.id, text: message.prompt, plugins: null }, reference: true });
+  s.controller.disconnected();
+  assert.deepEqual(s.restoredPrompts, []);
+  receive(s.controller, { kind: "failed", id: message.id, message: "Admission unknown" }, { thread: chat.id, id: message.id });
+  assert.deepEqual(s.restoredPrompts, [], "Unconfirmed queued input remains an explicit reference rather than editable retry text");
+  assert.equal(s.queued.filter(event => event[0] === "input" && event[1].id === message.id).length, 0);
+});
+
+test("failed queued transmission retains the waiting row without receipt, marker or displayed work", () => {
+  const s = open(); receive(s.controller, { kind: "stopped", id: key.id });
+  const chat = s.workspace.active;
+  chat.queue.add({ prompt: "Not sent", files: [], quotes: [], plugins: null });
+  const waiting = chat.queue.messages[0];
+  s.queued.length = 0; s.failWrites();
+  s.controller.resumeQueue();
+  assert.equal(chat.queue.messages[0], waiting);
+  assert.equal(s.controller.all.length, 0);
+  assert.deepEqual(s.queued, []);
+  assert.deepEqual(s.submitted, []);
+  assert.deepEqual(JSON.parse(sessionStorage.getItem("runvil.pendingTurn") ?? "[]"), []);
 });
 
 test("a discovered active key supersedes a stale marker without releasing recovery or losing draft edits", () => {
