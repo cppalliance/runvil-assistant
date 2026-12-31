@@ -1394,7 +1394,13 @@ mod tests {
         let path = dir.path().join("drafts.json");
         let (mut updates, task) = open_started(dir.path()).await;
         fs::create_dir(&path).unwrap();
-        updates.remember(Drafts::default());
+        updates.remember(Drafts {
+            appearance: Appearance {
+                taskbar_attention: assistant_protocol::TaskbarAttention::Approvals,
+                ..Appearance::default()
+            },
+            ..Drafts::default()
+        });
         updates.failure.changed().await.unwrap();
         assert!(*updates.failure.borrow_and_update());
         fs::remove_dir(&path).unwrap();
@@ -1410,6 +1416,7 @@ mod tests {
             appearance: Appearance {
                 theme: assistant_protocol::Theme::System,
                 send_key: assistant_protocol::SendKey::CtrlEnter,
+                taskbar_attention: assistant_protocol::TaskbarAttention::Off,
                 ..Appearance::default()
             },
             items: vec![Draft {
@@ -1433,6 +1440,10 @@ mod tests {
         assert_eq!(
             drafts.appearance.send_key,
             assistant_protocol::SendKey::CtrlEnter
+        );
+        assert_eq!(
+            drafts.appearance.taskbar_attention,
+            assistant_protocol::TaskbarAttention::Off
         );
     }
 

@@ -107,7 +107,8 @@ const editor = composer(workspace, prompt, controller, {
   sendKey: list.preferences.sendKey,
   scrollToEnd() { transcript.scrollTop = transcript.scrollHeight; },
 });
-const activity = activityOverview(() => ({ chats: workspace.chats, live: controller.all, online: workspace.online }), select, readStates);
+const activity = activityOverview(() => ({ chats: workspace.chats, live: controller.all, online: workspace.online,
+  taskbarAttention: list.preferences.taskbarAttention() }), select, readStates);
 const approvals = approvalMode(element("approval-mode", HTMLElement), {
   online: () => workspace.online, running: () => controller.all.length > 0, transmit,
 });

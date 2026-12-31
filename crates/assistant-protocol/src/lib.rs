@@ -225,6 +225,20 @@ pub enum SendKey {
     CtrlEnter,
 }
 
+/// Taskbar signals for an unfocused window. Activity remains available in every mode.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum TaskbarAttention {
+    /// Signal approvals and completed, incomplete or failed replies.
+    #[default]
+    All,
+    /// Signal only approvals that need a decision.
+    Approvals,
+    /// Do not request taskbar attention.
+    Off,
+}
+
 /// Window preferences saved alongside drafts.
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -234,6 +248,9 @@ pub struct Appearance {
     pub theme: Theme,
     /// Gesture for sending a message while no turn is running.
     pub send_key: SendKey,
+    /// Taskbar signals; older profiles retain approvals and completions.
+    #[serde(default)]
+    pub taskbar_attention: TaskbarAttention,
     /// Collapse the pinned chats.
     pub hide_pinned: bool,
     /// Collapse project folders.
@@ -1260,6 +1277,7 @@ mod tests {
             McpServer::decl(),
             Theme::decl(),
             SendKey::decl(),
+            TaskbarAttention::decl(),
             Appearance::decl(),
             InstalledPlugin::decl(),
             PluginToolSummary::decl(),

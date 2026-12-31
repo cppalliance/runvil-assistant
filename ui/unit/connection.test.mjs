@@ -17,7 +17,7 @@ test("saved queue receipts remain distinct from reference flags and reject inval
   const thread = crypto.randomUUID(), submission = crypto.randomUUID();
   const record = { message: { id: submission, text: "Saved", plugins: null }, reference: true };
   const drafts = { items: [], selected: null, chatSettings: [], idleDrafts: [], queuedDrafts: [{ thread, rows: [record] }],
-    appearance: { theme: "dark", sendKey: "enter", hidePinned: false, hideProjects: false, pinnedProjects: [] } };
+    appearance: { theme: "dark", sendKey: "enter", taskbarAttention: "all", hidePinned: false, hideProjects: false, pinnedProjects: [] } };
   for (const state of ["unused", "used", "unavailable"]) {
     const decoded = socketMessage.parse({ ...ready, drafts, queuedDraftRecovery: [{ thread, submission, state }] });
     assert.deepEqual(decoded.drafts.queuedDrafts, drafts.queuedDrafts);
@@ -152,7 +152,7 @@ test("explicit online reconnect preserves the remaining automatic retry budget",
 test("Ready exposes typed cosmetic settings separately from unsent drafts", () => {
   const settings = [{ id: crypto.randomUUID(), title: "Build notes", pinned: true }];
   const drafts = { items: [], selected: null, chatSettings: settings, idleDrafts: [], queuedDrafts: [],
-    appearance: { theme: "dark", sendKey: "enter", hidePinned: false, hideProjects: false, pinnedProjects: [] } };
+    appearance: { theme: "dark", sendKey: "enter", taskbarAttention: "all", hidePinned: false, hideProjects: false, pinnedProjects: [] } };
   const event = { ...ready, drafts };
   assert.deepEqual(socketMessage.parse(event).drafts.chatSettings, settings);
   for (const invalid of [undefined, [{ ...settings[0], id: "invalid" }], [{ ...settings[0], pinned: "yes" }]]) {
@@ -164,7 +164,7 @@ test("Ready exposes typed cosmetic settings separately from unsent drafts", () =
 test("idle text recovery separates used identities from execution and preserves uncertain text", () => {
   const draft = { thread: crypto.randomUUID(), submission: crypto.randomUUID(), text: "Keep this follow-up" };
   const drafts = { items: [], selected: null, chatSettings: [], idleDrafts: [draft], queuedDrafts: [],
-    appearance: { theme: "dark", sendKey: "enter", hidePinned: false, hideProjects: false, pinnedProjects: [] } };
+    appearance: { theme: "dark", sendKey: "enter", taskbarAttention: "all", hidePinned: false, hideProjects: false, pinnedProjects: [] } };
   for (const state of ["unused", "used", "unavailable"]) {
     const idleDraftRecovery = [{ thread: draft.thread, submission: draft.submission, state }];
     const decoded = socketMessage.parse({ ...ready, drafts, idleDraftRecovery });

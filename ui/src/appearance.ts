@@ -1,4 +1,4 @@
-import type { Appearance, SendKey, Theme } from "./protocol";
+import type { Appearance, SendKey, TaskbarAttention, Theme } from "./protocol";
 
 export function windowAppearance(pinned: HTMLElement, projects: HTMLElement, save: () => void): {
   read: (pinnedProjects: string[]) => Appearance;
@@ -7,13 +7,16 @@ export function windowAppearance(pinned: HTMLElement, projects: HTMLElement, sav
   toggleTheme: () => void;
   theme: () => Theme;
   sendKey: () => SendKey;
+  taskbarAttention: () => TaskbarAttention;
   setTheme: (value: Theme) => void;
   setSendKey: (value: SendKey) => void;
+  setTaskbarAttention: (value: TaskbarAttention) => void;
 } {
   const root = document.documentElement;
   const system = matchMedia("(prefers-color-scheme: light)");
   let theme: Theme = root.dataset.theme === "light" ? "light" : "dark";
   let sendKey: SendKey = "enter";
+  let taskbarAttention: TaskbarAttention = "all";
   let edited = false;
   function applyTheme() {
     root.dataset.theme = theme === "system" ? (system.matches ? "light" : "dark") : theme;
@@ -27,7 +30,7 @@ export function windowAppearance(pinned: HTMLElement, projects: HTMLElement, sav
     changed,
     read: pinnedProjects => ({
       pinnedProjects,
-      theme, sendKey,
+      theme, sendKey, taskbarAttention,
       hidePinned: !!pinned.hidden,
       hideProjects: !!projects.hidden,
     }),
@@ -36,6 +39,7 @@ export function windowAppearance(pinned: HTMLElement, projects: HTMLElement, sav
       if (edited) return;
       theme = value.theme;
       sendKey = value.sendKey;
+      taskbarAttention = value.taskbarAttention;
       applyTheme();
       pinned.hidden = value.hidePinned;
       projects.hidden = value.hideProjects;
@@ -47,6 +51,7 @@ export function windowAppearance(pinned: HTMLElement, projects: HTMLElement, sav
     },
     theme: () => theme,
     sendKey: () => sendKey,
+    taskbarAttention: () => taskbarAttention,
     setTheme(value) {
       theme = value;
       applyTheme();
@@ -54,6 +59,10 @@ export function windowAppearance(pinned: HTMLElement, projects: HTMLElement, sav
     },
     setSendKey(value) {
       sendKey = value;
+      changed();
+    },
+    setTaskbarAttention(value) {
+      taskbarAttention = value;
       changed();
     },
   };

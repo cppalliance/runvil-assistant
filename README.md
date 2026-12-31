@@ -79,6 +79,21 @@ Settings use the existing local draft file and survive restart. If saving
 fails, your choices stay applied in this window; use **Retry saving** after
 restoring storage before closing. Opening Settings preserves your draft.
 
+In Settings, choose **Taskbar attention → Approvals only** to quiet completed,
+incomplete and failed replies while keeping approval signals. **Off** suppresses
+all taskbar signals; **Approvals and completions** enables approvals and all
+three reply outcomes and is the default. The choice
+applies to this window immediately, including while disconnected. Changing it
+clears current attention, and enabling signals does not repeat events already
+observed while muted. Activity still shows work needing review, and no choice
+answers an approval or changes read marks.
+
+The saved choice survives restart. If saving fails, the local choice stays
+applied; reconnect or restore storage as the Settings status explains, then
+use **Retry saving**. The shared status reports saving problems; it is not a
+receipt for an individual choice. Other open
+windows keep their local choice; the most recently connected window owns saving.
+
 For a long draft, choose **Expand message editor** or press **Ctrl+Shift+E**
 while Message has focus. The larger editor preserves text Undo, selection
 and attachments. Use Escape or the collapse button to return to chat;

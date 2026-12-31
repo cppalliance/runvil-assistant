@@ -168,6 +168,7 @@ name: string,
 configurationError: boolean, };
 export type Theme = "light" | "dark" | "system";
 export type SendKey = "enter" | "ctrlEnter";
+export type TaskbarAttention = "all" | "approvals" | "off";
 export type Appearance = {
 /**
  * Preferred color scheme.
@@ -177,6 +178,10 @@ theme: Theme,
  * Gesture for sending a message while no turn is running.
  */
 sendKey: SendKey,
+/**
+ * Taskbar signals; older profiles retain approvals and completions.
+ */
+taskbarAttention: TaskbarAttention,
 /**
  * Collapse the pinned chats.
  */

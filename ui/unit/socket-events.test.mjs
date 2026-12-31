@@ -8,6 +8,22 @@ const answer = { kind: "answer", id: key.id, text: "Retained", partial: true,
   incompleteReason: null, elapsedMs: 17, tokens: null, window: null };
 const frame = event => ({ kind: "turn", key, event });
 
+test("Ready validates every taskbar attention choice and rejects absent or unknown wire values", () => {
+  const ready = { kind: "ready", readStates: { states: [] }, active: [], archivedThreads: [],
+    idleDraftRecovery: [], queuedDraftRecovery: [], projects: [], unsaved: false, approvalsDisabled: false,
+    providers: [], models: {}, plugins: [],
+    drafts: { chatSettings: [], idleDrafts: [], queuedDrafts: [], items: [], selected: null,
+      appearance: { theme: "dark", sendKey: "enter", hidePinned: false, hideProjects: false, pinnedProjects: [] } } };
+  for (const taskbarAttention of ["all", "approvals", "off"]) {
+    ready.drafts.appearance.taskbarAttention = taskbarAttention;
+    assert.equal(message.parse(ready).drafts.appearance.taskbarAttention, taskbarAttention);
+  }
+  for (const invalid of [undefined, null, true, "completion", "", 1]) {
+    ready.drafts.appearance.taskbarAttention = invalid;
+    assert.equal(message.safeParse(ready).success, false);
+  }
+});
+
 test("read-state decoder validates snapshots, request identity and typed failure", () => {
   const state = { thread: key.thread, revision: { terminal: key.id, edit: "opaque" }, attention: "reminder" };
   const snapshot = states => ({ kind: "readStates", snapshot: { states } });

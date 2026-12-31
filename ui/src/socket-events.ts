@@ -101,6 +101,7 @@ const schema = z.discriminatedUnion("kind", [
         hidePinned: z.boolean(), hideProjects: z.boolean(), pinnedProjects: z.array(z.string()),
         theme: z.enum(["light", "dark", "system"]),
         sendKey: z.enum(["enter", "ctrlEnter"]),
+        taskbarAttention: z.enum(["all", "approvals", "off"]),
       }),
       items: z.array(z.object({
         id: z.uuid(), project: z.string().nullable(), pinned: z.boolean(), text: z.string(),

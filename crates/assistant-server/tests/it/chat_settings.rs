@@ -5,6 +5,68 @@ use assistant_protocol::{Appearance, TurnEvent, TurnInput};
 use super::*;
 
 #[tokio::test]
+async fn taskbar_attention_defaults_for_old_profiles_and_survives_restart() {
+    time::timeout(Duration::from_secs(15), async {
+        let profile = tempfile::tempdir().unwrap();
+        let draft = uuid::Uuid::new_v4().to_string();
+        let mut appearance = serde_json::to_value(Appearance::default()).unwrap();
+        appearance
+            .as_object_mut()
+            .unwrap()
+            .remove("taskbarAttention");
+        let snapshot = json!({
+            "items":[{"id":draft,"text":"Keep this draft","model":"test","pinned":false}],
+            "selected":0,"appearance":appearance
+        });
+        std::fs::write(profile.path().join("drafts.json"), snapshot.to_string()).unwrap();
+
+        for (expected, next) in [
+            ("all", Some("approvals")),
+            ("approvals", Some("off")),
+            ("off", None),
+        ] {
+            let server = Server::open(profile.path()).await.unwrap();
+            let origin = server.origin();
+            let token = server.window_token();
+            let address = origin.strip_prefix("http://").unwrap();
+            let (stop, stopped) = oneshot::channel();
+            let serving = tokio::spawn(server.serve(async move {
+                let _ = stopped.await;
+            }));
+            let (mut socket, ready) =
+                rejoin(address, &origin, json!({"token":token,"history":true})).await;
+            assert_eq!(ready["drafts"]["appearance"]["taskbarAttention"], expected);
+            assert_eq!(ready["drafts"]["items"][0]["id"], draft);
+            assert_eq!(ready["drafts"]["items"][0]["text"], "Keep this draft");
+            assert_eq!(ready["drafts"]["selected"], 0);
+            assert_eq!(frame(&mut socket).await["kind"], "historyComplete");
+            if let Some(next) = next {
+                let mut latest = ready["drafts"].clone();
+                latest["appearance"]["taskbarAttention"] = next.into();
+                socket
+                    .send(Message::text(
+                        json!({"kind":"remember","drafts":latest}).to_string(),
+                    ))
+                    .await
+                    .unwrap();
+                // The response orders admission of the snapshot before shutdown flushes it.
+                let barrier = round_trip(
+                    &mut socket,
+                    json!({"kind":"setArchive","thread":draft,"archived":true}),
+                )
+                .await;
+                assert!(barrier["error"].is_string());
+            }
+            socket.close(None).await.unwrap();
+            stop.send(()).unwrap();
+            serving.await.unwrap().unwrap();
+        }
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
 async fn chat_settings_preserve_names_pins_and_unseen_entries_without_creating_history() {
     time::timeout(Duration::from_secs(15), async {
         let profile = tempfile::tempdir().unwrap();

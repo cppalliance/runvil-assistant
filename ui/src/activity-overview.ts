@@ -1,6 +1,7 @@
 import type { Chat } from "./chat";
 import { element } from "./element";
 import type { Pending } from "./pending-turn";
+import type { TaskbarAttention } from "./protocol";
 import type { ReadStates } from "./read-state";
 import { windowAttention } from "./window-attention";
 
@@ -34,7 +35,7 @@ export function readActivity(chats: readonly Chat[], readStates: Pick<ReadStates
 }
 
 export function activityOverview(
-  snapshot: () => { chats: readonly Chat[]; live: readonly Live[]; online: boolean },
+  snapshot: () => { chats: readonly Chat[]; live: readonly Live[]; online: boolean; taskbarAttention: TaskbarAttention },
   select: (chat: Chat) => void,
   readStates: Pick<ReadStates, "captureRead">,
 ): { sync: () => void; toggle: () => void; isOpen: () => boolean } {
@@ -84,7 +85,7 @@ export function activityOverview(
 
   function sync() {
     const state = snapshot();
-    attention.sync(state.live, state.online);
+    attention.sync(state.live, state.online, state.taskbarAttention);
     const all = activityRows(state.chats, state.live, state.online);
     const items = filterActivity(all, query.value, currentFilter());
     const unread = all.filter(item => item.unread).length;

@@ -1,19 +1,21 @@
 # Working memory
 
-## Active: choose taskbar attention in Settings
+## Active: allow remaining approvals in one turn
 
-While drafting A, choose Approvals only in Settings to quiet completion signals while retaining approval attention. Off clears outstanding attention even offline. Choices apply locally immediately and use existing profile persistence and shared failure/retry status. Changing mode does not replay events already observed while muted; Activity, drafts, approvals and read state remain intact.
+At A's exact pending request, choose Allow remaining approvals for this turn. Only A's current turn gains the temporary scope; B and A's next turn keep their settings. Transport acceptance is not confirmation. Record and deliver the original decision, then save a separate scope marker before enabling future automatic approvals. Reconnect uses authoritative live scope; cold restart never restores a grant. Marker failure enables no future bypass and must explain that the original approved operation may already have run.
 
 ## Parallel assignments
 
-- UI, worktree 1: attention implementation passes type/lint and full UI units; run focused native settings/restart/retry/Activity checks. Fresh contract review passed with shared saving status and retry, no per-choice acknowledgment or cross-window synchronization promise. Backend files are borrowed unchanged for the worker build.
-- UI, worktree 2: Search preview handoff is verified. Prepare a read-only review-card interaction for allowing remaining approvals in one exact turn, coordinated with the backend owner. No new implementation before fresh contract review and root choice.
-- Agent/inference, worktree 3: attention enum and generated types are frozen; focused listener legacy-default/restart, failed-save retry, drift and Clippy checks pass. Prepare the next per-turn approval scope contract from existing public capabilities, including durable activation, isolation, Stop, lost replies and expiry. No new command, store, writer or dependency is needed for attention.
+- UI, worktree 1: prepare complete Find in draft caller design and fresh check. From expanded Message, inspect literal matching passages, select the exact occurrence for editing or cancel to the original selection. Reject stale draft/chat identity without modifying replacement text; preserve native Undo and attachments. No implementation before the fresh check.
+- UI, worktree 2: per-turn approval public contract passed a fresh reader. Inspect source and confirm the exact exclusive manifest before implementation. Keep the existing Allow once emphasis, explicit scope help and confirmed/live/historical states. Factor review dispatch into a focused owner rather than exceeding the turn-controller limit.
+- Agent/inference, worktree 3: per-turn approval contract and separate marker ordering are reviewed. Confirm exclusive backend manifest and test placements, then implement after attention delivery. Existing Reviews owns scope; no cache, storage owner or generic effect-tracking change. Preserve the explicit marker-failure warning.
 - Coordinator owns tracking, review, integration, verification and Git. Maintain three active workers, serialize native Windows runs, preserve in-flight work during fast-forward sync, and rotate finished slots into genuinely fresh readers when required.
 
 ## Verified state and next action
 
-Goal and instruction reminder remain active. Delivered balance: thirty-three UI, twelve agent-loop. Verified pushes to origin/master are authorized. Exact-commit Actions checks have returned no runs; local checks do not establish a released build. The requested top-level AGENTS edit is already committed and pushed.
+Goal and instruction reminder remain active. Delivered balance: thirty-four UI, twelve agent-loop. Verified pushes to origin/master are authorized. Exact-commit Actions checks have returned no runs; local checks do not establish a released build. The requested top-level AGENTS edit is already committed and pushed.
+
+Taskbar attention passed full integrated Rust/UI checks, combined desktop Settings/Activity/unread-recovery/Search-preview checks and actual local Allow/Deny turns. Choices apply immediately, preserve drafts/reviews/read marks, and survive saved restart. Old profiles default to all signals; failed and disconnected saves recover through existing status/Retry. Mode changes clear in-flight/queued attention, including offline, and do not replay events already observed while muted. Normal and narrow screenshots were reviewed. Guide reader chose the intended actions; wording clarifies all reply outcomes and that shared failure status is not an individual save receipt. Other windows retain local settings under the existing last-connected writer lease.
 
 Search preview passed full integrated Rust/UI checks and native Search/Return/palette/recall/catalog scenarios. Exact-target preview preserves the rich draft and archived/unread state; source text excludes tools, context and provisional output. Passive pointer movement does not redraw the same preview. Missing targets disable before refreshing, including a stale Open while preview is enabled. The final narrow screenshot was reviewed; hidden Return footer no longer occupies space. Guide retest passed preview, vanished-target recovery, automatic archived Open and Return choices. Hide/Show reads source again; no live preview refresh is promised.
 
@@ -37,8 +39,8 @@ Latest VibeLight checkpoint covered all crates and architecture. Generated repor
 
 ## Ranked next opportunities
 
-1. Deliver taskbar attention in Settings. Finish native and combined checks, screenshot and guide review, then commit the single UI outcome including persisted preference.
-2. Evaluate per-turn approval bypass: one explicit choice at a live request allows the rest of that turn, while concurrent chats and future turns stay guarded. Require a fresh complete caller check and public capability evidence before implementation. Generated-token and lower tool-call limits remain lower-ranked alternatives.
+1. Deliver per-turn approval scope with exact identity, durable confirmation, partial-effect failure guidance, isolation, expiry, lost-reply reconciliation and cold-history semantics. Run focused ownership/listener/native tests and actual local turns before delivery.
+2. Find in draft is the next independent UI outcome. Confirm textarea selection/scroll behavior before promising off-screen navigation. Generated-token and lower tool-call limits remain lower-ranked agent alternatives.
 3. Keep generic API gaps blocked: token provenance, journal fork, compacted-history resume, plural MCP readiness, model image capability and project status/diff. Do not parse private provider bodies, duplicate Runvil internals or change sibling repositories.
 
 Use hidden isolated tests and restore environment values/exit codes. Touch copied source timestamps before Cargo builds. No merge commits or new branches. Other repositories are read-only; exclude Engine/Harness from the entire dependency graph and respect excluded product areas.

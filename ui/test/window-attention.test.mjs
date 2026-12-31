@@ -31,6 +31,22 @@ test("Native attention capability and Activity preserve the draft and exact unan
   await page.locator(".approval").getByText("/review.txt", { exact: true }).waitFor();
   await nativeAttention({ type: "Critical" });
   await page.locator("#create").click(); await prompt.fill("Keep my other draft");
+  const selected = await page.locator('nav .chat[aria-current="page"]').textContent();
+  const readCommands = commands.filter(command => command.kind === "setReadState").length;
+  const beforeActivity = await page.locator("#activity-toggle").getAttribute("aria-label");
+  await prompt.focus();
+  await page.keyboard.press("Control+Comma");
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+  const attention = settings.getByRole("combobox", { name: "Taskbar attention" });
+  for (const mode of ["approvals", "off", "all"]) {
+    await attention.selectOption(mode);
+    assert.equal(await prompt.inputValue(), "Keep my other draft");
+    assert.equal(await page.locator("#activity-toggle").getAttribute("aria-label"), beforeActivity);
+    assert.equal(commands.filter(command => command.kind === "setReadState").length, readCommands);
+    assert.equal(decisions().length, 0);
+  }
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator('nav .chat[aria-current="page"]').textContent(), selected);
   await prompt.focus();
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await nativeAttention(null);

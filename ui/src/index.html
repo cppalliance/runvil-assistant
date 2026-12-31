@@ -493,6 +493,9 @@
       <p id="send-key-help">Shift+Enter always inserts a newline. Ctrl+Enter queues a message during a reply.</p>
       <label for="settings-theme">Appearance</label>
       <select id="settings-theme"><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select>
+      <label for="taskbar-attention">Taskbar attention</label>
+      <select id="taskbar-attention" aria-describedby="taskbar-attention-help"><option value="all">Approvals and completions</option><option value="approvals">Approvals only</option><option value="off">Off</option></select>
+      <p id="taskbar-attention-help">Signals when this window is not focused. Completions includes completed, incomplete and failed replies. Changes clear current attention; enabling it does not repeat events already observed. Activity still shows work that needs review.</p>
       <p id="settings-status" role="status" hidden></p>
       <button type="button" id="retry-settings" hidden>Retry saving</button>
     </dialog>

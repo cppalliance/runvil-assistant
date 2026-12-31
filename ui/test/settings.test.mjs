@@ -18,6 +18,11 @@ test("Settings preserves the draft, follows System appearance and restores send 
   await page.keyboard.press("Control+Comma");
   const panel = page.getByRole("dialog", { name: "Settings", exact: true });
   await panel.waitFor();
+  const attention = panel.getByRole("combobox", { name: "Taskbar attention" });
+  assert.equal(await attention.inputValue(), "all");
+  assert.deepEqual(await attention.locator("option").allTextContents(), ["Approvals and completions", "Approvals only", "Off"]);
+  assert.match(await panel.locator("#taskbar-attention-help").textContent(), /does not repeat events already observed/);
+  await attention.selectOption("approvals");
   await panel.getByRole("combobox", { name: "Send message with" }).selectOption("ctrlEnter");
   const appearance = panel.getByRole("combobox", { name: "Appearance" });
   await appearance.selectOption("light");
@@ -38,6 +43,7 @@ test("Settings preserves the draft, follows System appearance and restores send 
   const saved = JSON.parse(await readFile(join(profile, "state", "drafts.json"), "utf8"));
   assert.equal(saved.appearance.theme, "system");
   assert.equal(saved.appearance.sendKey, "ctrlEnter");
+  assert.equal(saved.appearance.taskbarAttention, "approvals");
 
   const reopened = await launch();
   const next = reopened.page;
@@ -48,6 +54,7 @@ test("Settings preserves the draft, follows System appearance and restores send 
   const settings = next.getByRole("dialog", { name: "Settings", exact: true });
   assert.equal(await settings.getByRole("combobox", { name: "Send message with" }).inputValue(), "ctrlEnter");
   assert.equal(await settings.getByRole("combobox", { name: "Appearance" }).inputValue(), "system");
+  assert.equal(await settings.getByRole("combobox", { name: "Taskbar attention" }).inputValue(), "approvals");
   await settings.getByRole("button", { name: "Close settings" }).click();
   await editor.fill("First line");
   await editor.press("End");
@@ -99,8 +106,11 @@ test("a Settings save failure keeps the applied choices and draft available for 
   const panel = page.getByRole("dialog", { name: "Settings", exact: true });
   await panel.getByRole("combobox", { name: "Send message with" }).selectOption("ctrlEnter");
   await panel.getByRole("combobox", { name: "Appearance" }).selectOption("light");
+  await panel.getByRole("combobox", { name: "Taskbar attention" }).selectOption("approvals");
   const status = panel.getByRole("status");
   await status.getByText(/choices apply in this window but are not saved/).waitFor();
+  await panel.getByRole("combobox", { name: "Taskbar attention" }).selectOption("off");
+  assert.equal(await panel.getByRole("combobox", { name: "Taskbar attention" }).inputValue(), "off");
   assert.equal(await prompt.inputValue(), "Keep this text through a failed settings save");
   assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
   assert.equal(await readFile(path + ".before", "utf8"), before);
@@ -111,6 +121,7 @@ test("a Settings save failure keeps the applied choices and draft available for 
   const saved = JSON.parse(await readFile(path, "utf8"));
   assert.equal(saved.appearance.theme, "light");
   assert.equal(saved.appearance.sendKey, "ctrlEnter");
+  assert.equal(saved.appearance.taskbarAttention, "off", "retry saves the latest local choice");
   await panel.getByRole("button", { name: "Close settings" }).click();
   await desktop.close(true);
   const reopened = await launch();
@@ -119,6 +130,73 @@ test("a Settings save failure keeps the applied choices and draft available for 
   await reopened.page.keyboard.press("Control+Comma");
   assert.equal(await reopened.page.locator("#send-key").inputValue(), "ctrlEnter");
   assert.equal(await reopened.page.locator("#settings-theme").inputValue(), "light");
+  assert.equal(await reopened.page.locator("#taskbar-attention").inputValue(), "off");
+  await reopened.page.keyboard.press("Escape");
+  await reopened.close(true);
+});
+
+test("disconnected taskbar choices stay local until reconnect saves the latest choice and draft", options, async t => {
+  const { profile, launch } = await session(t);
+  const desktop = await launch(), { page } = desktop;
+  const commands = [];
+  let client, server, blocked = false;
+  await page.routeWebSocket("**/socket", connection => {
+    if (blocked) return connection.close();
+    client = connection;
+    server = connection.connectToServer();
+    const peer = server;
+    connection.onMessage(frame => { commands.push(JSON.parse(frame)); peer.send(frame); });
+    peer.onMessage(frame => connection.send(frame));
+  });
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector("#connection").textContent === "");
+  const prompt = page.locator("#prompt"), panel = page.getByRole("dialog", { name: "Settings", exact: true });
+  await prompt.fill("A draft before disconnect");
+  await page.keyboard.press("Control+Comma");
+  await panel.getByRole("combobox", { name: "Taskbar attention" }).selectOption("approvals");
+  const path = join(profile, "state", "drafts.json");
+  let before;
+  for (let attempt = 0; attempt < 100; attempt++) {
+    before = JSON.parse(await readFile(path, "utf8").catch(error => {
+      if (error.code === "ENOENT") return "null";
+      throw error;
+    }));
+    if (before?.appearance.taskbarAttention === "approvals") break;
+    await delay(50);
+  }
+  assert.equal(before?.appearance.taskbarAttention, "approvals");
+  blocked = true;
+  await Promise.all([client.close(), server.close()]);
+  const status = panel.getByRole("status");
+  await status.getByText(/Reconnect to save settings/).waitFor();
+  const sent = commands.length;
+  const attention = panel.getByRole("combobox", { name: "Taskbar attention" });
+  await attention.selectOption("off");
+  await attention.selectOption("all");
+  assert.equal(await attention.inputValue(), "all");
+  await panel.getByRole("button", { name: "Retry saving" }).click();
+  assert.equal(commands.length, sent, "offline Retry cannot send the stale or current snapshot");
+  assert.deepEqual(JSON.parse(await readFile(path, "utf8")), before);
+  await panel.getByRole("button", { name: "Close settings" }).click();
+  await prompt.fill("A draft edited while disconnected");
+  await page.waitForFunction(() => document.querySelector("#connection").textContent === "Disconnected");
+  blocked = false;
+  await page.getByRole("button", { name: "Reconnect", exact: true }).click();
+  await page.waitForFunction(() => document.querySelector("#connection").textContent === "");
+  await page.keyboard.press("Control+Comma");
+  assert.equal(await attention.inputValue(), "all");
+  assert.equal(await prompt.inputValue(), "A draft edited while disconnected");
+  await status.waitFor({ state: "hidden" });
+  assert.equal(commands.filter(command => ["ask", "askQueued", "decide", "setReadState"].includes(command.kind)).length, 0);
+  await panel.getByRole("button", { name: "Close settings" }).click();
+  await desktop.close(true);
+  const saved = JSON.parse(await readFile(path, "utf8"));
+  assert.equal(saved.appearance.taskbarAttention, "all");
+  assert.equal(saved.items[0].text, "A draft edited while disconnected");
+  const reopened = await launch();
+  await reopened.page.keyboard.press("Control+Comma");
+  assert.equal(await reopened.page.locator("#taskbar-attention").inputValue(), "all");
+  assert.equal(await reopened.page.locator("#prompt").inputValue(), "A draft edited while disconnected");
   await reopened.page.keyboard.press("Escape");
   await reopened.close(true);
 });
