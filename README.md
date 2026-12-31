@@ -74,6 +74,13 @@ close Find, preserving disclosures you open yourself. Use Enter or
 Shift+Enter to cycle through matches, including code blocks. Escape returns
 to your draft. Find highlights up to 1,000 matches.
 
+Choose **Return to reading position** in Find to close Find and scroll back to
+where you opened it. It restores the saved scroll position and keeps your draft
+unchanged. **Escape** and **Close find** leave you at the current result. Find
+undoes sections it opened temporarily; sections you changed yourself keep your
+choice. Resizing or changing the layout can shift which text appears at the
+saved position. Switching chats, files or preview modes starts a new Find session.
+
 After a turn ends, choose **Show all activity** above its activity to open
 its folded messages and tool details, or **Collapse activity** to close them.
 These controls affect only that turn, and closing Find keeps your explicit

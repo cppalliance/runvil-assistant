@@ -16,7 +16,7 @@ class Element {
   append(...nodes) { for (const node of nodes) { node.parentElement = this; this.children.push(node); } }
   prepend(node) { node.parentElement = this; this.children.unshift(node); }
   get isConnected() { return true; }
-  querySelectorAll(tag) { return this.children.flatMap(child => [...(child.tag === tag ? [child] : []), ...(child.querySelectorAll?.(tag) ?? [])]); }
+  querySelectorAll(tag) { return this.children.flatMap(child => [...(tag.split(", ").includes(child.tag) ? [child] : []), ...(child.querySelectorAll?.(tag) ?? [])]); }
   dispatchEvent(event) {
     if (!event.target) Object.defineProperty(event, "target", { value: this });
     this.listeners.get(event.type)?.(event);
@@ -70,8 +70,8 @@ function fixture(t) {
   t.after(() => { for (const [name, descriptor] of saved) {
     if (descriptor) Object.defineProperty(globalThis, name, descriptor); else delete globalThis[name];
   } });
-  const bar = new Element(), root = new Element(), editor = new Element();
-  const controls = Object.fromEntries(["input", "output", ".previous", ".next", ".close", ".match-case", ".whole-word"]
+  const bar = new Element(), root = new Element(), editor = new Element(); bar.hidden = true;
+  const controls = Object.fromEntries(["input", "output", ".previous", ".next", ".close", ".return-position", ".match-case", ".whole-word"]
     .map(name => [name, new Element()]));
   bar.querySelector = selector => controls[selector]; bar.nextElementSibling = new Element();
   const find = findInView(bar, root, editor);
@@ -143,4 +143,46 @@ test("a scoped explicit activity gesture supersedes Find expansion without affec
   f.find.open(); f.query("gamma");
   button.onclick(); f.find.close();
   assert.deepEqual([a.group.open, b.group.open, c.group.open], [true, true, false]);
+});
+
+test("Return restores the first Find position and nested offsets after disclosure cleanup, preserving explicit choices", t => {
+  const f = fixture(t), a = f.entry("needle alpha"), b = f.entry("needle beta");
+  f.root.scrollTop = 140; a.pre.scrollLeft = 32; a.pre.scrollTop = 18;
+  f.editor.value = "Keep this draft"; f.editor.selectionStart = 5; f.editor.selectionEnd = 9;
+  f.find.open(); f.query("alpha");
+  f.root.scrollTop = 800; a.pre.scrollLeft = 400; a.pre.scrollTop = 90;
+  f.find.open(); f.query("beta"); f.manual(a.summary); f.refresh();
+  f.controls[".return-position"].onclick();
+  assert.deepEqual([f.root.scrollTop, a.pre.scrollLeft, a.pre.scrollTop], [140, 32, 18]);
+  assert.deepEqual([a.group.open, b.group.open], [true, false]);
+  assert.deepEqual([f.editor.value, f.editor.selectionStart, f.editor.selectionEnd], ["Keep this draft", 5, 9]);
+  assert.equal(document.activeElement, f.editor); assert.equal(f.find.isOpen(), false);
+  assert.equal(CSS.highlights.size, 0);
+  f.root.scrollTop = 200; f.controls[".return-position"].onclick(); assert.equal(f.root.scrollTop, 200);
+});
+
+test("Close keeps the current position; reopen, file release, target change and reset cannot reuse an old origin", t => {
+  const f = fixture(t), file = new Element(); f.entry("needle");
+  const back = () => f.controls[".return-position"].onclick();
+  f.root.scrollTop = 100; f.find.open(); f.root.scrollTop = 400; f.find.close();
+  assert.equal(f.root.scrollTop, 400);
+  f.find.open(); f.root.scrollTop = 800; back(); assert.equal(f.root.scrollTop, 400);
+  f.find.open(); f.root.scrollTop = 700;
+  file.scrollTop = 40; f.find.open(file); file.scrollTop = 300; back();
+  assert.deepEqual([f.root.scrollTop, file.scrollTop], [700, 40]);
+  assert.equal(document.activeElement, file);
+  f.find.open(file); file.scrollTop = 500; f.find.releaseFile(); back();
+  assert.equal(file.scrollTop, 500);
+  // The viewer reuses this element for another file or preview mode.
+  file.scrollTop = 60; f.find.open(file); file.scrollTop = 600; back(); assert.equal(file.scrollTop, 60);
+  f.find.open(); f.root.scrollTop = 900; f.find.reset(); back(); assert.equal(f.root.scrollTop, 900);
+});
+
+test("Return skips removed nested scroll containers and does not resurrect removed content", t => {
+  const f = fixture(t), a = f.entry("needle");
+  f.root.scrollTop = 100; a.pre.scrollLeft = 20; f.find.open(); f.query("needle");
+  a.pre.scrollLeft = 200; f.root.children = []; f.refresh(); f.root.scrollTop = 350;
+  f.controls[".return-position"].onclick();
+  assert.equal(a.pre.scrollLeft, 200); assert.equal(f.root.scrollTop, 100);
+  assert.deepEqual(f.root.children, []); assert.equal(a.group.open, false);
 });

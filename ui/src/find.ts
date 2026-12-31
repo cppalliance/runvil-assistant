@@ -1,5 +1,5 @@
 import { observeActivityDisclosure } from "./activity-disclosure";
-
+import { captureFindPosition } from "./find-position";
 const limit = 1000;
 
 function literalPattern(query: string, matchCase: boolean, wholeWord: boolean): RegExp {
@@ -116,7 +116,6 @@ function reveal(range: Range, root: HTMLElement) {
     }
   }
 }
-
 export function findInView(bar: HTMLElement, transcript: HTMLElement, editor: HTMLTextAreaElement): {
   open: (file?: HTMLElement) => void;
   close: () => void;
@@ -131,16 +130,16 @@ export function findInView(bar: HTMLElement, transcript: HTMLElement, editor: HT
   const previous = bar.querySelector<HTMLButtonElement>(".previous");
   const next = bar.querySelector<HTMLButtonElement>(".next");
   const dismiss = bar.querySelector<HTMLButtonElement>(".close");
+  const back = bar.querySelector<HTMLButtonElement>(".return-position");
   const matchCase = bar.querySelector<HTMLButtonElement>(".match-case");
   const wholeWord = bar.querySelector<HTMLButtonElement>(".whole-word");
   const home = bar.nextElementSibling;
-  if (!input || !count || !previous || !next || !dismiss || !home || !matchCase || !wholeWord) {
+  if (!input || !count || !previous || !next || !dismiss || !back || !home || !matchCase || !wholeWord) {
     throw new Error("Missing find controls");
   }
-
   // One visible search bar and one set of highlights. Move the bar into
   // the panel so it stays accessible when the chat is inert on narrow screens.
-  let root = transcript;
+  let root = transcript, returnPosition: (() => void) | undefined;
   let chatQuery = "";
   let fileQuery = "";
   let results: Range[] = [];
@@ -188,7 +187,6 @@ export function findInView(bar: HTMLElement, transcript: HTMLElement, editor: HT
       reveal(range, root);
     }
   };
-
   const search = (changed: boolean) => {
     const empty = !results.length;
     const file = root !== transcript;
@@ -201,7 +199,6 @@ export function findInView(bar: HTMLElement, transcript: HTMLElement, editor: HT
     // Refresh the highlights there, but only navigate on a search action.
     show(changed ? 0 : Math.min(active, results.length - 1), changed || (empty && !file));
   };
-
   let frame = 0;
   const observer = new MutationObserver(() => {
     if (frame || !input.value) return;
@@ -210,8 +207,8 @@ export function findInView(bar: HTMLElement, transcript: HTMLElement, editor: HT
       search(false);
     });
   });
-
   const hide = () => {
+    returnPosition = undefined;
     observer.disconnect();
     restore();
     cancelAnimationFrame(frame);
@@ -267,6 +264,10 @@ export function findInView(bar: HTMLElement, transcript: HTMLElement, editor: HT
     };
   }
   dismiss.onclick = close;
+  back.onclick = () => {
+    const position = returnPosition;
+    if (position) { close(); position(); }
+  };
   return {
     isOpen: () => !bar.hidden,
     hasMatch: () => root === transcript && results.length > 0,
@@ -285,6 +286,7 @@ export function findInView(bar: HTMLElement, transcript: HTMLElement, editor: HT
         if (root === transcript) chatQuery = selected; else fileQuery = selected;
       }
       if (bar.hidden) {
+        returnPosition = captureFindPosition(root);
         bar.hidden = false;
         observer.observe(root, {
           childList: true, characterData: true, subtree: true, attributeFilter: ["open", "hidden"],
