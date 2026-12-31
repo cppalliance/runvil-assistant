@@ -633,3 +633,51 @@ async fn approvals_disabled_starts_false_on_open_and_resets_after_restart() {
     .await
     .unwrap();
 }
+
+#[tokio::test]
+async fn turn_scope_history_survives_restart_without_restoring_permission() {
+    timeout(Duration::from_secs(3), async {
+        let dir = tempfile::tempdir().unwrap();
+        let thread = uuid::Uuid::new_v4().to_string();
+        let mut threads = Threads::open(dir.path()).await.unwrap();
+        let turn = key(&thread, "turn");
+        let tx = start_persistent_busy(&mut threads, input(&thread, "turn")).await;
+        let mut window = threads.resume(&turn, 0).unwrap();
+        let decision = review(&tx, 1);
+        window.next().await.unwrap();
+        window.decide(&turn, approval(1), Decision::Turn).await;
+        assert!(decision.await.unwrap());
+        resolved(&mut window, approval(1), true).await;
+        assert!(matches!(
+            &*window.next().await.unwrap(),
+            TurnEvent::ApprovalsForTurn { .. }
+        ));
+        threads.shutdown().await;
+        drop(window);
+        let mut threads = Threads::open(dir.path()).await.unwrap();
+        let mut restored = threads.resume(&turn, 0).unwrap();
+        assert!(!restored.status().approvals_for_turn);
+        let mut marker = false;
+        while let Some(event) = restored.next().await {
+            marker |= matches!(&*event, TurnEvent::ApprovalsForTurn { .. });
+            assert!(!restored.status().approvals_for_turn);
+        }
+        assert!(marker);
+        let next_key = key(&thread, "next");
+        let next_tx = start_persistent_busy(&mut threads, input(&thread, "next")).await;
+        let mut next = threads.resume(&next_key, 0).unwrap();
+        let decision = review(&next_tx, 1);
+        assert!(matches!(
+            &*next.next().await.unwrap(),
+            TurnEvent::Permission {
+                automatic: false,
+                ..
+            }
+        ));
+        next.stop(&next_key).await;
+        assert!(!decision.await.unwrap());
+        threads.shutdown().await;
+    })
+    .await
+    .unwrap();
+}

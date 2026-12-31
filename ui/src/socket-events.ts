@@ -35,6 +35,7 @@ const turnSchema = z.discriminatedUnion("kind", [
     kind: z.literal("permissionResolved"), id: z.string(), step: z.uint32().positive(),
     request: z.uint32().positive(), approved: z.boolean(),
   }),
+  z.object({ kind: z.literal("approvalsForTurn"), id: z.string(), step: z.uint32().positive(), request: z.uint32().positive() }),
   z.object({ kind: z.literal("toolProgress"), id: z.string(), step: z.uint32().positive(), text: z.string() }),
   z.object({ kind: z.literal("started"), id: z.string(), step: z.uint32().positive() }),
   z.object({
@@ -114,7 +115,8 @@ const schema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("archiveResult"), thread: z.uuid(), archived: z.boolean(), error: z.string().nullable() }),
   z.object({ kind: z.literal("resumed"), key: turnKey,
     resume: z.object({
-      id: z.string(), approval: z.object({ step: z.uint32().positive(), request: z.uint32().positive() }).nullable(), steering: z.string().nullable(), through: z.uint32(),
+      id: z.string(), approval: z.object({ step: z.uint32().positive(), request: z.uint32().positive() }).nullable(),
+      approvalsForTurn: z.boolean(), steering: z.string().nullable(), through: z.uint32(),
     }).nullable(),
     restore: restoredTurn.nullable(),
   }),

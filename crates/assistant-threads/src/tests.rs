@@ -262,6 +262,110 @@ fn approval(step: u32) -> ApprovalKey {
 }
 
 #[tokio::test]
+async fn turn_scope_is_confirmed_rejoined_and_expires_without_affecting_other_chats() {
+    timeout(Duration::from_secs(3), async {
+        let (mut threads, tx, _) = running().await;
+        let (other, _) = scripted_turn(
+            &mut threads,
+            TurnInput {
+                thread: "other".into(),
+                id: "turn".into(),
+                ..TurnInput::default()
+            },
+            |_| pending(),
+        )
+        .await;
+        let turn = key("chat", "turn");
+        let mut window = threads.resume(&turn, 0).unwrap();
+        let first = review(&tx, 1);
+        window.next().await.unwrap();
+        window.decide(&turn, approval(99), Decision::Turn).await;
+        window.decide(&turn, approval(1), Decision::Deny).await;
+        assert!(!first.await.unwrap());
+        resolved(&mut window, approval(1), false).await;
+        window.decide(&turn, approval(1), Decision::Turn).await;
+        assert!(!window.status().approvals_for_turn);
+        let second = review(&tx, 2);
+        window.next().await.unwrap();
+        window.decide(&turn, approval(2), Decision::Turn).await;
+        assert!(second.await.unwrap());
+        resolved(&mut window, approval(2), true).await;
+        // A lost marker reply is recovered from the live authoritative snapshot.
+        let mut rejoined = threads.resume(&turn, 0).unwrap();
+        let marker = window.next().await.unwrap();
+        assert!(matches!(
+            &*marker,
+            TurnEvent::ApprovalsForTurn {
+                step: 2,
+                request: 1,
+                ..
+            }
+        ));
+        assert!(rejoined.status().approvals_for_turn);
+        assert!(!*threads.approvals_disabled().borrow());
+        while rejoined
+            .next()
+            .await
+            .is_some_and(|event| !matches!(&*event, TurnEvent::ApprovalsForTurn { .. }))
+        {}
+        let third = review(&tx, 3);
+        assert!(matches!(
+            &*window.next().await.unwrap(),
+            TurnEvent::Permission {
+                automatic: true,
+                ..
+            }
+        ));
+        resolved(&mut window, approval(3), true).await;
+        assert!(third.await.unwrap());
+
+        let other_key = key("other", "turn");
+        let mut other_window = threads.resume(&other_key, 0).unwrap();
+        let decision = review(&other, 1);
+        assert!(matches!(
+            &*other_window.next().await.unwrap(),
+            TurnEvent::Permission {
+                automatic: false,
+                ..
+            }
+        ));
+        other_window
+            .decide(&other_key, approval(1), Decision::Deny)
+            .await;
+        assert!(!decision.await.unwrap());
+        window.stop(&turn).await;
+        while window.next().await.is_some() {}
+        assert!(!window.status().approvals_for_turn);
+        let (next_tx, _) = scripted_turn(
+            &mut threads,
+            TurnInput {
+                thread: "chat".into(),
+                id: "next".into(),
+                ..TurnInput::default()
+            },
+            |_| pending(),
+        )
+        .await;
+        let next_key = key("chat", "next");
+        let mut next = threads.resume(&next_key, 0).unwrap();
+        let waiting = review(&next_tx, 1);
+        assert!(matches!(
+            &*next.next().await.unwrap(),
+            TurnEvent::Permission {
+                automatic: false,
+                ..
+            }
+        ));
+        assert!(!next.status().approvals_for_turn);
+        next.stop(&next_key).await;
+        assert!(!waiting.await.unwrap());
+        threads.shutdown().await;
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
 async fn project_mutations_wait_only_for_that_projects_live_chats() {
     let (mut threads, _standalone, _) = running().await;
     for project in ["project-a", "project-b", "project-A", ""] {
@@ -920,7 +1024,12 @@ async fn enabling_review_requires_every_chat_idle_and_preserves_history_and_queu
 async fn queued_stop_prevents_effects_even_when_approval_is_queued_first() {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    for stop_first in [true, false] {
+    for (stop_first, choice) in [
+        (true, Decision::Once),
+        (false, Decision::Once),
+        (true, Decision::Turn),
+        (false, Decision::Turn),
+    ] {
         let effects = Arc::new(AtomicUsize::new(0));
         let observed = Arc::clone(&effects);
         let (mut threads, _, _) = running_with(move |tx| async move {
@@ -935,7 +1044,7 @@ async fn queued_stop_prevents_effects_even_when_approval_is_queued_first() {
         window.next().await.unwrap();
         let decision = Control::Decide {
             key: approval(1),
-            decision: Decision::Once,
+            decision: choice,
         };
         let commands = if stop_first {
             [Control::Stop, decision]
@@ -948,6 +1057,7 @@ async fn queued_stop_prevents_effects_even_when_approval_is_queued_first() {
         while window.next().await.is_some() {}
         assert_eq!(effects.load(Ordering::SeqCst), 0);
         assert_eq!(window.status().approval, None);
+        assert!(!window.status().approvals_for_turn);
         threads.shutdown().await;
     }
 }

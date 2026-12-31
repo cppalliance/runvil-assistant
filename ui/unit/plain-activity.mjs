@@ -2,6 +2,8 @@ export class Node {
   children = [];
   parentElement;
   textContent = "";
+  attributes = new Map();
+  setAttribute(name, value) { this.attributes.set(name, value); }
   constructor(tagName) { this.tagName = tagName; }
   get isConnected() { return this.root || !!this.parentElement?.isConnected; }
   append(...nodes) { for (const node of nodes) { node.remove?.(); node.parentElement = this; this.children.push(node); } }
@@ -15,6 +17,8 @@ const noop = () => {};
 export function activityIndicator() {
   return { status: new Node("p"), show: noop, stop: noop, resume: noop, finish: noop };
 }
-export function activityHistory() {
-  return { output: noop, uncertainCall: noop, finish: noop, instruction: noop, update: noop, blocked: noop };
+export function activityHistory(element) {
+  element.history = [];
+  return { output: noop, uncertainCall: noop, finish: noop, instruction: noop,
+    update: text => element.history.push(text), blocked: noop };
 }

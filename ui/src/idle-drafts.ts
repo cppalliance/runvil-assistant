@@ -8,7 +8,7 @@ import { MAX_IDLE_DRAFTS, type Drafts, type IdleDraft, type SubmissionRecovery, 
 // text/progress and socket-send success are never admission evidence.
 export function confirmsSubmittedInput(event: TurnEvent): boolean {
   switch (event.kind) {
-    case "permission": case "permissionResolved": case "toolStarted": case "started":
+    case "permission": case "permissionResolved": case "approvalsForTurn": case "toolStarted": case "started":
     case "output": case "blocked": case "steered": case "update": case "answer":
     case "interruptedAnswer": case "stopped": return true;
     case "failed": case "preview": case "toolProgress": return false;

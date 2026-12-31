@@ -1,7 +1,7 @@
 import { activityHistory, type Output } from "./activity-history";
 import { activityIndicator } from "./activity-indicator";
 import type { TurnSource } from "./conversation-copy";
-import type { ApprovalKey, Decision, TurnEvent } from "./protocol";
+import type { Decision, Resume, TurnEvent } from "./protocol";
 import { permissionDetails, type Permission, type ToolDescription } from "./tool-description";
 
 type Decide = (decision: Decision) => boolean;
@@ -13,12 +13,13 @@ export function activity(model: string, inProject: boolean, source: TurnSource, 
   toolStarted: (event: ToolStarted, live: boolean) => void;
   permission: (event: Permission, decide: Decide | undefined) => void;
   permissionResolved: (event: Extract<TurnEvent, { kind: "permissionResolved" }>, live: boolean) => void;
+  approvalsForTurn: (event: Extract<TurnEvent, { kind: "approvalsForTurn" }>, live: boolean) => void;
   started: (step: number, live: boolean) => void;
   toolProgress: (event: Extract<TurnEvent, { kind: "toolProgress" }>, live: boolean) => void;
   output: (event: Output) => void;
   stop: () => void;
   suspend: () => void;
-  resume: (key: ApprovalKey | null, live: boolean) => void;
+  resume: (scope: Pick<Resume, "approval" | "approvalsForTurn">, live: boolean) => void;
   end: (label: string, explanation?: string) => void;
   update: (text: string) => void;
   instruction: (message: HTMLElement) => void;
@@ -35,6 +36,28 @@ export function activity(model: string, inProject: boolean, source: TurnSource, 
   } | undefined;
   let approval: HTMLElement | undefined;
   let card: HTMLElement | undefined;
+  let scopeRecorded = false;
+  let scopeState: "none" | "sending" | "active" | "unknown" = "none";
+  let scopeNotice: HTMLElement | undefined;
+
+  function showScope(state: typeof scopeState) {
+    scopeState = state;
+    scopeNotice?.remove();
+    scopeNotice = undefined;
+    if (state !== "active" && state !== "unknown") return;
+    scopeNotice = document.createElement("aside");
+    const status = document.createElement("p");
+    status.role = "status";
+    status.textContent = state === "active" ? "Approvals allowed for this turn."
+      : "Connection lost. Reconnect to confirm this turn’s approval scope.";
+    scopeNotice.append(status);
+    if (state === "active") {
+      const ending = document.createElement("p");
+      ending.textContent = "Ends when this turn finishes or stops.";
+      scopeNotice.append(ending);
+    }
+    element.append(scopeNotice);
+  }
 
   function dismiss() {
     approval = undefined;
@@ -78,15 +101,23 @@ export function activity(model: string, inProject: boolean, source: TurnSource, 
     heading.textContent = "Allow " + pending.description.tool + "?";
     const actions = document.createElement("div");
     actions.className = "dialog-actions";
+    const turnHelp = document.createElement("p");
+    turnHelp.id = "turn-approval-help-" + crypto.randomUUID();
+    turnHelp.textContent = "Allow remaining approvals for this turn covers this request and all later tool approval requests in this turn. Other chats and future turns keep their existing approval settings.";
     for (const [label, decision] of [
-      ["Deny", "deny"], ["Allow once", "once"], ["Disable approvals until restart", "disableApprovals"],
+      ["Deny", "deny"], ["Allow once", "once"], ["Allow remaining approvals for this turn", "turn"],
+      ["Disable approvals until restart", "disableApprovals"],
     ] as const) {
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = label;
       if (decision === "once") button.className = "allow";
+      if (decision === "turn") {
+        button.setAttribute("aria-describedby", turnHelp.id);
+      }
       button.onclick = () => {
         if (approval !== section || !section.isConnected || !decide(decision)) return;
+        if (decision === "turn") showScope("sending");
         approval = undefined;
         actions.replaceChildren();
         heading.textContent = "Sending decision…";
@@ -94,7 +125,7 @@ export function activity(model: string, inProject: boolean, source: TurnSource, 
       };
       actions.append(button);
     }
-    section.append(heading, permissionDetails(event), actions);
+    section.append(heading, permissionDetails(event), turnHelp, actions);
     card = approval = section;
     indicator.show("Waiting for approval");
     element.append(section);
@@ -142,16 +173,30 @@ export function activity(model: string, inProject: boolean, source: TurnSource, 
   return {
     element, get approval() { return approval; },
     toolStarted, permission, permissionResolved, started, toolProgress, output,
+    approvalsForTurn(_event, live) {
+      scopeRecorded = true;
+      if (live) showScope("active");
+    },
     stop() { dismiss(); indicator.stop(); },
-    suspend() { dismiss(); indicator.resume("Connection lost. The request may have completed."); },
-    resume(key: ApprovalKey | null, live: boolean) {
+    suspend() {
+      dismiss();
+      if (scopeState !== "none") showScope("unknown");
+      indicator.resume(scopeState === "unknown" ? "" : "Connection lost. The request may have completed.");
+    },
+    resume(scope, live) {
+      dismiss();
+      scopeRecorded ||= scope.approvalsForTurn;
+      showScope(scope.approvalsForTurn ? "active" : "none");
       indicator.resume();
       if (!live || !pending) return;
       const question = pending.question?.event;
+      const key = scope.approval;
       if (question && key?.step === question.step && key.request === question.request) showQuestion();
       else if (!question) showRunning();
     },
     end(label: string, explanation?: string) {
+      showScope("none");
+      if (scopeRecorded) history.update("Remaining approvals were allowed for this turn.");
       indicator.finish(label);
       dismiss();
       if (pending?.running) history.uncertainCall(pending.description);

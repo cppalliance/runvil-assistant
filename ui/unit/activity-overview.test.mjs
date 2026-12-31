@@ -99,7 +99,7 @@ test("replay restores typed review identity without new decisions and failure la
   const review = { step: 2, request: 7 };
   const input = { ...key, prompt: "Inspect", model: "test", effort: null, project: null, files: [], quotes: [] };
   const restored = controller.resumed({ key, restore: { input, followUp: "Draft", queue: [], steering: null, elapsedMs: 0 },
-    resume: { id: key.id, through: 3, steering: null, approval: review } });
+    resume: { id: key.id, through: 3, steering: null, approval: review, approvalsForTurn: false } });
   const send = event => controller.receive({ kind: "turn", key, event: { ...event, id: key.id } });
   send({ kind: "permission", step: 2, request: 6, automatic: false });
   assert.deepEqual(controller.all[0].review, review);

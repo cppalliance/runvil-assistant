@@ -8,6 +8,22 @@ const answer = { kind: "answer", id: key.id, text: "Retained", partial: true,
   incompleteReason: null, elapsedMs: 17, tokens: null, window: null };
 const frame = event => ({ kind: "turn", key, event });
 
+test("turn scope requires a committed exact marker and explicit authoritative resume boolean", () => {
+  const marker = { kind: "approvalsForTurn", id: key.id, step: 1, request: 2 };
+  assert.deepEqual(message.parse(frame(marker)).event, marker);
+  for (const invalid of [{ step: 0 }, { request: 0 }, { request: undefined }, { id: undefined }]) {
+    assert.equal(message.safeParse(frame({ ...marker, ...invalid })).success, false);
+  }
+  const resumed = { kind: "resumed", key, restore: null,
+    resume: { id: key.id, approval: null, approvalsForTurn: false, steering: null, through: 4 } };
+  for (const value of [false, true]) {
+    assert.equal(message.parse({ ...resumed, resume: { ...resumed.resume, approvalsForTurn: value } }).resume.approvalsForTurn, value);
+  }
+  for (const value of [undefined, null, "true", 1]) {
+    assert.equal(message.safeParse({ ...resumed, resume: { ...resumed.resume, approvalsForTurn: value } }).success, false);
+  }
+});
+
 test("Ready validates every taskbar attention choice and rejects absent or unknown wire values", () => {
   const ready = { kind: "ready", readStates: { states: [] }, active: [], archivedThreads: [],
     idleDraftRecovery: [], queuedDraftRecovery: [], projects: [], unsaved: false, approvalsDisabled: false,

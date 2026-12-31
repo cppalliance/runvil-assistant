@@ -794,10 +794,19 @@ async fn run_turn(
     };
     let _ = reviews.resolve(&id, false, &publish, &mut recording).await;
     let elapsed_ms = elapsed_ms(started);
+    // Scope confirmation can fail after the original approval was delivered.
+    // Preserve that causal warning even when storage also rejects closing records.
+    let scope_failure = matches!(result, Some(Err(approvals::SCOPE_STORAGE)));
     let closing = events::finish(id, result, rx, elapsed_ms);
     for event in closing {
         if let Err(error) = publish_event(&mut recording, &publish, Some(&terminal), event).await {
-            publish.send_modify(|state| state.failure = Some(error));
+            publish.send_modify(|state| {
+                state.failure = Some(if scope_failure {
+                    approvals::SCOPE_STORAGE
+                } else {
+                    error
+                });
+            });
             return;
         }
     }

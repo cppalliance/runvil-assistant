@@ -18,7 +18,7 @@ export function retryStop(pending: Pending, host: Host): void {
   if (pending.stopping !== "replay" && pending.stopping !== "restored") return;
   if (!forgetStop(pending.key) && pending.stopping === "restored") {
     delete pending.stopping;
-    pending.view.activity.resume(pending.replay.approval, true);
+    pending.view.activity.resume(pending.replay, true);
     host.refresh();
     return;
   }
@@ -37,13 +37,13 @@ export function resumeTurn(pending: Pending, resume: Resume, state: Host): void 
   // completed activity nodes and their disclosure state across reconnection.
   view.answer.replaceChildren();
   pending.replay = resume;
+  view.activity.resume(resume, pending.seen === resume.through);
   if (pending.stopping && pending.stopping !== "retried") {
     if (pending.stopping === "requested") pending.stopping = "replay";
     view.activity.stop();
     retryStop(pending, state);
   } else {
     delete pending.stopping;
-    view.activity.resume(resume.approval, pending.seen === resume.through);
   }
   if (follow) transcript.scrollTop = transcript.scrollHeight;
 }

@@ -111,7 +111,7 @@ async fn image_previews_preserve_bytes_and_remain_local() {
         let (mut socket, ready) = rejoin(address, &origin, json!({
             "token":token, "recover":[{"key":{"thread":"chat", "id":"before"}, "seen":0}],
         })).await;
-        assert_eq!(resumed(&mut socket).await["resume"], json!({"id":"before", "approval":null, "steering":null, "through":1}));
+        assert_eq!(resumed(&mut socket).await["resume"], json!({"id":"before", "approval":null, "approvalsForTurn":false, "steering":null, "through":1}));
         assert_eq!(ready["approvalsDisabled"], false);
         assert_eq!(frame(&mut socket).await, original);
         stop.send(()).unwrap();

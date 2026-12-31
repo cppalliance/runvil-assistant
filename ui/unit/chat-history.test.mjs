@@ -24,6 +24,7 @@ test("cold tool history never recreates approval callbacks or queues and repeate
   const turn = { input, elapsedMs: 30, events: [
     { kind: "toolStarted", id: input.id, step: 1, name: "Unfamiliar" },
     { kind: "permission", id: input.id, step: 1, request: 1, action: "Publish", target: "item", details: [], automatic: false },
+    { kind: "approvalsForTurn", id: input.id, step: 1, request: 1 },
     { kind: "stopped", id: input.id },
   ] };
   history.append(turn);
@@ -37,7 +38,7 @@ test("cold tool history never recreates approval callbacks or queues and repeate
   assert.deepEqual(chat.queue, { untouched: true });
   assert.equal(chat.rendered.length, 1);
   assert.deepEqual(chat.rendered[0].calls.map(call => [call[0], call.at(-1)]), [
-    ["toolStarted", false], ["permission", undefined], ["end", "Stopped"], ["finish", "Stopped"],
+    ["toolStarted", false], ["permission", undefined], ["approvalsForTurn", false], ["end", "Stopped"], ["finish", "Stopped"],
   ]);
   assert.deepEqual(selected, []);
 });

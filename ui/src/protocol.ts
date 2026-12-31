@@ -128,7 +128,7 @@ tokens: number | null,
  * Effective context capacity for this deployment.
  */
 window: number | null, };
-export type Decision = "deny" | "once" | "disableApprovals";
+export type Decision = "deny" | "once" | "turn" | "disableApprovals";
 export type ApprovalKey = {
 /**
  * One-based tool invocation within the turn.
@@ -673,6 +673,11 @@ id: string,
  */
 approval: ApprovalKey | null,
 /**
+ * Confirmed scope for this live turn only. False after termination or cold
+ * restart; replaying a historical marker never reinstates permission.
+ */
+approvalsForTurn: boolean,
+/**
  * Last admitted steering request at this snapshot. A late admission
  * may still follow. Never resend on reconnect. Only Steered confirms use.
  */
@@ -968,7 +973,19 @@ request: number,
 /**
  * The decision delivered to the plugin.
  */
-approved: boolean, } | { "kind": "toolProgress",
+approved: boolean, } | { "kind": "approvalsForTurn",
+/**
+ * Originating turn.
+ */
+id: string,
+/**
+ * Tool invocation whose approval established the scope.
+ */
+step: number,
+/**
+ * Matching permission question.
+ */
+request: number, } | { "kind": "toolProgress",
 /**
  * Originating turn.
  */

@@ -47,6 +47,7 @@ export function chatHistory(
         switch (event.kind) {
           case "permission": view.activity.permission(event, undefined); break;
           case "permissionResolved": view.activity.permissionResolved(event, false); break;
+          case "approvalsForTurn": view.activity.approvalsForTurn(event, false); break;
           case "toolStarted": view.activity.toolStarted(event, false); break;
           case "toolProgress": view.activity.toolProgress(event, false); break;
           case "started": view.activity.started(event.step, false); break;

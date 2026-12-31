@@ -793,6 +793,9 @@ pub enum Decision {
     Deny,
     /// Approve just this reviewed operation.
     Once,
+    /// Approve this operation and remaining requests in this exact live turn.
+    /// Only [`TurnEvent::ApprovalsForTurn`] confirms the scope; it never survives restart.
+    Turn,
     /// Approve this and subsequent requests until restart or explicit re-enabling.
     DisableApprovals,
 }
@@ -1045,6 +1048,10 @@ pub struct Resume {
     pub id: String,
     /// An unanswered tool request. A decision never needs to be resent.
     pub approval: Option<ApprovalKey>,
+    /// Confirmed scope for this live turn only. False after termination or cold
+    /// restart; replaying a historical marker never reinstates permission.
+    #[serde(rename = "approvalsForTurn")]
+    pub approvals_for_turn: bool,
     /// Last admitted steering request at this snapshot. A late admission
     /// may still follow. Never resend on reconnect. Only Steered confirms use.
     pub steering: Option<String>,
@@ -1093,6 +1100,17 @@ pub enum TurnEvent {
         request: u32,
         /// The decision delivered to the plugin.
         approved: bool,
+    },
+    /// Remaining approvals were allowed after the matching original decision
+    /// was recorded and delivered. This marker is historical evidence, never
+    /// authority to restore a grant after restart. Resume owns live recovery.
+    ApprovalsForTurn {
+        /// Originating turn.
+        id: String,
+        /// Tool invocation whose approval established the scope.
+        step: u32,
+        /// Matching permission question.
+        request: u32,
     },
     /// Provisional public text emitted by the plugin, separate from its result.
     ToolProgress {
@@ -1212,6 +1230,7 @@ impl TurnEvent {
             Self::ToolStarted { .. }
             | Self::Permission { .. }
             | Self::PermissionResolved { .. }
+            | Self::ApprovalsForTurn { .. }
             | Self::ToolProgress { .. }
             | Self::Blocked { .. }
             | Self::Started { .. }
@@ -1231,6 +1250,7 @@ impl TurnEvent {
             Self::ToolStarted { .. }
             | Self::Permission { .. }
             | Self::PermissionResolved { .. }
+            | Self::ApprovalsForTurn { .. }
             | Self::Blocked { .. }
             | Self::Started { .. }
             | Self::Output { .. }
@@ -1353,7 +1373,7 @@ mod tests {
         assert_eq!(event.is_provisional(), provisional);
     }
 
-    fn non_terminal_committed_events() -> [TurnEvent; 9] {
+    fn non_terminal_committed_events() -> [TurnEvent; 10] {
         let s = String::new;
         [
             TurnEvent::InterruptedAnswer {
@@ -1385,6 +1405,11 @@ mod tests {
                 id: s(),
                 step: 1,
                 reason: s(),
+            },
+            TurnEvent::ApprovalsForTurn {
+                id: s(),
+                step: 1,
+                request: 1,
             },
             TurnEvent::Started { id: s(), step: 1 },
             TurnEvent::Output {

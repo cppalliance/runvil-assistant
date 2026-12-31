@@ -109,7 +109,7 @@ async function intercept(page, project, secrets, item, model, prompts) {
       } else if (e.kind === "resumed") {
         if (!ready || !gen || restored === gen || !same(e.key, keys[gen-1])) return block("Unexpected Resumed");
         const r = e.restore, i = gen - 1;
-        if (!keys[i] || !same(e.resume, { id: keys[i].id, through: 3, approval: { step: 1, request: 1 }, steering: null })
+        if (!keys[i] || !same(e.resume, { id: keys[i].id, through: 3, approval: { step: 1, request: 1 }, approvalsForTurn: false, steering: null })
           || !same(r?.input, input(keys[i], i)) || !same(r.queue, queued.slice(i)) || r.followUp !== draft
           || r.steering !== null || !Number.isInteger(r.elapsedMs) || r.elapsedMs < 0) {
           return block("Restored review, prompt or queue changed");

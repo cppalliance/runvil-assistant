@@ -213,7 +213,7 @@ test("removing the last excluded context saves eligible text through a convergen
 });
 
 test("only keyed durable thread events acknowledge admitted input", () => {
-  for (const kind of ["permission", "permissionResolved", "toolStarted", "started", "output", "blocked", "steered", "update", "answer", "interruptedAnswer", "stopped"]) {
+  for (const kind of ["permission", "permissionResolved", "approvalsForTurn", "toolStarted", "started", "output", "blocked", "steered", "update", "answer", "interruptedAnswer", "stopped"]) {
     assert.equal(confirmsSubmittedInput({ kind }), true, kind);
   }
   for (const kind of ["failed", "preview", "toolProgress"]) assert.equal(confirmsSubmittedInput({ kind }), false, kind);

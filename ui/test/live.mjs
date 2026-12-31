@@ -20,8 +20,9 @@ if (!model) {
   });
 }
 
-for (const approved of [true, false]) {
-  test((approved ? "Allow once" : "Deny") + (config.model ? " with " + config.model : ""), { timeout: 700000 }, async t => {
+for (const [label, decision, approved] of [["Allow once", "once", true], ["Deny", "deny", false],
+  ["Allow remaining approvals for this turn", "turn", true]]) {
+  test(label + (config.model ? " with " + config.model : ""), { timeout: 700000 }, async t => {
     assert.ok(model, "Expected a resolved live model");
     const { launch } = await liveSession(t);
     const desktop = await launch();
@@ -66,12 +67,15 @@ for (const approved of [true, false]) {
     const card = page.getByRole("region", { name: "Permission requested · Read", exact: true });
     await card.getByText("/sample.txt", { exact: true }).waitFor();
     assert.ok(!(await page.getByRole("log").textContent()).includes(secret));
-    await card.getByRole("button", { name: approved ? "Allow once" : "Deny", exact: true }).click();
+    await card.getByRole("button", { name: label, exact: true }).click();
     await waitForTurn(page, events, 1);
     assert.equal(asks.length, 1);
     assert.equal(asks[0].model, model);
     assert.deepEqual(decisions, [{ kind: "decide", key: { thread: asks[0].thread, id: asks[0].id },
-      step: request.step, request: request.request, decision: approved ? "once" : "deny" }]);
+      step: request.step, request: request.request, decision }]);
+    const markers = events.filter(event => event.kind === "approvalsForTurn");
+    assert.deepEqual(markers, decision === "turn" ? [{ kind: "approvalsForTurn", id: asks[0].id,
+      step: request.step, request: request.request }] : []);
     const requests = events.filter(event => event.kind === "permission");
     assert.equal(requests.length, 1, "Unexpected additional permission request");
     const output = events.find(event => event.kind === "output");

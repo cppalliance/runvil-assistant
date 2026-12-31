@@ -21,6 +21,7 @@ pub(super) struct Timeline {
     tool_progress: Option<Arc<TurnEvent>>,
     progress_revision: u64,
     approval: Option<ApprovalKey>,
+    turn_approval: Option<ApprovalKey>,
     tool_may_have_run: bool,
     pub(super) steering: Option<QueuedText>,
     pub(super) finished_ms: Option<u32>,
@@ -80,6 +81,11 @@ impl Timeline {
             });
         } else if matches!(event, TurnEvent::PermissionResolved { .. }) {
             self.approval = None;
+        } else if let TurnEvent::ApprovalsForTurn { step, request, .. } = &event {
+            self.turn_approval = Some(ApprovalKey {
+                step: *step,
+                request: *request,
+            });
         } else if event.is_terminal() {
             self.preview = String::new();
             self.approval = None;
@@ -120,6 +126,7 @@ impl Timeline {
         Resume {
             id: id.to_owned(),
             approval: self.approval,
+            approvals_for_turn: self.turn_approval.is_some() && !self.finished(),
             steering: self.steering.as_ref().map(|row| row.id.clone()),
             through: self.through,
         }

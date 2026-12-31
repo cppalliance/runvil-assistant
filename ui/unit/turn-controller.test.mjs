@@ -11,7 +11,7 @@ const key = { thread: crypto.randomUUID(), id: crypto.randomUUID() };
 const stop = { kind: "stop", key };
 const save = { kind: "rememberFollowUp", key, text: "", queue: [] };
 function receive(controller, event, turnKey = key) { controller.receive({ kind: "turn", key: { ...turnKey, id: event.id }, event }); }
-const resume = through => ({ id: key.id, approval: null, steering: null, through });
+const resume = through => ({ id: key.id, approval: null, approvalsForTurn: false, steering: null, through });
 
 beforeEach(t => {
   const previous = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
@@ -257,4 +257,62 @@ test("same turn id in separate chats keeps decisions, Stop, and replay cursors i
   assert.equal(controller.current, b);
   assert.deepEqual(controller.recovery(true), { recover: [{ key: secondKey, seen: 2, restore: false }] });
   assert.equal(second.text, "B draft");
+});
+
+test("turn scope is exact, confirmed only by its marker, and reconnect never resends the decision", () => {
+  const s = open();
+  receive(s.controller, { kind: "toolStarted", id: key.id, step: 1, name: "Read" });
+  receive(s.controller, { kind: "permission", id: key.id, step: 1, request: 2, action: "Read", target: "A", details: [], automatic: false });
+  const view = s.controller.current.view.activity;
+  const decide = view.question.decide;
+  assert.equal(decide("turn"), true);
+  assert.deepEqual(s.sent.at(-1), { kind: "decide", key, step: 1, request: 2, decision: "turn" });
+  assert.equal(view.scope, undefined);
+  receive(s.controller, { kind: "permissionResolved", id: key.id, step: 1, request: 2, approved: true });
+  assert.equal(view.scope, undefined);
+  assert.equal(decide("turn"), false, "resolved callbacks cannot dispatch a later broader choice");
+  const marker = { kind: "approvalsForTurn", id: key.id, step: 1, request: 2 };
+  receive(s.controller, marker);
+  assert.deepEqual(view.scope, { event: marker, live: true });
+  assert.equal(s.controller.recovery(true).recover[0].seen, 4);
+  s.controller.disconnected();
+  s.controller.resumed({ key, resume: { ...resume(4), approvalsForTurn: true } });
+  assert.equal(view.resumed.scope.approvalsForTurn, true);
+  assert.equal(view.resumed.live, true);
+  assert.equal(s.sent.filter(command => command.kind === "decide").length, 1);
+});
+
+test("replayed scope never grants itself and background, offline or stopped callbacks cannot decide", () => {
+  const s = open(key, 1), marker = { kind: "approvalsForTurn", id: key.id, step: 1, request: 1 };
+  receive(s.controller, marker);
+  assert.deepEqual(s.controller.current.view.activity.scope, { event: marker, live: false });
+  assert.equal(s.controller.current.view.activity.resumed.scope.approvalsForTurn, false);
+  receive(s.controller, { kind: "toolStarted", id: key.id, step: 2, name: "Read" });
+  receive(s.controller, { kind: "permission", id: key.id, step: 2, request: 1, action: "Read", target: "A", details: [], automatic: false });
+  const decide = s.controller.current.view.activity.question.decide, chat = s.workspace.active;
+  s.workspace.active = undefined;
+  assert.equal(decide("turn"), false);
+  s.workspace.active = chat; s.workspace.online = false;
+  assert.equal(decide("turn"), false);
+  s.workspace.online = true; s.controller.stopTurn();
+  assert.equal(decide("turn"), false);
+  assert.equal(s.sent.filter(command => command.kind === "decide").length, 0);
+});
+
+test("Stop reconnect reconciles scope before guarding review and spends its retry only at the replay boundary", () => {
+  for (const approvalsForTurn of [true, false]) {
+    const s = open(), view = s.controller.current.view.activity, calls = [];
+    view.resume = (scope, live) => calls.push(["resume", scope.approvalsForTurn, live]);
+    view.stop = () => calls.push(["stop"]);
+    receive(s.controller, { kind: "approvalsForTurn", id: key.id, step: 1, request: 1 });
+    s.controller.stopTurn(); s.controller.disconnected(); calls.length = 0;
+    s.controller.resumed({ key, resume: { ...resume(2), approvalsForTurn: approvalsForTurn } });
+    assert.deepEqual(calls, [["resume", approvalsForTurn, false], ["stop"]]);
+    assert.equal(s.sent.filter(command => command.kind === "stop").length, 1);
+    receive(s.controller, { kind: "blocked", id: key.id, step: 2, reason: "Stopped before next tool" });
+    assert.equal(s.sent.filter(command => command.kind === "stop").length, 2);
+    assert.equal(s.sent.filter(command => command.kind === "decide").length, 0);
+    receive(s.controller, { kind: "stopped", id: key.id });
+    assert.equal(s.sent.filter(command => command.kind === "stop").length, 2);
+  }
 });

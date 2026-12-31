@@ -5,7 +5,7 @@ import { loadSource } from "./load-source.mjs";
 const { connect } = await loadSource("connection.ts");
 const { message: socketMessage } = await loadSource("socket-events.ts");
 const key = { thread: "chat", id: "turn" };
-const resume = { id: key.id, through: 1, approval: null, steering: null };
+const resume = { id: key.id, through: 1, approval: null, approvalsForTurn: false, steering: null };
 const ready = {
   readStates: { states: [] },
   active: [], archivedThreads: [], idleDraftRecovery: [], queuedDraftRecovery: [],

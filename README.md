@@ -518,7 +518,7 @@ Runvil currently provides. Runvil owns discovery caching and freshness;
 starting a new chat does not force a fresh network discovery. Existing turns
 keep their captured catalogs if another selection fails. Runvil checks the
 settings again before dispatch, and a change invalidates the old route.
-Even after **Stop**, each call still needs its own approval. After a transport
+After **Stop**, a later turn uses its current approval settings. After a transport
 failure, select the server again. Check what happened before repeating a call;
 reselection never repeats it for you.
 
@@ -530,7 +530,8 @@ The MCP plugin supplies its rendered tool descriptions and wire aliases. Its
 permission request identifies the selected server and original tool and includes
 the proposed JSON arguments. Assistant displays those supplied fields literally.
 Choose **Deny** to refuse the request or **Allow once** to authorize it. The
-process-wide **Disable approvals until restart** choice also applies to MCP.
+turn-only choice covers later MCP requests in that turn; process-wide
+**Disable approvals until restart** also applies to MCP.
 Runvil Assistant grants the server no
 access to the chat's virtual files. A local server still runs with its own
 permissions. Stop and timeouts cannot undo external actions. Check what
@@ -542,7 +543,8 @@ of definitions; the MCP Plugin still owns its catalog and transport limits.
 
 If the server rejects the arguments, you and the model see guidance to
 check the parameters and the previous outcome. The server's private error
-details stay out of the transcript. A corrected call needs a new approval.
+details stay out of the transcript. A corrected call follows the current
+approval settings.
 
 The model list shows context limits when Runvil reports them. Loading a
 provider refreshes its model details for this app session. Runvil applies
@@ -1128,6 +1130,9 @@ plugin asks for consent, Assistant displays its action, target, and ordered
 details in a common approval card. Review the supplied information and choose:
 
 - **Allow once** to approve this permission request.
+- **Allow remaining approvals for this turn** to approve this request and all
+  later permission requests in the same turn. Other chats and future turns
+  keep their existing approval settings.
 - **Deny** to reject it and let the plugin report the outcome.
 - **Disable approvals until restart** to approve this and other pending requests
   and automatically approve subsequent requests in every chat for this process.
@@ -1136,6 +1141,21 @@ The window indicates when approvals are disabled. This setting lives only in
 memory. Restarting Assistant enables interactive review again. Plugins retain
 responsibility for their behavior, restrictions, and enforcement in either mode.
 A plugin determines whether an operation needs a permission request.
+
+After choosing the turn-only option, **Sending decision…** means the command
+was sent. Wait for **Approvals allowed for this turn** to confirm the scope.
+It ends when that turn finishes or stops. If the connection drops, reconnect
+and check that status in the turn's activity; the choice is never repeated
+automatically. If the same request is still pending, review it and choose again
+explicitly.
+
+If saving approval for the rest of the turn fails, future requests are not
+automatically allowed and the turn ends. The original approved operation may
+already have run; inspect its activity before retrying. If the outcome remains
+unclear, check the destination before repeating the operation. Historical text
+saying **Remaining approvals were allowed for this turn** records a past choice;
+restarting never restores that permission. The existing process-wide disabled
+mode remains independent of a turn-only choice.
 
 To review tool requests again without restarting, choose **Enable approvals**
 in the **Approvals disabled** banner. Finish or stop every running chat first.

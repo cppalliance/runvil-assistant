@@ -3,6 +3,7 @@ import { reportedUsage, type Usage } from "./context";
 import { confirmsSubmittedInput, type idleDrafts } from "./idle-drafts";
 import { finishInterruptedAnswer, showInterruptedAnswer } from "./interrupted-answer";
 import { resumeTurn, retryStop } from "./turn-replay";
+import { turnReview } from "./turn-reviews";
 import { turnSubmission } from "./turn-submission";
 import { samePlugins, type Outgoing, type QueuedMessage } from "./follow-ups";
 import { rebuildTurn, showReply, type Pending } from "./pending-turn";
@@ -52,6 +53,8 @@ export function turnController(workspace: Workspace, host: Host): TurnController
   const recovering = new Map<string, Recovery>();
   const recoveryDrafts = new Map<string, string>();
   const selected = () => workspace.active && turns.get(workspace.active.id);
+  const reviews = { transmit, refresh, prompt, canDecide: (pending: Pending) =>
+    turns.get(pending.key.thread) === pending && pending.chat === workspace.active && !pending.stopping && workspace.online };
 
   function stopTurn() {
     const pending = selected();
@@ -145,21 +148,9 @@ export function turnController(workspace: Workspace, host: Host): TurnController
     const { view, key } = pending;
     switch (event.kind) {
       case "permission":
-        if (!event.automatic && (!pending.replay || (pending.replay.approval?.step === event.step
-          && pending.replay.approval.request === event.request))) pending.review = { step: event.step, request: event.request };
-        view.activity.permission(event, event.automatic
-          || (pending.replay && (pending.replay.approval?.step !== event.step
-            || pending.replay.approval.request !== event.request)) ? undefined : decision => {
-          if (turns.get(key.thread) !== pending || pending.chat !== workspace.active || pending.stopping || !workspace.online) return false;
-          const ok = transmit({ kind: "decide", key: pending.key, step: event.step, request: event.request, decision });
-          if (ok) {
-            refresh();
-            prompt.focus();
-          }
-          return ok;
-        });
-        if (pending.stopping) view.activity.stop();
-        refresh();
+      case "permissionResolved":
+      case "approvalsForTurn":
+        turnReview(pending, event, reviews);
         break;
       case "steered": {
         const { chat } = pending;
@@ -177,12 +168,6 @@ export function turnController(workspace: Workspace, host: Host): TurnController
       case "toolStarted":
         view.activity.toolStarted(event, !pending.replay || pending.seen === pending.replay.through);
         if (pending.stopping) view.activity.stop();
-        break;
-      case "permissionResolved":
-        if (pending.review?.step === event.step && pending.review.request === event.request) delete pending.review;
-        view.activity.permissionResolved(event, !pending.replay || pending.seen === pending.replay.through);
-        if (pending.stopping) view.activity.stop();
-        refresh();
         break;
       case "toolProgress":
         view.activity.toolProgress(event, !pending.replay || pending.seen === pending.replay.through);
