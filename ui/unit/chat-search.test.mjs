@@ -29,7 +29,7 @@ test("chat search retains recent/title/draft matching and waits for modal close 
     { title: "Same title", draft: "First draft", project: null, body: { children: [] }, choose: row => calls.push(["first", row]) },
     { title: "Same title", draft: "Second draft", project: null, body: { children: [] }, choose: row => calls.push(["second", row]) },
   ];
-  const open = chatSearch(dialog, input, results, empty, () => entries);
+  const { open } = chatSearch(dialog, input, results, empty, () => entries, input);
   open(); assert.equal(results.children.length, 2);
   input.value = "SECOND"; input.event("input"); assert.equal(results.children.length, 1);
   input.event("compositionstart"); input.event("keydown", { key: "Enter", isComposing: true });
@@ -61,7 +61,7 @@ test("project filters retain the query and exact IDs, label archived results, an
     { title: "Review", draft: "Loose draft", project: null, body: { children: [] }, choose: () => calls.push("loose") },
     { title: "Unrelated", draft: "Other", project: { id: "beta", name: "Same project name" }, body: { children: [] }, choose: () => calls.push("other") },
   ];
-  const open = chatSearch(dialog, input, results, empty, () => entries);
+  const { open } = chatSearch(dialog, input, results, empty, () => entries, input);
   open(); input.value = "review"; input.event("input");
   assert.equal(results.children.length, 3);
   assert.deepEqual(Array.from(project.children, node => node.value), ["", "null", '"null"', '"beta"']);
@@ -80,4 +80,35 @@ test("project filters retain the query and exact IDs, label archived results, an
   dialog.close(); dialog.onclose(); project.event("change"); assert.deepEqual(calls, ["loose"]);
   entries[0].project.name = "Renamed project"; open();
   assert.ok(project.children.some(node => node.textContent === "Renamed project"));
+});
+
+test("Return footer waits for close, ignores stale openings and consumes held or composing activation", t => {
+  const dialog = new Node(), input = new Node(), results = new Node(), empty = new Node(), project = new Node();
+  const editor = new Node(); editor.value = "Saved draft"; editor.setSelectionRange = () => {};
+  dialog.querySelector = () => project;
+  globalThis.document = Object.assign(new Node(), { createElement: () => new Node(), activeElement: editor,
+    querySelector: () => dialog.open ? dialog : null });
+  t.after(() => { delete globalThis.document; });
+  dialog.showModal = () => { dialog.open = true; }; dialog.close = () => { dialog.open = false; };
+  const calls = [], identities = [{}, {}];
+  let active = identities[0];
+  const entries = () => identities.map((identity, index) => ({ identity, current: identity === active,
+    title: "Chat " + index, draft: "Saved draft", project: null, body: { children: [] },
+    choose(_row, selected) { active = identity; calls.push(index); selected?.(); },
+  }));
+  const navigation = chatSearch(dialog, input, results, empty, entries, editor);
+  navigation.open();
+  const footer = dialog.children[0], back = footer.children[0];
+  assert.equal(footer.hidden, true);
+  input.value = "Chat 1"; input.event("input"); input.event("keydown", { key: "Enter" }); dialog.onclose();
+  assert.deepEqual(calls, [1]);
+  navigation.open(); assert.equal(back.textContent, "Return to Chat 0"); assert.equal(footer.hidden, false);
+  const stale = back.onclick;
+  dialog.close(); dialog.onclose(); navigation.open(); stale(); assert.equal(dialog.open, true);
+  assert.equal(back.event("keydown", { key: "Enter", repeat: true }).prevented, true);
+  input.event("compositionstart"); back.onclick(); assert.equal(dialog.open, true);
+  input.event("compositionend"); back.event("keydown", { key: "Enter" }); back.onclick();
+  assert.deepEqual(calls, [1]); dialog.onclose(); assert.deepEqual(calls, [1, 0]);
+  assert.equal(document.event("keydown", { key: "Enter", repeat: true }).prevented, true);
+  navigation.open(); assert.equal(footer.hidden, true);
 });

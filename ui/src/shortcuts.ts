@@ -35,27 +35,31 @@ export function desktopShortcuts(
   const prompt = element("prompt", HTMLTextAreaElement);
   const switcher = element("switcher", HTMLDialogElement);
   const create = () => { select(); };
-  const search = chatSearch(
+  const searchNavigation = chatSearch(
     switcher,
     element("query", HTMLInputElement),
     element("results", HTMLElement),
     element("no-results", HTMLElement),
     () => workspace.chats.slice().reverse().map(chat => ({
+      identity: chat, current: workspace.active === chat,
       title: chat.button.textContent || "New chat",
       project: chat.project === null ? null : { id: chat.project, name: sidebar.projectName(chat.project) ?? "Unavailable project" },
       archived: sidebar.archives.archived(chat.id),
       draft: chat.text, body: chat.body,
-      choose(row) {
+      choose(row, selected) {
         if (!workspace.chats.includes(chat)) return;
         if (sidebar.archives.archived(chat.id)) {
-          sidebar.archives.restoreAndOpen(chat.id, () => { row?.scrollIntoView({ block: "start" }); });
+          sidebar.archives.restoreAndOpen(chat.id, () => { row?.scrollIntoView({ block: "start" }); selected?.(); });
           return;
         }
         select(chat);
         row?.scrollIntoView({ block: "start" });
+        selected?.();
       },
     })),
+    prompt,
   );
+  const search = searchNavigation.open;
   function openFind() {
     sidebar.dismissSidebar();
     document.querySelector<HTMLElement>("#add-quote:popover-open")?.hidePopover();
@@ -64,9 +68,12 @@ export function desktopShortcuts(
   const chooseModel = element("choose", HTMLButtonElement);
   const openProject = element("add-project", HTMLButtonElement);
   const showKeyboardHelp = keyboardHelp(element("keyboard", HTMLDialogElement));
-  const commands = commandPalette(element("command-palette", HTMLDialogElement), () => [
+  const commands = commandPalette(element("command-palette", HTMLDialogElement), () => {
+    const back = searchNavigation.returnAction();
+    return [
     { id: "new", title: "New chat", keys: "Ctrl+N", run: create },
     { id: "search", title: "Search chats", keys: "Ctrl+K", run: search },
+    { id: "search-return", title: "Return to search origin" + (back ? ": " + back.title : ""), run: back?.run },
     { id: "find", title: "Find in current view", keys: "Ctrl+F", run: openFind },
     { id: "files", title: "Toggle Files", keys: "Ctrl+Alt+B", run: () => { viewer.toggle(); } },
     { id: "file-search", title: "Search project files", keys: "Ctrl+P", run: viewer.search },
@@ -82,7 +89,8 @@ export function desktopShortcuts(
     { id: "sidebar", title: "Toggle sidebar", keys: "Ctrl+B", run: sidebar.toggleSidebar },
     { id: "theme", title: "Toggle theme", run: sidebar.toggleTheme },
     { id: "keyboard-help", title: "Keyboard Shortcuts", keys: "Ctrl+/", run: showKeyboardHelp },
-  ], prompt);
+    ];
+  }, prompt);
   element("create", HTMLButtonElement).onclick = create;
   element("search", HTMLButtonElement).onclick = search;
   element("close-search", HTMLButtonElement).onclick = () => { switcher.close(); };

@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 const fixtures = {
   "./element": "export const element = id => globalThis.shortcutFixture.element(id);",
   "./menus": "export const desktopMenus = (...args) => { globalThis.shortcutFixture.menu = args[4]; globalThis.shortcutFixture.help = args[2]; };",
-  "./chat-search": "export const chatSearch = () => () => globalThis.shortcutFixture.calls.push('search');",
+  "./chat-search": "export const chatSearch = () => ({ open: () => globalThis.shortcutFixture.calls.push('search'), returnAction: () => globalThis.shortcutFixture.returnAction });",
   "./command-palette": "export const commandPalette = (_dialog, entries) => { globalThis.shortcutFixture.entries = entries; return () => globalThis.shortcutFixture.calls.push('commands'); };",
   "./keyboard-help": "export const keyboardHelp = () => { globalThis.shortcutFixture.helpOwners++; return () => globalThis.shortcutFixture.calls.push('help'); };",
 };
@@ -135,6 +135,16 @@ test("palette window actions share native availability and one help owner with m
   state.menu.zoom.canIncrease = true; state.menu.fullscreen.available = true;
   assert.equal(typeof entry("Zoom in").run, "function");
   assert.equal(typeof entry("Toggle full screen").run, "function");
+});
+
+test("palette Return delegates the available search origin and disappears when unavailable", t => {
+  const { state, calls } = fixture(t);
+  const back = () => state.entries().find(command => command.id === "search-return");
+  assert.equal(back().run, undefined);
+  state.returnAction = { title: "Earlier draft", run: () => calls.push("return-origin") };
+  assert.equal(back().title, "Return to search origin: Earlier draft");
+  back().run(); assert.deepEqual(calls, ["return-origin"]);
+  state.returnAction = undefined; assert.equal(back().run, undefined);
 });
 
 test("nested handling, composition, AltGraph and mixed primary modifiers own their events", t => {
