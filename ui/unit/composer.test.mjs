@@ -8,6 +8,7 @@ const { FollowUps } = await loadSource("follow-ups.ts");
 const { composer } = await loadSource("composer.ts", {
   "./element": "./plain-composer.mjs", "./queue-view": "./plain-composer.mjs", "./prompt-recall": "./plain-composer.mjs",
   "./composer-expand": "./plain-composer.mjs",
+  "./queued-edit": "./plain-composer.mjs",
 });
 
 function draft(id, text) {
@@ -158,4 +159,47 @@ test("a queued edit remains editable offline, but uncertain deletion locks every
   active.selection = { kind: "reading" };
   assert.equal(actions().send, "disabled");
   assert.equal(actions().canAttach, false);
+});
+
+test("explicit queued-edit cancellation restores the rich draft and surviving order without resubmitting a consumed message", t => {
+  let editActions;
+  const previousCapture = Object.getOwnPropertyDescriptor(globalThis, "captureQueuedEdit");
+  Object.defineProperty(globalThis, "captureQueuedEdit", { configurable: true, value: actions => { editActions = actions; } });
+  t.after(() => {
+    if (previousCapture) Object.defineProperty(globalThis, "captureQueuedEdit", previousCapture);
+    else delete globalThis.captureQueuedEdit;
+  });
+  for (const name of ["HTMLButtonElement", "HTMLTemplateElement", "HTMLElement"]) {
+    const before = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { configurable: true, value: class {} });
+    t.after(() => { if (before) Object.defineProperty(globalThis, name, before); else delete globalThis[name]; });
+  }
+  const message = prompt => ({ prompt, files: [], quotes: [], plugins: null });
+  for (const consumed of [false, true]) {
+    const active = { ...chat("a", ""), queue: new FollowUps(), history: { reset() {} } };
+    for (const text of ["Earlier", "Neighbor", "Original", "Later"]) active.queue.add(message(text));
+    const [earlier, neighbor, original] = active.queue.messages;
+    const saved = { ...message("Private draft"), files: [{ name: "private.txt" }], quotes: ["Private passage"],
+      plugins: ["selected-plugin"], start: 2, end: 7, direction: "backward" };
+    active.queue.beginEdit(original, saved);
+    active.queue.remove(neighbor); active.queue.remove(earlier);
+    if (consumed) active.queue.consume(original.id, original.prompt);
+    active.text = "Changed edit"; active.selection = { kind: "reading", files: [] }; active.plugins = [];
+    let refreshed = 0, cleared = 0;
+    const prompt = { value: active.text, setCustomValidity() {}, focus() {},
+      setSelectionRange(start, end, direction) { this.selection = [start, end, direction]; } };
+    composer({ active }, prompt, { refreshFollowUps() { refreshed++; } }, {
+      clearAttachmentUndo() { cleared++; }, actions: () => ({ writable: true }),
+    });
+    editActions.finish(active);
+    assert.equal(prompt.value, saved.prompt); assert.equal(active.text, saved.prompt);
+    assert.deepEqual(prompt.selection, [2, 7, "backward"]);
+    assert.deepEqual(active.selection, { kind: "ready", files: saved.files });
+    assert.equal(active.quotes, saved.quotes); assert.deepEqual(active.plugins, saved.plugins);
+    assert.notEqual(active.plugins, saved.plugins);
+    assert.deepEqual(active.queue.messages.map(row => row.prompt), consumed ? ["Later"] : ["Original", "Later"]);
+    if (!consumed) assert.equal(active.queue.messages[0], original);
+    assert.equal(active.queue.editing, false); assert.ok(active.queue.paused);
+    assert.equal(refreshed, 1); assert.equal(cleared, 1);
+  }
 });

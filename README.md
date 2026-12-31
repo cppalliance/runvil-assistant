@@ -864,6 +864,17 @@ press **Ctrl+Z** once more. Both actions restore your previous draft,
 including its files, selection and passages. If the chat is now idle,
 choose **Resume** when you're ready.
 
+While editing a queued message, choose Cancel edit to discard your changes
+and return to your previous draft, including its files, selected passages,
+Plugins choice and caret. The original queued message returns beside its
+surviving neighbors unless this window has already received confirmation
+that it was used as steering. Cancel edit sends no message and does not
+stop current work. An idle queue stays paused; choose Resume when ready.
+You can cancel while offline, but this window may not yet know what another
+window sent or used. Reconnect and review any saved-message notices before
+choosing Resume. Ctrl+Z keeps its existing behavior: undo text changes first,
+then press it once more when the original text is back.
+
 A selected MCP server or project instruction file stays with your manual
 draft. Editing a queued message temporarily hides those selections.
 If you stop a resumed message, its text won't overwrite a draft that

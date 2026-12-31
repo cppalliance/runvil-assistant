@@ -9,6 +9,7 @@ import type { SendKey } from "./protocol";
 import { queuedReferenceActions, type SavedQueueActions } from "./queued-references";
 import { promptRecall } from "./prompt-recall";
 import { composerExpand } from "./composer-expand";
+import { queuedEdit } from "./queued-edit";
 
 type Host = {
   actions: () => ComposerActions;
@@ -61,6 +62,9 @@ export function composer(
     current: () => workspace.active, writable: () => actions().writable,
     startDraft() { beforeExpand(); ensureChat(); },
   });
+  const editControls = queuedEdit(queue, prompt, {
+    current: () => workspace.active, writable: () => actions().writable, finish: finishQueuedEdit,
+  });
 
   function sync(available: ComposerActions) {
     const { running, escapeStops: shortcut, problem } = available;
@@ -84,6 +88,7 @@ export function composer(
     showQueue(workspace.active?.queue, available.canResume, available.canSteer);
     recallPrompts.sync();
     expandedEditor.sync();
+    editControls.sync();
   }
 
   prompt.oninput = () => {
@@ -171,12 +176,6 @@ export function composer(
     const saved = chat.queue.finishEdit(controller.current?.chat === chat, message);
     loadComposer(chat, saved);
     prompt.setSelectionRange(saved.start, saved.end, saved.direction);
-  }
-
-  function undoQueuedEdit() {
-    if (!actions().writable || !workspace.active || workspace.active.queue.editingPrompt !== prompt.value) return false;
-    finishQueuedEdit(workspace.active);
-    return true;
   }
 
   function queueDraft() {
@@ -281,7 +280,7 @@ export function composer(
     if (!actions().writable) return;
     recall(event);
     if (!event.defaultPrevented && !event.isComposing && event.ctrlKey && !event.altKey && !event.shiftKey
-      && event.code === "KeyZ" && undoQueuedEdit()) {
+      && event.code === "KeyZ" && editControls.undo()) {
       event.preventDefault();
       return;
     }
@@ -294,5 +293,5 @@ export function composer(
     }
   };
 
-  return { sync, collapseEditor: expandedEditor.collapse, undoQueuedEdit, restorePrompt, restorePlainText, retractRetryDraft };
+  return { sync, collapseEditor: expandedEditor.collapse, undoQueuedEdit: editControls.undo, restorePrompt, restorePlainText, retractRetryDraft };
 }
