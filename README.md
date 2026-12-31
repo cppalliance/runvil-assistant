@@ -440,6 +440,10 @@ Retrying starts a new turn with fresh approvals and may use the provider
 again. Stopping cannot undo provider usage. On a failure or cancellation
 the app restores your prompt if you haven't started another one. Your
 accepted steering messages follow the original prompt in that draft.
+If a failed turn had an approved tool start or a returned tool result,
+the failure also explains that retrying can repeat effects. Review its retained
+activity first. A denial alone does not produce this warning, and reconnecting
+shows the same explanation without repeating work.
 Review the combined text before sending. A lost connection can leave
 the outcome uncertain. After a working local connection
 drops, the app tries to reconnect up to three times. The retry count

@@ -647,8 +647,9 @@ async fn run_turn(
 async fn publish_event(
     recording: &mut Recording,
     publish: &watch::Sender<Timeline>,
-    event: TurnEvent,
+    mut event: TurnEvent,
 ) -> Result<(), &'static str> {
+    publish.borrow().explain_failure(&mut event);
     if !event.is_provisional() {
         recording.event(&event).await?;
     }

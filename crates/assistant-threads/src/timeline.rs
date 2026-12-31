@@ -21,6 +21,7 @@ pub(super) struct Timeline {
     tool_progress: Option<Arc<TurnEvent>>,
     progress_revision: u64,
     approval: Option<ApprovalKey>,
+    tool_may_have_run: bool,
     pub(super) steering: Option<QueuedText>,
     pub(super) finished_ms: Option<u32>,
 }
@@ -35,6 +36,19 @@ impl Timeline {
         }
     }
     pub(super) fn push(&mut self, event: TurnEvent) {
+        // ToolStarted records intent before review; it cannot establish an
+        // effect. An approved start or a non-declined result can.
+        if matches!(
+            event,
+            TurnEvent::Started { .. }
+                | TurnEvent::Output {
+                    outcome: assistant_protocol::Outcome::Completed
+                        | assistant_protocol::Outcome::Failed,
+                    ..
+                }
+        ) {
+            self.tool_may_have_run = true;
+        }
         if let TurnEvent::ToolProgress { id, step, mut text } = event {
             text.truncate(text.floor_char_boundary(16 * 1024));
             self.tool_progress = Some(Arc::new(TurnEvent::ToolProgress { id, step, text }));
@@ -81,6 +95,14 @@ impl Timeline {
 
     pub(super) fn finished(&self) -> bool {
         self.ended || self.failure.is_some()
+    }
+
+    pub(super) fn explain_failure(&self, event: &mut TurnEvent) {
+        if self.tool_may_have_run
+            && let TurnEvent::Failed { message, .. } = event
+        {
+            message.push_str(" Tools may already have run. Review the activity before retrying; a retry can repeat their effects.");
+        }
     }
 
     pub(super) fn status(&self, id: &str) -> Resume {
@@ -287,6 +309,104 @@ mod tests {
             window: Some(32_000),
         }
     }
+    #[tokio::test]
+    async fn recovery_guidance_tracks_execution_and_survives_replay() {
+        use assistant_protocol::Outcome;
+
+        for (outcome, ran) in [
+            (None, false),
+            (Some(Outcome::Declined), false),
+            (Some(Outcome::Completed), true),
+            (Some(Outcome::Failed), true),
+        ] {
+            let mut f = Fixture::new().await;
+            // Invocation intent alone is not evidence of an effect.
+            f.publish(TurnEvent::ToolStarted {
+                id: "turn".into(),
+                step: 1,
+                name: "Fixture".into(),
+            })
+            .await;
+            if let Some(outcome) = outcome {
+                f.publish(TurnEvent::Output {
+                    id: "turn".into(),
+                    step: 1,
+                    outcome,
+                    text: "tool result".into(),
+                    duration_ms: None,
+                })
+                .await;
+            }
+            let through = f.feed.borrow().through as usize;
+            let mut live = f.cursor(through).unwrap();
+            f.publish(TurnEvent::Failed {
+                id: "turn".into(),
+                message: "The provider denied access.".into(),
+            })
+            .await;
+            let event = live.next("turn").await.unwrap();
+            let TurnEvent::Failed { message, .. } = &*event else {
+                panic!("expected failure");
+            };
+            assert!(message.starts_with("The provider denied access."));
+            assert_eq!(message.contains("a retry can repeat their effects"), ran);
+            if !ran {
+                assert_eq!(message, "The provider denied access.");
+            }
+            let mut resumed = f.cursor(through).unwrap();
+            assert!(
+                matches!(&*resumed.next("turn").await.unwrap(), TurnEvent::Failed { id, message: replayed } if id == "turn" && replayed == message)
+            );
+            let saved = f.journal.turns().await.unwrap().pop().unwrap();
+            assert!(
+                matches!(f.journal.events(&saved).await.unwrap().events.last(), Some(TurnEvent::Failed { id, message: stored }) if id == "turn" && stored == message)
+            );
+        }
+    }
+
+    #[test]
+    fn denied_followup_limit_does_not_claim_tool_effects() {
+        let mut timeline = Timeline::default();
+        timeline.push(TurnEvent::Output {
+            id: "turn".into(),
+            step: 1,
+            outcome: assistant_protocol::Outcome::Declined,
+            text: "denied".into(),
+            duration_ms: None,
+        });
+        let diagnosis = "The next model request is estimated to exceed the input limit.";
+        let mut failure = TurnEvent::Failed {
+            id: "turn".into(),
+            message: diagnosis.into(),
+        };
+        timeline.explain_failure(&mut failure);
+        assert!(matches!(failure, TurnEvent::Failed { message, .. } if message == diagnosis));
+    }
+
+    #[test]
+    fn approved_start_warns_on_failure_but_never_changes_cancellation() {
+        let mut timeline = Timeline::default();
+        let mut failure = TurnEvent::Failed {
+            id: "turn".into(),
+            message: "Provider failed.".into(),
+        };
+        timeline.explain_failure(&mut failure);
+        assert!(
+            matches!(&failure, TurnEvent::Failed { message, .. } if message == "Provider failed.")
+        );
+        timeline.push(TurnEvent::Started {
+            id: "turn".into(),
+            step: 1,
+        });
+        timeline.explain_failure(&mut failure);
+        assert!(
+            matches!(failure, TurnEvent::Failed { message, .. } if message.contains("a retry can repeat their effects"))
+        );
+        let mut stopped = TurnEvent::Stopped { id: "turn".into() };
+        timeline.explain_failure(&mut stopped);
+        assert!(matches!(stopped, TurnEvent::Stopped { id } if id == "turn"));
+    }
+
     #[tokio::test]
     async fn replay_skips_multiple_pages_and_metadata_before_new_events() {
         let mut f = Fixture::new().await;

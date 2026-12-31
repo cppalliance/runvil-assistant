@@ -1093,7 +1093,10 @@ mod tests {
         let approve = async { review(&mut rx, 1, Some(4096)).await.send(true).unwrap() };
         let (result, ()) = tokio::join!(turn, approve);
         let message = result.unwrap_err();
-        assert!(message.contains("Check") && message.contains("before retrying"));
+        assert_eq!(
+            message,
+            "The next model request is estimated to exceed the input limit."
+        );
         assert_eq!(requests.len(), 1);
         assert_eq!(chat.messages().as_ref(), previous.as_slice());
         assert!(matches!(
@@ -1141,6 +1144,7 @@ mod tests {
             .await
             .unwrap_err();
         assert!(error.contains("next model request"));
+        assert!(!error.contains("Tools"));
         assert_eq!(requests.len(), 1);
         assert_eq!(chat.messages().as_ref(), [] as [SharedItem; 0]);
         assert!(matches!(rx.recv().await, Some(Activity::Update { .. })));

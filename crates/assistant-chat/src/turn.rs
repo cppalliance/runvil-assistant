@@ -127,7 +127,7 @@ pub(super) fn check_input(
 ) -> Result<(), &'static str> {
     sent.precheck(model, budget, anchor).map_err(|_| {
         if follow_up {
-            "The next model request is estimated to exceed the input limit. Tools may already have run. Check the activity before retrying."
+            "The next model request is estimated to exceed the input limit."
         } else {
             "This message is estimated to exceed the model’s input limit. Shorten it or choose a model with a larger context window."
         }

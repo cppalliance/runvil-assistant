@@ -185,7 +185,7 @@ fn follow_up_uses_reported_usage_only_for_the_exact_served_prefix() {
     assert_eq!(check(&next, size), Ok(()));
     let error = check(&next, size - 1).unwrap_err();
     assert!(error.contains("next model request"));
-    assert!(error.contains("Check the activity before retrying"));
+    assert!(!error.contains("Tools"));
     let mut altered = next.to_vec();
     altered[0] = SharedItem::user("Changed");
     assert_eq!(check(&Projection::from(altered), size - 1), Ok(()));

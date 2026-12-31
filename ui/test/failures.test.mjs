@@ -63,3 +63,72 @@ test("recover from provider failures with the same attachment and earlier histor
   await article.getByText("Hello recovered", { exact: true }).waitFor();
   await desktop.close(true);
 });
+
+for (const approved of [false, true]) {
+  test(`provider failure after ${approved ? "an allowed" : "a denied"} tool explains retry effects accurately`, {
+    skip: process.platform !== "win32", timeout: 60000,
+  }, async t => {
+    const { fixture, launch } = await session(t);
+    const desktop = await launch();
+    const { page } = desktop;
+    const events = [], decisions = [], asks = [];
+    page.on("websocket", socket => {
+      socket.on("framesent", ({ payload }) => {
+        const command = JSON.parse(String(payload));
+        if (command.kind === "ask") asks.push(command);
+        if (command.kind === "decide") decisions.push(command);
+      });
+      socket.on("framereceived", ({ payload }) => {
+        const wire = JSON.parse(String(payload));
+        if (wire.kind === "turn") events.push(wire.event);
+      });
+    });
+    await page.reload();
+    await chooseModel(page);
+    await page.locator("#source").setInputFiles({
+      name: "sample.txt", mimeType: "text/plain",
+      buffer: Buffer.from("APPROVED-LINE\n" + "private filler\n".repeat(6000)),
+    });
+    await page.locator("#selected").getByText("On request", { exact: true }).waitFor();
+    const prompt = page.getByRole("textbox", { name: "Message" });
+    const request = { path: "/sample.txt", offset: 1, limit: 1 };
+    fixture.requestTools(request);
+    await prompt.fill("Read the first line.");
+    await prompt.press("Enter");
+    const card = page.getByRole("region", { name: "Permission requested · Read", exact: true });
+    await card.getByText("/sample.txt", { exact: true }).waitFor();
+    fixture.fail(403, "private credential");
+    await card.getByRole("button", { name: approved ? "Allow once" : "Deny", exact: true }).click();
+    const diagnosis = "The provider denied access. Check your credentials and model access in Runvil.";
+    const warning = " Tools may already have run. Review the activity before retrying; a retry can repeat their effects.";
+    const expected = diagnosis + (approved ? warning : "");
+    await page.locator("article").last().getByText(expected, { exact: true }).waitFor();
+    assert.equal(await prompt.inputValue(), "Read the first line.");
+    assert.equal(fixture.exchanges.length, 2);
+    assert.equal(asks.length, 1);
+    assert.equal(decisions.length, 1);
+    const output = events.find(event => event.kind === "output");
+    assert.equal(output.outcome, approved ? "completed" : "declined");
+    assert.equal(output.text.includes("APPROVED-LINE"), approved);
+    assert.equal(events.find(event => event.kind === "failed").message, expected);
+    assert.doesNotMatch(await page.locator("body").innerText(), /private credential|sensitive test error/);
+
+    // An explicit retry is a new turn and must ask again, even after Allow once.
+    fixture.requestTools(request);
+    await prompt.press("Enter");
+    await card.getByText("/sample.txt", { exact: true }).waitFor();
+    assert.equal(asks.length, 2);
+    assert.notEqual(asks[0].id, asks[1].id);
+    assert.equal(decisions.length, 1);
+    await card.getByRole("button", { name: "Deny", exact: true }).click();
+    await page.locator(".answer").last().getByText("Hello", { exact: true }).waitFor();
+    fixture.finish(" retried");
+    await page.locator(".answer").last().getByText("Hello retried", { exact: true }).waitFor();
+    assert.equal(fixture.exchanges.length, 4);
+    await page.reload();
+    await page.getByText(expected, { exact: true }).waitFor();
+    assert.equal(fixture.exchanges.length, 4, "Reload must not repeat work");
+    assert.equal(decisions.length, 2);
+    await desktop.close(true);
+  });
+}
