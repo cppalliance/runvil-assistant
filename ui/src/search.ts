@@ -5,16 +5,20 @@ type Entry = {
   // Visible secondary text below the title.
   caption?: string;
   choose: () => void;
+  preview?: () => void;
 };
 
 // Opening a picker resets its query. Narrowing its entries can preserve the
 // user's current text while rebuilding matches and keyboard selection together.
+// Highlight notifications never choose or preview. The reported operation belongs
+// to that exact result, so retaining it cannot retarget a replacement result.
 export function searchResults<T extends Entry = Entry>(
   input: HTMLInputElement,
   results: HTMLElement,
   empty: HTMLElement,
   match: (entry: T, query: string) => Entry | readonly Entry[] | undefined = (entry, query) =>
     entry.title.toLocaleLowerCase().includes(query) || entry.detail?.toLocaleLowerCase().includes(query) ? entry : undefined,
+  previewChanged?: (preview: (() => void) | undefined) => void,
 ): (entries: T[], options?: { preserveQuery?: boolean }) => void {
   let items: T[] = [];
   let matches: Entry[] = [];
@@ -27,11 +31,13 @@ export function searchResults<T extends Entry = Entry>(
     const row = results.children.item(index);
     if (!row) {
       input.removeAttribute("aria-activedescendant");
+      previewChanged?.(undefined);
       return;
     }
     row.setAttribute("aria-selected", "true");
     input.setAttribute("aria-activedescendant", row.id);
     if (scroll) row.scrollIntoView({ block: "nearest" });
+    previewChanged?.(matches[index]?.preview);
   }
 
   function choose(index: number) {

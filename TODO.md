@@ -1,19 +1,21 @@
 # Working memory
 
-## Active: preview matching turns without leaving a draft
+## Active: choose taskbar attention in Settings
 
-While drafting A, search for a matching turn in B and choose Show preview. Read the recorded prompts and completed reply without selecting B, restoring an archive or changing read state. Preserve query, filter, highlight, result scroll and draft; Enter or clicking the result keeps its existing Open action. A vanished target disables preview before refreshing results and never silently substitutes another turn.
+While drafting A, choose Approvals only in Settings to quiet completion signals while retaining approval attention. Off clears outstanding attention even offline. Choices apply locally immediately and use existing profile persistence and shared failure/retry status. Changing mode does not replay events already observed while muted; Activity, drafts, approvals and read state remain intact.
 
 ## Parallel assignments
 
-- UI, worktree 1: implement Settings taskbar-attention choices with the backend owner after fast-forward. Fresh contract review passed with existing shared saving status and retry, no per-choice acknowledgment or cross-window synchronization promise. Changing mode clears attention, and events observed while muted are not replayed.
-- UI, worktree 2: implement matching-turn Search preview in separate search/text-projection files after the fresh contract check. Preview keeps the current draft and search position, does not select, restore or mark read, and shows only recorded prompts and completed reply. Missing targets disable preview before result refresh. Existing unread controller handoff is frozen.
-- Agent/inference, worktree 3: implement the taskbar-attention Appearance enum after fast-forward, using the existing profile writer. One listener test covers old-profile default and both non-default values across restart; extend the existing failed-save retry test. No new command, store, writer or dependency is needed.
+- UI, worktree 1: attention implementation passes type/lint and full UI units; run focused native settings/restart/retry/Activity checks. Fresh contract review passed with shared saving status and retry, no per-choice acknowledgment or cross-window synchronization promise. Backend files are borrowed unchanged for the worker build.
+- UI, worktree 2: Search preview handoff is verified. Prepare a read-only review-card interaction for allowing remaining approvals in one exact turn, coordinated with the backend owner. No new implementation before fresh contract review and root choice.
+- Agent/inference, worktree 3: attention enum and generated types are frozen; focused listener legacy-default/restart, failed-save retry, drift and Clippy checks pass. Prepare the next per-turn approval scope contract from existing public capabilities, including durable activation, isolation, Stop, lost replies and expiry. No new command, store, writer or dependency is needed for attention.
 - Coordinator owns tracking, review, integration, verification and Git. Maintain three active workers, serialize native Windows runs, preserve in-flight work during fast-forward sync, and rotate finished slots into genuinely fresh readers when required.
 
 ## Verified state and next action
 
-Goal and instruction reminder remain active. Delivered balance: thirty-two UI, twelve agent-loop. Verified pushes to origin/master are authorized. Exact-commit Actions checks have returned no runs; local checks do not establish a released build. The requested top-level AGENTS edit is already committed and pushed.
+Goal and instruction reminder remain active. Delivered balance: thirty-three UI, twelve agent-loop. Verified pushes to origin/master are authorized. Exact-commit Actions checks have returned no runs; local checks do not establish a released build. The requested top-level AGENTS edit is already committed and pushed.
+
+Search preview passed full integrated Rust/UI checks and native Search/Return/palette/recall/catalog scenarios. Exact-target preview preserves the rich draft and archived/unread state; source text excludes tools, context and provisional output. Passive pointer movement does not redraw the same preview. Missing targets disable before refreshing, including a stale Open while preview is enabled. The final narrow screenshot was reviewed; hidden Return footer no longer occupies space. Guide retest passed preview, vanished-target recovery, automatic archived Open and Return choices. Hide/Show reads source again; no live preview refresh is promised.
 
 Durable unread passed integrated type/lint, full UI units, full Rust checks, combined native scenarios and actual local Allow/Deny turns. Mark unread converts an unread result into a lasting reminder. Restart persistence, lost-receipt recovery with rich draft and approval retained, version-bound project marking, Files/modal no-write behavior, blocked-save Stop responsiveness and newer-terminal attention during save are verified. Normal recovery/project and narrow saved-notice screenshots were reviewed. Guides passed fresh-reader tasks with targeted clarifications. Focus evidence covers browser focus/visibility; physical Windows foreground focus is unverified. Public admission cancellation can leave an orphan until a later admission; the server only cancels admission during shutdown, whose restart reconciliation is covered. No continuing application caller was found for that edge.
 
@@ -35,8 +37,8 @@ Latest VibeLight checkpoint covered all crates and architecture. Generated repor
 
 ## Ranked next opportunities
 
-1. Deliver matching-turn Search preview with exact target identity, accessible selectable text, stale-target recovery and preserved drafting/search state. Verify ordinary Open/Return, archived unread inspection, missing target and narrow layout.
-2. Choose taskbar attention in Settings with immediate local application and existing profile persistence. Verify mode changes, offline and in-flight clearing, muted observed transitions, failure/retry, restart, Activity and draft preservation.
+1. Deliver taskbar attention in Settings. Finish native and combined checks, screenshot and guide review, then commit the single UI outcome including persisted preference.
+2. Evaluate per-turn approval bypass: one explicit choice at a live request allows the rest of that turn, while concurrent chats and future turns stay guarded. Require a fresh complete caller check and public capability evidence before implementation. Generated-token and lower tool-call limits remain lower-ranked alternatives.
 3. Keep generic API gaps blocked: token provenance, journal fork, compacted-history resume, plural MCP readiness, model image capability and project status/diff. Do not parse private provider bodies, duplicate Runvil internals or change sibling repositories.
 
 Use hidden isolated tests and restore environment values/exit codes. Touch copied source timestamps before Cargo builds. No merge commits or new branches. Other repositories are read-only; exclude Engine/Harness from the entire dependency graph and respect excluded product areas.

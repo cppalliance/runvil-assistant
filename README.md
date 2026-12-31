@@ -27,14 +27,30 @@ chats once each. A title or draft match appears as one chat result when no
 turn in that chat matches. Searching and choosing results keep your unsent
 draft and attachments intact and send no message.
 
+To inspect a match while keeping your current chat open, highlight its result
+with the arrow keys or pointer, then choose **Show preview** below the results.
+The pane names the chat and turn and shows selectable plain text from its sent
+messages and completed reply. An archived chat stays archived, and previewing
+does not mark it read. With preview open, highlighting another result changes
+the pane. **Hide preview** keeps your query, project filter, highlight and result
+scroll position; Escape closes Search and returns to your draft. Clicking a
+result or pressing Enter in the search field still opens it.
+
+A title-only or draft-only result has no matching turn to preview. If a target
+disappears before you preview it, **This turn is no longer available** appears
+and the results refresh with your query and filter retained. Highlight a current
+match and select **Show preview** again; preview never substitutes another
+turn automatically. The text is read when displayed, rather than updated live;
+use **Hide preview**, then **Show preview** to read the selected turn again.
+
 If a result disappears before you choose it, choosing its old row refreshes
 the list while keeping your query and project filter; choose a current
 result. If it disappears while Search closes, no chat switch or jump occurs;
 reopen Search, re-enter your query and reselect any project filter.
 
-Archived results use the existing Restore and open flow. Once restoration
-starts, its chat can still open if the matching turn disappears, but selection
-never substitutes a different matching turn. After search actually switches
+Clicking an archived result, or pressing Enter on it, restores and opens its
+chat. Once restoration starts, its chat can still open if the matching turn
+disappears, but selection never substitutes a different matching turn. After search actually switches
 chats, reopen Search and choose Return to [original chat], or use Return to
 search origin in Command palette, to return to your prior draft and reading
 position. Return does not undo newer edits and is unavailable if the original

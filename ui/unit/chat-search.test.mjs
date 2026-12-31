@@ -145,7 +145,9 @@ function matchingFixture(t) {
     navigation.open(); input.value = "deployment failed"; input.event("input");
     project.value = '"work"'; project.event("change");
   };
-  return { dialog, input, results, project, origin, target, first, middle, later, calls, state, navigation, search };
+  const toggle = dialog.children[1].children[0], status = dialog.children[2], preview = dialog.children[3];
+  return { dialog, input, results, project, editor, origin, target, first, middle, later, calls, state, navigation, search,
+    toggle, status, preview };
 }
 
 test("matching turns visibly distinguish identical excerpts and select the later inactive row before returning to the draft", t => {
@@ -207,4 +209,86 @@ test("archived hits keep restoration acknowledgment and do not invent exact-row 
   f.target.body.replaceChildren(); restore();
   assert.equal(f.state.active, f.target.identity);
   assert.ok(f.navigation.returnAction(), "An acknowledged chat switch still has an origin when its hit later disappears");
+});
+
+test("preview reads the highlighted archived turn without opening, restoring, returning or changing the draft/search", t => {
+  const f = matchingFixture(t); f.target.archived = true;
+  const source = turnSource(f.later, "Deployment failed later", [], []);
+  source.instruction("Check the literal <button>answer</button>");
+  source.finish("**Later reply**\n<script>literal text</script>");
+  f.search(); f.input.event("keydown", { key: "ArrowDown" });
+  const before = Array.from(f.results.children); f.results.scrollTop = 29;
+  assert.equal(f.preview.hidden, true); assert.equal(f.toggle.textContent, "Show preview");
+  f.toggle.onclick();
+  assert.equal(f.preview.hidden, false); assert.equal(f.toggle.attrs.get("aria-expanded"), "true");
+  assert.equal(f.preview.children[0].textContent, "Matching chat · Turn 3 · Archived");
+  assert.deepEqual(Array.from(f.preview.children, node => node.textContent), [
+    "Matching chat · Turn 3 · Archived", "Sent message", "Deployment failed later", "Sent follow-up",
+    "Check the literal <button>answer</button>", "Completed reply", "**Later reply**\n<script>literal text</script>",
+  ]);
+  assert.deepEqual(f.calls, []); assert.equal(f.state.active, f.origin.identity);
+  assert.equal(f.navigation.returnAction(), undefined); assert.equal(f.editor.value, "Saved draft");
+  source.finish("New completed reply");
+  assert.equal(f.preview.children.at(-1).textContent, "**Later reply**\n<script>literal text</script>");
+  const shown = Array.from(f.preview.children);
+  f.results.children[1].onpointermove(); f.results.children[1].onpointermove();
+  assert.deepEqual(Array.from(f.preview.children), shown, "Passive motion preserves preview selection and scroll");
+  f.toggle.onclick(); f.toggle.onclick(); assert.equal(f.preview.children.at(-1).textContent, "New completed reply");
+  f.toggle.onclick();
+  assert.equal(f.preview.hidden, true); assert.equal(f.toggle.textContent, "Show preview");
+  assert.deepEqual(Array.from(f.results.children), before); assert.equal(f.results.scrollTop, 29);
+  assert.equal(f.input.attrs.get("aria-activedescendant"), f.results.children[1].id);
+  assert.equal(f.input.value, "deployment failed"); assert.equal(f.project.value, '"work"');
+  f.input.event("keydown", { key: "Enter" }); f.dialog.onclose();
+  assert.deepEqual(f.calls, [[f.target.identity, f.later]], "Existing Open still chooses the exact highlighted row");
+});
+
+test("preview follows arrows and filters, handles title/no-result highlights, and resets after closing Search", t => {
+  const f = matchingFixture(t); f.search(); f.toggle.onclick();
+  assert.match(f.preview.children[0].textContent, /Turn 1/);
+  f.input.event("keydown", { key: "ArrowDown" }); assert.match(f.preview.children[0].textContent, /Turn 3/);
+  turnSource(f.later, "Deployment failed with pending reply", [], []);
+  f.toggle.onclick(); f.toggle.onclick(); assert.equal(f.preview.children.at(-1).textContent, "No completed reply text.");
+  f.input.value = "Matching chat"; f.input.event("input");
+  assert.equal(f.preview.textContent, "Select a matching turn to preview.");
+  f.input.value = "no matching result"; f.input.event("input");
+  assert.equal(f.preview.textContent, "Select a matching turn to preview.");
+  f.toggle.onclick(); f.toggle.onclick(); assert.equal(f.preview.hidden, false);
+  assert.equal(f.toggle.disabled, undefined, "Title-only and no-match highlights keep the preview control enabled");
+  f.dialog.close(); f.dialog.onclose(); assert.equal(f.preview.hidden, true); assert.deepEqual(f.calls, []);
+  f.search(); assert.equal(f.preview.hidden, true); assert.equal(f.toggle.textContent, "Show preview");
+  assert.equal(f.editor.value, "Saved draft"); assert.equal(f.navigation.returnAction(), undefined);
+});
+
+test("unavailable exact preview disables before refresh and leaves status until an explicit new preview", t => {
+  for (const missing of ["row", "chat", "body"]) {
+    const f = matchingFixture(t); f.search();
+    if (missing === "row") f.target.body.replaceChildren(f.middle, f.later);
+    if (missing === "chat") f.state.entries = [f.origin, { ...f.target, identity: {} }];
+    if (missing === "body") f.target.body = Object.assign(new Node(), { children: new Nodes(f.first, f.middle, f.later) });
+    f.toggle.onclick();
+    assert.equal(f.preview.hidden, true); assert.equal(f.toggle.textContent, "Show preview");
+    assert.equal(f.status.hidden, false); assert.equal(f.status.textContent, "This turn is no longer available.");
+    assert.equal(f.preview.children.length, 0, "Refresh cannot silently preview the replacement highlight");
+    assert.equal(f.input.value, "deployment failed"); assert.equal(f.project.value, '"work"');
+    f.results.children[0].onpointermove();
+    assert.equal(f.status.hidden, false); assert.equal(f.preview.hidden, true);
+    f.toggle.onclick(); assert.equal(f.status.hidden, true); assert.equal(f.preview.hidden, false);
+    assert.match(f.preview.children[0].textContent, missing === "row" ? /Turn 2/ : /Turn 1/);
+    assert.deepEqual(f.calls, []); assert.equal(f.editor.value, "Saved draft");
+    assert.equal(f.navigation.returnAction(), undefined);
+  }
+});
+
+test("opening a vanished highlighted turn while preview is enabled cannot silently preview the replacement", t => {
+  const f = matchingFixture(t); f.search(); f.toggle.onclick();
+  assert.match(f.preview.children[0].textContent, /Turn 1/);
+  f.target.body.replaceChildren(f.middle, f.later);
+  f.input.event("keydown", { key: "Enter" });
+  assert.equal(f.dialog.open, true); assert.equal(f.preview.hidden, true);
+  assert.equal(f.preview.children.length, 0); assert.equal(f.toggle.textContent, "Show preview");
+  assert.equal(f.status.hidden, false); assert.equal(f.status.textContent, "This turn is no longer available.");
+  assert.deepEqual(f.calls, []); assert.equal(f.navigation.returnAction(), undefined);
+  assert.equal(f.results.children.length, 1); assert.equal(f.editor.value, "Saved draft");
+  f.toggle.onclick(); assert.match(f.preview.children[0].textContent, /Turn 2/);
 });

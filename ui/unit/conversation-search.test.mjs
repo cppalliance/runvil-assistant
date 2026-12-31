@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadSource } from "./load-source.mjs";
-const { conversationMatches, conversationMarkdown, turnMarkdown, turnSource } = await loadSource("conversation-copy.ts");
+const { conversationMatches, conversationMarkdown, turnMarkdown, turnMessages, turnSource } = await loadSource("conversation-copy.ts");
 
 test("loaded message search returns exact recorded turns, steering and finished replies without tool or context text", () => {
   const first = {}, second = {}, unknown = {};
@@ -57,4 +57,23 @@ test("one-turn Markdown reuses conversation formatting without neighbors, headin
   assert.equal(turnMarkdown({}), "");
   assert.equal(turnMarkdown(row), text);
   assert.doesNotMatch(text, /private-bytes|Neighbor|Other answer/);
+});
+
+test("preview projects recorded sent messages and completed text without context, tools or provisional updates", () => {
+  const row = {};
+  const source = turnSource(row, " Initial\r\nmessage ", [{ name: "private.txt", text: "private bytes" }], ["quoted context"], "instructions");
+  source.instruction(" First steering "); source.instruction("Second steering");
+  source.progress("Provisional text");
+  source.tool({ tool: "tool marker", permissions: [] }, "completed");
+  source.uncertainCall("uncertain marker", "warning marker");
+  const earlier = turnMessages(row);
+  assert.deepEqual(earlier, { prompts: ["Initial\nmessage", "First steering", "Second steering"], reply: "" });
+  source.finish(" **Completed**\r\n<script>literal</script> ");
+  assert.deepEqual(turnMessages(row), {
+    prompts: ["Initial\nmessage", "First steering", "Second steering"], reply: "**Completed**\n<script>literal</script>",
+  });
+  assert.equal(earlier.reply, "", "An earlier projection does not stream source changes");
+  earlier.prompts.push("Caller mutation");
+  assert.equal(turnMessages(row).prompts.length, 3, "Projections cannot mutate the recorded source");
+  assert.equal(turnMessages({}), undefined);
 });

@@ -11,12 +11,12 @@ class Node {
   removeAttribute(key) { this.attrs.delete(key); }
   scrollIntoView() {}
 }
-function fixture(t, match) {
+function fixture(t, match, previewChanged) {
   const previous = Object.getOwnPropertyDescriptor(globalThis, "document");
   Object.defineProperty(globalThis, "document", { configurable: true, value: { createElement: () => new Node() } });
   t.after(() => { if (previous) Object.defineProperty(globalThis, "document", previous); else delete globalThis.document; });
   const input = new Node(), results = new Node(), empty = new Node(); results.id = "choices";
-  return { input, results, empty, populate: searchResults(input, results, empty, match),
+  return { input, results, empty, populate: searchResults(input, results, empty, match, previewChanged),
     key: key => input.onkeydown({ key, preventDefault() {} }) };
 }
 
@@ -56,4 +56,28 @@ test("default matching and query reset remain unchanged; obsolete, detached and 
   f.populate([]); f.populate(entries); canceled.onclick(); assert.deepEqual(calls, ["second"]);
   f.input.value = "metadata"; f.input.oninput(); f.key("Enter"); assert.deepEqual(calls, ["second", "first"]);
   f.input.value = "not searchable"; f.input.oninput(); assert.equal(f.empty.hidden, false);
+});
+
+test("highlight reports exact previews without activating or repeating passive pointer motion", t => {
+  const notified = [], calls = [];
+  const previewA = () => calls.push("preview A"), previewB = () => calls.push("preview B");
+  const f = fixture(t, undefined, action => notified.push(action));
+  f.populate([
+    { title: "A", preview: previewA, choose: () => calls.push("open A") },
+    { title: "B", preview: previewB, choose: () => calls.push("open B") },
+  ]);
+  assert.deepEqual(notified, [previewA]); assert.deepEqual(calls, []);
+  f.results.children[0].onpointermove(); assert.deepEqual(notified, [previewA]);
+  f.key("ArrowDown"); assert.equal(notified.at(-1), previewB); assert.deepEqual(calls, []);
+  f.results.children[1].onpointermove(); f.results.children[1].onpointermove();
+  assert.deepEqual(notified, [previewA, previewB]);
+  const retained = notified.at(-1), staleOption = f.results.children[1];
+  f.populate([{ title: "Replacement", preview: previewA, choose: () => calls.push("replacement") }]);
+  staleOption.onpointermove(); assert.equal(notified.at(-1), previewA);
+  retained(); assert.deepEqual(calls, ["preview B"], "A retained operation never follows its old result index");
+  const count = notified.length; f.key("ArrowDown"); assert.equal(notified.length, count + 1);
+  f.input.value = "absent"; f.input.oninput(); assert.equal(notified.at(-1), undefined);
+  f.populate([{ title: "Title only", choose: () => calls.push("title") }]);
+  assert.equal(notified.at(-1), undefined); f.key("Enter"); assert.deepEqual(calls, ["preview B", "title"]);
+  f.populate([]); assert.equal(notified.at(-1), undefined);
 });

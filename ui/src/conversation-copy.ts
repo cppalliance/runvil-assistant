@@ -84,6 +84,13 @@ export function turnMarkdown(row: Element): string {
   return parts.join("\n\n").trimEnd() + "\n";
 }
 
+// Read recorded sent messages and the completed reply at display time. Progress,
+// tools and supplied context are excluded. Unknown rows have no public source.
+export function turnMessages(row: Element): { readonly prompts: readonly string[]; readonly reply: string } | undefined {
+  const entry = records.get(row);
+  return entry && { prompts: entry.segments.map(segment => segment.question), reply: entry.result };
+}
+
 // Search only submitted words and finished replies in currently loaded rows.
 // Progress, tool summaries and attachment contents are not message matches.
 // One excerpt per turn; ordinals count all recorded turns, not just matches.
