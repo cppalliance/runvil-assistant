@@ -9,9 +9,26 @@ function literalPattern(query: string, matchCase: boolean, wholeWord: boolean): 
   return new RegExp(left + literal + right, matchCase ? "gu" : "giu");
 }
 
+// Folded public text is searchable; explicitly hidden content stays excluded.
+function searchable(parent: HTMLElement, root: HTMLElement, folded: boolean): boolean {
+  if (parent.closest("button:not(.file-reference), [hidden], [aria-hidden=true]")) return false;
+  // The element's box can be visible while its own text is explicitly skipped.
+  if (getComputedStyle(parent).contentVisibility === "hidden") return false;
+  const visibility = { visibilityProperty: true, opacityProperty: true };
+  if (parent.checkVisibility(visibility)) return true;
+  if (!folded || !root.checkVisibility(visibility)) return false;
+  let disclosure = false;
+  for (let node: HTMLElement | null = parent; node && node !== root; node = node.parentElement) {
+    const style = getComputedStyle(node);
+    if (style.display === "none" || style.visibility !== "visible" || style.contentVisibility === "hidden" || style.opacity === "0") return false;
+    if (node instanceof HTMLDetailsElement && !node.open) disclosure = true;
+  }
+  return disclosure;
+}
+
 // A paragraph can span several inline Markdown nodes. Use DOM ranges
 // across those nodes so highlighting never rewrites the chat or selection.
-function matches(root: HTMLElement, pattern: RegExp): Range[] {
+function matches(root: HTMLElement, pattern: RegExp, folded: boolean): Range[] {
   const results: Range[] = [];
   const nodes: Text[] = [];
   let block: Element | null = null;
@@ -42,8 +59,7 @@ function matches(root: HTMLElement, pattern: RegExp): Range[] {
   for (let text = walker.nextNode(); text; text = walker.nextNode()) {
     if (!(text instanceof Text) || !text.length) continue;
     const parent = text.parentElement;
-    if (!parent || parent.closest("button:not(.file-reference), [hidden], [aria-hidden=true]")
-      || !parent.checkVisibility()) continue;
+    if (!parent || !searchable(parent, root, folded)) continue;
     const owner = parent.closest("p, pre, h2, h3, h4, h5, h6, li, dt, dd, td, th, summary, .answer, .progress-message, .file-preview");
     if (block !== owner) {
       scan();
@@ -101,6 +117,20 @@ export function findInView(bar: HTMLElement, transcript: HTMLElement, editor: HT
   let results: Range[] = [];
   let active = 0;
   let capped = false;
+  const expanded = new Set<HTMLDetailsElement>();
+  const restore = (keep?: Node) => {
+    for (const group of expanded) {
+      if (keep && group.contains(keep)) continue;
+      group.open = false;
+      expanded.delete(group);
+    }
+  };
+  // A manual disclosure gesture takes ownership from Find, including ancestors
+  // that must stay open for the user's chosen detail to remain readable.
+  transcript.addEventListener("click", event => {
+    const summary = event.target instanceof Element ? event.target.closest("summary") : null;
+    if (summary) for (const group of expanded) if (group.contains(summary)) expanded.delete(group);
+  });
   const show = (index: number, scroll: boolean) => {
     const size = results.length;
     active = size ? (index + size) % size : 0;
@@ -108,19 +138,30 @@ export function findInView(bar: HTMLElement, transcript: HTMLElement, editor: HT
     previous.disabled = next.disabled = !range;
     CSS.highlights.delete("chat-current");
     if (!range) {
+      restore();
       count.value = input.value ? "0 results" : "";
       return;
     }
     count.value = (active + 1).toString() + " / " + size.toString() + (capped ? "+ results" : " results");
     CSS.highlights.set("chat-current", new Highlight(range));
-    if (scroll) reveal(range, root);
+    if (scroll) {
+      restore(range.startContainer);
+      if (root === transcript) {
+        for (let node = range.startContainer.parentElement; node && node !== root; node = node.parentElement) {
+          if (!(node instanceof HTMLDetailsElement) || node.open) continue;
+          expanded.add(node);
+          node.open = true;
+        }
+      }
+      reveal(range, root);
+    }
   };
 
   const search = (changed: boolean) => {
     const empty = !results.length;
     const file = root !== transcript;
     results = input.value ? matches(root, literalPattern(input.value,
-      file && matchCase.ariaPressed === "true", file && wholeWord.ariaPressed === "true")) : [];
+      file && matchCase.ariaPressed === "true", file && wholeWord.ariaPressed === "true"), !file) : [];
     capped = results.length > limit;
     if (capped) results.length = limit;
     CSS.highlights.set("chat-match", new Highlight(...results));
@@ -140,6 +181,7 @@ export function findInView(bar: HTMLElement, transcript: HTMLElement, editor: HT
 
   const hide = () => {
     observer.disconnect();
+    restore();
     cancelAnimationFrame(frame);
     frame = 0;
     CSS.highlights.delete("chat-match");

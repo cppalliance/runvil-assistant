@@ -50,8 +50,10 @@ Use **Edit → Find** or **Ctrl+F** to search text in the current chat or file p
 The Edit menu's text commands act on the field you were using, including
 Find and Filter files. They preserve the browser's undo history. Clipboard
 access that finishes after you change fields or chats is discarded.
-Expand a command first to include its output. Use Enter or Shift+Enter
-to cycle through matches, including matches in code blocks. Escape returns
+Find includes public tool output inside collapsed activity. It opens the
+active match and restores its temporary expansion when you move away or
+close Find, preserving disclosures you open yourself. Use Enter or
+Shift+Enter to cycle through matches, including code blocks. Escape returns
 to your draft. Find highlights up to 1,000 matches.
 
 Select part of a rendered reply and choose **Add to chat** or press

@@ -1,21 +1,21 @@
 # Working memory
 
-## Active: find text inside collapsed tool output
+## Active: expand Message without losing the draft
 
-A user searches a returned tool-output phrase with Find in chat. Reveal the active match even inside collapsed disclosures, keep it on screen and restore temporary expansion when navigating away or closing Find.
+A user opens the larger Message editor, edits a long draft and returns to chat with the same text, native Undo, caret and attachments. Explicit approval, chat Find or message navigation must reveal the transcript before moving focus.
 
-Acceptance: search only already-rendered public text, exclude hidden content, retain explicit user disclosure choices, preserve drafts and exact pending reviews, and keep file Find behavior. Searching restored history must never dispatch model or tool work.
+Acceptance: keep one textarea and no duplicate draft state, consume Escape/held repeats without stopping work, respect IME/popovers, preserve file Find and collapse on chat switch or successful submission. Keep the first typed character in an expanded empty draft.
 
 ## Parallel assignments
 
-- UI attention, worktree 1: Find across collapsed output is integrated and verified, awaiting delivery. Build an Archived chats modal and tests in new files only until shared frontend ownership is handed over after expansion sync. Archive only idle chats with history and no unsent text, attachments, quotes or queue; restore only on explicit choice.
+- UI attention, worktree 1: Find across collapsed output delivered. Build an Archived chats modal and tests in new files only until shared frontend ownership is handed over after expansion sync. Archive only idle chats with history and no unsent text, attachments, quotes or queue; restore only on explicit choice.
 - UI composer, worktree 2: expanded Message editing is integrated and verified, awaiting delivery. Build Files tab Close/Close others/Close to right in tab-owned files and dedicated tests. Preserve active identity and existing reopen history without refetching on menu inspection.
 - Agent/inference, worktree 3: Stop fragment recovery is delivered. Next own Archive protocol/server membership using the existing leased metadata writer, separate from Remember snapshots. Serialize active-work checks with admission, reconcile membership on reconnect, and expose accepted-in-memory versus unsaved status honestly. Shared archive implementation begins after Stop sync.
 - Coordinator: review, tracking, integration, combined checks and delivery. Serialize native windows, preserve exclusive ownership and in-flight work. Forking, plural MCP readiness and model image-capability distinctions remain blocked by documented public API gaps.
 
 ## Verified state and next action
 
-The goal and 30-minute instruction refresh are active. Three existing detached worktrees are synced after deliveries. Delivered feature balance: six UI, three agent-loop. The user authorized pushes of verified commits to existing origin/master for this run. Earlier pushes were accepted; no Actions runs were visible at the latest check.
+The goal and 30-minute instruction refresh are active. Three existing detached worktrees are synced after deliveries. Delivered feature balance: seven UI, three agent-loop. The user authorized pushes of verified commits to existing origin/master for this run. Earlier pushes were accepted; no Actions runs were visible at the latest check.
 
 Integrated Stop recovery, collapsed-output Find and expanded Message editing pass full Rust checks, protocol drift/real-listener coverage, UI checks/all 142 units, thirteen combined window scenarios and local Unsloth Allow/Deny turns. A lost terminal event after the durable fragment preserves text and copy controls. Actual Stop keeps its terminal meaning, existing completion races remain authoritative, and same-window draft/queue state survives reconnect. The only new dependency edge is an existing journal crate used by server tests; no Engine/Harness packages occur.
 
