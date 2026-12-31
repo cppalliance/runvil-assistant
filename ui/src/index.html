@@ -414,6 +414,17 @@
         </div>
       </div>
     </aside>
+    <dialog id="turn-bookmarks" class="turn-bookmarks" aria-labelledby="turn-bookmarks-title" aria-describedby="turn-bookmarks-help">
+      <h2 id="turn-bookmarks-title">Bookmarked turns</h2>
+      <p id="turn-bookmarks-help">Choose a turn to reveal its original prompt immediately. Opening, cancelling or choosing an entry leaves your draft, attachments, quoted passages, queued messages and pending approval unchanged. Nothing is sent.</p>
+      <ol id="turn-bookmarks-list" class="turn-bookmarks-list"></ol>
+      <p id="turn-bookmarks-empty">No bookmarked turns in this chat. Choose Bookmark turn beside an original prompt to add one.</p>
+      <p>Bookmarks stay in this window while you switch chats. Reloading or closing the window clears them.</p>
+      <p id="turn-bookmarks-error" class="turn-bookmarks-error" role="status"></p>
+      <div class="dialog-actions">
+        <button id="turn-bookmarks-cancel" type="button">Cancel</button>
+      </div>
+    </dialog>
     <dialog id="go-to-turn" aria-labelledby="go-to-turn-title" aria-describedby="go-to-turn-help">
       <h2 id="go-to-turn-title">Go to turn</h2>
       <label for="go-to-turn-number">Turn number</label>

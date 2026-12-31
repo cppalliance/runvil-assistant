@@ -3,6 +3,7 @@ import type { WindowFullscreen } from "./window-fullscreen";
 import type { WindowZoom } from "./window-zoom";
 import type { DuplicateDraftAction } from "./duplicate-draft";
 import type { GoToTurnAction } from "./go-to-turn";
+import type { BookmarkedTurnsAction } from "./turn-bookmarks";
 
 type Item = { id?: string; label: string; keys?: string; run?: () => void };
 
@@ -52,6 +53,7 @@ export function desktopMenus(
     searchFiles: () => void;
     find: () => void;
     goToTurn: () => GoToTurnAction | undefined;
+    bookmarkedTurns: () => BookmarkedTurnsAction | undefined;
     sidebar: () => void;
     toggleTheme: () => void;
     settings: () => void;
@@ -79,11 +81,13 @@ export function desktopMenus(
     ] },
     { label: "View", items: () => {
       const goToTurn = actions.goToTurn();
+      const bookmarks = actions.bookmarkedTurns();
       return [
       { label: "Command palette…", keys: "Ctrl+Shift+P", run: actions.commands },
       { label: "Toggle sidebar", keys: "Ctrl+B", run: actions.sidebar },
       { label: "Search chats", keys: "Ctrl+K", run: actions.search },
       { id: "go-to-turn:" + (goToTurn?.id ?? "unavailable"), label: "Go to turn…", run: goToTurn?.run },
+      { id: "bookmarked-turns:" + (bookmarks?.id ?? "unavailable"), label: "Bookmarked turns…", run: bookmarks?.run },
       { label: "Files", keys: "Ctrl+Alt+B", run: actions.files },
       { label: "Files full view", keys: "Ctrl+Shift+F", run: actions.fullView },
       { label: "Activity", keys: "Ctrl+Alt+U", run: actions.activity },

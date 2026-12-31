@@ -13,6 +13,7 @@ const mark = async (page, title, operation) => {
   await row(page, title).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Mark as " + operation, exact: true }).click();
   await page.locator("#read-state-notice").getByText(/1 saved, 0 changed or skipped, 0 not confirmed/).waitFor();
+  await page.locator("#read-state-notice").getByRole("button", { name: "Dismiss read-state notice", exact: true }).click();
 };
 const snapshot = prompt => prompt.evaluate(node => [node.value, node.selectionStart, node.selectionEnd, node.selectionDirection]);
 const watchReads = (page, writes) => page.on("websocket", socket => socket.on("framesent", ({ payload }) => {

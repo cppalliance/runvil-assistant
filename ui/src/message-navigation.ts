@@ -1,5 +1,6 @@
 import { turnMessages } from "./conversation-copy";
 import { goToTurn, type GoToTurnAction } from "./go-to-turn";
+import { turnBookmarks, type BookmarkedTurnsAction } from "./turn-bookmarks";
 
 // Keep the markers outside the conversation log so a preview never
 // becomes a new message, search result or quote selection.
@@ -11,8 +12,10 @@ export function messageNavigation(transcript: HTMLElement, rail: HTMLElement, ho
   append: (row: HTMLElement) => void;
   move: (next: boolean) => boolean;
   goToTurn: () => GoToTurnAction | undefined;
+  bookmarkedTurns: () => BookmarkedTurnsAction | undefined;
 } {
   const picker = goToTurn(transcript, { current: host.current, goTo });
+  const bookmarks = turnBookmarks(transcript, { current: host.current, goTo });
   const list = document.createElement("div");
   const preview = document.createElement("div");
   const prompt = document.createElement("strong");
@@ -141,7 +144,12 @@ export function messageNavigation(transcript: HTMLElement, rail: HTMLElement, ho
 
   function mark(row: HTMLElement) {
     const question = row.querySelector<HTMLElement>(".question");
-    if (!question) return;
+    const controls = row.querySelector<HTMLElement>(".user-message > .question-actions");
+    if (!question || !controls || !turnMessages(row)) return;
+    const promptBookmark = controls.querySelector<HTMLButtonElement>(".bookmark-turn") ?? document.createElement("button");
+    promptBookmark.type = "button";
+    promptBookmark.className = "bookmark-turn";
+    if (!promptBookmark.parentElement) controls.append(promptBookmark);
     const button = document.createElement("button");
     button.className = "marker";
     button.type = "button";
@@ -153,22 +161,31 @@ export function messageNavigation(transcript: HTMLElement, rail: HTMLElement, ho
       const saved = row.hasAttribute("data-bookmarked");
       button.toggleAttribute("data-bookmarked", saved);
       button.ariaLabel = saved ? label + ", bookmarked turn" : label;
+      promptBookmark.ariaPressed = String(saved);
+      promptBookmark.textContent = saved ? "Remove bookmark" : "Bookmark turn";
       if (selected === button) {
         bookmark.ariaPressed = String(saved);
         bookmark.ariaLabel = bookmark.title = saved ? "Remove bookmark" : "Bookmark turn";
       }
     }
     syncBookmark();
+    function toggleBookmark() {
+      if (row.parentElement !== host.current()?.body || !turnMessages(row)) return;
+      row.toggleAttribute("data-bookmarked");
+      syncBookmark();
+    }
+    promptBookmark.onclick = toggleBookmark;
+    promptBookmark.onkeydown = event => {
+      if ((event.key === "Enter" || event.key === " ")
+        && (event.repeat || event.isComposing || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey)) event.preventDefault();
+    };
 
     function reveal() {
       if (selected !== button) dismiss();
       selected = button;
       button.setAttribute("aria-describedby", preview.id);
       syncBookmark();
-      bookmark.onclick = () => {
-        row.toggleAttribute("data-bookmarked");
-        syncBookmark();
-      };
+      bookmark.onclick = toggleBookmark;
       prompt.textContent = row.querySelector(".prompt-text")?.textContent.trim() || "(No content)";
       reply.textContent = row.querySelector<HTMLElement>(".answer")?.innerText.trim() ?? "";
       preview.hidden = false;
@@ -214,8 +231,10 @@ export function messageNavigation(transcript: HTMLElement, rail: HTMLElement, ho
   return {
     move,
     goToTurn: picker.action,
+    bookmarkedTurns: bookmarks.action,
     show(body) {
       picker.sync();
+      bookmarks.sync();
       drag = undefined;
       dismiss();
       visible.disconnect();

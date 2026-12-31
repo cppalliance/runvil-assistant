@@ -1,19 +1,32 @@
 # Working memory
 
-## Active: bookmark and revisit useful turns
+## Closeout requested
 
-Choose Bookmark turn beside an original prompt, then View > Bookmarked turns to revisit it even in a narrow window. Opening and cancellation preserve the reading position and rich draft; choosing an entry reveals that exact prompt immediately. Reject removed bookmarks and replaced rows without redirecting. Keep existing window-local lifetime, queue and approval state, native Undo, and held-key containment.
+Finish only the two features already underway: Bookmarked turns and durable
+chat-specific instructions. Start no new features, investigations or cleanup.
+Verify and commit current work, push master, and synchronize every worktree,
+preserving all in-flight changes until delivered. The user permits rebase if
+needed; never create merge commits. Before handing back, verify clean worktrees
+at the same delivered master with no uncommitted or unintegrated work. Stop
+workers and the instruction reminder, then pause the goal. The user will perform
+the TypeScript directory and AGENTS.md restructuring afterward; do not do it.
+
+## Active: finish durable chat-specific instructions
+
+Bookmarked turns is verified and ready for delivery. Finish the already active chat-instruction feature, then synchronize and pause as requested above.
 
 ## Parallel assignments
 
-- UI, worktree 1: Bookmarked turns code, shared origin restoration and unit checks are ready. After tool-limit synchronization, own static HTML/app.css and run native bookmark/Go/menu/read-state regressions. Static dialogs are required by initial read-state observation. Keep the current-chat bookmark owner and exact-row navigation shared.
-- UI, worktree 2: prepare durable chat-instruction controls and per-turn captured-text inspection after the fresh flow review. Current preferences belong to existing Draft/ChatSettings storage; immutable captures never restore a cleared preference. Keep existing tool-limit paths frozen through synchronization and coordinate static markup with UI1.
-- Agent/inference, worktree 3: prepare chat-instruction validation, transient user-role context and durable captured text after the fresh API review. Validate before admission and retain current versus captured settings separately. Delegation needs a public Runvil owned-task lifecycle; its implementation is blocked and the extraction request is recorded in GAPS.md. Do not build a substitute runner or expand cloud scope.
-- Coordinator owns tracking, review, integration, verification and Git. Maintain three active workers, serialize native Windows runs, preserve in-flight work during fast-forward sync, and rotate finished slots into genuinely fresh readers when required.
+- Worktree 1: bookmark implementation is frozen and verified; no new assignment.
+- Worktree 2: finish chat-instruction UI, native checks and the necessary composer control extraction. Static HTML/CSS ownership transfers after bookmark delivery.
+- Worktree 3: chat-instruction backend is frozen; owning tests and real-listener checks pass. Available only for integration defects.
+- Coordinator owns final review, integration, combined checks, delivery and clean synchronization. No new stories.
 
 ## Verified state and next action
 
-Goal and instruction reminder remain active. Delivered balance: thirty-seven UI, fifteen agent-loop. Verified pushes to origin/master are authorized. Exact-commit Actions checks have returned no runs; local checks do not establish a released build. The requested top-level AGENTS edit is already committed and pushed.
+Goal and instruction reminder remain active. Delivered balance: thirty-eight UI, fifteen agent-loop. Verified pushes to origin/master are authorized. Exact-commit Actions checks have returned no runs; local checks do not establish a released build. The requested top-level AGENTS edit is already committed and pushed.
+
+Bookmarked turns passed full Rust/UI checks, 403 UI units and all twelve combined native bookmark/Go/menu/read-state/smoke scenarios. Normal and narrow layouts were inspected. Fresh guide review clarified that the list belongs to the current chat; bookmarks clear on reload/close. Native receipt dismissal is explicit in the read-state fixture.
 
 Tool-call limits passed full Rust/UI checks, combined native scope/queue/recovery scenarios and actual local approved/denied one-call turns. Deterministic domain/native tests establish exhaustion; live turns verify provider integration. Rejected queued limits preserve separate draft and queued text without reserving identity. Shared numeric dialog preserves generated-token behavior and native Undo. Final layouts and fresh README choices passed. The dependency audit found no Engine/Harness packages; protocol's domain dependency is generation-only.
 

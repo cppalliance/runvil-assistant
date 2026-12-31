@@ -283,7 +283,7 @@ desktopShortcuts(workspace, list.shortcuts, {
   }),
   select, find: { ...find, open(file) { if (!file) editor.collapseEditor(); find.open(file); } }, viewer: files.viewer,
   activity, settings: preferences.open, zoom, fullscreen,
-  messages: { goToTurn: messages.goToTurn, move(next) { editor.collapseEditor(); return messages.move(next); } },
+  messages: { ...messages, move(next) { editor.collapseEditor(); return messages.move(next); } },
   copyLastCode: clipboard.lastCode, copyLastAnswer: clipboard.lastAnswer,
   models: { recent: models.openRecent, choose: models.open },
   editor: { attachPaste: files.attachPaste, undoQueuedEdit: editor.undoQueuedEdit },

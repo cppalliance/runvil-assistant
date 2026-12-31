@@ -54,7 +54,7 @@ function key(name, options = {}) {
 }
 function fixture(t) {
   const host = new Control(), editor = new Control(), origin = new Control(), calls = [], listeners = [];
-  let folderAvailable = true, changed, duplicate, goToTurn;
+  let folderAvailable = true, changed, duplicate, goToTurn, bookmarkedTurns;
   const zoom = { percent: 100, canIncrease: true, canDecrease: true,
     step: value => calls.push(value), reset() {}, onChange(callback) { changed = callback; } };
   globalThis.HTMLElement = Control; globalThis.innerWidth = 1000;
@@ -66,6 +66,7 @@ function fixture(t) {
   desktopMenus(host, editor, () => calls.push("help"), new Control(), {
     duplicateDraft: () => duplicate,
     goToTurn: () => goToTurn,
+    bookmarkedTurns: () => bookmarkedTurns,
     chatId: () => "chat", attachPaste: () => false, undoQueuedEdit: () => false,
     canOpenFolder: () => folderAvailable, openFolder: () => calls.push("folder"),
     settings: () => calls.push({ focus: document.activeElement, open: host.next.open }),
@@ -80,6 +81,7 @@ function fixture(t) {
     folder: value => { folderAvailable = value; }, changed: () => changed(),
     duplicate: value => { duplicate = value; },
     goToTurn: value => { goToTurn = value; },
+    bookmarkedTurns: value => { bookmarkedTurns = value; },
     capture(event, type = "keydown") { for (const listener of listeners.filter(item => item.capture && item.type === type)) listener.run(event); },
     key(event) { for (const listener of listeners.filter(item => !item.capture && item.type === "keydown")) listener.run(event); } };
 }
@@ -104,6 +106,15 @@ test("Go to turn refuses a visible entry whose current chat changed before activ
   assert.deepEqual(f.calls, []);
   f.open("View"); f.item("Go to turn…").click(); assert.deepEqual(f.calls, ["b"]);
   f.goToTurn(undefined); f.open("View"); assert.equal(f.item("Go to turn…").disabled, true);
+});
+
+test("Bookmarked turns remains available for an empty loaded chat and refuses a stale chat entry", t => {
+  const f = fixture(t); f.open("View"); assert.equal(f.item("Bookmarked turns…").disabled, true); f.popup.hidePopover();
+  f.bookmarkedTurns({ id: "chat-a", run: () => f.calls.push("a") }); f.open("View");
+  const original = f.item("Bookmarked turns…"); assert.equal(original.disabled, false);
+  f.bookmarkedTurns({ id: "chat-b", run: () => f.calls.push("b") }); original.click();
+  assert.deepEqual(f.calls, []); f.open("View"); f.item("Bookmarked turns…").click();
+  assert.deepEqual(f.calls, ["b"]);
 });
 
 test("dispatch checks fresh availability and stable identity while zoom changes", t => {

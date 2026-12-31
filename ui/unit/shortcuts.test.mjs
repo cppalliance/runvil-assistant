@@ -68,7 +68,8 @@ function fixture(t) {
       searchTarget: () => ({}), search: record("files-search"), fullView: record("files-full"),
       reopen: record("files-reopen"), toggle() { calls.push("files"); return true; },
     },
-    messages: { goToTurn: () => state.goToTurn, move(next) { calls.push(next ? "next-message" : "previous-message"); return true; } },
+    messages: { goToTurn: () => state.goToTurn, bookmarkedTurns: () => state.bookmarkedTurns,
+      move(next) { calls.push(next ? "next-message" : "previous-message"); return true; } },
     copyLastCode: async () => { calls.push("copy-code"); },
     copyLastAnswer: () => state.lastAnswer,
     models: { recent: record("recent-models"), choose: record("model") },
@@ -280,6 +281,19 @@ test("Go to turn shares eligibility with the menu and qualifies palette offers b
   assert.equal(state.entries().find(entry => entry.id === original.id), undefined);
   state.entries().find(entry => entry.title === "Go to turn…").run();
   assert.deepEqual(calls, ["b"]);
+});
+
+test("Bookmarked turns shares menu and palette availability with exact chat identities", t => {
+  const { state, calls } = fixture(t);
+  assert.equal(state.menu.bookmarkedTurns(), undefined);
+  assert.equal(state.entries().find(entry => entry.title === "Bookmarked turns…").run, undefined);
+  state.bookmarkedTurns = { id: "chat-a", run: () => calls.push("a") };
+  const original = state.entries().find(entry => entry.title === "Bookmarked turns…");
+  assert.equal(original.id, "bookmarked-turns:chat-a"); assert.equal(original.keys, undefined);
+  assert.equal(state.menu.bookmarkedTurns(), state.bookmarkedTurns);
+  state.bookmarkedTurns = { id: "chat-b", run: () => calls.push("b") };
+  assert.equal(state.entries().find(entry => entry.id === original.id), undefined);
+  state.entries().find(entry => entry.title === "Bookmarked turns…").run(); assert.deepEqual(calls, ["b"]);
 });
 
 test("disabled controls and menu entries share action availability", t => {

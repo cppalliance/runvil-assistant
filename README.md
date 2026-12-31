@@ -1196,10 +1196,26 @@ hide the marks to leave room for the conversation. At any width, press
 **Alt+↑** or **Alt+↓** to move between your messages while drafting.
 Partway through a long answer, **Alt+↑** first returns to its question.
 
-Choose **Bookmark turn** in the preview to add a dot beside its mark.
-From the keyboard, focus a mark, press **Right** to reach the bookmark
-button and press **Enter** to toggle it. **Escape** returns to the mark.
-Bookmarks stay with the chat until you delete it or close the app.
+Choose **Bookmark turn** beside an original prompt, including failed or
+textless turns. At any width, choose **View → Bookmarked turns…** or
+**Bookmarked turns…** in the Command palette. The list shows bookmarks in
+the current chat, with their conversation turn number and original prompt
+(or **No message text**). Choose an entry, or focus it and press Enter, to
+reveal that exact prompt immediately. This collapses an expanded draft and
+reveals the conversation if Files covered it.
+
+Opening the list, **Cancel** and **Escape** preserve your reading position,
+focus and selection where still available. Choosing an entry navigates;
+there is no return action. None of these actions sends a message or changes
+your draft, attachments, quotes, queue or approval. A removed bookmark or
+replaced turn stays in the list with an explanation when chosen; close and
+reopen to refresh it. With no bookmarks, the list explains how to add one.
+
+Bookmarks stay in this window while switching chats; switch back to see a
+chat's marks again. Reloading or closing the window clears them. Choose
+**Remove bookmark** beside the prompt to unmark it. In a wide chat, the
+marker preview has the same control: focus a mark, press **Right** to reach
+it, **Enter** to toggle it and **Escape** to return to the mark.
 
 Hover over the small ring next to the model or focus it with Tab to check
 context usage. It appears when Runvil knows the selected model's context
