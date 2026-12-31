@@ -1,5 +1,6 @@
 import { chatList } from "./chat-list";
 import { activityOverview } from "./activity-overview";
+import { approvalShortcut } from "./approval-jump";
 import { settings } from "./settings";
 import { chatHistory } from "./chat-history";
 import type { Chat, Workspace } from "./chat";
@@ -14,8 +15,7 @@ import { findInView } from "./find";
 import { messageNavigation } from "./message-navigation";
 import { messageDrafts } from "./message-draft";
 import { modelControls } from "./model-controls";
-import { MAX_RECOVERED_CHATS } from "./protocol";
-import type { Command, Event } from "./protocol";
+import { MAX_RECOVERED_CHATS, type Command, type Event } from "./protocol";
 import { referenceMenu } from "./reference-menu";
 import { desktopShortcuts } from "./shortcuts";
 import { markUnread } from "./sidebar";
@@ -85,6 +85,7 @@ const controller = turnController(workspace, {
 });
 const editor = composer(workspace, prompt, controller, {
   actions, ensureChat, remember, refresh, chooseModel: models.open,
+  beforeExpand() { if (!find.inFile()) find.close(); },
   sendKey: list.preferences.sendKey,
   scrollToEnd() { transcript.scrollTop = transcript.scrollHeight; },
 });
@@ -97,14 +98,8 @@ function actions(): ComposerActions {
       ? "64 chats are running. Finish or stop one before sending another request." : active ? models.problem(active) : "");
 }
 
-const approvalJump = document.createElement("button");
-approvalJump.type = "button";
-approvalJump.className = "approval-jump";
-approvalJump.setAttribute("aria-keyshortcuts", "Control+Alt+A");
-approvalJump.onclick = () => {
-  const pending = controller.all.find(turn => turn.chat !== workspace.active && turn.view.activity.approval);
-  if (approvalJump.isConnected && pending?.view.activity.approval) select(pending.chat);
-};
+const approvalJump = approvalShortcut(() =>
+  controller.all.find(turn => turn.chat !== workspace.active && turn.view.activity.approval)?.chat, select);
 
 function refresh(): void {
   const { online, active } = workspace;
@@ -162,6 +157,7 @@ function ensureChat(): Chat {
 function select(chat?: Chat, project = chat?.project ?? null, view: "chat" | "preserve" = "chat"): void {
   // An open search can still contain a row deleted during reconnect.
   if (chat && !workspace.chats.includes(chat)) return;
+  editor.collapseEditor();
   const { active } = workspace;
   files.leave(chat !== active || workspace.project !== project);
   dismissReferenceMenu();
@@ -277,9 +273,9 @@ retry.onclick = () => {
 };
 
 desktopShortcuts(workspace, list.shortcuts, {
-  select, find, viewer: files.viewer,
+  select, find: { ...find, open(file) { if (!file) editor.collapseEditor(); find.open(file); } }, viewer: files.viewer,
   activity, settings: preferences.open, zoom, fullscreen,
-  moveMessage: messages.move,
+  moveMessage(next) { editor.collapseEditor(); return messages.move(next); },
   copyLastCode: clipboard.lastCode,
   models: { recent: models.openRecent, choose: models.open },
   editor: { attachPaste: files.attachPaste, undoQueuedEdit: editor.undoQueuedEdit },

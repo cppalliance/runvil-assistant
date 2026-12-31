@@ -7,6 +7,7 @@ import type { TurnController } from "./turn-controller";
 import { submitKey, type ComposerActions } from "./composer-actions";
 import type { SendKey } from "./protocol";
 import { promptRecall } from "./prompt-recall";
+import { composerExpand } from "./composer-expand";
 
 function composerContents(chat: Chat): Outgoing {
   return { prompt: chat.text, files: chat.selection?.files ?? [], quotes: chat.quotes,
@@ -21,13 +22,15 @@ type Host = {
   refresh: () => void;
   scrollToEnd: () => void;
   sendKey: () => SendKey;
+  beforeExpand: () => void;
 };
 
 export function composer(
   workspace: Workspace, prompt: HTMLTextAreaElement, controller: TurnController,
-  { actions, ensureChat, chooseModel, remember, refresh, scrollToEnd, sendKey }: Host,
+  { actions, ensureChat, chooseModel, remember, refresh, scrollToEnd, sendKey, beforeExpand }: Host,
 ): {
   sync: (available: ComposerActions) => void;
+  collapseEditor: () => void;
   undoQueuedEdit: () => boolean;
   restorePrompt: (turn: Pending) => boolean;
   retractRetryDraft: (turn: Pending) => void;
@@ -46,6 +49,10 @@ export function composer(
   );
   const effortNotice = element("effort-notice", HTMLElement);
   const recallPrompts = promptRecall(prompt, () => workspace.active, () => actions().writable);
+  const expandedEditor = composerExpand(prompt, {
+    current: () => workspace.active, writable: () => actions().writable,
+    startDraft() { beforeExpand(); ensureChat(); },
+  });
 
   function sync(available: ComposerActions) {
     const { running, escapeStops: shortcut, problem } = available;
@@ -68,6 +75,7 @@ export function composer(
     }
     showQueue(workspace.active?.queue, available.canResume, available.canSteer);
     recallPrompts.sync();
+    expandedEditor.sync();
   }
 
   prompt.oninput = () => {
@@ -115,6 +123,7 @@ export function composer(
   }
 
   function clearDraft(chat: Chat) {
+    expandedEditor.collapse();
     const pending = controller.current;
     if (pending?.chat === chat) delete pending.retryDraft;
     chat.history.reset();
@@ -255,5 +264,5 @@ export function composer(
     }
   };
 
-  return { sync, undoQueuedEdit, restorePrompt, retractRetryDraft };
+  return { sync, collapseEditor: expandedEditor.collapse, undoQueuedEdit, restorePrompt, retractRetryDraft };
 }

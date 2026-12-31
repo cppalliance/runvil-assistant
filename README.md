@@ -34,6 +34,13 @@ Settings use the existing local draft file and survive restart. If saving
 fails, your choices stay applied in this window; use **Retry saving** after
 restoring storage before closing. Opening Settings preserves your draft.
 
+For a long draft, choose **Expand message editor** or press **Ctrl+Shift+E**
+while Message has focus. The larger editor preserves text Undo, selection
+and attachments. Use Escape or the collapse button to return to chat;
+Escape closes the larger editor without stopping a running turn. Opening
+chat Find, jumping to an approval or navigating messages reveals the
+transcript again. File Find stays independent.
+
 Use **View → Zoom in / Zoom out**, or **Ctrl+= / Ctrl+-**, to scale the
 whole window from 50% to 200%. **Ctrl++** and the numeric keypad work too.
 **Reset zoom** or **Ctrl+0** returns to 100%. The View menu shows the last

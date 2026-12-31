@@ -1,30 +1,30 @@
 # Working memory
 
-## Active: expand Message without losing the draft
+## Active: archive finished chats and restore them explicitly
 
-A user opens the larger Message editor, edits a long draft and returns to chat with the same text, native Undo, caret and attachments. Explicit approval, chat Find or message navigation must reveal the transcript before moving focus.
+A user archives an idle finished chat, finds it later in Archived chats or search, and explicitly restores and opens it without running the model. Keep active work and unsent drafts visible.
 
-Acceptance: keep one textarea and no duplicate draft state, consume Escape/held repeats without stopping work, respect IME/popovers, preserve file Find and collapse on chat switch or successful submission. Keep the first typed character in an expanded empty draft.
+Acceptance: server-owned ID membership survives restart without moving journals; late Remember cannot overwrite it. Serialize archive with admission, reject active work, and distinguish in-memory acceptance from disk-save failure with retry. Client eligibility requires history and no draft/attachments/quotes/queue. Late restore acceptance updates membership without stealing focus after dismissal.
 
 ## Parallel assignments
 
-- UI attention, worktree 1: Find across collapsed output delivered. Build an Archived chats modal and tests in new files only until shared frontend ownership is handed over after expansion sync. Archive only idle chats with history and no unsent text, attachments, quotes or queue; restore only on explicit choice.
-- UI composer, worktree 2: expanded Message editing is integrated and verified, awaiting delivery. Build Files tab Close/Close others/Close to right in tab-owned files and dedicated tests. Preserve active identity and existing reopen history without refetching on menu inspection.
+- UI attention, worktree 1: own Archive frontend: new controller/modal/style/tests, chat-list/sidebar/search/shortcuts integration, narrow app forwarding, storage warning wording and style import. Shared edits begin after expansion sync; no protocol or backend files. Park rows without breaking project/pinned pagination; label archived search results explicitly.
+- UI composer, worktree 2: expanded Message editing delivered. Files tab Close/Close others/Close to right is frozen and worker-verified in tab-owned files/tests. Investigate explicit Undo attachment removal next, preserving native text Undo and keeping attachment bytes ephemeral.
 - Agent/inference, worktree 3: Stop fragment recovery is delivered. Next own Archive protocol/server membership using the existing leased metadata writer, separate from Remember snapshots. Serialize active-work checks with admission, reconcile membership on reconnect, and expose accepted-in-memory versus unsaved status honestly. Shared archive implementation begins after Stop sync.
 - Coordinator: review, tracking, integration, combined checks and delivery. Serialize native windows, preserve exclusive ownership and in-flight work. Forking, plural MCP readiness and model image-capability distinctions remain blocked by documented public API gaps.
 
 ## Verified state and next action
 
-The goal and 30-minute instruction refresh are active. Three existing detached worktrees are synced after deliveries. Delivered feature balance: seven UI, three agent-loop. The user authorized pushes of verified commits to existing origin/master for this run. Earlier pushes were accepted; no Actions runs were visible at the latest check.
+The goal and 30-minute instruction refresh are active. Three existing detached worktrees are synced after deliveries. Delivered feature balance: eight UI, three agent-loop. The user authorized pushes of verified commits to existing origin/master for this run. Earlier pushes were accepted; no Actions runs were visible at the latest check.
 
 Integrated Stop recovery, collapsed-output Find and expanded Message editing pass full Rust checks, protocol drift/real-listener coverage, UI checks/all 142 units, thirteen combined window scenarios and local Unsloth Allow/Deny turns. A lost terminal event after the durable fragment preserves text and copy controls. Actual Stop keeps its terminal meaning, existing completion races remain authoritative, and same-window draft/queue state survives reconnect. The only new dependency edge is an existing journal crate used by server tests; no Engine/Harness packages occur.
 
-Image-only Send passed combined full Rust/UI checks, four desktop cases, the final interrupted-response reconnect test, live image rejection-to-text recovery and local Allow/Deny turns. The configured local deployment rejects both image-only and image-plus-text via the public model API; live vision success remains unverified. Its failure preserves the exact image and permits explicit text recovery. Find passed its focused worker unit/native cases; integrate next. Keep provider bodies and private reasoning out of public recovery records; saved reference text never replaces authoritative checkpoints.
+Image-only Send passed combined full Rust/UI checks, four desktop cases, the final interrupted-response reconnect test, live image rejection-to-text recovery and local Allow/Deny turns. The configured local deployment rejects images independently of blank text; live vision success remains unverified. Find and expansion are delivered with combined navigation coverage and reviewed screenshots. Tab bulk-close passed its worker checks and six window cases; integrate next. Keep provider bodies and private reasoning out of public recovery records; saved reference text never replaces authoritative checkpoints.
 
 ## Ranked next opportunities
 
-1. Finish collapsed-output Find and expanded Message editing with actual window navigation checks.
-2. Investigate archiving finished chats with recoverable search/restore, using existing application metadata and explicit active-turn policy.
+1. Integrate tab bulk-close and build Archive across confirmed metadata, UI and real-listener/window tests.
+2. Add Undo attachment removal if it fits existing selection ownership; keep memory bounded and never restore into a different draft.
 3. Preserve idle follow-up text and queues after terminal-turn reload. Current draftSnapshot excludes chats with history and releaseTurn drops recovery identity; this preexisting limitation is documented and kept separate from Stop fragment recovery.
 4. Finish Files tab bulk-close actions and recheck substantive Codex workflows against pinned public APIs. Do not duplicate blocked project status/diff, compacted-history resume or journal fork machinery.
 
