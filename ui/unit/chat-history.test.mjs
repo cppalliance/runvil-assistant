@@ -89,6 +89,39 @@ test("history failure stays visible and blocks completion until a successful rel
   assert.equal(history.complete, true);
 });
 
+test("retry retains partial history and newer composer choices without repeating observed inputs", () => {
+  const s = open();
+  const first = { input, elapsedMs: 30, events: [{ kind: "stopped", id: input.id }] };
+  s.history.append(first);
+  const chat = s.workspace.chats[0];
+  const rendered = chat.rendered[0];
+  s.workspace.active = chat;
+  chat.text = "Typed after partial history loaded";
+  chat.model = "new/model";
+  chat.effort = "low";
+  chat.plugins = ["new-plugin"];
+  s.history.fail("Could not read the saved conversation.");
+  assert.equal(s.history.complete, false);
+  assert.equal(chat.rendered[0], rendered);
+
+  s.history.append(first);
+  const next = { ...input, id: crypto.randomUUID() };
+  s.history.append({ input: next, elapsedMs: 30, events: [{ kind: "stopped", id: next.id }] });
+  assert.equal(s.history.complete, false, "partial retry must not release history gates");
+  s.history.finish();
+  assert.equal(s.history.complete, true);
+  assert.equal(s.history.error, undefined);
+  assert.equal(chat.rendered.length, 2);
+  assert.equal(chat.rendered[0], rendered, "keep the existing rendered turn");
+  assert.equal(chat.text, "Typed after partial history loaded");
+  assert.equal(chat.model, "new/model");
+  assert.equal(chat.effort, "low");
+  assert.deepEqual(chat.plugins, ["new-plugin"]);
+  assert.deepEqual(chat.queue, { untouched: true });
+  assert.deepEqual(s.selected, []);
+  assert.deepEqual(s.observed, [input, next].map(({ thread, id }) => ({ thread, id })));
+});
+
 test("cold steering reports exact durable identity and text once before history becomes resumable", () => {
   const s = open(), request = crypto.randomUUID();
   const turn = { input, elapsedMs: 0, events: [{ kind: "steered", id: input.id, request, text: "Exact correction" }, { kind: "stopped", id: input.id }] };

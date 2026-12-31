@@ -34,9 +34,9 @@ use tokio::sync::Mutex;
 /// Safe storage diagnosis for a turn. A failed operation may have committed;
 /// stop dispatch and use a new request identity after inspecting recovery.
 pub const STORAGE: &str = "Could not save this conversation. No further work was started.";
-/// Safe storage diagnosis for a failed read. Reopening the chat retries
-/// without affecting saved turns.
-pub const READ_STORAGE: &str = "Could not read the saved conversation. Reopen the chat to retry.";
+/// Safe storage diagnosis for a failed read. Retrying the read does not affect
+/// saved turns; callers choose how to expose that retry.
+pub const READ_STORAGE: &str = "Could not read the saved conversation.";
 const STREAM: &str = "chat";
 const INITIALIZATION: &str = "assistant.initialize";
 const PAGE_SIZE: NonZeroU32 = NonZeroU32::new(64).expect("nonzero page size");

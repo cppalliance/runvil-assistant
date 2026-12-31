@@ -238,6 +238,39 @@ test("history read failure remains pending and cannot masquerade as a completed 
   assert.equal(c.statuses.at(-1), "waiting");
 });
 
+test("exhausted history retries wait for explicit Reconnect without sending work", t => {
+  const c = session(t, [], true);
+  c.authenticate(false);
+  const input = { thread: crypto.randomUUID(), id: crypto.randomUUID(), project: null,
+    prompt: "Saved", model: "test", effort: null, mcp: null, instructions: null, quotes: [], files: [], plugins: null };
+  const first = { kind: "history", turn: { input, elapsedMs: 10, events: [{ kind: "stopped", id: input.id }] } };
+  for (const delay of [600, 1200, 2400, undefined]) {
+    c.receive(first);
+    c.receive({ kind: "historyError", message: "Could not read the saved conversation." });
+    c.close(); // The real server closes after reporting a failed history read.
+    if (delay !== undefined) {
+      assert.equal(c.statuses.at(-1), "waiting");
+      c.runTimer(delay);
+      c.authenticate(false);
+    }
+  }
+  assert.equal(c.statuses.at(-1), "disconnected");
+  assert.equal(c.timers.size, 0);
+  assert.equal(c.sent.length, 4);
+  c.advance(10_000);
+  assert.equal(c.sent.length, 4, "no hidden automatic retry after budget exhaustion");
+  c.reconnect();
+  c.reconnect();
+  c.authenticate(false);
+  c.receive(first);
+  c.receive({ kind: "historyComplete" });
+  assert.deepEqual(c.statuses.slice(-2), ["disconnected", "connecting"]);
+  assert.equal(c.timers.size, 0);
+  assert.equal(c.sent.length, 5);
+  assert.ok(c.sent.every(command => command.history === true && !command.kind), "only handshakes, no admission or decisions");
+  assert.equal(c.events.filter(event => event.kind === "historyComplete").length, 1);
+});
+
 test("manual reconnect cancels the waiting retry and idle stability restores its budget", t => {
   const c = session(t);
   c.authenticate();

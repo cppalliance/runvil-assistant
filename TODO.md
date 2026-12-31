@@ -1,14 +1,14 @@
 # Working memory
 
-## Active: clear history retry feedback
+## Active: return to the pre-Find reading position
 
-When saved history cannot load, choose the existing Reconnect action to retry. Integrate the verified feedback/tests without changing retry policy, preserve loaded turns and newer drafts, and keep queued work paused. Run combined checks and the partial-history recovery scenario.
+Choose Return to reading position in Find to close it and restore the captured root/nested offsets. Preserve manual disclosures and draft selection; Escape keeps the result position. Layout changes can shift visible text. Integrate the verified worker feature and fresh-reader-checked guide, then run combined checks.
 
 ## Parallel assignments
 
-- UI, worktree 1: unread navigation is delivered. Implement Return to reading position in Find, owning Find source/helper, markup/styles and focused tests. Capture root/nested offsets; preserve manual disclosures. Escape stays unchanged. Fresh guide reader accepted layout-shift limits. No README, app or shortcuts edits yet.
+- UI, worktree 1: Find return's seven source/test/guide paths are verified and frozen. Implement scoped Files tab cycling in file-tabs/viewer and focused tests; no new markup changes until ownership releases. Existing Files resizing already covers the proposed resize workflow.
 - UI, worktree 2: completed-answer Files is delivered. Implement Copy last completed answer using toolbar WeakMap identity and existing clipboard notices; app wiring waits for history delivery. New focused tests are underway. README transfers to UI1 for the verified Find guide.
-- Agent/inference, worktree 3: five history-retry feedback/test paths are verified and frozen. Implement idle-only Enable approvals in exclusive Rust domain/protocol/listener paths, with server-confirmed state. UI wiring waits for shared ownership releases. Shutdown investigation found no justified runtime change.
+- Agent/inference, worktree 3: history feedback is delivered. Implement idle-only Enable approvals in exclusive Rust domain/protocol/listener paths, with server-confirmed state. Domain/listener checks pass; UI wiring waits for shared ownership releases. Shutdown investigation found no justified runtime change.
 - Coordinator owns review, tracking, integration, verification and Git. Serialize Windows native runs, maintain three active workers and preserve in-flight edits during fast-forward sync.
 
 ## Verified state and next action
@@ -19,7 +19,7 @@ Delivered unread navigation reveals folded destinations and preserves drafts, re
 
 Delivered completed-answer Files snapshots preserve canonical Markdown, independent same-name identities, draft/caret, Find/Copy/Save and reopen. Partial/stopped replies omit the action. Full integrated Rust/UI and native answer/Files/Save/smoke checks pass; full/narrow Files screenshots and fresh guide reader checked. Narrow inline-answer toolbar appearance was not inspected. Future Copy-last uses the same finality owner, rejects stale palette targets and suppresses old-chat feedback.
 
-Pending history feedback names Reconnect instead of advising a chat switch that does not reload history. Retry bounds and deduplication stay unchanged. Full worker Rust/UI/native checks pass; exhaustion waits for explicit reconnect and preserves newer text and paused queues without dispatch. Native failure is injected after a real stored turn; separate public journal stream tests cover read-error mapping, not physical disk faults.
+Delivered history feedback names Reconnect instead of advising a chat switch that does not reload history. Retry bounds and deduplication stay unchanged. Full integrated Rust/UI and native history/smoke checks pass; exhaustion waits for explicit reconnect and preserves newer text and paused queues without dispatch. Native failure is injected after a real stored turn; separate public journal stream tests cover read-error mapping, not physical disk faults. This corrects existing recovery guidance without adding a feature to the delivery balance.
 
 Delivered plaintext queue recovery restores paused stable identities after receipt/history reconciliation. Uncertain entries remain references; fresh use requires an empty composer and matching displayed plugins. Current-editor ordering protects admission and steering. Whole-snapshot limits reject without eviction; rich messages remain excluded. Integrated Rust/drift/listener/UI, native restart/race/steering, narrow reference and configured local Allow/Deny passed. Durable consumption alone never proves provider execution.
 
@@ -31,8 +31,8 @@ Latest VibeLight checkpoint covered every crate and architecture. Small document
 
 ## Ranked next opportunities
 
-1. Deliver history retry feedback.
-2. Continue Find return, then Copy-last with exclusive ownership.
+1. Deliver Find return, then Copy-last with exclusive ownership.
+2. Verify scoped Files tab cycling while preserving preview focus, drafts and menu gestures.
 3. Evaluate idle-only re-enabling of approvals after shutdown and history handoff.
 4. Keep public API gaps blocked: token provenance, journal fork, compacted-history resume, plural MCP readiness, model image capability and project status/diff. Do not parse private provider bodies or duplicate Runvil internals.
 

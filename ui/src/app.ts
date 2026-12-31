@@ -208,7 +208,7 @@ function receive(event: Event) {
     return;
   }
   if (event.kind === "history") { history.append(event.turn); return; }
-  if (event.kind === "historyError") { history.fail(event.message); refresh(); return; }
+  if (event.kind === "historyError") { history.fail(`${event.message} Choose Reconnect to retry.`); refresh(); return; }
   if (event.kind === "historyComplete") {
     history.finish();
     transcript.hidden = !workspace.active?.hasTurns;
