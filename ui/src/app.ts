@@ -4,6 +4,7 @@
 import { chatList } from "./chats/chat-list";
 import { activityOverview } from "./chats/activity-overview";
 import { approvalMode } from "./turns/approval-mode";
+import { toastStack } from "./shell/toasts";
 import { startupSurface } from "./shell/startup";
 import { settings } from "./shell/settings";
 import { chatHistory } from "./chats/chat-history";
@@ -35,19 +36,20 @@ import { turnController } from "./turns/turn-controller";
 import { rememberChat, rememberProject } from "./turns/turn-recovery";
 
 const startup = startupSurface(document.body, element("startup", HTMLElement));
+const toasts = toastStack(document);
 const workspace: Workspace = { active: undefined, project: null, chats: [], online: false };
 const prompt = element("prompt", HTMLTextAreaElement);
 const retry = element("retry", HTMLButtonElement);
 const status = element("connection", HTMLElement);
-const fullscreen = windowFullscreen(element("window-fullscreen-notice", HTMLElement));
-const zoom = windowZoom(element("window-zoom-notice", HTMLElement));
+const fullscreen = windowFullscreen(toasts);
+const zoom = windowZoom(toasts);
 let offlineLabel = "Connecting…";
 
 initializeTitlebar(element("window-controls", HTMLElement));
 const transcript = element("transcript", HTMLElement);
-const clipboard = chatClipboard(transcript, element("copy-notice", HTMLElement));
-const saveNotice = textSaveNotice(document.body);
-const dismissWebLinks = webLinks(transcript, clipboard.url);
+const clipboard = chatClipboard(transcript, toasts);
+const saveNotice = textSaveNotice(toasts);
+const dismissWebLinks = webLinks(transcript, clipboard.url, toasts);
 const dismissReferenceMenu = referenceMenu(transcript, clipboard.path);
 const messages = messageNavigation(transcript, element("message-nav", HTMLElement), {
   current: () => workspace.active,
@@ -90,6 +92,7 @@ const restoreSelection: typeof select = (chat, project, view) => {
   });
 };
 const list = chatList(workspace, {
+  toasts,
   select,
   refresh,
   remember,
@@ -431,6 +434,7 @@ const connection = connect(receive, disconnected, () => ({
   history: !history.complete,
 }));
 desktopShortcuts(workspace, list.shortcuts, {
+  toasts,
   duplicateDraft: draftActions(workspace, transcript, prompt, {
     list,
     select,

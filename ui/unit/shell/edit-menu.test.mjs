@@ -1,3 +1,4 @@
+import { toastSpy } from "./toast-spy.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
@@ -16,7 +17,8 @@ function fixture(t) {
   class Textarea extends Input {}
   globalThis.HTMLInputElement = Input;
   globalThis.HTMLTextAreaElement = Textarea;
-  const editor = new Textarea(), filter = new Input(), notice = { textContent: "" };
+  const editor = new Textarea(), filter = new Input();
+  const { toasts, notice } = toastSpy();
   editor.value = "preserved composer draft";
   const state = { origin: filter, chat: "first", documentText: "", attached: [], undo: 0, useAttachment: false, useQueueUndo: false };
   const operations = [], pending = [], timers = [];
@@ -37,7 +39,7 @@ function fixture(t) {
     if (previousNavigator) Object.defineProperty(globalThis, "navigator", previousNavigator);
     else delete globalThis.navigator;
   });
-  const items = editMenu(editor, notice, {
+  const items = editMenu(editor, toasts, {
     chatId: () => state.chat,
     attachPaste(text) { state.attached.push(text); return state.useAttachment; },
     undoQueuedEdit() { state.undo++; return state.useQueueUndo; },

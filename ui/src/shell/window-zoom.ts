@@ -1,5 +1,6 @@
 // Scope: Native Tauri webview zoom scale state, Ctrl+plus/minus/0 shortcuts, and retry/reset failure notice.
 // Excludes: Window fullscreen (window-fullscreen.ts), title bar chrome (titlebar.ts), and View menu rendering (menus.ts).
+import type { ToastHandle, Toasts } from "./toasts";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 
@@ -16,10 +17,8 @@ export type WindowZoom = {
 // One native operation at a time: rapid shortcuts replace the requested target,
 // while the displayed percentage acknowledges only completed native changes.
 // Reset on every page load because WebView2 can retain scale across a reload.
-export function windowZoom(notice: HTMLElement): WindowZoom {
-  const retry = notice.querySelector<HTMLButtonElement>("[data-zoom-retry]");
-  const reset = notice.querySelector<HTMLButtonElement>("[data-zoom-reset]");
-  if (!retry || !reset) throw new Error("Missing window zoom controls");
+export function windowZoom(toasts: Toasts): WindowZoom {
+  let notice: ToastHandle | undefined;
   let percent: number | null = null;
   let target = 100;
   let running = false;
@@ -28,7 +27,8 @@ export function windowZoom(notice: HTMLElement): WindowZoom {
 
   async function apply() {
     running = true;
-    notice.hidden = true;
+    notice?.dismiss();
+    notice = undefined;
     for (;;) {
       const attempt = revision;
       const requested = target;
@@ -39,7 +39,13 @@ export function windowZoom(notice: HTMLElement): WindowZoom {
         if (attempt === revision) {
           // The last confirmed scale remains useful after a failed change.
           // Retry applies the failed target; Reset explicitly requests 100%.
-          notice.hidden = false;
+          notice = toasts.show({
+            message: "Couldn’t change zoom. Try again.", tone: "error", duration: 0,
+            actions: [
+              { label: "Retry zoom", run: () => { request(target); } },
+              { label: "Reset window zoom", run: () => { request(100); } },
+            ],
+          });
           break;
         }
       }
@@ -100,10 +106,6 @@ export function windowZoom(notice: HTMLElement): WindowZoom {
       return true;
     },
   };
-  retry.onclick = () => {
-    request(target);
-  };
-  reset.onclick = zoom.reset;
   if (isTauri()) zoom.reset();
   return zoom;
 }

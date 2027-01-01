@@ -72,23 +72,5 @@
 
   .archived-chats button:disabled { opacity: 0.5; }
 
-  .archive-notice {
-    position: fixed;
-    z-index: 3;
-    inset-block-start: calc(var(--titlebar) + 12px);
-    inset-inline-end: 16px;
-    max-inline-size: min(420px, calc(100vw - 32px));
-    padding: 16px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--paper);
-    color: var(--ink);
-  }
-
-  .archive-notice p {
-    margin-block-end: 12px;
-    overflow-wrap: anywhere;
-  }
-
   .chat-menu [aria-disabled="true"] { opacity: 0.5; }
 }

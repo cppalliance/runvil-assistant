@@ -43,13 +43,6 @@
         </button>
       </div>
     </header>
-    <div id="window-zoom-notice" class="window-notice" hidden>
-      <span role="status">Couldn’t change zoom. Try again.</span>
-      <button type="button" data-zoom-retry aria-label="Retry zoom">Retry</button>
-      <button type="button" data-zoom-reset aria-label="Reset window zoom">Reset</button>
-    </div>
-    <p id="edit-notice" role="status"></p>
-    <p id="window-fullscreen-notice" class="window-notice" role="status" hidden>Couldn’t update full screen. Press F11 to try again.</p>
     <nav id="sidebar" aria-label="Chats">
       <div id="brand">
         <strong>Runvil</strong>
@@ -187,7 +180,6 @@
         </button>
       </div>
       <div id="drop-target" hidden>Drop files to attach</div>
-      <div id="copy-notice" role="status" aria-keyshortcuts="Control+Shift+;"></div>
       <div id="find" role="search" aria-label="Find in chat" hidden>
         <input type="text" aria-label="Find in chat" placeholder="Search chat…" autocomplete="off" spellcheck="false" aria-keyshortcuts="Control+F" aria-controls="transcript" maxlength="512">
         <button type="button" class="match-case" aria-label="Match case" title="Match case" aria-pressed="false" hidden>Aa</button>
@@ -334,7 +326,6 @@
         <div id="file-tabs" role="tablist" aria-label="Open files" hidden></div>
         <div class="file-bar">
           <h2 id="file-title"></h2>
-          <span role="status"></span>
           <button type="button" class="icon" id="reveal-in-tree" title="Reveal open file in tree"
             aria-label="Reveal open file in tree" aria-controls="project-files" hidden>
             <svg viewBox="0 0 20 20" aria-hidden="true">

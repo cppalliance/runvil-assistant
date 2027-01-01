@@ -1,6 +1,7 @@
 // Scope: Sidebar chat list coordinator wiring chat lifecycle, presentation settings, pin state, deletion, archive, export, and project controls.
 // Excludes: Sidebar DOM widgets (sidebar.ts), project folder trees (files/project-controls.ts), and draft storage (draft-storage.ts).
 import { windowAppearance } from "../shell/appearance";
+import type { Toasts } from "../shell/toasts";
 import { chatArchive } from "./chat-archive";
 import { newChat, type Chat, type Workspace } from "./chat";
 import { chatReadActions } from "./read-state-view";
@@ -34,7 +35,7 @@ export type SidebarShortcuts = {
   archives: ReturnType<typeof chatArchive>;
 };
 
-type Actions = ProjectActions & Pick<ChatExportHost, "copyMarkdown" | "save"> & { storageStatus: () => string };
+type Actions = ProjectActions & Pick<ChatExportHost, "copyMarkdown" | "save"> & { storageStatus: () => string; toasts: Toasts };
 type ListEvent = ProjectEvent | Extract<ServerEvent, { kind: "deletion" }>;
 
 // Ready precedes history. Keep unseen chat preferences through automatic
@@ -168,7 +169,7 @@ export function chatList(workspace: Workspace, actions: Actions): {
   primary.append(archives.trigger);
   const exports = chatExports(workspace, { ...actions, archived: id => archives.archived(id) });
 
-  const visibleChats = () => workspace.chats.filter(chat => !archives.archived(chat.id));
+  const visibleChats = () => workspace.chats.filter(chat => archives.listed(chat.id));
   const position = () => workspace.active ? visibleChats().indexOf(workspace.active) : visibleChats().length;
   function moveInSidebar(previous: boolean) {
     // The sidebar presents the newest chat first.

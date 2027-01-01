@@ -1,3 +1,4 @@
+import { toastSpy } from "./toast-spy.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
@@ -7,7 +8,7 @@ const { windowFullscreen } = await loadSource("shell/window-fullscreen.ts");
 function fixture(t, native = true) {
   const calls = [], pending = [], listeners = new Map();
   const home = { append(item) { item.parentElement = this; } };
-  const notice = { hidden: true, parentElement: home };
+  const { toasts, notice } = toastSpy();
   const close = [];
   const dialog = { append(item) { item.parentElement = this; }, addEventListener(type, action, options) {
     assert.equal(type, "close"); assert.deepEqual(options, { once: true }); close.push(action);
@@ -24,7 +25,7 @@ function fixture(t, native = true) {
     },
   } };
   t.after(() => { delete globalThis.window; delete globalThis.isTauri; delete globalThis.document; });
-  const fullscreen = windowFullscreen(notice);
+  const fullscreen = windowFullscreen(toasts);
   return { fullscreen, calls, notice, home, dialog, close, focused, modal: () => { modal = true; }, resize: () => listeners.get("resize")(),
     async finish(value, failure = false) {
       const operation = pending.shift(); assert.ok(operation);
@@ -89,18 +90,18 @@ test("browser-only fullscreen is unavailable without a native operation", t => {
 });
 
 
-test("passive reads are quiet and explicit failure is nonblocking in the current dialog", async t => {
+test("passive reads are quiet and explicit failure requests a persistent nonblocking toast", async t => {
   const f = fixture(t); await f.finish(false);
   f.resize(); await f.finish(undefined, true);
   assert.equal(f.notice.hidden, true);
   f.modal(); f.fullscreen.toggle(); await f.finish(undefined, true);
   assert.equal(f.notice.hidden, false);
-  assert.equal(f.notice.parentElement, f.dialog);
+
   assert.equal(document.activeElement, f.focused);
-  assert.equal(f.close.length, 1);
+
   f.fullscreen.toggle(); await f.finish(undefined, true);
-  assert.equal(f.close.length, 1);
+
   assert.equal(Object.hasOwn(f.notice, "popover"), false);
-  f.close[0](); assert.equal(f.notice.parentElement, f.home);
+
   assert.equal(document.activeElement, f.focused);
 });

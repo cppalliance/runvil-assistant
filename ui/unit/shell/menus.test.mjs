@@ -1,3 +1,4 @@
+import { toastSpy } from "./toast-spy.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadSource } from "../load-source.mjs";
@@ -63,7 +64,7 @@ function fixture(t) {
     addEventListener(type, run, capture) { listeners.push({ type, run, capture }); } };
   t.after(() => { delete globalThis.document; delete globalThis.HTMLElement; delete globalThis.innerWidth; });
   const noop = () => {};
-  desktopMenus(host, editor, () => calls.push("help"), new Control(), {
+  desktopMenus(host, editor, () => calls.push("help"), toastSpy().toasts, {
     duplicateDraft: () => duplicate,
     goToTurn: () => goToTurn,
     bookmarkedTurns: () => bookmarkedTurns,

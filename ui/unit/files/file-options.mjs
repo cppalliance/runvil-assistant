@@ -1,14 +1,14 @@
 // Isolate viewer actions from rendering and the separately tested save owner.
-export function copyNotice(notice) {
+export function copyNotice() {
   return {
-    clear() { notice.textContent = ""; },
-    async copy(text, success) { globalThis.fileOptionsFixture.copies.push(text); notice.textContent = success; },
+    clear() {  },
+    async copy(text, success) { globalThis.fileOptionsFixture.copies.push(text);  },
   };
 }
-export function textSaveNotice(host) {
+export function textSaveNotice() {
   let generation = 0;
   return {
-    clear() { generation++; host.textContent = ""; },
+    clear() { generation++; globalThis.fileOptionsFixture.savedResult = ""; },
     async save(copy) {
       const request = ++generation;
       globalThis.fileOptionsFixture.saves.push(copy);
@@ -16,7 +16,7 @@ export function textSaveNotice(host) {
         globalThis.fileOptionsFixture.results.push(resolve);
         globalThis.fileOptionsFixture.rejects.push(reject);
       });
-      if (request === generation) host.textContent = result;
+      if (request === generation) globalThis.fileOptionsFixture.savedResult = result;
     },
   };
 }
@@ -24,3 +24,5 @@ export function renderMarkdown(node) { node.textContent = "Rendered preview"; re
 export const renderDiff = renderMarkdown;
 export function menuNavigation(menu, actions) { menu.actions = actions; }
 export function fileScroll() { return { render: operation => operation, view: operation => { operation(); } }; }
+
+export function toastStack() { return {}; }

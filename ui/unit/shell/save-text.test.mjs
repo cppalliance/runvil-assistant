@@ -1,8 +1,9 @@
+import { toastSpy } from "./toast-spy.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { loadSource } from "../load-source.mjs";
-import { Node, saveFixture } from "./save-text.mjs";
+import { saveFixture } from "./save-text.mjs";
 const { saveTextCopy, textSaveNotice } = await loadSource("shell/save-text.ts");
 const { chatExports } = await loadSource("chats/chat-export.ts", { "./conversation-copy": "./shell/save-text.mjs" });
 
@@ -30,20 +31,16 @@ test("failed or malformed IPC is unconfirmed and never retries, while native fai
 });
 
 test("notice retries the captured snapshot explicitly and clear invalidates late results and stale retry", async t => {
-  const fixture = saveFixture(t), host = new Node("main"), owner = textSaveNotice(host);
+  const fixture = saveFixture(t), { toasts, notice } = toastSpy(), owner = textSaveNotice(toasts);
   t.after(owner.clear);
-  const notice = host.children[0], [message, retry] = notice.children;
   const copy = { text: "original", suggestedName: "conversation.md" };
   fixture.setHandler(async () => ({ kind: "writeFailed" }));
   await owner.save(copy);
+  const [message, retry] = notice.children;
   copy.text = "changed later";
   assert.match(message.textContent, /Could not save/);
   retry.onclick(); await setImmediate();
   assert.equal(fixture.calls[1].args.text, "original");
-  let prevented = 0;
-  retry.onkeydown({ repeat: true, preventDefault() { prevented++; } });
-  retry.onkeydown({ isComposing: true, preventDefault() { prevented++; } });
-  assert.equal(prevented, 2);
   let finish;
   fixture.setHandler(() => new Promise(resolve => { finish = resolve; }));
   const pending = owner.save(copy);
@@ -55,41 +52,41 @@ test("notice retries the captured snapshot explicitly and clear invalidates late
 });
 
 test("a new surface dismisses the old notice and no-selection permits a fresh explicit dialog", async t => {
-  const fixture = saveFixture(t), a = new Node("main"), b = new Node("section");
-  const first = textSaveNotice(a), second = textSaveNotice(b);
+  const fixture = saveFixture(t), a = toastSpy(), b = toastSpy();
+  const first = textSaveNotice(a.toasts), second = textSaveNotice(b.toasts);
   t.after(() => { first.clear(); second.clear(); });
   fixture.setHandler(async () => ({ kind: "noSelection" }));
   await first.save({ text: "A", suggestedName: "A.md" });
-  assert.match(a.children[0].children[0].textContent, /No file was selected/);
+  assert.match(a.notice.textContent, /No file was selected/);
   await second.save({ text: "B", suggestedName: "B.txt" });
-  assert.equal(a.children[0].hidden, true);
-  a.children[0].children[1].onclick?.();
+  assert.equal(a.notice.hidden, true);
+  a.notice.children[1].onclick?.();
   assert.equal(fixture.calls.length, 2);
 });
 
 test("a detached retry handler cannot save a new snapshot after its owner is reused", async t => {
-  const fixture = saveFixture(t), host = new Node("main"), owner = textSaveNotice(host);
+  const fixture = saveFixture(t), { toasts, notice } = toastSpy(), owner = textSaveNotice(toasts);
   t.after(owner.clear);
   fixture.setHandler(async () => ({ kind: "writeFailed" }));
   await owner.save({ text: "A", suggestedName: "A.txt" });
-  const oldRetry = host.children[0].children[1].onclick;
+  const oldRetry = notice.children[1].onclick;
   owner.clear();
   await owner.save({ text: "B", suggestedName: "B.txt" });
   oldRetry(); await setImmediate();
   assert.equal(fixture.calls.length, 2);
-  host.children[0].children[1].onclick(); await setImmediate();
+  notice.children[1].onclick(); await setImmediate();
   assert.equal(fixture.calls[2].args.text, "B");
 });
 
 test("caller invalidation suppresses a late result and prevents a stale explicit retry", async t => {
-  const fixture = saveFixture(t), host = new Node("main"), owner = textSaveNotice(host);
+  const fixture = saveFixture(t), { toasts, notice } = toastSpy(), owner = textSaveNotice(toasts);
   t.after(owner.clear);
   let valid = true;
   fixture.setHandler(async () => ({ kind: "writeFailed" }));
   await owner.save({ text: "A", suggestedName: "A.txt" }, () => valid);
   valid = false;
-  host.children[0].children[1].onclick();
-  assert.equal(host.children[0].hidden, true);
+  notice.children[1].onclick();
+  assert.equal(notice.hidden, true);
   assert.equal(fixture.calls.length, 1);
   let finish;
   fixture.setHandler(() => new Promise(resolve => { finish = resolve; }));
@@ -97,7 +94,7 @@ test("caller invalidation suppresses a late result and prevents a stale explicit
   const pending = owner.save({ text: "B", suggestedName: "B.txt" }, () => valid);
   valid = false;
   finish({ kind: "saved" }); await pending;
-  assert.equal(host.children[0].hidden, true);
+  assert.equal(notice.hidden, true);
 });
 
 test("chat export captures loaded source and permanently invalidates target removal or archive transitions", async () => {

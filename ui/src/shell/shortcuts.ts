@@ -1,5 +1,6 @@
 // Scope: Global keyboard shortcut dispatch and shell command wiring across menus, command palette, chat search, and help.
 // Excludes: Modal dialog lifecycles (command-palette.ts, keyboard-help.ts), menu popup UI (menus.ts), and feature command implementations.
+import type { Toasts } from "./toasts";
 import type { Chat, Workspace } from "../chats/chat";
 import type { SidebarShortcuts } from "../chats/chat-list";
 import { element } from "./element";
@@ -19,6 +20,7 @@ import type { GoToTurnAction } from "../transcript/go-to-turn";
 import type { BookmarkedTurnsAction } from "../transcript/turn-bookmarks";
 
 type Actions = {
+  toasts: Toasts;
   duplicateDraft: () => DuplicateDraftAction | undefined;
   select: (chat?: Chat) => void;
   turn: () => { approval: Chat | undefined; stop: (() => void) | undefined } | undefined;
@@ -193,7 +195,7 @@ export function desktopShortcuts(
     element("menus", HTMLElement),
     prompt,
     showKeyboardHelp,
-    element("edit-notice", HTMLElement),
+    actions.toasts,
     {
       ...actions.editor,
       duplicateDraft: actions.duplicateDraft,

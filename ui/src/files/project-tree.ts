@@ -1,5 +1,6 @@
 // Scope: #project-files WAI-ARIA directory tree, filename filter/search list, roving keyboard navigation, path reveal, and row context menu.
 // Excludes: Active project preview loading and image decoding (project-browser.ts), socket RPC queues (project-files.ts, file-search.ts), and generic menu helpers (shell/menus.ts).
+import { toastStack } from "../shell/toasts";
 import { copyNotice } from "../shell/clipboard";
 import { menuNavigation, showContextMenu } from "../shell/menus";
 import type { FileSearch } from "./file-search";
@@ -78,11 +79,7 @@ export function projectTreeMenu(
   copy.type = "button";
   copy.role = "menuitem";
   copy.textContent = "Copy project path";
-  const statusNotice = document.createElement("p");
-  statusNotice.className = "project-path-notice";
-  statusNotice.role = "status";
-  tree.append(statusNotice);
-  const clipboard = copyNotice(statusNotice);
+  const clipboard = copyNotice(toastStack(document));
   menu.append(add, copy);
   menuNavigation(menu, [add, copy]);
   tree.after(menu);
@@ -128,7 +125,6 @@ export function projectTreeMenu(
   signal.addEventListener("abort", () => {
     add.onclick = copy.onclick = null;
     clipboard.clear();
-    statusNotice.remove();
     menu.remove();
   }, { once: true });
   return menu;

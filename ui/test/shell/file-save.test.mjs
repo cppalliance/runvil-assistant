@@ -61,7 +61,7 @@ test("save exact attachment snapshots, recover explicitly and discard stale feed
   const find = page.getByRole("textbox", { name: "Find in file" });
   await find.fill("SAVE_NEEDLE"); await find.press("Escape");
   await save(page);
-  const notice = panel.locator(".save-text-notice");
+  const notice = page.locator(".toast").filter({ hasText: /save|saved|Saving/ });
   await notice.getByText("No file was selected; nothing was saved.", { exact: true }).waitFor();
   assert.deepEqual(await page.evaluate(() => window.fileSaves), [{ text, suggestedName: "note.md" }]);
   await page.evaluate(() => { window.saveOutcome = "writeFailed"; });
@@ -136,7 +136,7 @@ test("code and public tool-output saves use their original independent snapshots
   const code = page.getByRole("button", { name: "View code in Files", exact: true });
   const saveDone = async () => {
     await save(page);
-    await panel.locator(".save-text-notice").getByText("Copy saved.", { exact: true }).waitFor();
+    await page.locator(".toast").filter({ hasText: /save|saved|Saving/ }).getByText("Copy saved.", { exact: true }).waitFor();
   };
   await code.nth(0).click(); await saveDone();
   await code.nth(1).click(); await saveDone();

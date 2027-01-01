@@ -60,7 +60,7 @@ test("save loaded Markdown handles no selection, write failure and explicit retr
   await prompt.fill("UNSENT_DRAFT");
   await prompt.evaluate(node => node.setSelectionRange(2, 7));
   await saveCurrent(page);
-  const notice = page.getByRole("complementary", { name: "Save a copy" });
+  const notice = page.locator(".toast").filter({ hasText: /save|saved|Saving/ });
   await notice.getByText("No file was selected; nothing was saved.", { exact: true }).waitFor();
   const first = await page.evaluate(() => window.savedCopies[0]);
   assert.equal(first.suggestedName, "conversation.md");
@@ -108,13 +108,13 @@ test("saving another loaded chat never selects it and late or unconfirmed result
   await prompt.fill("New selected draft");
   await prompt.focus();
   await page.evaluate(() => { window.saveResult = { kind: "saved" }; window.finishSave(); window.delaySave = false; });
-  await page.getByRole("complementary", { name: "Save a copy" }).waitFor({ state: "hidden" });
+  await page.locator(".toast").filter({ hasText: /save|saved|Saving/ }).waitFor({ state: "hidden" });
   assert.equal(await prompt.evaluate(node => document.activeElement === node), true);
   assert.equal(await prompt.inputValue(), "New selected draft");
   await page.evaluate(() => { window.saveResult = { unexpected: "lost reply" }; });
   await page.locator("nav .chat").filter({ hasText: "Saved chat" }).click({ button: "right" });
   await page.getByRole("menu", { name: "Chat options" }).getByRole("menuitem", { name: label }).click();
-  const notice = page.getByRole("complementary", { name: "Save a copy" });
+  const notice = page.locator(".toast").filter({ hasText: /save|saved|Saving/ });
   await notice.getByText(/Saving could not be confirmed/).waitFor();
   await page.setViewportSize({ width: 390, height: 760 });
   assert.ok(await notice.evaluate(node => { const box = node.getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight; }));
@@ -158,7 +158,7 @@ test("real native Save dialog cancels then confirms replacing only an isolated d
   const destination = join(profile, "saved-copy 雪.md");
   const expected = "# Native export\n\nNative export\n\nHello\n\n雪 exact text.\n";
   await writeFile(destination, "disposable previous contents");
-  const notice = page.getByRole("complementary", { name: "Save a copy" });
+  const notice = page.locator(".toast").filter({ hasText: /save|saved|Saving/ });
   await saveCurrent(page);
   console.log(JSON.stringify({ nativeSaveAcceptance: "cancel", dialog: "Save a text copy", profile, destination, expected }));
   await notice.getByText("No file was selected; nothing was saved.", { exact: true }).waitFor({ timeout: 140000 });

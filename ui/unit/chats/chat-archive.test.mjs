@@ -33,14 +33,24 @@ function fixture(t) {
   const a = chat("a"), b = chat("b");
   const state = { online: true, active: a, chats: [a, b] }, busy = new Set(), sent = [], selected = [], changes = [];
   const settings = { writable: true, send: true, status: "" };
+  const notices = [];
+  const toasts = { show(options) {
+    const notice = { options, closed: false,
+      update(next) { if (!this.closed) this.options = next; }, dismiss() { this.closed = true; } };
+    notices.push(notice);
+    return notice;
+  } };
   let control;
   control = chatArchive(state, {
     transmit(command) { sent.push(command); return settings.send; }, pending: id => busy.has(id), writable: () => settings.writable,
     refresh() { control?.sync(); }, select(chat) { selected.push(chat?.id); state.active = chat; },
     container: chat => chat.pinned ? pins : rows, rowsChanged: chat => changes.push(chat.id),
     storageStatus: () => settings.status, retryStorage() {}, fallback: new Node("textarea"),
+    toasts,
   });
-  return { control, a, b, rows, pins, state, busy, sent, selected, settings, changes, notice: body.children.find(node => node.tag === "aside"),
+  return { control, a, b, rows, pins, state, busy, sent, selected, settings, changes, notices,
+    notice: () => notices.at(-1),
+    action(label) { const action = notices.at(-1).options.actions?.find(action => action.label === label); assert.ok(action, label); action.run(); },
     timeout() { const pending = [...timers.values()]; timers.clear(); pending.forEach(run => run()); },
     result(thread, archived, error = null) { control.receive({ kind: "archiveResult", thread, archived, error }); },
   };
@@ -63,7 +73,8 @@ test("Archive requires terminal history without transient draft or next-turn con
 test("Archive publishes only confirmed membership and locks every composer input route while pending", async t => {
   const f = fixture(t); f.control.archive("a");
   assert.deepEqual(f.sent, [{ kind: "setArchive", thread: "a", archived: true }]);
-  assert.equal(f.control.archived("a"), false); assert.equal(f.a.button.isConnected, true);
+  assert.equal(f.control.archived("a"), false); assert.equal(f.a.button.isConnected, false);
+  assert.equal(f.control.listed("a"), false, "Provisional parking does not publish confirmed membership");
   const actions = composerActions(f.state, undefined, f.control.block("a"), "model", "");
   for (const key of ["writable", "canEdit", "canResume", "canAttach", "canShare", "canChoose"]) assert.equal(actions[key], false, key);
   assert.equal(actions.send, "disabled");
@@ -107,15 +118,141 @@ test("parked rows preserve pinned placement and active recovered work stays in t
   assert.match(f.control.reason("a"), /Reconnect/u);
 });
 
-test("late confirmation clears only its matching failure notice and preserves storage warnings", async t => {
+test("late confirmation updates only its matching failure notice and preserves storage warnings", async t => {
   const f = fixture(t); f.settings.status = "Archive changes are not saved.";
-  f.control.archive("a"); f.timeout(); await setImmediate(); assert.equal(f.notice.hidden, false);
-  f.result("a", true); assert.equal(f.notice.hidden, true); assert.deepEqual(f.selected, []);
+  f.control.archive("a"); f.timeout(); await setImmediate(); assert.equal(f.notice().options.tone, "error");
+  f.result("a", true); assert.equal(f.notice().options.message, "Archived “a”."); assert.deepEqual(f.selected, []);
   assert.equal(archivePicker.host.storageStatus(), "Archive changes are not saved.");
   f.control.ready([], []); f.control.archive("a"); f.timeout(); await setImmediate();
   f.control.archive("b"); f.result("b", true, "Could not archive b."); await setImmediate();
-  const message = f.notice.children[0].textContent;
-  f.result("a", true); assert.equal(f.notice.hidden, false); assert.equal(f.notice.children[0].textContent, message);
+  const other = f.notice(), message = other.options.message;
+  f.result("a", true); assert.equal(other.closed, false); assert.equal(other.options.message, message);
+});
+
+test("Undo before acknowledgement waits, restores the same pinned row, and never navigates newer work", t => {
+  const f = fixture(t), row = f.a.button.closest("li");
+  f.a.pinned = true; f.pins.prepend(row);
+  f.control.archive("a");
+  f.action("Undo");
+  assert.equal(f.sent.length, 1);
+  assert.match(f.notice().options.message, /Waiting for archive confirmation/u);
+  f.state.active = f.b;
+  f.result("a", true);
+  assert.deepEqual(f.sent, [
+    { kind: "setArchive", thread: "a", archived: true },
+    { kind: "setArchive", thread: "a", archived: false },
+  ]);
+  assert.equal(f.control.archived("a"), true);
+  assert.equal(f.control.listed("a"), false);
+  assert.equal(f.a.button.isConnected, false);
+  f.result("a", false);
+  assert.equal(f.control.archived("a"), false);
+  assert.equal(f.control.listed("a"), true);
+  assert.equal(row.parentElement, f.pins);
+  assert.deepEqual(f.selected, []);
+  assert.equal(f.state.active, f.b);
+  assert.equal(f.notice().options.message, "Restored “a”.");
+});
+
+test("View selects its captured chat without restoring or allowing a late acknowledgement to dismiss it", t => {
+  const f = fixture(t);
+  f.state.active = f.b;
+  f.control.archive("a");
+  f.action("View");
+  assert.deepEqual(f.selected, ["a"]);
+  assert.equal(f.sent.length, 1);
+  assert.ok(f.control.block("a"));
+  f.result("a", true);
+  assert.deepEqual(f.selected, ["a"]);
+  assert.equal(f.control.archived("a"), true);
+});
+
+test("a rejected archive rolls its row back and never sends queued Undo", async t => {
+  const f = fixture(t);
+  f.control.archive("a"); f.action("Undo");
+  f.result("a", true, "Another window owns settings.");
+  await setImmediate();
+  assert.equal(f.sent.length, 1);
+  assert.equal(f.control.listed("a"), true);
+  assert.equal(f.control.block("a"), undefined);
+  assert.equal(f.a.button.isConnected, true);
+  assert.equal(f.notice().options.tone, "error");
+  f.action("Retry archiving"); f.result("a", true);
+  assert.deepEqual(f.sent.map(command => command.archived), [true, true],
+    "A definite rejection completes the old Undo intent before a new archive attempt");
+});
+
+test("uncertain Undo reconciles without sending on Ready and offers an explicit exact restore retry", async t => {
+  const f = fixture(t);
+  f.control.archive("a"); f.action("Undo"); f.timeout();
+  await setImmediate();
+  assert.equal(f.sent.length, 1);
+  assert.match(f.control.block("a").reason, /unconfirmed/u);
+  f.control.ready(["a"], []);
+  await setImmediate();
+  assert.equal(f.sent.length, 1);
+  assert.equal(f.notice().options.actions[0].label, "Retry undo");
+  f.result("a", true);
+  assert.equal(f.sent.length, 1, "A pre-Ready late result cannot trigger queued Undo");
+  f.action("Retry undo");
+  assert.deepEqual(f.sent.at(-1), { kind: "setArchive", thread: "a", archived: false });
+  f.result("a", false);
+  assert.equal(f.control.listed("a"), true);
+});
+
+test("a failed Undo retains archive authority; retries never send another archive", async t => {
+  const f = fixture(t);
+  f.control.archive("a"); f.result("a", true); f.action("Undo");
+  f.result("a", false, "Restore unavailable."); await setImmediate();
+  assert.equal(f.control.archived("a"), true);
+  assert.equal(f.notice().options.actions[0].label, "Retry undo");
+  f.action("Retry undo"); f.result("a", false);
+  assert.deepEqual(f.sent.map(command => command.archived), [true, false, false]);
+  assert.equal(f.control.archived("a"), false);
+});
+
+test("a late archive receipt after timeout does not automatically run a queued Undo", async t => {
+  const f = fixture(t);
+  f.control.archive("a"); f.action("Undo"); f.timeout(); await setImmediate();
+  f.result("a", true);
+  assert.equal(f.sent.length, 1);
+  assert.equal(f.notice().options.actions[0].label, "Undo");
+  f.action("Undo");
+  assert.equal(f.sent.length, 2);
+  assert.equal(f.sent[1].archived, false);
+});
+
+test("reconnect does not revive a dismissed definite failure or a completed restore", async t => {
+  const f = fixture(t);
+  f.settings.send = false; f.control.archive("a"); await setImmediate();
+  const failed = f.notice(), count = f.notices.length;
+  failed.dismiss(); f.control.ready([], []);
+  assert.equal(f.notices.length, count);
+  assert.equal(failed.closed, true);
+  f.settings.send = true; f.control.archive("a"); f.result("a", true); f.action("Undo"); f.result("a", false);
+  const restored = f.notice(), restoredCount = f.notices.length;
+  restored.dismiss(); f.control.ready([], []);
+  assert.equal(f.notices.length, restoredCount);
+  assert.equal(restored.closed, true);
+});
+
+test("dismissed success stays dismissed, but a later failure is a new notice and stale actions are inert", async t => {
+  const f = fixture(t);
+  f.control.archive("a");
+  const first = f.notice(), staleUndo = first.options.actions[0].run;
+  first.dismiss(); f.result("a", true);
+  assert.equal(f.notices.length, 1);
+  assert.equal(first.closed, true);
+  f.control.ready([], []); f.control.archive("a");
+  const next = f.notice(); staleUndo();
+  assert.match(next.options.message, /^Archiving/u);
+  assert.equal(f.sent.length, 2);
+  next.dismiss(); f.result("a", true, "Not accepted."); await setImmediate();
+  assert.equal(f.notice().closed, false);
+  assert.equal(f.notice().options.tone, "error");
+  const retry = f.notice().options.actions[0].run;
+  f.control.forget("a"); retry();
+  assert.equal(f.sent.length, 2);
 });
 
 test("restore failure leaves membership intact; explicit retry restores without dispatching a model", async t => {

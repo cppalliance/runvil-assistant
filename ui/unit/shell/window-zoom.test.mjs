@@ -1,3 +1,4 @@
+import { toastSpy } from "./toast-spy.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
@@ -6,8 +7,8 @@ import { loadSource } from "../load-source.mjs";
 const { windowZoom } = await loadSource("shell/window-zoom.ts");
 
 function fixture(t, native = true) {
-  const pending = [], calls = [], retry = {}, reset = {};
-  const notice = { hidden: true, querySelector: selector => selector === "[data-zoom-retry]" ? retry : reset };
+  const pending = [], calls = [];
+  const { toasts, notice } = toastSpy();
   globalThis.isTauri = native;
   globalThis.window = { __TAURI_INTERNALS__: {
     metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } },
@@ -19,9 +20,9 @@ function fixture(t, native = true) {
     },
   } };
   t.after(() => { delete globalThis.window; delete globalThis.isTauri; });
-  const zoom = windowZoom(notice);
+  const zoom = windowZoom(toasts);
   return {
-    zoom, notice, calls, retry: () => retry.onclick(), reset: () => reset.onclick(),
+    zoom, notice, calls, retry: () => notice.children[1].onclick(), reset: () => notice.children[2].onclick(),
     async finish(fail = false) {
       const operation = pending.shift();
       assert.ok(operation, "an operation must be pending");
@@ -144,13 +145,13 @@ test("shortcut variants share limits while image handling, IME and other modifie
 test("a fresh page always resets and browser-only hosts never claim native scale", async t => {
   const f = fixture(t); await f.finish();
   f.zoom.step(1); await f.finish();
-  const second = windowZoom({ hidden: true, querySelector: () => ({}) });
+  const second = windowZoom(toastSpy().toasts);
   assert.equal(second.percent, null);
   assert.equal(f.calls.at(-1), 1);
   await f.finish();
   assert.equal(second.percent, 100);
   globalThis.isTauri = false;
-  const browser = windowZoom({ hidden: true, querySelector: () => ({}) });
+  const browser = windowZoom(toastSpy().toasts);
   assert.equal(browser.percent, null);
   assert.equal(browser.canIncrease, false);
   assert.equal(browser.canDecrease, false);

@@ -1,5 +1,6 @@
 // Scope: Native Tauri window fullscreen state, F11 shortcut handling, and nonblocking failure notice.
 // Excludes: Title bar maximize/restore controls (titlebar.ts) and webview zoom scaling (window-zoom.ts).
+import type { ToastHandle, Toasts } from "./toasts";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
@@ -13,24 +14,16 @@ export type WindowFullscreen = {
 
 // Query the native window before every toggle. Tauri preserves its placement;
 // this owner keeps no independent window geometry or persisted preference.
-export function windowFullscreen(notice: HTMLElement): WindowFullscreen {
+export function windowFullscreen(toasts: Toasts): WindowFullscreen {
   const native = isTauri();
-  const home = notice.parentElement;
+  let notice: ToastHandle | undefined;
   let active: boolean | null = null;
   let running = false;
   let changed = () => {};
 
   function report() {
-    const dialog = document.querySelector<HTMLDialogElement>("dialog[open]");
-    if (dialog && notice.parentElement !== dialog) {
-      dialog.append(notice);
-      dialog.addEventListener("close", () => {
-        if (notice.parentElement === dialog) home?.append(notice);
-      }, { once: true });
-    } else if (!dialog && notice.parentElement !== home) {
-      home?.append(notice);
-    }
-    notice.hidden = false;
+    notice?.dismiss();
+    notice = toasts.show({ message: "Couldn’t update full screen. Press F11 to try again.", tone: "error", duration: 0 });
   }
 
   async function update(toggle: boolean) {
@@ -43,7 +36,8 @@ export function windowFullscreen(notice: HTMLElement): WindowFullscreen {
       if (toggle) {
         await desktop.setFullscreen(!active);
         active = await desktop.isFullscreen();
-        notice.hidden = true;
+        notice?.dismiss();
+        notice = undefined;
       }
     } catch {
       active = null;

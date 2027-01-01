@@ -1,5 +1,6 @@
 // Scope: Native save-text IPC invocation and local save-status/retry notice bar.
 // Excludes: Conversation Markdown export assembly (chats/chat-export.ts) and clipboard copying (clipboard.ts).
+import type { ToastHandle, Toasts } from "./toasts";
 import { invoke } from "@tauri-apps/api/core";
 import { z } from "zod";
 
@@ -29,33 +30,19 @@ export async function saveTextCopy(copy: TextCopy): Promise<SaveTextResult> {
 
 // Call clear when the caller's chat or snapshot changes. Already authorized
 // native work can finish, but its notice and retry no longer belong to this view.
-export function textSaveNotice(host: HTMLElement): {
+export function textSaveNotice(toasts: Toasts): {
   save: (copy: TextCopy, valid?: () => boolean) => Promise<void>;
   clear: () => void;
 } {
-  const notice = document.createElement("aside");
-  notice.className = "save-text-notice";
-  notice.setAttribute("aria-label", "Save a copy");
-  notice.hidden = true;
-  const message = document.createElement("p");
-  message.setAttribute("role", "status");
-  const retry = document.createElement("button");
-  retry.type = "button";
-  retry.textContent = "Save again…";
-  const dismiss = document.createElement("button");
-  dismiss.type = "button";
-  dismiss.textContent = "Dismiss";
-  notice.append(message, retry, dismiss);
-  host.append(notice);
+  let notice: ToastHandle | undefined;
   let generation = 0;
   let retryCopy: TextCopy | undefined;
 
   function clear() {
     generation++;
     retryCopy = undefined;
-    notice.hidden = true;
-    retry.disabled = true;
-    retry.onclick = null;
+    notice?.dismiss();
+    notice = undefined;
     if (dismissNotice === clear) dismissNotice = undefined;
   }
   async function save(copy: TextCopy, valid: () => boolean = () => true) {
@@ -65,9 +52,7 @@ export function textSaveNotice(host: HTMLElement): {
     dismissNotice = clear;
     const captured = { text: copy.text, suggestedName: copy.suggestedName };
     const attempt = generation;
-    notice.hidden = false;
-    message.textContent = "Choose where to save this copy…";
-    retry.hidden = true;
+    notice = toasts.show({ message: "Choose where to save this copy…", duration: 0 });
     const result = await saveTextCopy(captured);
     if (generation !== attempt) return;
     if (!valid()) {
@@ -81,27 +66,19 @@ export function textSaveNotice(host: HTMLElement): {
       unconfirmed: "Saving could not be confirmed. Check the chosen file before saving again.",
       busy: "Another save is still in progress. Finish it before trying again.",
     };
-    message.textContent = messages[result.kind];
-    retry.hidden = result.kind === "saved";
-    retry.disabled = false;
-    if (!retry.hidden) {
-      retryCopy = captured;
-      retry.onclick = () => {
-        if (generation !== attempt || retryCopy !== captured || retry.disabled) return;
-        if (!valid()) {
-          clear();
-          return;
-        }
+    retryCopy = result.kind === "saved" ? undefined : captured;
+    notice.update({
+      message: messages[result.kind],
+      tone: result.kind === "saved" ? "success" : result.kind === "noSelection" ? "info" : "error",
+      duration: result.kind === "saved" ? 5000 : 0,
+      actions: retryCopy ? [{ label: "Save again…", run() {
+        if (generation !== attempt || retryCopy !== captured) return;
+        if (!valid()) { clear(); return; }
         void save(captured, valid).catch(() => {
-          if (retryCopy !== captured) return;
-          message.textContent = messages.unconfirmed;
+          if (retryCopy === captured) notice?.update({ message: messages.unconfirmed, tone: "error", duration: 0 });
         });
-      };
-    }
+      } }] : [],
+    });
   }
-  retry.onkeydown = event => {
-    if (event.isComposing || event.repeat) event.preventDefault();
-  };
-  dismiss.onclick = clear;
   return { save, clear };
 }

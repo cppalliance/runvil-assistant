@@ -15,11 +15,11 @@ printf '{"passed":false,"phase":"building"}\n' > /outputs/result.json
 # Copy only build/test inputs. No host git state, profiles, credentials, binaries,
 # node_modules, or unrelated files enter the writable container workspace.
 for item in Cargo.toml Cargo.lock; do cp "/source/$item" "/work/source/$item"; done
-for item in crates ui; do
+for item in crates ui icons; do
   rsync -r --delete --exclude target --exclude node_modules --exclude gen \
     --exclude .git --exclude '.env*' "/source/$item/" "/work/source/$item/"
 done
-find /work/source/crates /work/source/ui -type f ! -path '*/node_modules/*' -exec touch {} +
+find /work/source/crates /work/source/ui /work/source/icons -type f ! -path '*/node_modules/*' -exec touch {} +
 cd /work/source
 export CARGO_TARGET_DIR=/work/target
 export XDG_RUNTIME_DIR=/work/runtime

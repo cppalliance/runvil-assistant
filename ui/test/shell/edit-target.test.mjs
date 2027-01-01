@@ -109,7 +109,7 @@ test("Edit actions follow composer, file filter and Find selection while delayed
   assert.ok(box && box.width > 0 && box.height > 0);
   assert.equal(await notice.evaluate(node => {
     const rect = node.getBoundingClientRect();
-    return document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)?.closest("#edit-notice") === node;
+    return document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)?.closest(".toast") === node.closest(".toast");
   }), true, "Clipboard failure remains visible above full Files");
   if (process.env.ASSISTANT_SCREENSHOT) {
     await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "edit-target-full-files.png"), scale: "css" });

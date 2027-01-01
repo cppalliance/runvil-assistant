@@ -11,15 +11,17 @@ refresh; module responsibilities replace the old file-size cap.
 
 ## Exclusive assignments
 
-- Worktree 1: unified toast stack, shell adapters/tests and app.ts/app.css/index.html;
-  exact Files options/tree and Composer image-copy adapters plus affected tests.
-  Own shared toast contract and dialog primitives; no chats state changes.
+- Worktree 3 hosts the independent challenge after every API outline received
+  caller-only and implementation passes; no Rust changes are authorized.
+- Worktree 1: keyboard sidebar resizing and shared syntax colors; owns shell
+  modules/tests and app.ts/app.css/index.html. Shared roots wait for integration.
+  Dialog adoption waits for chats coordination; no chats state changes.
 - Worktree 2: typography snapshot frozen; implement code framing/highlighting in
   transcript/turns and tests. Package manifests reserved only for its justified
   highlighter dependency; shared color tokens remain Worktree 1's responsibility.
 - Worktree 3: archive Undo snapshot frozen; implement local inline rename and delete
   focus recovery in chats/tests. No individual save-confirmation promise. Sidebar
-  resize remains shell-owned and unassigned.
+  resize belongs to Worktree 1. Rename work is held during the audit challenge.
 - Protocol/transport/shared harnesses remain unassigned. Coordinator owns dependency
   snapshots and serializes hidden native runs; never invoke blocking host pickers.
 
@@ -27,14 +29,17 @@ refresh; module responsibilities replace the old file-size cap.
 
 Delivered: sidebar attention/actions and shell tokens, neutral startup, motion and
 scrollbars pass integrated checks and light/dark screenshots; commits are pushed,
-CI results pending. Balance: forty-one UI, sixteen agent-loop outcomes.
+CI results pending. Balance: forty-three UI, sixteen agent-loop outcomes.
 
 Streaming passes integrated lint, units, Rust, native recovery and ordinary/denied
 local CheapSeek turns. Verification used the matching existing Runvil binary with
 disposable routing; the temporary daemon stopped and normal settings stayed intact.
-Archive Undo and typography pass worker checks/window screenshots; coordinator
-integration remains. Toast native retry is underway; next integrate its shared
-service with archive Undo. The periodic API review checkpoint is due on delivery.
+Delivered shared notices and archive Undo pass lint, units, Rust checks, native
+recovery and light/dark normal/narrow screenshots. Isolated Linux Save cancellation
+and exact replacement pass after including icons in container build inputs.
+Typography passes combined checks after refreshing copied asset timestamps;
+finish screenshot review and delivery. Independent API reviews are complete;
+reconcile the challenge and retain backend findings outside this UI-only wave.
 
 Fresh-reader feedback requires deterministic toast action-removal/modal focus
 recovery. Keep exact chat/turn identities, uncertain-outcome locks and explicit
@@ -62,7 +67,7 @@ Status: authorized and in progress. Check items only after integrated verificati
 - [x] Neutral surfaces, alpha hairlines, radii, shadows, type, shell layer tokens and keyboard pills; integrated theme/layout checks pass.
 - [ ] Eliminate dark-to-light boot flash via cached `data-theme` before first paint and replace raw `Connecting…` first frame with a clean startup loader. BLOCKED in part: durable prepaint theme across random-origin relaunch needs a bootstrap asset/host appearance boundary beyond this UI-only wave; neutral startup presentation can proceed independently.
 - [x] Transition/easing tokens, modal/popover motion, reduced-motion guards and hover/focus scrollbars; verified reduced-motion and forced-color behavior.
-- [ ] Merge the fragmented notice bars (`#copy-notice`, `#edit-notice`, `.window-notice`, `.save-text-notice`, `.web-link-notice`, `.archive-notice`) into one stacked toast container with hover pause, close button, and Undo slot.
+- [x] Shared notice stack pauses on hover/focus, preserves modal access and offers dismissal/retry/Undo; integrated desktop and container Save checks pass.
 
 ### Batch 2 - Transcript, code blocks, activity rows, and approvals (`04-transcript-turns-approvals.md`)
 
@@ -76,7 +81,7 @@ Status: authorized and in progress. Check items only after integrated verificati
 ### Batch 3 - Sidebar, archive Undo, inline rename, and shortcuts (`02-chats-and-dialogs.md`)
 
 - [x] Sidebar "Needs approval"/"Failed" labels, collapsing Pin/More/Archive actions, unread dots and glass menus; verified keyboard targets, reload outcomes and light/dark layouts.
-- [ ] Switch chat archiving to optimistic archive with an Undo toast using `setArchive` `false`, and fix the dead `Control+Shift+Delete` branch inside `menuFor`.
+- [x] Optimistic archive with captured Undo/View and menu Delete shortcut; verified receipt waits, uncertainty recovery, pinned-row restoration and keyboard confirmation.
 - [ ] Polish dialogs (16px/24px glass radii, Delete autofocus/fallback), inline title rename and sidebar resize keys/reset. BLOCKED in part: per-rename pending/save-error needs a correlated receipt; shared Storage status cannot confirm one title change.
 
 ### Batch 4 - Composer, model picker, right panel, file tree, and command palette (`03-composer.md`, `05-files-and-models.md`, `01-shell-and-design.md`)

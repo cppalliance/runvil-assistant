@@ -1,5 +1,6 @@
 // Scope: Validated HTTP/HTTPS external link elements, delegated browser opening via Tauri opener, link context menu, and failure notice.
 // Excludes: Markdown link parsing (transcript/markdown.ts) and clipboard implementation (clipboard.ts).
+import type { ToastHandle, Toasts } from "./toasts";
 import { invoke } from "@tauri-apps/api/core";
 import { menuNavigation, showContextMenu } from "./menus";
 
@@ -31,18 +32,13 @@ export function webLink(destination: string): HTMLAnchorElement | undefined {
 
 // One delegated owner handles live and restored answers. Dismissing on chat
 // changes invalidates late failures without altering the draft or tool decisions.
-export function webLinks(root: HTMLElement, copyLink: (url: string) => Promise<void>): () => void {
+export function webLinks(root: HTMLElement, copyLink: (url: string) => Promise<void>, toasts: Toasts): () => void {
   const menu = document.createElement("div");
   menu.className = "chat-menu";
   menu.role = "menu";
   menu.ariaLabel = "Link actions";
   menu.popover = "auto";
-  const notice = document.createElement("aside");
-  notice.className = "web-link-notice";
-  notice.role = "alert";
-  notice.hidden = true;
-  const message = document.createElement("p");
-  message.textContent = "Couldn’t open the link in your browser. Try again or copy its address.";
+  let notice: ToastHandle | undefined;
   const inFlight = new WeakSet<HTMLAnchorElement>();
   let owner: HTMLAnchorElement | undefined;
   let failed: HTMLAnchorElement | undefined;
@@ -63,7 +59,8 @@ export function webLinks(root: HTMLElement, copyLink: (url: string) => Promise<v
     endPointer();
     generation++;
     owner = failed = undefined;
-    notice.hidden = true;
+    notice?.dismiss();
+    notice = undefined;
     if (menu.matches(":popover-open")) menu.hidePopover();
   }
   async function open(button: HTMLAnchorElement) {
@@ -78,7 +75,14 @@ export function webLinks(root: HTMLElement, copyLink: (url: string) => Promise<v
     } catch {
       if (generation === attempt && destination(button) === url) {
         failed = button;
-        notice.hidden = false;
+        notice = toasts.show({
+          message: "Couldn’t open the link in your browser. Try again or copy its address.",
+          tone: "error", duration: 0,
+          actions: [
+            { label: "Retry opening link", run: () => { if (failed) void open(failed); } },
+            { label: "Copy link", run: () => { const url = destination(failed); if (url) void copyLink(url); } },
+          ],
+        });
       }
     } finally {
       inFlight.delete(button);
@@ -92,14 +96,6 @@ export function webLinks(root: HTMLElement, copyLink: (url: string) => Promise<v
     button.onclick = run;
     return button;
   }
-  const retry = action("Retry opening link", () => {
-    if (failed) void open(failed);
-  });
-  const copyFailed = action("Copy link", () => {
-    const url = destination(failed);
-    if (url) void copyLink(url);
-  });
-  notice.append(message, retry, copyFailed, action("Dismiss", dismiss));
   const openItem = action("Open in browser", () => {
     const button = owner;
     menu.hidePopover();
@@ -117,7 +113,7 @@ export function webLinks(root: HTMLElement, copyLink: (url: string) => Promise<v
   menu.onbeforetoggle = event => {
     if (event.newState === "closed") owner = undefined;
   };
-  document.body.append(menu, notice);
+  document.body.append(menu);
 
   function target(event: Event) {
     const button = event.target instanceof Element ? event.target.closest("a.web-link") : null;

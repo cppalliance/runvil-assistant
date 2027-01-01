@@ -1,5 +1,6 @@
 // Scope: Image context menu (.image-actions) for copying lossless PNG bytes to the clipboard and reordering composer image attachment slots.
 // Excludes: Modal #image-preview lightbox navigation/zoom (image-preview.ts), attachment chip rendering (attachment.ts), and text clipboard helpers (shell/clipboard.ts).
+import { toastStack } from "../shell/toasts";
 import type { Chat } from "../chats/chat";
 import { copyIcon, copyNotice } from "../shell/clipboard";
 import { menuNavigation, showContextMenu } from "../shell/menus";
@@ -108,10 +109,7 @@ export function imageCopy(
     if (event.key.startsWith("Arrow")) event.stopPropagation();
   });
 
-  const notice = document.createElement("div");
-  notice.id = "image-copy-notice";
-  notice.setAttribute("role", "status");
-  const feedback = copyNotice(notice);
+  const feedback = copyNotice(toastStack(document));
   function reset() {
     if (menu.matches(":popover-open")) menu.hidePopover();
     feedback.clear();
@@ -132,7 +130,7 @@ export function imageCopy(
     event.preventDefault();
     reset();
     const parent = image === preview ? dialog : document.body;
-    parent.append(menu, notice);
+    parent.append(menu);
     item.disabled = !copying;
     for (const { direction, button } of moves) {
       const move = ordering?.[direction];

@@ -1,3 +1,4 @@
+import { toastSpy } from "./toast-spy.mjs";
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { loadSource } from "../load-source.mjs";
@@ -34,10 +35,11 @@ beforeEach(t => {
   } });
 });
 function fixture() {
-  const transcript = new Node(), body = new Node(), notice = new Node(), writes = [];
+  const transcript = new Node(), body = new Node(), writes = [];
+  const { toasts, notice } = toastSpy();
   transcript.connected = true; transcript.append(body);
   navigator.clipboard.writeText = async text => { writes.push(text); };
-  const clipboard = chatClipboard(transcript, notice);
+  const clipboard = chatClipboard(transcript, toasts);
   const answer = (source, completed = true, parent = body) => {
     const row = new Node(), controls = answerActions(source, "Unrelated whole-turn text", { completed });
     row.append(controls); parent.append(row); return controls;

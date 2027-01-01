@@ -63,7 +63,6 @@
     grid-template-rows: minmax(0, 1fr) auto;
   }
 
-  .project-path-notice:empty { display: none; }
 
   .project-tree > div {
     height: 100%;

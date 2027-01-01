@@ -1,9 +1,10 @@
+import { toastSpy } from "../shell/toast-spy.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { loadSource } from "../load-source.mjs";
 
-const { projectTreeMenu } = await loadSource("files/project-tree.ts");
+const { projectTreeMenu } = await loadSource("files/project-tree.ts", { "./toasts": "./shell/toast-spy.mjs" });
 
 class Element {
   children = []; listeners = new Map(); dataset = {}; style = {}; hidden = false; textContent = "";
@@ -28,7 +29,7 @@ class MouseEvent {
 }
 
 function fixture(t) {
-  const saved = new Map(["Element", "HTMLButtonElement", "MouseEvent", "document", "navigator", "window", "innerWidth", "innerHeight"]
+  const saved = new Map(["toastFixture", "Element", "HTMLButtonElement", "MouseEvent", "document", "navigator", "window", "innerWidth", "innerHeight"]
     .map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
   const copies = [], added = [], clipboard = { writeText: async path => { copies.push(path); } };
   Object.assign(globalThis, { Element, HTMLButtonElement: Button, MouseEvent, innerWidth: 800, innerHeight: 600,
@@ -37,9 +38,10 @@ function fixture(t) {
   });
   Object.defineProperty(globalThis, "navigator", { configurable: true, value: { clipboard } });
   const tree = new Element(), controller = new AbortController();
+  globalThis.toastFixture = toastSpy();
   const menu = projectTreeMenu(tree, path => added.push(path), controller.signal);
   const [add, copy] = menu.children;
-  const notice = tree.children[0];
+  const notice = globalThis.toastFixture.notice;
   t.after(() => {
     controller.abort();
     for (const [name, descriptor] of saved) {

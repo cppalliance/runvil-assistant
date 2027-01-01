@@ -271,8 +271,17 @@ function menuFor(options: HTMLButtonElement, label: string, actions: Action[]): 
     return action;
   });
   menu.onkeydown = event => {
-    if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.isComposing || event.altKey || event.metaKey || event.getModifierState("AltGraph")) return;
     const visible = items.filter(item => !item.hidden);
+    if (event.ctrlKey && event.shiftKey && event.code === "Delete") {
+      const remove = visible.find(item => item.getAttribute("aria-keyshortcuts") === "Control+Shift+Delete");
+      if (remove) {
+        event.preventDefault();
+        if (!event.repeat) remove.click();
+      }
+      return;
+    }
+    if (event.ctrlKey) return;
     const shortcut = visible.find(item => item.getAttribute("aria-keyshortcuts") === event.key.toUpperCase());
     if (shortcut) {
       event.preventDefault();

@@ -3,13 +3,16 @@ import { test } from "node:test";
 import { loadSource } from "../load-source.mjs";
 
 const { fileOptions } = await loadSource("files/file-options.ts", Object.fromEntries(
-  ["clipboard", "diff-preview", "markdown", "menus", "file-scroll", "save-text"]
+  ["clipboard", "diff-preview", "markdown", "menus", "file-scroll", "save-text", "toasts"]
     .map(name => ["./" + name, "./files/file-options.mjs"]),
 ));
 
 function fixture(t) {
-  const state = { saves: [], copies: [], results: [], rejects: [], owner: {}, tab: undefined, origin: undefined };
+  const state = { savedResult: "", saves: [], copies: [], results: [], rejects: [], owner: {}, tab: undefined, origin: undefined };
   globalThis.fileOptionsFixture = state;
+  const previousDocument = globalThis.document;
+  globalThis.document = {};
+  t.after(() => { if (previousDocument === undefined) delete globalThis.document; else globalThis.document = previousDocument; });
   t.after(() => { delete globalThis.fileOptionsFixture; });
   const node = () => ({
     hidden: false, textContent: "", focused: 0, attributes: new Map(),
@@ -63,7 +66,7 @@ test("Save captures exact snapshot text independently of rendering, Find markup 
   assert.equal(f.state.saves[0].text, "# Original\r\nα🙂\n");
   assert.equal(f.menu.opened, false); assert.equal(f.trigger.focused, 1);
   f.state.results[0]("Saved"); await Promise.resolve();
-  assert.equal(f.host.textContent, "Saved");
+  assert.equal(f.state.savedResult, "Saved");
 });
 
 test("old menu callbacks cannot save after replacement or A to B to the same A", t => {
@@ -91,11 +94,11 @@ test("Copy and content transitions clear save feedback without retargeting the c
   const f = fixture(t), a = { name: "same.txt", text: "A" }, b = { name: "same.txt", text: "B" };
   f.show(a); f.menu.show(); f.save.onclick();
   f.show(b); f.show(a); f.state.results[0]("Old write failed"); await Promise.resolve();
-  assert.equal(f.host.textContent, ""); assert.equal(f.trigger.focused, 1);
+  assert.equal(f.state.savedResult, ""); assert.equal(f.trigger.focused, 1);
   f.menu.show(); f.save.onclick();
   f.menu.show(); f.copy.onclick();
   f.state.results[1]("Old write unconfirmed"); await Promise.resolve();
-  assert.equal(f.host.textContent, ""); assert.deepEqual(f.state.copies, ["A"]);
+  assert.equal(f.state.savedResult, ""); assert.deepEqual(f.state.copies, ["A"]);
   assert.deepEqual(f.state.saves.map(copy => copy.text), ["A", "A"]);
 });
 
@@ -103,12 +106,12 @@ test("rendering the same accepted snapshot preserves pending save feedback while
   const f = fixture(t), file = { name: "same.txt", text: "Accepted" };
   f.show(file); f.menu.show(); f.save.onclick();
   f.show(file); f.state.results[0]("Saved"); await Promise.resolve();
-  assert.equal(f.host.textContent, "Saved");
+  assert.equal(f.state.savedResult, "Saved");
   file.text = "Not rendered yet";
   f.menu.show(); f.save.onclick();
   assert.equal(f.state.saves[1].text, "Accepted");
   f.show(file); f.state.results[1]("Old failure"); await Promise.resolve();
-  assert.equal(f.host.textContent, "");
+  assert.equal(f.state.savedResult, "");
 });
 
 test("unexpected owner rejection clears only its own attempt without an automatic retry", async t => {
@@ -117,10 +120,10 @@ test("unexpected owner rejection clears only its own attempt without an automati
   f.menu.show(); f.save.onclick();
   f.state.results[1]("New save result"); await Promise.resolve();
   f.state.rejects[0](new Error("Private failure")); await Promise.resolve(); await Promise.resolve();
-  assert.equal(f.host.textContent, "New save result");
+  assert.equal(f.state.savedResult, "New save result");
   f.menu.show(); f.save.onclick();
   f.state.rejects[2](new Error("Private failure")); await Promise.resolve(); await Promise.resolve();
-  assert.equal(f.host.textContent, ""); assert.equal(f.state.saves.length, 3);
+  assert.equal(f.state.savedResult, ""); assert.equal(f.state.saves.length, 3);
 });
 
 test("repeated or composing activation is consumed without disabling ordinary menu navigation", t => {

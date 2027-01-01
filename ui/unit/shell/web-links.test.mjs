@@ -1,3 +1,4 @@
+import { toastSpy } from "./toast-spy.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
@@ -59,8 +60,8 @@ function fixture(t) {
     if (descriptor) Object.defineProperty(globalThis, name, descriptor); else delete globalThis[name];
   } });
   const root = new Node("main"); document.body.append(root);
-  const dismiss = webLinks(root, async url => { copies.push(url); });
-  const notice = document.body.children.find(node => node.className === "web-link-notice");
+  const { toasts, notice } = toastSpy();
+  const dismiss = webLinks(root, async url => { copies.push(url); }, toasts);
   const menu = document.body.children.find(node => node.role === "menu");
   const button = webLink("https://example.com/docs?q=one#part"); button.textContent = "Documentation"; root.append(button);
   return { root, button, notice, menu, calls, copies, dismiss, events, handler(run) { handler = run; },

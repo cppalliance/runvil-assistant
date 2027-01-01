@@ -50,7 +50,7 @@ test("Files copies exact project paths by pointer and keyboard without reading, 
   await copy.waitFor();
   assert.equal(await menu.getByRole("menuitem", { name: "Add to chat", exact: true }).count(), 0);
   await copy.click();
-  await panel.getByText("Copied project path", { exact: true }).waitFor();
+  await page.locator(".toast-stack").getByText("Copied project path", { exact: true }).waitFor();
   assert.deepEqual(await copied(), ["/project/" + directory]);
   assert.equal(await folder.getAttribute("aria-expanded"), "true");
 
@@ -59,12 +59,12 @@ test("Files copies exact project paths by pointer and keyboard without reading, 
   await page.keyboard.press("ArrowDown");
   assert.equal(await copy.evaluate(node => document.activeElement === node), true);
   await page.keyboard.press("Enter");
-  await panel.getByText("Copy failed. Try again.", { exact: true }).waitFor();
+  await page.locator(".toast-stack").getByText("Copy failed. Try again.", { exact: true }).waitFor();
   assert.deepEqual(await copied(), ["/project/" + directory]);
   await page.evaluate(() => { window.copyDenied = false; });
   await file.focus(); await page.keyboard.press("Shift+F10");
   await page.keyboard.press("ArrowDown"); await page.keyboard.press("Enter");
-  await panel.getByText("Copied project path", { exact: true }).waitFor();
+  await page.locator(".toast-stack").getByText("Copied project path", { exact: true }).waitFor();
   assert.deepEqual(await copied(), ["/project/" + directory, "/project/" + directory + "/" + name]);
   assert.equal(await prompt.inputValue(), "Keep this draft");
   assert.equal(await panel.locator(".file-source").innerText(), "Keep this preview");
@@ -89,7 +89,7 @@ test("Files copies exact project paths by pointer and keyboard without reading, 
   await page.evaluate(() => { window.finishCopy(); });
   await page.waitForFunction(() => window.pathCopies.length === 3);
   await page.locator("#toggle-panel").click();
-  assert.equal(await panel.locator(".project-path-notice").innerText(), "");
+  assert.equal(await page.locator(".toast").count(), 0);
   assert.equal(await prompt.inputValue(), "Other draft");
   await page.setViewportSize({ width: 390, height: 758 });
   await folder.click({ button: "right" }); await copy.waitFor();

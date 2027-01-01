@@ -4,6 +4,7 @@ import { archivedChats } from "./archived-chats";
 import type { Chat, Workspace } from "./chat";
 import type { Command, ServerEvent, TurnKey } from "../protocol";
 import type { ComposerBlock } from "../composer/composer-actions";
+import type { ToastHandle, ToastOptions, Toasts } from "../shell/toasts";
 
 type Result = Extract<ServerEvent, { kind: "archiveResult" }>;
 type Change = {
@@ -13,9 +14,19 @@ type Change = {
   timer: number;
   resolve: (error: string | null) => void;
 };
+type ArchiveOperation = {
+  target: Chat;
+  notice?: ToastHandle;
+  phase: "archiving" | "archived" | "undoing" | "restored" | "archive-error" | "undo-error";
+  undoRequested: boolean;
+  viewed: boolean;
+  version: number;
+  error?: string;
+};
 type Archives = {
   trigger: HTMLButtonElement;
   archived: (id: string) => boolean;
+  listed: (id: string) => boolean;
   reason: (id: string, restore?: boolean) => string | null;
   sync: () => void;
   caughtUp: () => void;
@@ -60,33 +71,24 @@ export function chatArchive(workspace: Workspace, host: {
   storageStatus: () => string;
   retryStorage: () => void;
   fallback: HTMLElement;
+  toasts: Toasts;
 }): Archives {
   let members = new Set<string>();
   let recovering = new Set<string>();
   const changes = new Map<string, Change>();
   const parked = new Map<string, { row: HTMLElement; place: Comment }>();
-  const notice = document.createElement("aside");
-  notice.className = "archive-notice";
-  notice.hidden = true;
-  notice.role = "alert";
-  const message = document.createElement("p");
-  const retry = document.createElement("button");
-  retry.type = "button";
-  retry.textContent = "Retry archiving";
-  const dismiss = document.createElement("button");
-  dismiss.type = "button";
-  dismiss.textContent = "Dismiss";
-  notice.append(message, retry, dismiss);
-  document.body.append(notice);
-  let noticeVersion = 0;
-  let failed: string | undefined;
+  const operations = new Map<string, ArchiveOperation>();
   const chat = (id: string) => workspace.chats.find(item => item.id === id);
   const archived = (id: string) => members.has(id) && !host.pending(id) && !recovering.has(id);
+  const listed = (id: string) => !archived(id) && !changes.get(id)?.archived;
   const picker = archivedChats({
     entries: () => workspace.chats
       .filter(item => archived(item.id))
       .map(item => ({ id: item.id, title: item.button.textContent || "New chat" })),
-    restore: id => change(id, false),
+    restore: id => {
+      retire(id);
+      return change(id, false);
+    },
     select(id) {
       const target = chat(id);
       if (target && !archived(id)) host.select(target);
@@ -110,7 +112,7 @@ export function chatArchive(workspace: Workspace, host: {
   function sync() {
     for (const current of workspace.chats) {
       const saved = parked.get(current.id);
-      if (archived(current.id)) {
+      if (!listed(current.id)) {
         if (saved) {
           if (saved.row.isConnected) {
             saved.place.remove();
@@ -139,8 +141,6 @@ export function chatArchive(workspace: Workspace, host: {
         host.rowsChanged(current);
       }
     }
-    retry.disabled = !failed || !!reason(failed);
-    retry.title = failed ? reason(failed) ?? "" : "";
     picker.sync();
   }
 
@@ -149,7 +149,9 @@ export function chatArchive(workspace: Workspace, host: {
     clearTimeout(current.timer);
     current.uncertain = true;
     current.unconfirmed = true;
-    current.resolve("Archive change is unconfirmed. Reconnect to check its state, or retry the same change.");
+    const message = "Archive change is unconfirmed. Reconnect to check its state, or retry the same change.";
+    operationFailed(id, current.archived, message);
+    current.resolve(message);
     host.refresh();
   }
 
@@ -179,36 +181,117 @@ export function chatArchive(workspace: Workspace, host: {
     });
   }
 
-  async function archive(id: string) {
-    const version = ++noticeVersion;
-    failed = undefined;
-    notice.hidden = true;
-    const result = await change(id, true);
-    if (version !== noticeVersion || !result) return;
-    failed = id;
-    const label = chat(id)?.button.textContent || "this chat";
-    message.textContent = "Couldn’t confirm archiving “" + label + "”. " + result;
-    notice.hidden = false;
-    sync();
+  function currentOperation(operation: ArchiveOperation) {
+    return operations.get(operation.target.id) === operation && chat(operation.target.id) === operation.target;
   }
-  retry.onclick = () => {
-    if (failed) void archive(failed);
-  };
-  dismiss.onclick = () => {
-    noticeVersion++;
-    failed = undefined;
-    notice.hidden = true;
-  };
+
+  function retire(id: string) {
+    operations.get(id)?.notice?.dismiss();
+    operations.delete(id);
+  }
+
+  function publish(operation: ArchiveOperation, failure = false) {
+    if (!currentOperation(operation)) return;
+    const version = operation.version;
+    const currentAction = () => currentOperation(operation) && operation.version === version;
+    const title = "“" + operation.target.button.textContent + "”";
+    const view = { label: "View", run() {
+      if (!currentAction()) return;
+      operation.viewed = true;
+      host.select(operation.target);
+    } };
+    const undo = { label: "Undo", run() {
+      if (!currentAction() || operation.undoRequested) return;
+      operation.undoRequested = true;
+      if (operation.phase === "archived") run(operation, false);
+      else if (operation.phase === "archiving") publish(operation);
+    } };
+    let options: ToastOptions;
+    switch (operation.phase) {
+      case "archiving":
+        options = { message: operation.undoRequested
+          ? "Undo requested for " + title + ". Waiting for archive confirmation…"
+          : "Archiving " + title + "…", duration: 0, actions: operation.undoRequested ? [view] : [undo, view] };
+        break;
+      case "archived":
+        options = { message: "Archived " + title + ".", actions: [undo, view] };
+        break;
+      case "undoing":
+        options = { message: "Restoring " + title + "…", duration: 0, actions: [view] };
+        break;
+      case "restored":
+        options = { message: "Restored " + title + ".", tone: "success", actions: [view] };
+        break;
+      case "archive-error":
+      case "undo-error": {
+        const value = operation.phase === "archive-error";
+        options = { message: "Couldn’t confirm " + (value ? "archiving " : "restoring ") + title + ". " + (operation.error ?? "Try again."),
+          tone: "error", duration: 0, actions: [{ label: value ? "Retry archiving" : "Retry undo", run() {
+            if (currentAction()) run(operation, value);
+          } }, view] };
+        break;
+      }
+    }
+    // Dismissal retires a handle. A later failure is a new event worth showing;
+    // ordinary status updates never reopen a notice the user has dismissed.
+    if (failure) {
+      operation.notice?.dismiss();
+      operation.notice = undefined;
+    }
+    if (operation.notice) operation.notice.update(options);
+    else operation.notice = host.toasts.show(options);
+  }
+
+  function operationFailed(id: string, archived: boolean, error: string) {
+    const operation = operations.get(id);
+    if (!operation) return;
+    operation.version++;
+    operation.phase = archived ? "archive-error" : "undo-error";
+    if (archived && !changes.has(id)) operation.undoRequested = false;
+    operation.error = error;
+    publish(operation, true);
+  }
+
+  function run(operation: ArchiveOperation, archived: boolean) {
+    if (!currentOperation(operation)) return;
+    const version = ++operation.version;
+    operation.phase = archived ? "archiving" : "undoing";
+    operation.error = undefined;
+    publish(operation);
+    void change(operation.target.id, archived).then(error => {
+      if (error && currentOperation(operation) && operation.version === version) {
+        operationFailed(operation.target.id, archived, error);
+      }
+    });
+  }
+
+  function archive(id: string) {
+    const target = chat(id);
+    if (!target) return;
+    const pending = changes.get(id);
+    if (pending && !pending.uncertain) return;
+    const existing = operations.get(id);
+    if (pending?.archived && existing) {
+      run(existing, true);
+      return;
+    }
+    if (pending) return;
+    retire(id);
+    const operation: ArchiveOperation = { target, phase: "archiving", undoRequested: false, viewed: false, version: 0 };
+    operations.set(id, operation);
+    run(operation, true);
+  }
 
   return {
     trigger: picker.trigger,
     archived,
+    listed,
     reason,
     sync,
     caughtUp() { recovering.clear(); },
     open: picker.open,
     restoreAndOpen: picker.restoreAndOpen,
-    archive(id: string) { void archive(id); },
+    archive,
     block(id: string): { kind: "archive"; reason: string } | undefined {
       const pending = changes.get(id);
       if (pending) {
@@ -224,14 +307,32 @@ export function chatArchive(workspace: Workspace, host: {
     ready(ids: string[], active: TurnKey[]) {
       members = new Set(ids);
       recovering = new Set(active.map(key => key.thread));
-      noticeVersion++;
-      failed = undefined;
-      notice.hidden = true;
+      const reconciling = new Set(changes.keys());
+      for (const id of reconciling) {
+        const operation = operations.get(id);
+        if (operation) operation.version++;
+      }
       for (const current of changes.values()) {
         clearTimeout(current.timer);
         current.resolve("Reconnected. Check the updated chat list before trying again.");
       }
       changes.clear();
+      for (const operation of operations.values()) {
+        const id = operation.target.id;
+        if (!reconciling.has(id)) {
+          const expected = operation.phase === "archived" || operation.phase === "undo-error";
+          if (members.has(id) !== expected) retire(id);
+          continue;
+        }
+        if (operation.undoRequested) {
+          operation.phase = members.has(id) ? "undo-error" : "restored";
+          operation.error = "Reconnected. This chat is still archived. Choose Retry undo to restore it.";
+        } else {
+          operation.phase = members.has(id) ? "archived" : "archive-error";
+          operation.error = "Reconnected. This chat is not archived. Choose Retry archiving to try again.";
+        }
+        publish(operation, operation.phase === "undo-error" || operation.phase === "archive-error");
+      }
       sync();
     },
     receive(result: Result) {
@@ -243,15 +344,26 @@ export function chatArchive(workspace: Workspace, host: {
       if (!result.error) {
         if (result.archived) members.add(result.thread);
         else members.delete(result.thread);
-        if (failed === result.thread) {
-          noticeVersion++;
-          failed = undefined;
-          notice.hidden = true;
+        const operation = operations.get(result.thread);
+        if (operation) {
+          operation.version++;
+          operation.phase = result.archived ? "archived" : "restored";
+          operation.error = undefined;
         }
         const current = chat(result.thread);
-        if (result.archived && current && workspace.active === current && !pending.uncertain) {
+        if (result.archived && current && workspace.active === current && !pending.uncertain
+          && !operation?.undoRequested && !operation?.viewed) {
           host.select(undefined, current.project);
         }
+        if (operation) {
+          if (result.archived && operation.undoRequested && !pending.uncertain) run(operation, false);
+          else {
+            if (result.archived) operation.undoRequested = false;
+            publish(operation);
+          }
+        }
+      } else {
+        operationFailed(result.thread, result.archived, result.error);
       }
       pending.resolve(result.error);
       sync();
@@ -261,6 +373,7 @@ export function chatArchive(workspace: Workspace, host: {
       for (const [id, current] of changes) uncertain(id, current);
     },
     forget(id: string) {
+      retire(id);
       members.delete(id);
       recovering.delete(id);
       const pending = changes.get(id);

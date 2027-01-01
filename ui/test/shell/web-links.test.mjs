@@ -99,16 +99,16 @@ test("answer sources remain searchable and selectable, copy explicitly, survive 
   await page.keyboard.press("Shift+F10");
   const menu = page.getByRole("menu", { name: "Link actions", exact: true });
   await menu.getByRole("menuitem", { name: "Copy link", exact: true }).click();
-  await page.locator("#copy-notice").getByText("Copied link", { exact: true }).waitFor();
+  await page.locator(".toast-stack").getByText("Copied link", { exact: true }).waitFor();
   assert.equal(await page.evaluate(() => window.copiedSourceUrl), url);
   await page.evaluate(() => { navigator.clipboard.writeText = async () => { throw Error("clipboard denied"); }; });
   await link.click({ button: "right" });
   await menu.getByRole("menuitem", { name: "Copy link", exact: true }).click();
-  await page.locator("#copy-notice").getByText("Failed to copy link", { exact: true }).waitFor();
+  await page.locator(".toast-stack").getByText("Failed to copy link", { exact: true }).waitFor();
   await page.evaluate(() => { navigator.clipboard.writeText = async text => { window.copiedSourceUrl = text; }; });
   await link.click({ button: "right" });
   await menu.getByRole("menuitem", { name: "Copy link", exact: true }).click();
-  await page.locator("#copy-notice").getByText("Copied link", { exact: true }).waitFor();
+  await page.locator(".toast-stack").getByText("Copied link", { exact: true }).waitFor();
 
   const rejected = await page.evaluate(async () => {
     if (!window.__TAURI_INTERNALS__) throw Error("Native host is required");
@@ -127,7 +127,7 @@ test("answer sources remain searchable and selectable, copy explicitly, survive 
   await page.evaluate(() => getSelection()?.removeAllRanges());
   await link.focus();
   await page.keyboard.press("Enter");
-  const failure = page.locator(".web-link-notice");
+  const failure = page.locator(".toast").filter({ hasText: "Couldn’t open the link" });
   await failure.getByText("Couldn’t open the link in your browser. Try again or copy its address.", { exact: true }).waitFor();
   assert.deepEqual(await page.evaluate(() => window.attemptedSourceOpens), [url]);
   await failure.getByRole("button", { name: "Retry opening link" }).click();
@@ -135,7 +135,7 @@ test("answer sources remain searchable and selectable, copy explicitly, survive 
   assert.deepEqual(await page.evaluate(() => window.attemptedSourceOpens), [url, url]);
   await failure.getByRole("button", { name: "Copy link", exact: true }).click();
   assert.equal(await page.evaluate(() => window.copiedSourceUrl), url);
-  await failure.getByRole("button", { name: "Dismiss", exact: true }).click();
+  await failure.getByRole("button", { name: "Dismiss notification", exact: true }).click();
   assert.equal(await prompt.inputValue(), "Keep this draft while checking sources");
   assert.equal(fixture.exchanges.length, 1);
   assert.deepEqual(target.requests, [], "Rendering, selection, Find, quoting and Copy must not open or fetch source URLs");

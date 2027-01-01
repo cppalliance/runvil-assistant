@@ -4,14 +4,11 @@
 @import url("./files/file-pane-resize.css");
 @import url("./files/files-full-view.css");
 @import url("./files/files-tabs.css");
-@import url("./shell/window-zoom.css");
-@import url("./shell/edit-menu.css");
 @import url("./models/mcp.css");
 @import url("./models/plugin-picker.css");
 @import url("./models/plugin-browser.css");
 @import url("./transcript/copy-turn.css");
 @import url("./shell/web-links.css");
-@import url("./shell/save-text.css");
 @import url("./composer/idle-drafts.css");
 @import url("./chats/chat-search.css");
 @import url("./composer/prompt-recall.css");
@@ -33,6 +30,7 @@
 @import url("./shell/settings.css");
 @import url("./shell/startup.css");
 @import url("./shell/motion.css");
+@import url("./shell/toasts.css");
 @import url("./shell/titlebar.css");
 @import url("./chats/sidebar.css");
 @import url("./files/project-preview.css");
@@ -150,6 +148,7 @@
     --shadow-2xl: 0 16px 32px -8px #00000030;
     --layer-chrome: 2;
     --layer-focus: 3;
+    --layer-notice: 80;
     --motion-fast: 150ms;
     --motion-normal: 200ms;
     --ease-enter: cubic-bezier(0.19, 1, 0.22, 1);

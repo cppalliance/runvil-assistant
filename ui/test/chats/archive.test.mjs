@@ -20,6 +20,7 @@ async function archive(page, title) {
   await row(page, title).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
   await row(page, title).waitFor({ state: "detached" });
+  await page.locator(".toast").getByText("Archived “" + title + "”.", { exact: true }).waitFor();
 }
 
 test("archive parks project and pinned rows, persists membership, and restores only on explicit navigation", options, async t => {

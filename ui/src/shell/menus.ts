@@ -1,5 +1,6 @@
 // Scope: Desktop menu bar, menu popup keyboard/focus lifecycle, Edit text commands, and shared context-menu positioning/navigation.
 // Excludes: Global shortcut dispatch (shortcuts.ts), command palette (command-palette.ts), and feature context-menu item lists.
+import type { ToastHandle, Toasts } from "./toasts";
 import type { WindowFullscreen } from "./window-fullscreen";
 import type { WindowZoom } from "./window-zoom";
 import type { DuplicateDraftAction } from "../chats/duplicate-draft";
@@ -44,12 +45,12 @@ function usableField(field: TextField): boolean {
 // Native operations keep each input's input events and browser undo behavior.
 export function editMenu(
   editor: HTMLTextAreaElement,
-  notice: HTMLElement,
+  toasts: Toasts,
   composer: PasteTarget,
   origin: () => HTMLElement | undefined,
 ): () => EditItem[] {
   let request = 0;
-  let timer: number | undefined;
+  let notice: ToastHandle | undefined;
   const apply = (field: TextField, operation: string, value?: string) => {
     if (!usableField(field) || (field.readOnly && operation !== "copy")) return;
     field.focus({ preventScroll: true });
@@ -59,8 +60,8 @@ export function editMenu(
   };
   async function paste(field: TextField) {
     if (!usableField(field) || field.readOnly) return;
-    clearTimeout(timer);
-    notice.textContent = "";
+    notice?.dismiss();
+    notice = undefined;
     field.focus({ preventScroll: true });
     const attempt = ++request;
     const chat = composer.chatId();
@@ -81,12 +82,9 @@ export function editMenu(
       text = await navigator.clipboard.readText();
     } catch {
       if (!current()) return;
-      notice.textContent = field === editor
+      notice = toasts.show({ message: field === editor
         ? "Use Ctrl+V to paste into the message."
-        : "Use Ctrl+V to paste into the selected field.";
-      timer = window.setTimeout(() => {
-        notice.textContent = "";
-      }, 4000);
+        : "Use Ctrl+V to paste into the selected field." });
       return;
     }
     if (!current() || !text) return;
@@ -187,7 +185,7 @@ export function desktopMenus(
   host: HTMLElement,
   editor: HTMLTextAreaElement,
   showKeyboardHelp: () => void,
-  notice: HTMLElement,
+  toasts: Toasts,
   actions: PasteTarget & {
     duplicateDraft: () => DuplicateDraftAction | undefined;
     openFolder: () => void;
@@ -212,7 +210,7 @@ export function desktopMenus(
 ): void {
   const root = document.documentElement;
   let origin: HTMLElement | undefined;
-  const editItems = editMenu(editor, notice, actions, () => origin);
+  const editItems = editMenu(editor, toasts, actions, () => origin);
   const sections: Section[] = [
     {
       label: "File",

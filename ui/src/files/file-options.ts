@@ -1,5 +1,6 @@
 // Scope: Files panel #file-menu actions (copy, save, show-in-chat snapshot origin, rich preview, word wrap, and one-turn AGENTS.md sharing) and source-versus-rendered view switching.
 // Excludes: Diff and Markdown DOM parsers (diff-preview.ts, transcript/markdown.ts), scroll offset persistence (file-scroll.ts), and snapshot button registry (file-snapshot.ts).
+import { toastStack } from "../shell/toasts";
 import { copyNotice } from "../shell/clipboard";
 import { renderDiff } from "./diff-preview";
 import { renderMarkdown } from "../transcript/markdown";
@@ -74,7 +75,6 @@ export function fileOptions(
   origin: () => (() => void) | undefined,
 ): (file?: Snapshot, path?: string) => void {
   const trigger = panel.querySelector<HTMLButtonElement>("#file-options");
-  const notice = panel.querySelector<HTMLElement>('[role="status"]');
   const menu = panel.querySelector<HTMLElement>("#file-menu");
   const copy = menu?.querySelector<HTMLButtonElement>('[role="menuitem"]');
   const rich = menu?.querySelector<HTMLButtonElement>("#rich-preview");
@@ -82,12 +82,11 @@ export function fileOptions(
   const use = menu?.querySelector<HTMLButtonElement>("#use-project-instructions");
   const save = menu?.querySelector<HTMLButtonElement>("#file-save");
   const show = menu?.querySelector<HTMLButtonElement>("#file-show-in-chat");
-  const saveHost = panel.querySelector<HTMLElement>("#file-preview-pane");
-  if (!trigger || !notice || !menu || !wrap || !copy || !rich || !use || !save || !show || !saveHost) {
+  if (!trigger || !menu || !wrap || !copy || !rich || !use || !save || !show) {
     throw new Error("Missing file viewer options");
   }
-  const clipboard = copyNotice(notice);
-  const saving = textSaveNotice(saveHost);
+  const clipboard = copyNotice(toastStack(document));
+  const saving = textSaveNotice(toastStack(document));
   const scroll = fileScroll(source, preview, currentTab);
   let displayed: { file: Snapshot; owner: ReturnType<typeof chat>; text: string; name: string } | undefined;
   let offered: object | undefined;

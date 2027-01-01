@@ -1,5 +1,6 @@
 // Scope: Clipboard text writes, status notices, copy buttons, and completed-answer action toolbars.
 // Excludes: Image clipboard writes (composer/image-copy.ts), native file exports (save-text.ts), and Markdown serialization.
+import type { ToastHandle, Toasts } from "./toasts";
 import { openFileButton } from "../files/file-snapshot";
 
 // Copy the original source. Rendered controls and attachments stay out.
@@ -23,29 +24,29 @@ async function write(value: ClipboardWrite): Promise<boolean> {
   }
 }
 
-export function copyNotice(notice: HTMLElement): {
+export function copyNotice(toasts: Toasts): {
   copy: (value: ClipboardWrite, success: string, failure: string) => Promise<void>;
   clear: () => void;
 } {
-  let timer: number | undefined;
+  let notice: ToastHandle | undefined;
   let generation = 0;
   function clear() {
     generation++;
-    clearTimeout(timer);
-    notice.textContent = "";
+    notice?.dismiss();
+    notice = undefined;
   }
   async function copy(value: ClipboardWrite, success: string, failure: string) {
     clear();
     const request = generation;
     const copied = await write(value);
     if (generation !== request) return;
-    notice.textContent = copied ? success : failure;
-    timer = window.setTimeout(clear, 2000);
+    const message = copied ? success : failure;
+    if (message) notice = toasts.show({ message, tone: copied ? "success" : "error" });
   }
   return { clear, copy };
 }
 
-export function chatClipboard(transcript: HTMLElement, notice: HTMLElement): {
+export function chatClipboard(transcript: HTMLElement, toasts: Toasts): {
   lastCode: () => Promise<void>;
   lastAnswer: () => { id: string; run: () => Promise<void> } | undefined;
   markdown: (text: string) => Promise<void>;
@@ -53,7 +54,7 @@ export function chatClipboard(transcript: HTMLElement, notice: HTMLElement): {
   url: (url: string) => Promise<void>;
   clear: () => void;
 } {
-  const { clear, copy } = copyNotice(notice);
+  const { clear, copy } = copyNotice(toasts);
   function latestAnswer() {
     const controls = [...transcript.querySelectorAll(".answer-actions")]
       .reverse()

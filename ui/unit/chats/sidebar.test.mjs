@@ -16,6 +16,7 @@ class Element {
   getAttribute(name) { return this.attributes.get(name) ?? null; }
   removeAttribute(name) { this.attributes.delete(name); }
   hidePopover() {}
+  click() { this.onclick?.(); }
 }
 
 function fixture(t) {
@@ -24,16 +25,16 @@ function fixture(t) {
   t.after(() => { if (prior === undefined) delete globalThis.document; else globalThis.document = prior; });
   const chat = { button: new Element() };
   chat.button.textContent = "Exact chat title";
-  let pinned = false, blocker = "Wait for the request", archives = 0;
+  let pinned = false, blocker = "Wait for the request", archives = 0, removals = 0;
   const actions = {
     pinned: () => pinned, togglePin: () => { pinned = !pinned; },
     archived: () => false, archiveReason: () => blocker, toggleArchive: () => archives++,
     unreadReason: () => null, unreadAction: () => undefined, canCopy: () => false,
-    rename() {}, remove() {}, markUnread() {}, copyMarkdown() {}, saveMarkdown() {},
+    rename() {}, remove() { removals++; }, markUnread() {}, copyMarkdown() {}, saveMarkdown() {},
   };
   const row = sidebarRow(chat.button, actions);
   return { chat, row, controls: row.children[1].children, status: row.children[2],
-    unblock: () => { blocker = null; }, archives: () => archives };
+    unblock: () => { blocker = null; }, archives: () => archives, removals: () => removals };
 }
 
 test("attention and unread remain independent without changing the exact chat title or menu", t => {
@@ -56,6 +57,20 @@ test("attention and unread remain independent without changing the exact chat ti
   assert.equal(f.chat.button.getAttribute("aria-description"), "Marked unread");
   assert.equal(f.chat.button.textContent, "Exact chat title");
   assert.equal(f.row.children[3], menu);
+});
+
+test("the menu Delete chord uses its own action and ignores repeated, composing, and extra-modifier input", t => {
+  const f = fixture(t), menu = f.row.children[3];
+  let prevented = 0;
+  const press = extra => menu.onkeydown({ key: "Delete", code: "Delete", ctrlKey: true, shiftKey: true,
+    getModifierState: () => false, preventDefault() { prevented++; }, ...extra });
+  for (const extra of [{ repeat: true }, { isComposing: true }, { altKey: true }, { metaKey: true },
+    { shiftKey: false }, { ctrlKey: false }, { getModifierState: () => true }]) press(extra);
+  assert.equal(f.removals(), 0);
+  assert.equal(prevented, 1, "Held Delete is consumed without activating another confirmation");
+  press({});
+  assert.equal(f.removals(), 1);
+  assert.equal(prevented, 2);
 });
 
 test("quick actions refresh pin state and recheck archive authority on activation", t => {

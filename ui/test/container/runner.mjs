@@ -91,9 +91,9 @@ async function saveSuite() {
   await screenshot("save-cancel-dialog");
   await log("native-dialog-cancel", { window, destination });
   xdo("windowactivate", "--sync", window); xdo("key", "--clearmodifiers", "Escape");
-  await until("cancel result", async () => (await text(".save-text-notice p"))?.includes("No file was selected"));
+  await until("cancel result", async () => (await text(".toast p"))?.includes("No file was selected"));
   assert.equal(await readFile(destination, "utf8"), "existing disposable content");
-  await textButton("Save again…", ".save-text-notice button");
+  await textButton("Save again…", ".toast button");
   window = await dialog();
   xdo("windowactivate", "--sync", window);
   xdo("key", "--clearmodifiers", "ctrl+l");
@@ -110,7 +110,7 @@ async function saveSuite() {
   assert.ok(nativeSave("accept-replace", destination));
   await log("native-replace-confirmed", JSON.parse(confirmation));
   await until("native file replacement", async () => await readFile(destination, "utf8") === expected);
-  await until("saved result", async () => await text(".save-text-notice p") === "Copy saved.");
+  await until("saved result", async () => await text(".toast p") === "Copy saved.");
   assert.equal(await script("return document.querySelector('#prompt').value"), "Keep container draft");
   assert.equal(fixture.exchanges.length, 1);
   await screenshot("save-complete");

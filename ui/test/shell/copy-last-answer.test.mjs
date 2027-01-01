@@ -36,7 +36,7 @@ test("palette copies the last completed history answer, preserves a rich draft o
   const commands = [];
   page.on("websocket", socket => socket.on("framesent", ({ payload }) => commands.push(JSON.parse(String(payload)))));
   await page.reload(); await chooseModel(page);
-  const prompt = page.locator("#prompt"), notice = page.locator("#copy-notice");
+  const prompt = page.locator("#prompt"), notice = page.locator(".toast-stack");
   const { palette, query, open, choose } = paletteControls(page);
   await clipboard(page); await open();
   await palette.getByText("No matching commands", { exact: true }).waitFor();
@@ -60,7 +60,7 @@ test("palette copies the last completed history answer, preserves a rich draft o
   assert.deepEqual(await prompt.evaluate(node => [node.value, node.selectionStart, node.selectionEnd, node.selectionDirection]), draft);
   assert.deepEqual(await page.evaluate(() => window.answerCopies), []);
   await page.evaluate(() => { window.answerCopyBlocked = true; }); await open(); await choose();
-  await page.waitForFunction(() => /fail/iu.test(document.querySelector("#copy-notice").textContent));
+  await page.waitForFunction(() => /fail/iu.test(document.querySelector(".toast-stack").textContent));
   assert.deepEqual(await page.evaluate(() => window.answerCopies), []);
   await page.evaluate(() => { window.answerCopyBlocked = false; }); await open(); await choose();
   await page.waitForFunction(() => window.answerCopies.length === 1);
