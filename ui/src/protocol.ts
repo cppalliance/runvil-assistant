@@ -618,7 +618,11 @@ project: string,
 /**
  * Virtual file under /project.
  */
-path: string, } | { "kind": "cancelFiles" } | { "kind": "addProject" } | { "kind": "renameProject",
+path: string, } | { "kind": "cancelFiles" } | { "kind": "addProject",
+/**
+ * Host filesystem path to register.
+ */
+path: string, } | { "kind": "renameProject",
 /**
  * Identifier of the corresponding request or resource.
  */
@@ -817,11 +821,11 @@ model: string,
  */
 levels: Array<string>, } | { "kind": "projectPicked",
 /**
- * Newly registered project, or null when the dialog was canceled or registration failed.
+ * Newly registered project, or null when registration failed.
  */
 project: Project | null,
 /**
- * True when registration failed; false with a null project means the user canceled.
+ * True when registration failed.
  */
 failed: boolean, } | { "kind": "projectRenamed",
 /**

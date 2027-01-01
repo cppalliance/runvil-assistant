@@ -16,14 +16,16 @@ test("Files opens without a project and the picker preserves drafts through canc
   const desktop = await launch();
   const { page } = desktop;
   const sent = [];
-  let pick;
+  let pendingPick = Promise.withResolvers();
   await page.routeWebSocket("**/socket", client => {
     const server = client.connectToServer();
     client.onMessage(frame => {
       const command = JSON.parse(frame);
       if (command.kind) sent.push(command.kind);
       if (command.kind === "addProject") {
-        pick = result => client.send(JSON.stringify({ kind: "projectPicked", ...result }));
+        const current = pendingPick;
+        pendingPick = Promise.withResolvers();
+        current.resolve(result => client.send(JSON.stringify({ kind: "projectPicked", ...result })));
         return;
       }
       server.send(frame);
@@ -31,6 +33,21 @@ test("Files opens without a project and the picker preserves drafts through canc
   });
   await page.reload();
   await page.waitForFunction(() => document.querySelector("#connection").textContent === "");
+  await page.evaluate(() => {
+    const original = window.fetch;
+    window.finishPick = undefined;
+    window.fetch = (resource, request) => {
+      const url = new URL(String(resource));
+      if (url.hostname !== "ipc.localhost" || decodeURIComponent(url.pathname) !== "/pick_project_folder") {
+        return original(resource, request);
+      }
+      return new Promise(resolve => {
+        window.finishPick = value => resolve(new Response(JSON.stringify(value), {
+          headers: { "Content-Type": "application/json", "Tauri-Response": "ok" },
+        }));
+      });
+    };
+  });
   await page.setViewportSize({ width: 1121, height: 758 });
   const prompt = page.getByRole("textbox", { name: "Message" });
   const files = page.getByRole("button", { name: "Files", exact: true });
@@ -57,7 +74,13 @@ test("Files opens without a project and the picker preserves drafts through canc
     await open.click();
     await panel.getByText("Choose a folder in the dialog.", { exact: true }).waitFor();
     assert.ok(await open.isDisabled());
-    pick({ project: null, failed });
+    if (failed) {
+      const picked = pendingPick.promise;
+      await page.evaluate(selected => { window.finishPick(selected); }, join(profile, "Missing"));
+      (await picked)({ project: null, failed: true });
+    } else {
+      await page.evaluate(() => { window.finishPick(null); });
+    }
     await page.waitForFunction(() => !document.querySelector("#files-open-project").disabled);
     if (failed) await panel.getByText("Couldn’t open project. Choose another folder.", { exact: true }).waitFor();
     else assert.ok(await panel.locator("#files-project-status").isHidden());
@@ -76,7 +99,9 @@ test("Files opens without a project and the picker preserves drafts through canc
   assert.ok(await open.evaluate(node => node === document.activeElement));
   await open.click();
   await panel.getByText("Choose a folder in the dialog.", { exact: true }).waitFor();
-  pick({ project: { id: project.id, name: project.name }, failed: false });
+  const picked = pendingPick.promise;
+  await page.evaluate(selected => { window.finishPick(selected); }, project.path);
+  (await picked)({ project: { id: project.id, name: project.name }, failed: false });
   const note = panel.getByRole("treeitem", { name: "note.txt", exact: true });
   await note.waitFor();
   assert.ok(await open.isHidden());
@@ -90,7 +115,7 @@ test("Files opens without a project and the picker preserves drafts through canc
   await page.locator("nav .chat").filter({ hasText: draft }).click();
   assert.equal(await prompt.inputValue(), draft);
   assert.ok(await files.isVisible());
-  assert.equal(sent.filter(kind => kind === "addProject").length, 3);
+  assert.equal(sent.filter(kind => kind === "addProject").length, 2);
   assert.equal(sent.includes("ask"), false);
   assert.equal(fixture.exchanges.length, 0);
   await desktop.close(true);

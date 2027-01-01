@@ -207,6 +207,7 @@ export function desktopMenus(
     commands: () => void;
     zoom: WindowZoom;
     fullscreen: WindowFullscreen;
+    quit?: (() => void) | undefined;
   },
 ): void {
   const root = document.documentElement;
@@ -231,6 +232,9 @@ export function desktopMenus(
             run: actions.canOpenFolder() ? actions.openFolder : undefined,
           },
           { label: "Settings…", keys: "Ctrl+,", run: actions.settings },
+          ...(actions.quit
+            ? [{ label: "Quit Runvil Assistant", keys: "Ctrl+Q", run: actions.quit }]
+            : []),
         ];
       },
     },

@@ -158,7 +158,7 @@ mod tests {
     async fn saves_are_acknowledged_stale_marks_reject_and_failed_candidates_never_leak() {
         use super::super::{Profile, Store};
         use assistant_protocol::{Drafts, ReadStateResult};
-        use std::{fs, sync::Arc};
+        use std::fs;
         let dir = tempfile::tempdir().unwrap();
         let thread = uuid::Uuid::new_v4().to_string();
         let (heads, feed) = tokio::sync::watch::channel(TerminalHeads::from([(
@@ -168,7 +168,7 @@ mod tests {
         let (updates, writer) = Profile::open(dir.path().into())
             .await
             .unwrap()
-            .start_with_heads(Arc::new(|| None), feed);
+            .start_with_heads(feed);
         let initial = projected(&updates);
         let ReadStateResult::Saved { state: marked } = updates
             .set_read_state(
@@ -239,7 +239,6 @@ mod tests {
     #[tokio::test]
     async fn lost_waiter_does_not_cancel_save_and_delete_retires_the_receipt() {
         use super::super::{Profile, Store, writer::Command};
-        use std::sync::Arc;
         let dir = tempfile::tempdir().unwrap();
         let thread = uuid::Uuid::new_v4().to_string();
         let (heads, feed) = tokio::sync::watch::channel(TerminalHeads::from([(
@@ -249,7 +248,7 @@ mod tests {
         let (mut updates, writer) = Profile::open(dir.path().into())
             .await
             .unwrap()
-            .start_with_heads(Arc::new(|| None), feed);
+            .start_with_heads(feed);
         let initial = projected(&updates);
         let (reply, receive) = tokio::sync::oneshot::channel();
         updates
@@ -284,7 +283,6 @@ mod tests {
     async fn receipt_budget_failure_keeps_old_state_and_later_drafts_save() {
         use super::super::{Profile, Store};
         use assistant_protocol::{Drafts, ReadStateResult};
-        use std::sync::Arc;
         let dir = tempfile::tempdir().unwrap();
         let thread = uuid::Uuid::new_v4().to_string();
         let (_heads, feed) = tokio::sync::watch::channel(TerminalHeads::from([(
@@ -294,7 +292,7 @@ mod tests {
         let (updates, writer) = Profile::open(dir.path().into())
             .await
             .unwrap()
-            .start_with_heads(Arc::new(|| None), feed);
+            .start_with_heads(feed);
         updates.snapshots.send_if_modified(|state| {
             state.archived_threads = vec!["x".repeat(240 * 1024 - 20)];
             false
@@ -330,12 +328,8 @@ mod tests {
     async fn continuous_edits_do_not_postpone_the_first_save() {
         use super::super::Profile;
         use assistant_protocol::Drafts;
-        use std::sync::Arc;
         let dir = tempfile::tempdir().unwrap();
-        let (updates, writer) = Profile::open(dir.path().into())
-            .await
-            .unwrap()
-            .start(Arc::new(|| None));
+        let (updates, writer) = Profile::open(dir.path().into()).await.unwrap().start();
         let path = dir.path().join("drafts.json");
         tokio::time::timeout(std::time::Duration::from_secs(2), async {
             while !path.exists() {
@@ -354,7 +348,7 @@ mod tests {
     async fn unavailable_head_during_replacement_still_acknowledges_saved_receipt() {
         use super::super::Profile;
         use assistant_protocol::ReadStateResult;
-        use std::{fs::File, os::windows::fs::OpenOptionsExt, sync::Arc};
+        use std::{fs::File, os::windows::fs::OpenOptionsExt};
         let dir = tempfile::tempdir().unwrap();
         let thread = uuid::Uuid::new_v4().to_string();
         let (heads, feed) = tokio::sync::watch::channel(TerminalHeads::from([(
@@ -364,7 +358,7 @@ mod tests {
         let (updates, writer) = Profile::open(dir.path().into())
             .await
             .unwrap()
-            .start_with_heads(Arc::new(|| None), feed);
+            .start_with_heads(feed);
         let first = projected(&updates);
         assert!(matches!(
             updates
@@ -410,7 +404,7 @@ mod tests {
     async fn completion_during_save_stays_unread_after_saved_ack_and_restart() {
         use super::super::{Profile, Store};
         use assistant_protocol::ReadStateResult;
-        use std::{fs::File, os::windows::fs::OpenOptionsExt, sync::Arc};
+        use std::{fs::File, os::windows::fs::OpenOptionsExt};
         let dir = tempfile::tempdir().unwrap();
         let thread = uuid::Uuid::new_v4().to_string();
         let (heads, feed) = tokio::sync::watch::channel(TerminalHeads::from([(
@@ -420,7 +414,7 @@ mod tests {
         let (updates, writer) = Profile::open(dir.path().into())
             .await
             .unwrap()
-            .start_with_heads(Arc::new(|| None), feed);
+            .start_with_heads(feed);
         let first = projected(&updates);
         assert!(matches!(
             updates

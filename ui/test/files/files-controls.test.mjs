@@ -84,18 +84,35 @@ test("Search project files uses the project picker and retains failed and attach
   await seed(profile, false);
   const desktop = await launch(), { page } = desktop;
   const commands = [];
-  let pick;
+  let pendingPick = Promise.withResolvers();
   await page.routeWebSocket("**/socket", client => {
     const server = client.connectToServer();
     client.onMessage(frame => {
       const command = JSON.parse(frame);
       commands.push(command);
       if (command.kind === "addProject") {
-        pick = result => client.send(JSON.stringify({ kind: "projectPicked", ...result }));
+        const current = pendingPick;
+        pendingPick = Promise.withResolvers();
+        current.resolve(result => client.send(JSON.stringify({ kind: "projectPicked", ...result })));
       } else server.send(frame);
     });
   });
   await page.reload();
+  await page.evaluate(() => {
+    const original = window.fetch;
+    window.finishPick = undefined;
+    window.fetch = (resource, request) => {
+      const url = new URL(String(resource));
+      if (url.hostname !== "ipc.localhost" || decodeURIComponent(url.pathname) !== "/pick_project_folder") {
+        return original(resource, request);
+      }
+      return new Promise(resolve => {
+        window.finishPick = value => resolve(new Response(JSON.stringify(value), {
+          headers: { "Content-Type": "application/json", "Tauri-Response": "ok" },
+        }));
+      });
+    };
+  });
   await page.setViewportSize({ width: 1200, height: 800 });
   const prompt = page.locator("#prompt"), panel = page.locator("#file-viewer");
   await prompt.fill("Keep the projectless draft");
@@ -106,12 +123,14 @@ test("Search project files uses the project picker and retains failed and attach
   assert.equal(commands.some(command => command.kind === "findFiles"), false);
   await open.click();
   await panel.getByText("Choose a folder in the dialog.", { exact: true }).waitFor();
-  pick({ project: null, failed: false });
+  await page.evaluate(() => { window.finishPick(null); });
   await page.waitForFunction(() => !document.querySelector("#files-open-project").disabled);
   assert.equal(await prompt.inputValue(), "Keep the projectless draft");
   await open.click();
   await panel.getByText("Choose a folder in the dialog.", { exact: true }).waitFor();
-  pick({ project: { id: "demo", name: "Example" }, failed: false });
+  const picked = pendingPick.promise;
+  await page.evaluate(selected => { window.finishPick(selected); }, join(profile, "Example"));
+  (await picked)({ project: { id: "demo", name: "Example" }, failed: false });
   await panel.getByRole("treeitem", { name: "broken.bin", exact: true }).waitFor();
   await page.keyboard.press("Control+p");
   const filter = panel.getByRole("textbox", { name: "Filter files" });

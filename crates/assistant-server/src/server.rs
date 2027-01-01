@@ -2,30 +2,57 @@
 
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 use assistant_protocol::MAX_COMMAND;
+use axum::Json;
 use axum::extract::{Request, WebSocketUpgrade};
-use axum::http::{HeaderValue, StatusCode, header};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
 use axum::routing;
 use tokio::net::TcpListener;
-use tokio::sync::watch;
+use tokio::sync::{Mutex, Notify, watch};
 
 use crate::{assets, drafts, session};
 
 const SOCKET_PATH: &str = "/socket";
+const HEALTH_PATH: &str = "/health";
+const FOCUS_PATH: &str = "/internal/focus";
+const SHUTDOWN_PATH: &str = "/internal/shutdown";
 
-/// A reserved loopback address for one desktop session.
+type ControlCallback = Arc<dyn Fn() + Send + Sync>;
+
+/// Lightweight read-only observer for live host activity.
+#[derive(Clone)]
+pub struct ServerHandle {
+    threads: Arc<Mutex<assistant_threads::Threads>>,
+}
+
+impl std::fmt::Debug for ServerHandle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ServerHandle").finish_non_exhaustive()
+    }
+}
+
+impl ServerHandle {
+    /// Number of turns currently executing on this server.
+    pub async fn active_turns(&self) -> usize {
+        self.threads.lock().await.active().len()
+    }
+}
+
+/// A reserved loopback address for one desktop or headless session.
 pub struct Server {
     listener: TcpListener,
     address: SocketAddr,
     token: uuid::Uuid,
     profile: drafts::Profile,
-    threads: assistant_threads::Threads,
-    pick: drafts::Picker,
+    threads: Arc<Mutex<assistant_threads::Threads>>,
     catalog: assistant_inference::Catalog,
+    on_focus: Option<ControlCallback>,
+    on_shutdown: Option<ControlCallback>,
 }
 
 impl Server {
@@ -40,9 +67,10 @@ impl Server {
             address,
             token: uuid::Uuid::new_v4(),
             profile,
-            threads,
-            pick: Arc::new(|| None),
+            threads: Arc::new(Mutex::new(threads)),
             catalog: assistant_inference::Catalog::default(),
+            on_focus: None,
+            on_shutdown: None,
         })
     }
 
@@ -73,23 +101,39 @@ impl Server {
         Self::listen(profile, threads).await
     }
 
-    /// Ask the desktop to let the user select a local directory. The
-    /// callback runs on a blocking worker and returns `None` on cancel.
-    /// If omitted, folder selection requests resolve as canceled (`None`).
-    #[must_use]
-    pub fn with_project_picker(
-        mut self,
-        pick: impl Fn() -> Option<PathBuf> + Send + Sync + 'static,
-    ) -> Self {
-        self.pick = Arc::new(pick);
-        self
-    }
-
     /// Override the model catalog and gateway connection used by this server.
     #[must_use]
     pub fn with_catalog(mut self, catalog: assistant_inference::Catalog) -> Self {
         self.catalog = catalog;
         self
+    }
+
+    /// Register a callback invoked when an authenticated client calls `POST /internal/focus`.
+    #[must_use]
+    pub fn on_focus(mut self, callback: impl Fn() + Send + Sync + 'static) -> Self {
+        self.on_focus = Some(Arc::new(callback));
+        self
+    }
+
+    /// Register a callback invoked when an authenticated client calls `POST /internal/shutdown`.
+    #[must_use]
+    pub fn on_shutdown(mut self, callback: impl Fn() + Send + Sync + 'static) -> Self {
+        self.on_shutdown = Some(Arc::new(callback));
+        self
+    }
+
+    /// Create a cloneable observer for live turn activity on this server.
+    #[must_use]
+    pub fn handle(&self) -> ServerHandle {
+        ServerHandle {
+            threads: Arc::clone(&self.threads),
+        }
+    }
+
+    /// The bound loopback TCP port.
+    #[must_use]
+    pub fn port(&self) -> u16 {
+        self.address.port()
     }
 
     /// The exact origin to load in the webview, including its assigned port.
@@ -98,9 +142,10 @@ impl Server {
         format!("http://{}", self.address)
     }
 
-    /// Launch credential for the embedded window. Deliver directly to the
-    /// authorized document as `window.assistantToken` so it can authenticate
-    /// the `/socket` `Hello` frame, never in a URL, served asset, log or error.
+    /// Launch credential for the embedded window and local control routes.
+    /// Deliver directly to the authorized document as `window.assistantToken`
+    /// so it can authenticate the `/socket` `Hello` frame, never in a URL,
+    /// served asset, log or error.
     #[must_use]
     pub fn window_token(&self) -> String {
         self.token.to_string()
@@ -117,23 +162,32 @@ impl Server {
         shutdown: impl Future<Output = ()> + Send + 'static,
     ) -> io::Result<()> {
         let origin = self.origin();
+        let port = self.address.port();
         let token = self.window_token();
-        let (drafts, writer) = self
-            .profile
-            .start_with_heads(self.pick, self.threads.terminal_heads());
-        let registry = self.threads;
+        let heads = self.threads.lock().await.terminal_heads();
+        let (drafts, writer) = self.profile.start_with_heads(heads);
         let host = self.address.to_string();
         let (stop, stopped) = watch::channel(false);
+        let internal_shutdown = Arc::new(Notify::new());
         let listener = crate::closing::Loopback {
             tcp: self.listener,
             stopped: stopped.clone(),
         };
-        let threads = Arc::new(tokio::sync::Mutex::new(registry));
+        let threads = self.threads;
         let chats = Arc::clone(&threads);
+        let control = control_routes(
+            Arc::clone(&threads),
+            port,
+            token.clone(),
+            self.on_focus,
+            self.on_shutdown,
+            Arc::clone(&internal_shutdown),
+        );
         // Axum clones the handler per request. Completed discoveries are
         // shared across sockets, while pending requests stay in each Inbox.
         let catalog = self.catalog;
         let app = assets::routes()
+            .merge(control)
             .route(SOCKET_PATH, routing::get(move |ws: WebSocketUpgrade| async move {
                 ws.max_message_size(MAX_COMMAND).max_frame_size(MAX_COMMAND)
                     .on_upgrade(move |socket| {
@@ -159,7 +213,10 @@ impl Server {
         let signal = stop.clone();
         let result = axum::serve(listener, app)
             .with_graceful_shutdown(async move {
-                shutdown.await;
+                tokio::select! {
+                    () = shutdown => (),
+                    () = internal_shutdown.notified() => (),
+                }
                 signal.send_replace(true);
             })
             .await;
@@ -168,6 +225,103 @@ impl Server {
         writer.await??;
         result
     }
+}
+
+fn control_routes(
+    threads: Arc<Mutex<assistant_threads::Threads>>,
+    port: u16,
+    token: String,
+    on_focus: Option<ControlCallback>,
+    on_shutdown: Option<ControlCallback>,
+    shutdown_trigger: Arc<Notify>,
+) -> axum::Router {
+    let focus_token = token.clone();
+    axum::Router::new()
+        .route(
+            HEALTH_PATH,
+            routing::get(move || {
+                let threads = Arc::clone(&threads);
+                async move {
+                    let active_turns = threads.lock().await.active().len() as u64;
+                    Json(serde_json::json!({
+                        "status": "ok",
+                        "pid": std::process::id(),
+                        "active_turns": active_turns,
+                        "port": port,
+                    }))
+                }
+            }),
+        )
+        .route(
+            FOCUS_PATH,
+            routing::post(move |headers: HeaderMap| {
+                let expected = focus_token.clone();
+                let callback = on_focus.clone();
+                async move {
+                    if !bearer_authorized(&headers, &expected) {
+                        return unauthorized();
+                    }
+                    if let Some(callback) = callback {
+                        callback();
+                    }
+                    (StatusCode::OK, Json(serde_json::json!({ "status": "ok" }))).into_response()
+                }
+            }),
+        )
+        .route(
+            SHUTDOWN_PATH,
+            routing::post(move |headers: HeaderMap| {
+                let expected = token.clone();
+                let callback = on_shutdown.clone();
+                let notify = Arc::clone(&shutdown_trigger);
+                async move {
+                    if !bearer_authorized(&headers, &expected) {
+                        return unauthorized();
+                    }
+                    if let Some(callback) = callback {
+                        callback();
+                    }
+                    notify.notify_one();
+                    (
+                        StatusCode::OK,
+                        Json(serde_json::json!({ "status": "shutting_down" })),
+                    )
+                        .into_response()
+                }
+            }),
+        )
+}
+
+fn unauthorized() -> Response {
+    (
+        StatusCode::UNAUTHORIZED,
+        Json(serde_json::json!({ "error": "unauthorized" })),
+    )
+        .into_response()
+}
+
+fn bearer_authorized(headers: &HeaderMap, expected: &str) -> bool {
+    let Some(raw) = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+    else {
+        return false;
+    };
+    let Some(candidate) = raw.strip_prefix("Bearer ") else {
+        return false;
+    };
+    constant_time_eq(candidate.as_bytes(), expected.as_bytes())
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0_u8;
+    for (&x, &y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    std::hint::black_box(diff) == 0
 }
 
 // Upgraded connections outlive Axum's HTTP drain. Each holds a receiver
@@ -182,12 +336,14 @@ async fn drain(stop: watch::Sender<bool>) {
 
 fn permitted(req: &Request, host: &str, origin: &str) -> bool {
     let headers = req.headers();
+    let path = req.uri().path();
     headers.get(header::HOST).is_some_and(|h| h == host)
         && headers
             .get("sec-fetch-site")
             .is_none_or(|h| h != "cross-site")
-        && (req.uri().path() != SOCKET_PATH
-            || headers.get(header::ORIGIN).is_some_and(|h| h == origin))
+        && (path != SOCKET_PATH || headers.get(header::ORIGIN).is_some_and(|h| h == origin))
+        && (!path.starts_with("/internal/")
+            || headers.get(header::ORIGIN).is_none_or(|h| h == origin))
 }
 
 #[cfg(test)]

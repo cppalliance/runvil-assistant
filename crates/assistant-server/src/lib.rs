@@ -11,11 +11,11 @@
 //!   `[dev-dependencies]`). Sole production owner of `axum` in the workspace.
 //! - **Core guarantees:** Serves headless host authority over loopback with
 //!   strict **Host**, **Sec-Fetch-Site**, WebSocket **Origin**, and per-launch
-//!   token checks (`Server::with_project_picker` remains an optional injected
-//!   callback rather than a server-owned dialog). Subscribes before replaying
-//!   missed events, requires catch-up before accepting decisions or Stop,
-//!   bounds subscriber queues, preserves writer leases via synced temp-file
-//!   renames, and leaves corrupt profile files untouched.
+//!   token checks across `/socket`, `/health`, and `/internal/*` control
+//!   routes. Subscribes before replaying missed events, requires catch-up
+//!   before accepting decisions or Stop, bounds subscriber queues, preserves
+//!   writer leases via synced temp-file renames, and leaves corrupt profile
+//!   files untouched.
 
 mod archiving;
 mod assets;
@@ -25,4 +25,4 @@ mod inbox;
 mod server;
 mod session;
 
-pub use server::Server;
+pub use server::{Server, ServerHandle};

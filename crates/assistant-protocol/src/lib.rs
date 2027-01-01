@@ -751,8 +751,11 @@ pub enum Command {
     },
     /// Release outstanding requests when the panel is closed.
     CancelFiles,
-    /// Ask the user to choose a folder.
-    AddProject,
+    /// Register a host directory selected by the client.
+    AddProject {
+        /// Host filesystem path to register.
+        path: String,
+    },
     /// Change the display label without touching the folder.
     RenameProject {
         /// Identifier of the corresponding request or resource.
@@ -957,11 +960,11 @@ pub enum ServerEvent {
         /// Supported reasoning levels.
         levels: Vec<String>,
     },
-    /// Result of the native directory picker.
+    /// Result of registering a project folder.
     ProjectPicked {
-        /// Newly registered project, or null when the dialog was canceled or registration failed.
+        /// Newly registered project, or null when registration failed.
         project: Option<Project>,
-        /// True when registration failed; false with a null project means the user canceled.
+        /// True when registration failed.
         failed: bool,
     },
     /// Result of changing a display label.

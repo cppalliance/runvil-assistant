@@ -130,7 +130,6 @@ mod tests {
     use super::*;
     use assistant_protocol::ReadStatus;
     use assistant_threads::TerminalHead;
-    use std::sync::Arc;
 
     #[tokio::test]
     async fn capacity_rejection_and_writer_exit_never_report_a_saved_edit() {
@@ -139,7 +138,7 @@ mod tests {
             thread.clone(),
             TerminalHead::Known(None),
         )]));
-        let (updates, writer) = Profile::memory().start_with_heads(Arc::new(|| None), feed);
+        let (updates, writer) = Profile::memory().start_with_heads(feed);
         let ReadStatus::Available { state } = updates.read_snapshot().states.remove(0) else {
             panic!("fixture")
         };
@@ -191,7 +190,7 @@ mod tests {
         let (updates, writer) = Profile::open(directory.path().into())
             .await
             .unwrap()
-            .start_with_heads(Arc::new(|| None), feed);
+            .start_with_heads(feed);
         let ReadStatus::Available { state } = updates.read_snapshot().states.remove(0) else {
             panic!("fixture")
         };

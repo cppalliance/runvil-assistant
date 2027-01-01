@@ -65,15 +65,18 @@ async fn image_previews_preserve_bytes_and_remain_local() {
         oversized.resize(4 * 1024 * 1024 + 1, 0);
         std::fs::write(root.join("large.png"), oversized).unwrap();
         std::fs::write(root.join("large.txt"), "a".repeat(1024 * 1024 + 1)).unwrap();
-        let server = Server::bind().await.unwrap()
-            .with_project_picker(move || Some(root.clone()));
+        let server = Server::bind().await.unwrap();
         let origin = server.origin();
         let token = server.window_token();
         let (stop, stopped) = oneshot::channel();
         let task = tokio::spawn(server.serve(async move { stopped.await.unwrap() }));
         let address = origin.strip_prefix("http://").unwrap();
         let mut socket = authenticated_window(address, &origin, &token).await;
-        let picked = round_trip(&mut socket, json!({"kind":"addProject"})).await;
+        let picked = round_trip(
+            &mut socket,
+            json!({"kind":"addProject","path":root.to_string_lossy()}),
+        )
+        .await;
         let project = picked["project"]["id"].as_str().unwrap();
         let original = round_trip(&mut socket, json!({
             "kind":"ask", "thread":"chat", "id":"before", "model":" ", "prompt":"Keep this turn",

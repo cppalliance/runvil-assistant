@@ -9,6 +9,7 @@ mod idle_drafts;
 mod images;
 mod independent;
 mod interrupted;
+mod lifecycle;
 mod persistence;
 mod plugin_details;
 mod plugins;
@@ -75,7 +76,8 @@ async fn close_with_a_partly_loaded_window() {
 
 async fn exercise_session() {
     let root = tempfile::tempdir().unwrap();
-    let server = project_server(root.path()).await;
+    let paths = project_paths(root.path());
+    let server = Server::bind().await.unwrap();
     let origin = server.origin();
     let token = server.window_token();
     let address = origin.strip_prefix("http://").unwrap();
@@ -110,7 +112,7 @@ async fn exercise_session() {
     }
 
     let mut socket = authenticated_window(address, &origin, &token).await;
-    exercise_picker(&mut socket).await;
+    exercise_picker(&mut socket, &paths).await;
 
     for command in [
         r#"{"kind":"stop","key":{"thread":"thread","id":"late"}}"#,
@@ -163,7 +165,7 @@ async fn exercise_session() {
     assert!(TcpStream::connect(address).await.is_err());
 }
 
-async fn project_server(root: &std::path::Path) -> Server {
+fn project_paths(root: &std::path::Path) -> Vec<String> {
     let project = root.join("Runvil");
     let other = root.join("second").join("Runvil");
     let unsafe_name = root.join("demo\u{202e}");
@@ -173,22 +175,17 @@ async fn project_server(root: &std::path::Path) -> Server {
     std::fs::create_dir(&project).unwrap();
     std::fs::write(project.join("main.rs"), "unsent source").unwrap();
     std::fs::create_dir_all(&other).unwrap();
-    let picks = std::sync::Mutex::new(
-        [
-            None,
-            Some(root.join("missing")),
-            Some(project.clone()),
-            Some(project),
-            Some(other),
-            Some(unsafe_name),
-            Some(multilingual),
-        ]
-        .into_iter(),
-    );
-    Server::bind()
-        .await
-        .unwrap()
-        .with_project_picker(move || picks.lock().unwrap().next().unwrap())
+    [
+        String::new(),
+        root.join("missing").to_string_lossy().into_owned(),
+        project.to_string_lossy().into_owned(),
+        project.to_string_lossy().into_owned(),
+        other.to_string_lossy().into_owned(),
+        unsafe_name.to_string_lossy().into_owned(),
+        multilingual.to_string_lossy().into_owned(),
+    ]
+    .into_iter()
+    .collect()
 }
 
 type Socket = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<TcpStream>>;
@@ -278,17 +275,18 @@ async fn browsing_project_files_is_local_and_preserves_the_last_turn() {
         std::fs::write(folder.join("data.bin"), b"private\0bytes").unwrap();
         std::fs::write(folder.join(".git/config"), "private").unwrap();
         std::fs::write(temp.path().join("outside.md"), "private").unwrap();
-        let server = Server::bind()
-            .await
-            .unwrap()
-            .with_project_picker(move || Some(folder.clone()));
+        let server = Server::bind().await.unwrap();
         let origin = server.origin();
         let token = server.window_token();
         let (stop, stopped) = oneshot::channel();
         let task = tokio::spawn(server.serve(async move { stopped.await.unwrap() }));
         let address = origin.strip_prefix("http://").unwrap();
         let mut socket = authenticated_window(address, &origin, &token).await;
-        let picked = round_trip(&mut socket, json!({"kind":"addProject"})).await;
+        let picked = round_trip(
+            &mut socket,
+            json!({"kind":"addProject","path":folder.to_string_lossy()}),
+        )
+        .await;
         let project = picked["project"]["id"].as_str().unwrap();
 
         // A blank selector fails locally before any provider or MCP connection.
@@ -565,11 +563,13 @@ async fn authenticated_window(address: &str, origin: &str, token: &str) -> Socke
     socket
 }
 
-async fn exercise_picker(socket: &mut Socket) {
+async fn exercise_picker(socket: &mut Socket, paths: &[String]) {
     let mut picked = Vec::new();
-    for _ in 0..7 {
+    for path in paths {
         socket
-            .send(Message::text(r#"{"kind":"addProject"}"#))
+            .send(Message::text(
+                serde_json::json!({"kind":"addProject","path":path}).to_string(),
+            ))
             .await
             .unwrap();
         let text = socket.next().await.unwrap().unwrap().into_text().unwrap();
@@ -579,7 +579,7 @@ async fn exercise_picker(socket: &mut Socket) {
         picked.push(event);
     }
     assert!(picked[0]["project"].is_null());
-    assert_eq!(picked[0]["failed"], false);
+    assert_eq!(picked[0]["failed"], true);
     assert_eq!(picked[1]["failed"], true);
     assert_eq!(picked[2]["project"]["name"], "Runvil");
     assert_eq!(picked[2], picked[3]);

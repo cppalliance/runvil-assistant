@@ -69,7 +69,7 @@ pub(super) struct Inbox {
     jobs: Scheduler<Job, Reply>,
     panel_slots: [bool; MAX_PANEL_REQUESTS],
     plugin_request: Option<String>,
-    picking: JoinSet<std::io::Result<Option<std::path::PathBuf>>>,
+    picking: JoinSet<std::io::Result<std::path::PathBuf>>,
     read_requests: JoinSet<Event>,
     read_closed: bool,
     heads_closed: bool,
@@ -305,11 +305,9 @@ impl Inbox {
                     return Some(Incoming::Notify(Box::new(Event::Storage { unsaved })));
                 }
                 Some(result) = self.picking.join_next() => {
-                    let picked = result.ok()?.and_then(|path| {
-                        path.map(|path| self.updates.register(path)).transpose()
-                    });
+                    let picked = result.ok()?.and_then(|path| self.updates.register(path));
                     return Some(Incoming::Notify(Box::new(Event::ProjectPicked {
-                        failed: picked.is_err(), project: picked.unwrap_or_default(),
+                        failed: picked.is_err(), project: picked.ok(),
                     })));
                 }
                 Some((key, result)) = poll_fn(|cx| self.jobs.poll_next(cx)) => {
@@ -360,13 +358,16 @@ impl Inbox {
         self.panel_slots.fill(false);
     }
 
-    fn pick_project(&mut self) {
-        if self.picking.is_empty() {
-            let pick = self.updates.pick.clone();
-            self.picking.spawn_blocking(move || {
-                pick().as_deref().map(crate::drafts::directory).transpose()
+    fn add_project(&mut self, path: String) -> Option<Event> {
+        if self.picking.len() >= 4 {
+            return Some(Event::ProjectPicked {
+                failed: true,
+                project: None,
             });
         }
+        self.picking
+            .spawn_blocking(move || crate::drafts::directory(std::path::Path::new(&path)));
+        None
     }
 
     fn set_read_state(
@@ -469,9 +470,11 @@ impl Inbox {
                 self.inspect(model);
                 return Ok(None);
             }
-            Command::AddProject => {
-                self.pick_project();
-                return Ok(None);
+            Command::AddProject { path } => {
+                check(path.len() <= 4096)?;
+                return Ok(self
+                    .add_project(path)
+                    .map(|reply| Incoming::Notify(Box::new(reply))));
             }
             Command::Remember { drafts } => {
                 if bytes <= 768 * 1024 {
@@ -542,7 +545,7 @@ mod tests {
     };
 
     fn inbox() -> (Inbox, tokio::task::JoinHandle<std::io::Result<()>>) {
-        let (updates, writer) = crate::drafts::Profile::memory().start(Arc::new(|| None));
+        let (updates, writer) = crate::drafts::Profile::memory().start();
         (
             Inbox::new(updates, assistant_inference::Catalog::default()),
             writer,

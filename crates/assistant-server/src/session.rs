@@ -841,7 +841,7 @@ mod tests {
         let (first, writer) = drafts::Profile::open(dir.path().into())
             .await
             .unwrap()
-            .start(Arc::new(|| None));
+            .start();
         let removed = uuid::Uuid::new_v4().to_string();
         let kept = uuid::Uuid::new_v4().to_string();
         let mut stale: assistant_protocol::Drafts = serde_json::from_value(serde_json::json!({
@@ -910,7 +910,7 @@ mod tests {
     #[tokio::test]
     async fn editor_handoff_serializes_queued_admission_and_steering() {
         for handoff_first in [false, true] {
-            let (old, writer) = drafts::Profile::memory().start(Arc::new(|| None));
+            let (old, writer) = drafts::Profile::memory().start();
             let mut current = old.clone();
             let chats = Arc::new(Mutex::new(Threads::memory()));
             let catalog = Catalog::default();
@@ -1001,7 +1001,7 @@ mod tests {
     #[tokio::test]
     async fn archiving_while_ask_waits_rejects_admission_without_new_history() {
         let writer = {
-            let (updates, writer) = drafts::Profile::memory().start(Arc::new(|| None));
+            let (updates, writer) = drafts::Profile::memory().start();
             let chats = Arc::new(Mutex::new(Threads::memory()));
             let thread = uuid::Uuid::new_v4().to_string();
             let catalog = Catalog::default();
@@ -1068,7 +1068,7 @@ mod tests {
     #[tokio::test]
     async fn removing_a_project_while_ask_waits_prevents_a_stale_grant() {
         let writer = {
-            let (updates, writer) = drafts::Profile::memory().start(Arc::new(|| None));
+            let (updates, writer) = drafts::Profile::memory().start();
             let dir = tempfile::tempdir().unwrap();
             let project = updates
                 .register(dir.path().canonicalize().unwrap())

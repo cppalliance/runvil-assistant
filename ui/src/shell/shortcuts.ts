@@ -3,6 +3,7 @@
 import type { Chat, Workspace } from "../chats/chat";
 import type { SidebarShortcuts } from "../chats/chat-list";
 import { element } from "./element";
+import { canQuitAssistant, quitAssistant } from "./app-quit";
 import type { fileViewer } from "../files/file-viewer";
 import type { findInView } from "../transcript/find";
 import { desktopMenus } from "./menus";
@@ -171,6 +172,14 @@ export function desktopShortcuts(
         { id: "sidebar", title: "Toggle sidebar", keys: "Ctrl+B", run: sidebar.toggleSidebar },
         { id: "theme", title: "Toggle theme", run: sidebar.toggleTheme },
         { id: "keyboard-help", title: "Keyboard Shortcuts", keys: "Ctrl+/", run: showKeyboardHelp },
+        ...(canQuitAssistant()
+          ? [{
+              id: "quit",
+              title: "Quit Runvil Assistant",
+              keys: "Ctrl+Q",
+              run: () => { void quitAssistant(); },
+            }]
+          : []),
       ];
     },
     prompt,
@@ -208,6 +217,7 @@ export function desktopShortcuts(
       commands,
       zoom: actions.zoom,
       fullscreen: actions.fullscreen,
+      quit: canQuitAssistant() ? () => { void quitAssistant(); } : undefined,
     },
   );
 
@@ -378,6 +388,10 @@ export function desktopShortcuts(
       once(sidebar.toggleSidebar);
     } else if (event.code === "KeyN") {
       once(create);
+    } else if (event.code === "KeyQ" && canQuitAssistant()) {
+      once(() => {
+        void quitAssistant();
+      });
     }
   });
 }

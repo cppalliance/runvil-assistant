@@ -43,11 +43,10 @@ pub(super) async fn set(
 mod tests {
     use super::*;
     use assistant_protocol::{PendingMessages, TurnInput};
-    use std::sync::Arc;
 
     #[tokio::test]
     async fn archive_rejects_missing_aliases_and_live_work_without_stopping() {
-        let (updates, writer) = crate::drafts::Profile::memory().start(Arc::new(|| None));
+        let (updates, writer) = crate::drafts::Profile::memory().start();
         let thread = "a3d9e227-37a1-4bed-84cf-16f982bce231".to_owned();
         let mut threads = Threads::memory();
         let mut turn = threads

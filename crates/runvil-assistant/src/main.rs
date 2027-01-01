@@ -1,37 +1,53 @@
-//! Open the local chat window and stop the embedded server on exit.
+//! Open the local chat window, manage the system tray lifecycle, and coordinate single-instance control.
 //!
 //! ## Invariants
 //!
-//! - **Role:** Desktop Shell - local Tauri window launcher, origin capability
-//!   scoping, startup and shutdown error alerts, and client-side
-//!   `save_text_copy` export IPC.
+//! - **Role:** Desktop Shell - local Tauri window and tray launcher,
+//!   single-instance discovery (`assistant.json`) and CLI control (`--background`,
+//!   `status`, `stop`, idle auto-exit), origin capability scoping, startup and
+//!   shutdown error alerts, and client-side IPC (`save_text_copy`,
+//!   `pick_project_folder`, `quit_assistant`).
 //! - **Allowed workspace dependencies:** `assistant-server` exclusively among
 //!   workspace crates; sole workspace owner of `tauri`,
 //!   `tauri-plugin-opener`, `tauri-build`, and `rfd`.
-//! - **Core guarantees:** Starts `assistant-server` first, opens the webview
-//!   only after the loopback listener is ready, and restricts navigation and
-//!   capabilities (`WINDOW_CAPABILITY`, `TITLEBAR_CAPABILITY`) to that exact
-//!   origin. Keeps native dialogs strictly on client-device actions
-//!   (`text_export` and startup/shutdown alerts) so host services stay
-//!   headless, rejects invalid profile overrides, and isolates
-//!   `ASSISTANT_TEST_HIDDEN` sessions.
+//! - **Core guarantees:** Starts `assistant-server` first, records loopback
+//!   discovery atomically with PID-guarded cleanup, opens or recreates the
+//!   webview only after the loopback listener is ready, and restricts
+//!   navigation and capabilities (`WINDOW_CAPABILITY`, `TITLEBAR_CAPABILITY`)
+//!   to that exact origin. Destroying the window frees webview processes while keeping
+//!   `assistant-server` alive in the tray until explicit quit or idle
+//!   auto-exit, keeps native dialogs strictly on client-device actions,
+//!   rejects invalid profile overrides, and isolates `ASSISTANT_TEST_HIDDEN`
+//!   sessions.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod instance;
+mod project_picker;
 mod text_export;
+mod tray;
 
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::Duration;
 
 use assistant_server::Server;
-use tauri::{Manager, WebviewUrl, WebviewWindowBuilder, async_runtime};
+use tauri::{Manager, RunEvent, async_runtime};
 use tokio::sync::oneshot;
 
-const WINDOW_LABEL: &str = "main";
+use crate::instance::{
+    CliAction, InstanceFile, InstanceInfo, default_data_dir, parse_cli, probe_live, request_focus,
+    resolve_data_dir, run_status, run_stop, usage_text,
+};
+use crate::tray::{
+    Lifecycle, WINDOW_LABEL, WindowConfig, install_tray, open_or_focus_window,
+    schedule_open_or_focus, spawn_monitor,
+};
+
 const WINDOW_CAPABILITY: &str = "assistant-window";
 const WINDOW_PERMISSIONS: &[&str] = &[
     "core:webview:allow-set-webview-zoom",
@@ -39,6 +55,8 @@ const WINDOW_PERMISSIONS: &[&str] = &[
     "core:window:allow-set-fullscreen",
     "core:window:allow-request-user-attention",
     "allow-save-text-copy",
+    "allow-pick-project-folder",
+    "allow-quit-assistant",
 ];
 #[cfg(any(windows, test))]
 const TITLEBAR_CAPABILITY: &str = "assistant-titlebar";
@@ -108,23 +126,76 @@ fn web_link_capability(origin: &str) -> tauri::ipc::CapabilityBuilder {
 }
 
 fn main() -> ExitCode {
-    let flag = std::env::var_os("ASSISTANT_TEST_HIDDEN");
-    let data_dir = std::env::var_os("RUNVIL_ASSISTANT_DATA_DIR").map(PathBuf::from);
-    let webview_dir = std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").map(PathBuf::from);
-    let hidden_test =
-        hidden_test_enabled(flag.as_deref(), data_dir.as_deref(), webview_dir.as_deref());
-    if let Err(error) = launch(hidden_test, data_dir) {
-        eprintln!("{}", error.message());
-        if !hidden_test {
-            rfd::MessageDialog::new()
-                .set_title("Runvil Assistant")
-                .set_level(rfd::MessageLevel::Error)
-                .set_description(error.message())
-                .show();
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let idle_env = std::env::var_os("RUNVIL_ASSISTANT_IDLE_EXIT_SECS");
+    let action = match parse_cli(&args, idle_env.as_deref()) {
+        Ok(action) => action,
+        Err(message) => {
+            eprintln!("{message}");
+            return ExitCode::from(2);
         }
-        return ExitCode::FAILURE;
+    };
+
+    let data_dir = std::env::var_os("RUNVIL_ASSISTANT_DATA_DIR").map(PathBuf::from);
+    match action {
+        CliAction::Help => {
+            println!("{}", usage_text());
+            ExitCode::SUCCESS
+        }
+        CliAction::Version => {
+            println!("rv-assistant {}", env!("CARGO_PKG_VERSION"));
+            ExitCode::SUCCESS
+        }
+        CliAction::Status => {
+            let Some(path) = resolve_data_dir(data_dir, default_data_dir) else {
+                eprintln!("Application storage path is unavailable or invalid.");
+                return ExitCode::FAILURE;
+            };
+            async_runtime::block_on(run_status(&path))
+        }
+        CliAction::Stop => {
+            let Some(path) = resolve_data_dir(data_dir, default_data_dir) else {
+                eprintln!("Application storage path is unavailable or invalid.");
+                return ExitCode::FAILURE;
+            };
+            async_runtime::block_on(run_stop(&path))
+        }
+        CliAction::Launch {
+            background,
+            idle_exit,
+        } => {
+            let flag = std::env::var_os("ASSISTANT_TEST_HIDDEN");
+            let webview_dir = std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").map(PathBuf::from);
+            let hidden_test =
+                hidden_test_enabled(flag.as_deref(), data_dir.as_deref(), webview_dir.as_deref());
+
+            // Fast-path single-instance coordination before booting Tauri/WebView2.
+            if !hidden_test
+                && let Some(path) = resolve_data_dir(data_dir.clone(), default_data_dir)
+                && let Some((info, _)) = async_runtime::block_on(probe_live(&path))
+            {
+                if background {
+                    return ExitCode::SUCCESS;
+                }
+                if async_runtime::block_on(request_focus(&info)).is_ok() {
+                    return ExitCode::SUCCESS;
+                }
+            }
+
+            if let Err(error) = launch(hidden_test, background, idle_exit, data_dir) {
+                eprintln!("{}", error.message());
+                if !hidden_test {
+                    rfd::MessageDialog::new()
+                        .set_title("Runvil Assistant")
+                        .set_level(rfd::MessageLevel::Error)
+                        .set_description(error.message())
+                        .show();
+                }
+                return ExitCode::FAILURE;
+            }
+            ExitCode::SUCCESS
+        }
     }
-    ExitCode::SUCCESS
 }
 
 // An explicit location requests a separate profile. A bad override
@@ -133,87 +204,138 @@ fn draft_directory(
     requested: Option<PathBuf>,
     default: impl FnOnce() -> Option<PathBuf>,
 ) -> Option<PathBuf> {
-    match requested {
-        Some(dir) => dir.is_absolute().then_some(dir),
-        None => default(),
-    }
+    resolve_data_dir(requested, default)
 }
 
-fn launch(hidden_test: bool, data_dir: Option<PathBuf>) -> Result<(), Problem> {
-    let app = tauri::Builder::default()
+fn configure_capabilities(app: &tauri::App, remote: &str) -> Result<(), Problem> {
+    app.add_capability(capability(WINDOW_CAPABILITY, remote, WINDOW_PERMISSIONS))
+        .map_err(|e| Problem::Startup(e.into()))?;
+    app.add_capability(web_link_capability(remote))
+        .map_err(|e| Problem::Startup(e.into()))?;
+    #[cfg(windows)]
+    app.add_capability(capability(
+        TITLEBAR_CAPABILITY,
+        remote,
+        TITLEBAR_PERMISSIONS,
+    ))
+    .map_err(|e| Problem::Startup(e.into()))?;
+    Ok(())
+}
+
+fn build_app(hidden_test: bool) -> Result<tauri::App, Problem> {
+    tauri::Builder::default()
         .manage(text_export::SaveGate::default())
-        .invoke_handler(tauri::generate_handler![text_export::save_text_copy])
+        .manage(project_picker::PickGate::new(hidden_test))
+        .invoke_handler(tauri::generate_handler![
+            text_export::save_text_copy,
+            project_picker::pick_project_folder,
+            tray::quit_assistant,
+        ])
         .plugin(
             tauri_plugin_opener::Builder::new()
                 .open_js_links_on_click(false)
                 .build(),
         )
         .build(tauri::generate_context!())
-        .map_err(|e| Problem::Startup(e.into()))?;
-    let path = draft_directory(data_dir, || app.path().app_local_data_dir().ok());
-    let path = path.ok_or_else(|| {
-        Problem::Startup(
-            std::io::Error::other("Application storage path is unavailable or invalid.").into(),
-        )
-    })?;
+        .map_err(|e| Problem::Startup(e.into()))
+}
+
+fn launch(
+    hidden_test: bool,
+    background: bool,
+    idle_exit: Option<Duration>,
+    data_dir: Option<PathBuf>,
+) -> Result<(), Problem> {
+    let app = build_app(hidden_test)?;
+    let path =
+        draft_directory(data_dir, || app.path().app_local_data_dir().ok()).ok_or_else(|| {
+            Problem::Startup(
+                std::io::Error::other("Application storage path is unavailable or invalid.").into(),
+            )
+        })?;
     let server =
         async_runtime::block_on(Server::open(&path)).map_err(|e| Problem::Startup(e.into()))?;
-    let server = if hidden_test {
-        server
-    } else {
-        server.with_project_picker(|| {
-            rfd::FileDialog::new()
-                .set_title("Add new project")
-                .pick_folder()
-        })
-    };
-    let url = tauri::Url::parse(&server.origin()).map_err(|e| Problem::Startup(e.into()))?;
-    let remote = url.to_string();
-    app.add_capability(capability(WINDOW_CAPABILITY, &remote, WINDOW_PERMISSIONS))
-        .map_err(|e| Problem::Startup(e.into()))?;
-    app.add_capability(web_link_capability(&remote))
-        .map_err(|e| Problem::Startup(e.into()))?;
-    #[cfg(windows)]
-    app.add_capability(capability(
-        TITLEBAR_CAPABILITY,
-        &remote,
-        TITLEBAR_PERMISSIONS,
-    ))
-    .map_err(|e| Problem::Startup(e.into()))?;
+    let server_handle = server.handle();
+    let origin = server.origin();
+    let port = server.port();
+    let token = server.window_token();
+    let url = tauri::Url::parse(&origin).map_err(|e| Problem::Startup(e.into()))?;
+    configure_capabilities(&app, url.as_str())?;
     let bootstrap = format!(
-        "if (location.origin === '{}') Object.defineProperty(window, 'assistantToken', {{ value: '{}' }});",
-        server.origin(),
-        server.window_token()
+        "if (location.origin === '{origin}') Object.defineProperty(window, 'assistantToken', {{ value: '{token}' }});"
     );
+    let window_config = WindowConfig {
+        url,
+        bootstrap,
+        hidden_test,
+    };
+    let lifecycle = Arc::new(Lifecycle::new(
+        hidden_test,
+        server_handle,
+        window_config.clone(),
+    ));
+    app.manage(Arc::clone(&lifecycle));
+
+    let focus_handle = app.handle().clone();
+    let focus_config = window_config.clone();
+    let shutdown_handle = app.handle().clone();
+    let shutdown_lifecycle = Arc::clone(&lifecycle);
+    let server = server
+        .on_focus(move || schedule_open_or_focus(&focus_handle, focus_config.clone()))
+        .on_shutdown(move || shutdown_lifecycle.force_quit(&shutdown_handle));
+    let instance_file = InstanceFile::write(
+        &path,
+        &InstanceInfo {
+            port,
+            pid: std::process::id(),
+            origin,
+            token,
+        },
+    )
+    .map_err(|e| Problem::Startup(e.into()))?;
+
     let (stop, stopped) = oneshot::channel();
     let serving = async_runtime::spawn(server.serve(async move {
         let _ = stopped.await;
     }));
-
-    let window = WebviewWindowBuilder::new(&app, WINDOW_LABEL, WebviewUrl::External(url.clone()))
-        .title("Runvil Assistant")
-        // Let HTML receive the user's File objects instead of native paths.
-        .disable_drag_drop_handler()
-        .initialization_script(bootstrap)
-        .inner_size(1160.0, 800.0)
-        .min_inner_size(380.0, 360.0)
-        .on_navigation(move |target| target.origin() == url.origin())
-        .visible(!hidden_test)
-        .focused(!hidden_test)
-        .focusable(!hidden_test)
-        .skip_taskbar(hidden_test)
-        .build();
-
-    if window.is_ok() {
-        app.run_return(|_, _| {});
+    let tray_handle = (!hidden_test)
+        .then(|| install_tray(&app, &lifecycle))
+        .transpose()
+        .map_err(|e| Problem::Startup(e.into()))?;
+    let monitor = (tray_handle.is_some() || idle_exit.is_some()).then(|| {
+        spawn_monitor(
+            app.handle().clone(),
+            Arc::clone(&lifecycle),
+            tray_handle,
+            idle_exit,
+        )
+    });
+    let initial_window = if background && !hidden_test {
+        Ok(())
+    } else {
+        open_or_focus_window(app.handle(), &window_config)
+    };
+    if initial_window.is_ok() {
+        let run_lifecycle = Arc::clone(&lifecycle);
+        app.run_return(move |_, event| {
+            if let RunEvent::ExitRequested { api, .. } = event
+                && run_lifecycle.should_prevent_exit()
+            {
+                api.prevent_exit();
+            }
+        });
+    }
+    if let Some(monitor) = monitor {
+        monitor.abort();
     }
     let _ = stop.send(());
     let cleanup = async_runtime::block_on(async {
-        let server = tokio::time::timeout(Duration::from_secs(3), serving).await?;
+        let server = tokio::time::timeout(Duration::from_secs(5), serving).await?;
         server??;
         Ok::<_, Failure>(())
     });
-    outcome(window.map(|_| ()).map_err(Into::into), cleanup)
+    drop(instance_file);
+    outcome(initial_window.map_err(Into::into), cleanup)
 }
 
 fn outcome(window: Result<(), Failure>, cleanup: Result<(), Failure>) -> Result<(), Problem> {
@@ -337,6 +459,8 @@ mod tests {
                 "core:window:allow-set-fullscreen",
                 "core:window:allow-request-user-attention",
                 "allow-save-text-copy",
+                "allow-pick-project-folder",
+                "allow-quit-assistant",
             ]
         );
         assert_eq!(

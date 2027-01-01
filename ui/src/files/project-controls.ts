@@ -2,6 +2,7 @@
 // Excludes: Sidebar project folder DOM and pinning (projects.ts), hover summary card (project-preview.ts), and chat list coordination (chats/chat-list.ts).
 import type { Chat, Workspace } from "../chats/chat";
 import { element } from "../shell/element";
+import { pickProjectFolder, type PickProjectResult } from "../shell/project-picker";
 import { projectPreview } from "./project-preview";
 import { disableReferences } from "./project-reference";
 import { projectGroups } from "./projects";
@@ -28,6 +29,7 @@ export function projectControls(
   recents: HTMLUListElement,
   showRecents: () => void,
   showPinned: () => void,
+  pickFolder: () => Promise<PickProjectResult> = pickProjectFolder,
 ): {
   groups: ReturnType<typeof projectGroups>;
   openFolder: () => void;
@@ -45,6 +47,7 @@ export function projectControls(
   const preview = projectPreview(element("project-preview", HTMLElement), () => workspace.chats, renameProject);
   let picking = false;
   let pickerFailed = false;
+  let pickAttempt = 0;
 
   function projectBusy(id: string) {
     return workspace.chats.some(chat => chat.project === id && actions.pending(chat.id));
@@ -66,8 +69,25 @@ export function projectControls(
     if (add.disabled) return;
     warning.hidden = true;
     pickerFailed = false;
-    picking = actions.transmit({ kind: "addProject" });
+    picking = true;
+    const attempt = ++pickAttempt;
     actions.refresh();
+    void pickFolder().then(result => {
+      if (attempt !== pickAttempt || !picking) return;
+      if (result.kind === "picked") {
+        if (!workspace.online || !actions.transmit({ kind: "addProject", path: result.path })) {
+          picking = false;
+          pickerFailed = false;
+          actions.refresh();
+        }
+        return;
+      }
+      picking = false;
+      pickerFailed = result.kind === "unavailable";
+      warning.hidden = !pickerFailed;
+      warning.textContent = pickerFailed ? "Couldn’t add project. Choose another folder." : "";
+      actions.refresh();
+    });
   }
   add.onclick = open.onclick = openFolder;
 
@@ -177,6 +197,7 @@ export function projectControls(
       }
     },
     disconnected() {
+      pickAttempt += 1;
       picking = false;
       removal.disconnected();
     },

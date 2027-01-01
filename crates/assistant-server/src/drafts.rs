@@ -177,6 +177,9 @@ impl State {
 }
 
 pub(super) fn directory(path: &Path) -> io::Result<PathBuf> {
+    if path.as_os_str().is_empty() || !path.is_absolute() {
+        return Err(io::Error::other("Select a project directory."));
+    }
     let path = path.canonicalize()?;
     if !path.is_dir() || path.file_name().is_none() || path.to_str().is_none() {
         return Err(io::Error::other("Select a project directory."));
@@ -291,8 +294,6 @@ fn replace(mut file: NamedTempFile, path: &Path) -> io::Result<()> {
     }
 }
 
-pub(super) type Picker = Arc<dyn Fn() -> Option<PathBuf> + Send + Sync>;
-
 #[derive(Clone)]
 pub(super) struct Updates {
     commands: mpsc::Sender<writer::Command>,
@@ -301,7 +302,6 @@ pub(super) struct Updates {
     editor: Arc<()>,
     snapshots: Arc<watch::Sender<State>>,
     pub(super) failure: watch::Receiver<bool>,
-    pub(super) pick: Picker,
 }
 
 impl Updates {
@@ -629,13 +629,12 @@ impl Profile {
     }
 
     #[cfg(test)]
-    pub(super) fn start(self, pick: Picker) -> (Updates, tokio::task::JoinHandle<io::Result<()>>) {
-        self.start_with_heads(pick, watch::channel(TerminalHeads::new()).1)
+    pub(super) fn start(self) -> (Updates, tokio::task::JoinHandle<io::Result<()>>) {
+        self.start_with_heads(watch::channel(TerminalHeads::new()).1)
     }
 
     pub(super) fn start_with_heads(
         self,
-        pick: Picker,
         heads: watch::Receiver<TerminalHeads>,
     ) -> (Updates, tokio::task::JoinHandle<io::Result<()>>) {
         let editor = Arc::clone(&self.state.editor);
@@ -661,7 +660,6 @@ impl Profile {
                 editor,
                 snapshots,
                 failure,
-                pick,
             },
             writer,
         )
@@ -1144,7 +1142,7 @@ mod tests {
 
     #[tokio::test]
     async fn archive_settings_share_the_existing_metadata_budget() {
-        let (updates, writer) = Profile::memory().start(Arc::new(|| None));
+        let (updates, writer) = Profile::memory().start();
         updates.snapshots.send_modify(|state| {
             state.archived_threads = (0..7000)
                 .map(|_| uuid::Uuid::new_v4().to_string())
@@ -1168,10 +1166,7 @@ mod tests {
     }
 
     async fn open_started(path: &Path) -> (Updates, tokio::task::JoinHandle<io::Result<()>>) {
-        Profile::open(path.to_owned())
-            .await
-            .unwrap()
-            .start(Arc::new(|| None))
+        Profile::open(path.to_owned()).await.unwrap().start()
     }
 
     #[test]
