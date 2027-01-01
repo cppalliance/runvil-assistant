@@ -68,8 +68,8 @@ Live `[ ]` / `[x]` tracker for Codex parity work in `runvil-assistant/`. Keep `T
 - [x] Persist recent models across same-origin reloads and cap `#choose` at 256px (`14e47ec`); existing failed-catalog Retry verified with preserved drafts.
 - [ ] Effort tick slider and opt-in context meter visibility toggle.
   - Partial: Opt-in context visibility with same-origin preference storage delivered (`c933e60`). Effort retains host-defined categorical choices; a numeric slider would invent unavailable strength semantics.
-- [ ] File-tree virtualization, `Ctrl+A`/`Shift` multi-select, tab pin/close-all confirm, and per-tab error boundary.
-  - Partial: Close all tabs confirmation (`51b0c56`), tab pinning (`0a6492f`) and bounded tree rendering (`0d97d34`) delivered; multi-select remains unfinished. Existing preview Retry and source fallbacks contain demonstrated per-tab failures; no additional boundary is justified without a reproducible gap.
+- [x] File-tree virtualization, `Ctrl+A`/`Shift` multi-select, tab pin/close-all confirm, and per-tab error boundary.
+  - Delivered: Close all tabs confirmation (`51b0c56`), tab pinning (`0a6492f`), bounded tree rendering (`0d97d34`) and explicit file multiselect with atomic reference insertion (`fc7b696`). Logical ranges, hidden checks, refusal recovery, native Undo and theme layouts are verified. Existing preview Retry and source fallbacks contain demonstrated per-tab failures; no additional boundary is justified without a reproducible gap.
 - [x] Syntax highlighting and `go-to-line` inside diff view (`53f8fb4`, `cf3a4bd`); exact file/side addressing, cancellation and stale-render cleanup verified.
 - [x] Unified tabbed search modal (`F6` focus cycle) and regex find toggle (`c39743e`, `2ec252a`, `e594c0b`); cancellable bounded worker execution, stale-result rejection, explicit retry and literal-mode recovery verified.
 - [ ] Two-pane Settings dialog with reduced-motion and high-contrast toggles.

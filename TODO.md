@@ -17,7 +17,9 @@ TODO.md is short working memory, never a replacement checklist.
   batch reference insertion and Copy paths are verified. Hidden checks survive
   filtering and collapse; Add is atomic and refuses stale or oversized drafts.
   Native Undo, refusal recovery and theme captures pass. The unattended Linux
-  smoke passes; source and composer-files wiring remain frozen for delivery.
+  smoke passes. The implementation is delivered and the worktree is synchronized.
+  Compare and design Collapse all folders with preserved previews, hidden checks,
+  loaded cache and pending-request safety; implementation awaits interface review.
 - Worktree 2: F6, unified search and cancellable Regex Find are delivered with
   native recovery and full Rust milestone verification. Rejected-row Retry needs
   authoritative admission evidence; no UI-only resend is safe. Moving started
@@ -52,7 +54,7 @@ pushes are authorized. Preserve pending bytes during fast-forward synchronizatio
 ## Verified state and next actions
 
 Delivered balance: ninety-two UI outcomes, sixteen agent-loop outcomes. SPEC.md
-retains all sixty-two outcomes, forty-two completed. Composite features remain open
+retains all sixty-two outcomes, forty-three completed. Composite features remain open
 with partial delivery recorded. Settings navigation is delivered; accessibility
 toggles remain deferred. Recent model history survives same-origin reloads without
 selecting a model or trusting cached capabilities. Existing catalog retry is
@@ -66,8 +68,8 @@ integrated in native Tauri and WebKitGTK.
 Rust formatting, lint, workspace tests and doctests passed at the integrated
 milestone; reuse those results until relevant source changes justify rerunning.
 
-Deliver the verified tree multiselect, then synchronize the worktrees while
-preserving pending approval-navigation and Activity-filter candidates.
+Finish approval-navigation native and live verification, then verify Activity.
+Synchronize the active approval worktree at its next read-only boundary.
 Effort levels remain categorical host
 order; a numeric strength slider would invent unavailable semantics.
 
