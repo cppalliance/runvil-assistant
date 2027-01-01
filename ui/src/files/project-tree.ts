@@ -223,7 +223,23 @@ export function projectTree(
   clear.addEventListener("click", reset, { signal });
   root.addEventListener("keydown", event => {
     if (event.defaultPrevented || event.isComposing || menu.matches(":popover-open")) return;
-    if (event.key === "Escape" && filter.value) {
+    if (
+      event.target instanceof HTMLButtonElement
+      && event.target.role === "treeitem"
+      && tree.contains(event.target)
+      && !event.ctrlKey
+      && !event.metaKey
+      && !event.altKey
+      && !event.repeat
+      && /^[^\s\p{C}]$/u.test(event.key)
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      filter.value = event.key;
+      filter.focus();
+      filter.setSelectionRange(event.key.length, event.key.length);
+      update();
+    } else if (event.key === "Escape" && filter.value) {
       event.preventDefault();
       event.stopPropagation();
       reset();

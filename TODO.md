@@ -17,16 +17,17 @@ in the existing detached worktrees. Refresh root/family/area AGENTS at each hand
   Also diagnose the delivered Linux model-picker smoke failure in the isolated
   container runner and model-catalog.css. Ready DOM and stable footer clipping
   are measured; preserve real clicks while finding the smallest layout fix.
-- Worktree 2: queued-message delete Undo investigation, currently read-only.
+- Worktree 2: queued-message delete Undo in composer follow-ups, queue-view and
+  new queue-delete, with owning unit/native tests.
   Restore the exact reviewed rich row without changing the current draft or sending
   work. Bound restoration to the same active queue and safe unchanged state;
   retirement must include late admission even when it consumes no current row.
-  Clear queue is verified and frozen for delivery before this implementation starts.
-- Worktree 3: tree type-to-search in files/project-tree and file-filter native
-  tests. Printable row typing replaces the query and focuses its end, without
-  opening a file. Preserve modifier/composition/menu/repeat exclusions, current
-  navigation, loading-state rejection of stale Enter, retry, Escape/Tab behavior
-  and project cancellation.
+  Clear queue is delivered. Undo must not revive after eligibility returns or
+  after another delete/restore cycle returns an old array identity.
+- Worktree 3: next transcript outcome investigation, currently read-only.
+  Compare navigation preview readability with code download and language labels;
+  choose the smallest useful action rather than geometry-only polish. Existing
+  collapsed tick scaling already matches actual Codex evidence and stays intact.
 - Shared root markup, composition, styles and protocol are unassigned. No overlap.
   Native Windows runs require the coordinator's serialized gate, hidden windows,
   disposable profiles and intercepted host dialogs. No native Save dialog on host.
@@ -38,7 +39,7 @@ A changed query removes old matches immediately. Retyping retries failed search.
 
 ## Verified state and next action
 
-Delivered feature balance: fifty-eight UI, sixteen agent-loop outcomes.
+Delivered feature balance: fifty-nine UI, sixteen agent-loop outcomes.
 Wave 1 verification covers neutral surfaces, motion, notices, streaming Markdown,
 code highlighting and typography, activity outcomes/durations, approval cards,
 sidebar actions and resizing, local rename/Delete focus, archive Undo, composer
@@ -68,11 +69,18 @@ Visual review covers both themes and widths. Only paused, writable, certain rows
 can be cleared; stale reviews retire, exact drafts survive, and no work starts.
 Existing persistence remains; offline writable does not promise acknowledgment.
 Context layout and usage checks pass after exact terminal-event synchronization;
-its active-turn Escape fixture remains under investigation. Tree search tests
-preserve the documented case-sensitive contract and await their final run.
+its final fixture now targets the accessible Stop button. Tree type-to-search
+passes integrated UI, Rust and native checks: focused row typing starts filename
+search without activation, guarded keys stay untouched, and cancellation rejects
+stale results. Filename matching remains case-sensitive.
+
+The Linux model-picker footer became clickable after removing the empty list's
+unused height. Container smoke and native Save cancellation/exact replacement pass;
+temporary diagnostics are removed. Windows picker regressions also pass. Review
+and deliver that isolated stylesheet fix separately from context-meter polish.
 
 Next: finish native verification, integrate and deliver each outcome. Worker two
-investigates queued-row delete Undo read-only while its candidate stays frozen.
+implements guarded Undo while worker three resolves its next transcript scope.
 Ranked alternatives:
 queued-message delete Undo/retry, transcript navigation rail, code download and
 friendly language names. Re-rank against the gap audit after each delivery.
