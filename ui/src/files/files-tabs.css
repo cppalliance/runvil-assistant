@@ -1,5 +1,5 @@
 @layer chat {
-  [id="file-preview-pane"]:has([id="file-tabs"]:not([hidden])) { --files-header-rows: 36px 44px; }
+  [id="file-preview-pane"]:has([id="file-tabs"]:not([hidden])) { --files-header-rows: 36px 36px; }
 
   [id="file-tabs"]:not([hidden]) {
     display: flex;

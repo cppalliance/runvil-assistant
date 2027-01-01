@@ -43,13 +43,23 @@ test("sidebar separator supports keyboard reset, cancelled drag, and viewport re
   await page.setViewportSize({ width: 1100, height: 800 });
   await page.waitForFunction(() => document.getElementById("sidebar-resize").getAttribute("aria-valuenow") === "520");
   await page.getByRole("button", { name: "Files", exact: true }).click();
+  await page.waitForFunction(() => document.getElementById("file-viewer").dataset.overlay !== undefined);
+  const overlay = await page.locator("#file-viewer").boundingBox();
+  assert.ok(Math.abs(overlay.x) <= 1 && Math.abs(overlay.width - 1100) <= 1,
+    "The wide sidebar leaves too little room for two panes, so Files fills the viewport");
+  assert.equal(await page.locator("main").evaluate(node => node.inert), true);
+  assert.equal(await page.locator("#sidebar").evaluate(node => node.inert), true);
+  await page.setViewportSize({ width: 1160, height: 800 });
   await page.waitForFunction(() => {
     const sidebar = document.getElementById("sidebar").getBoundingClientRect();
     const files = document.getElementById("file-viewer").getBoundingClientRect();
     return files.width > 0 && files.left - sidebar.right >= 319;
   });
+  assert.equal(await page.locator("main").evaluate(node => node.inert), false);
+  assert.equal(await page.locator("#sidebar").evaluate(node => node.inert), false);
   assert.equal(await page.locator("#prompt").inputValue(), "Keep this draft");
-  await page.getByRole("button", { name: "Files", exact: true }).click();
+  await page.keyboard.press("Control+Alt+b");
+  await page.locator("#file-viewer").waitFor({ state: "hidden" });
   await handle.dblclick(); assert.equal(await width(), 260);
   await handle.focus();
   await page.keyboard.press("Control+b");

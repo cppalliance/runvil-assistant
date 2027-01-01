@@ -30,4 +30,9 @@ test("full view disables outer sizing without losing split width and keeps the t
   assert.equal(root.values.get("--viewer-width"), split);
   root.clientWidth = 1000; resize.sync(); assert.equal(root.values.get("--viewer-width"), "430px");
   root.clientWidth = 1400; resize.sync(); assert.equal(root.values.get("--viewer-width"), split);
+  panel.dataset.overlay = ""; resize.sync();
+  assert.equal(outer.hidden, true); assert.equal(outer.inert, true);
+  outer.onkeydown(key("ArrowLeft")); assert.equal(root.values.get("--viewer-width"), split);
+  delete panel.dataset.overlay; resize.sync();
+  assert.equal(outer.hidden, false);
 });

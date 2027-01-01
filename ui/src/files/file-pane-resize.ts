@@ -1,4 +1,4 @@
-// Scope: Pointer-capture drag, keyboard sizing, ARIA value sync, and ResizeObserver viewport clamping for #files-resize and #files-tree-resize.
+// Scope: Files divider gestures, remembered width preferences, ARIA sizing, and viewport clamping.
 // Excludes: Split/overlay/full-view panel mode switching and inert management (file-viewer.ts).
 
 type Range = { min: number; max: number };
@@ -19,13 +19,24 @@ export function filePaneResize(panel: HTMLElement): { sync: () => void } {
   if (!sidebar) throw new Error("Missing Files resize controls");
   const root = document.documentElement;
   const sidebarWidth = () => sidebar.getBoundingClientRect().width;
-  let viewerWidth = 600;
-  let treeWidth = 250;
+  // The client origin can change between launches; this is reload memory only.
+  const read = (key: string, fallback: number) => {
+    try {
+      const value = Number(localStorage.getItem(key));
+      return Number.isFinite(value) && value > 0 ? value : fallback;
+    } catch { return fallback; }
+  };
+  const save = (key: string, value: number) => {
+    try { localStorage.setItem(key, value.toString()); } catch { /* Keep the in-window preference. */ }
+  };
+  let viewerWidth = read("assistant.files.width", 600);
+  let treeWidth = read("assistant.files.tree-width", 250);
   const stop: (() => void)[] = [];
+  let mode = "";
 
   const outerRange = (): Range => {
     const max = Math.max(0, root.clientWidth - sidebar.getBoundingClientRect().width - 320);
-    return { min: Math.min(380, max), max };
+    return { min: Math.min(320, max), max };
   };
 
   const innerRange = (): Range => {
@@ -48,16 +59,23 @@ export function filePaneResize(panel: HTMLElement): { sync: () => void } {
 
   function sync() {
     const full = panel.dataset.fullView !== undefined;
-    outer.hidden = outer.inert = full;
+    const overlay = panel.dataset.overlay !== undefined;
+    const nextMode = (full ? "full" : "split") + (overlay ? "overlay" : "docked");
+    if (mode !== nextMode) {
+      mode = nextMode;
+      for (const cancel of stop) cancel();
+    }
+    outer.hidden = outer.inert = full || overlay || panel.hidden === true;
+    inner.hidden = inner.inert = tree.hidden === true || panel.hidden === true;
     panel.style.setProperty("--files-left", sidebarWidth().toString() + "px");
-    if (full) stop[0]?.();
+    if (full || overlay) stop[0]?.();
     if (panel.hidden || !panel.getBoundingClientRect().width) {
       for (const finish of stop) {
         finish();
       }
       return;
     }
-    if (root.clientWidth >= 940) {
+    if (!overlay && !full) {
       write(outer, root, "--viewer-width", viewerWidth, outerRange());
     } else {
       stop[0]?.();
@@ -69,23 +87,29 @@ export function filePaneResize(panel: HTMLElement): { sync: () => void } {
     }
   }
 
-  function bind(handle: HTMLElement, current: () => number, range: () => Range, change: (value: number) => void) {
-    let drag: { pointer: number; x: number; width: number; focus: Element | null } | undefined;
+  function bind(handle: HTMLElement, current: () => number, preferred: () => number, range: () => Range,
+    change: (value: number) => void, key: string, defaultWidth: number) {
+    let drag: { pointer: number; x: number; width: number; preference: number; focus: Element | null } | undefined;
     const resize = (value: number) => {
       change(clamp(value, range()));
       sync();
     };
-    const finish = () => {
-      const pointer = drag?.pointer;
-      const previous = drag?.focus;
+    const finish = (commit = false) => {
+      if (!drag) return;
+      const pointer = drag.pointer;
+      const previous = drag.focus;
+      const preference = drag.preference;
       drag = undefined;
+      if (commit) save(key, preferred());
+      else change(preference);
       delete handle.dataset.resizing;
-      if (pointer !== undefined && handle.hasPointerCapture(pointer)) {
+      if (handle.hasPointerCapture(pointer)) {
         handle.releasePointerCapture(pointer);
       }
       if (document.activeElement === handle && previous instanceof HTMLElement && previous.isConnected) {
         previous.focus({ preventScroll: true });
       }
+      sync();
     };
     handle.onpointerdown = event => {
       if (handle.hidden || event.button !== 0 || !event.isPrimary || drag) return;
@@ -95,6 +119,7 @@ export function filePaneResize(panel: HTMLElement): { sync: () => void } {
         pointer: event.pointerId,
         x: event.clientX,
         width: current(),
+        preference: preferred(),
         focus: document.activeElement,
       };
       handle.dataset.resizing = "";
@@ -107,23 +132,35 @@ export function filePaneResize(panel: HTMLElement): { sync: () => void } {
       }
     };
     handle.onpointerup = event => {
-      if (drag?.pointer === event.pointerId) finish();
+      if (drag?.pointer === event.pointerId) finish(true);
     };
     handle.onpointercancel = event => {
       if (drag?.pointer !== event.pointerId) return;
-      resize(drag.width);
       finish();
     };
-    handle.onlostpointercapture = finish;
+    handle.onlostpointercapture = () => { finish(); };
+    const reset = () => {
+      if (handle.hidden || handle.inert) return;
+      finish();
+      change(defaultWidth);
+      save(key, defaultWidth);
+      sync();
+    };
+    handle.ondblclick = reset;
     handle.onkeydown = event => {
       if (handle.hidden || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
       if (event.key === "Escape" && drag) {
         event.preventDefault();
-        resize(drag.width);
         finish();
         return;
       }
+      if (drag) return;
       const step = event.shiftKey ? 32 : 8;
+      if (event.key === "Enter") {
+        event.preventDefault();
+        if (!event.repeat) reset();
+        return;
+      }
       let width: number | undefined;
       if (event.key === "ArrowLeft") width = current() + step;
       else if (event.key === "ArrowRight") width = current() - step;
@@ -132,16 +169,17 @@ export function filePaneResize(panel: HTMLElement): { sync: () => void } {
       if (width === undefined) return;
       event.preventDefault();
       resize(width);
+      save(key, preferred());
     };
     stop.push(finish);
   }
 
-  bind(outer, () => panel.getBoundingClientRect().width, outerRange, value => {
+  bind(outer, () => panel.getBoundingClientRect().width, () => viewerWidth, outerRange, value => {
     viewerWidth = value;
-  });
-  bind(inner, () => tree.getBoundingClientRect().width, innerRange, value => {
+  }, "assistant.files.width", 600);
+  bind(inner, () => tree.getBoundingClientRect().width, () => treeWidth, innerRange, value => {
     treeWidth = value;
-  });
+  }, "assistant.files.tree-width", 250);
   const observer = new ResizeObserver(sync);
   for (const element of [root, sidebar, panel]) {
     observer.observe(element);

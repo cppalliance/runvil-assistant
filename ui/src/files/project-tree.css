@@ -1,7 +1,7 @@
 @layer chat {
   #project-files:not([hidden]) {
     display: grid;
-    grid-template-rows: 44px auto minmax(0, 1fr);
+    grid-template-rows: 36px auto minmax(0, 1fr);
     grid-template-columns: minmax(0, 1fr);
     min-width: 0;
     border-inline-start: 1px solid var(--edge);

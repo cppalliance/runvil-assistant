@@ -3,7 +3,7 @@
 ## Active: Codex parity Wave 1
 
 Goal and thirty-minute instruction refresh are active. Wave 1 is UI-only.
-Next outcomes: guarded shortcut help and remembered panel sizing.
+Next outcome: guarded shortcut help.
 Coordinator owns TODO, review, integration and delivery; workers implement in
 existing detached worktrees. Refresh root/family/area AGENTS at each handoff.
 
@@ -15,7 +15,7 @@ existing detached worktrees. Refresh root/family/area AGENTS at each handoff.
   grouped palette passed integrated verification. Help owns shared markup after
   model delivery and worktree sync. Candidate is verified and frozen; independent
   persistence test fixture verified. Queue-clear design is read-only.
-- Worktree 3: panel geometry and canceled-drag focus recovery verified and frozen.
+- Worktree 3: panel geometry and canceled-drag focus recovery delivered.
   Tree type-to-search design has a fresh read-only review.
 - Other shared roots, protocol and transport remain unassigned. Native Windows
   runs are serialized; shortcut help and geometry integration are next. Use hidden
@@ -24,7 +24,7 @@ existing detached worktrees. Refresh root/family/area AGENTS at each handoff.
 ## Verified state and next action
 
 Delivered changes are pushed; remote CI is blocked by the fork's missing matching
-self-hosted runner. An exact-commit manual run is queued. Balance: fifty-five UI,
+self-hosted runner. An exact-commit manual run is queued. Balance: fifty-six UI,
 sixteen agent-loop outcomes. Integrated checks/screenshots cover sidebar actions,
 resize, local rename/Delete focus, archive Undo, shared notices, appearance,
 motion, streaming Markdown, typography, highlighting and activity durations.
@@ -37,12 +37,13 @@ Refresh copied source timestamps before embedded builds; finish root builds befo
 root native runs to avoid executable locks. Worktrees are synchronized with edits
 preserved.
 
-Next: deliver the verified test prerequisite, panel sizing and shortcut help.
+Next: integrate and deliver guarded shortcut help.
 Repeated ambient model discovery caused recovery-test timeouts. A shared local
 empty-catalog fixture preserves every assertion and deadline; normal parallel
 workspace tests, formatting, Clippy and application build now pass.
-Panel UI checks, units, native scenarios and visuals passed; shortcut integration
-follows the panel commit with its worker verification already complete.
+Panel UI checks, units, native scenarios and visuals passed; its responsive modes
+preserve preferred widths, file snapshots, draft selections and usable focus.
+Shortcut integration follows with worker verification already complete.
 Model checks/build, native interactions, full window recovery, screenshots and
 ordinary/denied local-model turns passed. Cached provider failures retain retry;
 reconnect clears catalog lists and exact keyboard identities remain stable.
@@ -119,7 +120,7 @@ items and promote Wave 2 from ../chat-gpt/spec/assistant-vs-codex-gaps.md.
   controls; keyboard, exact images, attachment Undo and queue behavior verified.
 - [x] Anchored model popover with bounded unified auto-loaded search.
 - [x] Code/diff typography, filename/count summaries and theme ramps.
-- [ ] Right-panel width memory/chrome/breakpoints; implementation active.
+- [x] Right-panel width memory/chrome/breakpoints and canceled-drag focus recovery.
 - [x] File icons, sticky context, guides and loading status; root retry and stale
   callback protection verified alongside existing navigation and exact paths.
 - [x] Command palette groups/icons/matches/Home-End/hints and existing actions.

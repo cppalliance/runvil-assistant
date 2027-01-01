@@ -27,10 +27,8 @@
 
   :is(#files-resize, #files-tree-resize):is(:hover, :focus-visible, [data-resizing])::after {
     background: var(--focus);
-    inline-size: 2px;
+    inline-size: 1px;
   }
 
-  @media (width < 940px) {
-    #files-resize { display: none; }
-  }
+  #files-resize[hidden] { display: none; }
 }

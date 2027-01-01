@@ -131,19 +131,32 @@ export function fileViewer(
   sidebar.addEventListener("focusin", () => {
     focused = false;
   });
-  const overlay = matchMedia("(width < 940px)");
   // Selection changes rebuild all draft chips. Match the original snapshot,
   // never a filename or path. History must not keep removed files alive.
   const closed = new WeakMap<ViewerChat, ClosedTab[]>();
 
   const layout = () => {
+    const active = document.activeElement;
+    const width = document.documentElement.clientWidth;
+    const sidebarWidth = sidebar.getBoundingClientRect().width;
+    const overlay = width < (sidebarWidth > 0 ? 960 : 720) || width - sidebarWidth < 640;
+    if (overlay) panel.dataset.overlay = "";
+    else delete panel.dataset.overlay;
     resize.sync();
-    main.inert = !panel.hidden && (overlay.matches || panel.dataset.fullView !== undefined);
-    sidebar.inert = overlay.matches && !panel.hidden;
-    if (main.inert && !panel.contains(document.activeElement)) focusFile();
+    // Canceling a divider drag can restore its original focus before the
+    // new mode makes that destination inert.
+    const resizedActive = document.activeElement;
+    main.inert = !panel.hidden && (overlay || panel.dataset.fullView !== undefined);
+    sidebar.inert = overlay && !panel.hidden;
+    const unavailable = (node: Element | null) => (main.inert && main.contains(node))
+      || (sidebar.inert && sidebar.contains(node))
+      || (!panel.hidden && node instanceof HTMLElement && panel.contains(node) && !!node.closest("[hidden], [inert]"));
+    if (unavailable(active) || unavailable(resizedActive)) focusFile();
     visibilityChanged();
   };
-  overlay.addEventListener("change", layout);
+  const layoutObserver = new ResizeObserver(layout);
+  layoutObserver.observe(document.documentElement);
+  layoutObserver.observe(sidebar);
 
   const display = (visible: boolean) => {
     panel.hidden = !visible;
