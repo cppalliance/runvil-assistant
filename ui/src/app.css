@@ -126,6 +126,11 @@
     --success: light-dark(#008635, #40c977);
     --success-soft: light-dark(#00863514, #40c9771a);
     --user-message-background: light-dark(#0d0d0d0d, #ffffff14);
+    --codeblock-syntax-1: light-dark(#a7580b, #ffe48c);
+    --codeblock-syntax-2: light-dark(#0169cc, #66b5ff);
+    --codeblock-syntax-3: light-dark(#008635, #40c977);
+    --codeblock-syntax-4: light-dark(#c02f76, #e04c91);
+    --codeblock-syntax-5: light-dark(#8046d9, #ad7bf9);
     --codeblock-background: light-dark(#fcfcfc, #101010);
     --modal-backdrop: light-dark(#0000004d, #00000080);
     --scrollbar-thumb: light-dark(#0d0d0d40, #ffffff40);

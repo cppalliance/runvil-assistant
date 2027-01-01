@@ -2,47 +2,46 @@
 
 ## Active: Codex parity Wave 1
 
-Goal and thirty-minute instruction refresh are active. Current outcome: readable
-streaming replies and reversible chat organization. Wave 1 is UI-only; preserve
-missing backend guarantees as blockers. Only the coordinator reads/edits TODO,
-reviews, integrates, verifies and commits. Workers implement in existing detached
-worktrees. Instructions changed: reread root/family/area AGENTS at handoff and
-refresh; module responsibilities replace the old file-size cap.
+Goal and thirty-minute instruction refresh are active. Current outcome: sidebar
+sizing, readable code and inline titles. Wave 1 is UI-only. Coordinator owns TODO,
+review, integration and delivery; workers implement in detached worktrees. Reread
+root/family/area AGENTS at handoff; responsibility replaces the old file-size cap.
 
 ## Exclusive assignments
 
-- Worktree 3 hosts the independent challenge after every API outline received
-  caller-only and implementation passes; no Rust changes are authorized.
 - Worktree 1: keyboard sidebar resizing and shared syntax colors; owns shell
-  modules/tests and app.ts/app.css/index.html. Shared roots wait for integration.
+  modules/tests and app.ts/app.css/index.html exclusively.
   Dialog adoption waits for chats coordination; no chats state changes.
-- Worktree 2: typography snapshot frozen; implement code framing/highlighting in
-  transcript/turns and tests. Package manifests reserved only for its justified
-  highlighter dependency; shared color tokens remain Worktree 1's responsibility.
-- Worktree 3: archive Undo snapshot frozen; implement local inline rename and delete
+- Worktree 2: activity-row presentation and existing execution durations in turns
+  source/tests. Outcome-aware summaries stay intact; private output, approval
+  policy and protocol changes remain excluded. Code highlighting is delivered.
+- Worktree 3: local inline rename and delete
   focus recovery in chats/tests. No individual save-confirmation promise. Sidebar
-  resize belongs to Worktree 1. Rename work is held during the audit challenge.
+  resize belongs to Worktree 1. Native verification is reserved to Worktree 3,
+  followed by Worktree 1; coordinator verifies integrated candidates afterward.
 - Protocol/transport/shared harnesses remain unassigned. Coordinator owns dependency
   snapshots and serializes hidden native runs; never invoke blocking host pickers.
 
 ## Verified state and next action
 
-Delivered: sidebar attention/actions and shell tokens, neutral startup, motion and
-scrollbars pass integrated checks and light/dark screenshots; commits are pushed,
-CI results pending. Balance: forty-four UI, sixteen agent-loop outcomes.
+Delivered commits are pushed; CI results pending. Balance: forty-five UI, sixteen
+agent-loop outcomes. Sidebar attention/actions, shell appearance/startup/motion,
+scrollbars, notices, archive Undo, typography and bounded code highlighting pass
+integrated checks/screenshots. Highlighting preserves exact Copy/Files snapshots,
+uses explicit languages and inert nodes, and leaves previews/oversized code plain.
 
-Streaming passes integrated lint, units, Rust, native recovery and ordinary/denied
-local CheapSeek turns. Verification used the matching existing Runvil binary with
-disposable routing; the temporary daemon stopped and normal settings stayed intact.
-Delivered shared notices and archive Undo pass lint, units, Rust checks, native
-recovery and light/dark normal/narrow screenshots. Isolated Linux Save cancellation
-and exact replacement pass after including icons in container build inputs.
-Typography passes combined checks and light/dark normal/narrow screenshot review
-after refreshing copied asset timestamps. Independent API reviews are complete;
-reconcile the challenge and retain backend findings outside this UI-only wave.
+Streaming also passes ordinary/denied local CheapSeek turns with disposable
+routing; the temporary daemon stopped. Linux Save cancellation/exact replacement
+pass after adding icons to container inputs. Refresh copied source timestamps
+before building embedded UI. Worktrees are fast-forwarded with edits preserved.
+Independent API reviews and challenge are complete;
+retain backend retry, cache, persistence and checker findings outside this wave.
+Open audit decisions concern profile fallback, journal trust and unseen MCP
+configuration round trips; no speculative fixes or permanent instruction edits.
 
-Fresh-reader feedback requires deterministic toast action-removal/modal focus
-recovery. Keep exact chat/turn identities, uncertain-outcome locks and explicit
+Fresh-reader feedback adds Enter reset and Escape drag cancellation to resize;
+preserve the Files panel's content allowance and width after viewport clamps.
+Keep exact chat/turn identities, uncertain-outcome locks and explicit
 retry; reconnect never resends or restores grants. Shared Storage status cannot
 acknowledge one rename. Preserve queued drafts and exact interrupted-answer copies.
 
@@ -72,7 +71,7 @@ Status: authorized and in progress. Check items only after integrated verificati
 ### Batch 2 - Transcript, code blocks, activity rows, and approvals (`04-transcript-turns-approvals.md`)
 
 - [x] Frame-batched streaming Markdown preserves selection, scroll, exact copies and recovery; integrated fixtures and ordinary/denied local turns pass.
-- [ ] Tighten code block frame (`var(--radius-md)`, `56.25cqw` max-height cap) and add syntax highlighting using `--codeblock-syntax-1` to `5`.
+- [x] Compact bounded code frames and five-color highlighting; integrated controls, inert rendering, exact snapshots, fallbacks and both-theme layouts pass.
 - [x] Markdown hierarchy, spacing, bounded keyboard-scrollable tables, sticky headers, read-only task lists and inline code; integrated rendering and exact-copy checks pass.
 - [x] User bubbles use 70% width, 22px radius and theme-aware translucent fill; narrow long-text wrapping and both themes verified.
 - [ ] Redesign approval card (elevated container, split button/menu hiding `Disable approvals until restart`, `@container` narrow stacking, `Enter`/`Escape` hotkeys, safe auto-focus, `<kbd>` pills).

@@ -172,8 +172,10 @@
   }
 
   .snippet {
-    border-radius: 1.25rem;
+    container-type: inline-size;
+    border-radius: var(--radius-md);
     border: 1px solid var(--line);
+    background: var(--codeblock-background);
     overflow: clip;
   }
 
@@ -199,16 +201,32 @@
   .snippet-bar [aria-pressed="true"] { background: var(--hover); }
 
   .snippet pre {
+    max-block-size: 56.25cqw;
     overflow: auto;
     outline-offset: -2px;
     margin: 0;
-    padding: 0 20px 12px;
+    padding: 14px 40px 14px 16px;
     line-height: 1;
   }
 
   .snippet code {
     display: block;
-    line-height: max(1.5em, 20px);
+    font-size: 0.875em;
+    line-height: 1.5;
+  }
+
+  .snippet .syntax-1 { color: var(--codeblock-syntax-1); }
+  .snippet .syntax-2 { color: var(--codeblock-syntax-2); }
+  .snippet .syntax-3 { color: var(--codeblock-syntax-3); }
+  .snippet .syntax-4 { color: var(--codeblock-syntax-4); }
+  .snippet .syntax-5 { color: var(--codeblock-syntax-5); }
+  .snippet .syntax-muted { color: var(--secondary); }
+
+  @media print {
+    .snippet pre {
+      max-block-size: none;
+      white-space: pre-wrap;
+    }
   }
 
   .snippet .wrapped, .file-source.wrapped {

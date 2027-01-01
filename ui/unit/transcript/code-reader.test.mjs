@@ -37,11 +37,63 @@ beforeEach(t => {
 });
 const nodes = root => [root, ...root.children.flatMap(nodes)];
 
+test("explicit fence aliases highlight without changing source or creating active markup", () => {
+  const examples = [
+    [["html", "xml", "svg", "markup"], '<script onclick="run()">alert("雪 &amp;")</script>'],
+    [["css"], '.card { color: red; width: 12px; }'],
+    [["js", "javascript", "ts", "typescript"], 'const value = "<img src=x onerror=run()>";\n\tcall(value);  '],
+    [["json"], '{"safe": true, "value": 42}'], [["sh", "shell", "bash"], 'echo "$HOME" # literal'],
+    [["py", "python"], 'def greet():\n\treturn "hello"'], [["rs", "rust"], 'fn main() { let value = 42; }'],
+    [["sql"], 'SELECT value FROM records WHERE id = 42;'], [["yml", "yaml"], 'value: true\ncount: 42'],
+    [["ps1", "powershell"], '$value = "hello"; Write-Output $value'],
+  ];
+  for (const [aliases, value] of examples) for (const alias of aliases) {
+    const root = new Node("main");
+    assert.equal(renderMarkdown(root, "```" + alias + "\n" + value + "\n```", { codeViews: true }), true);
+    const code = nodes(root).find(node => node.tag === "code");
+    assert.equal(code.textContent, value, alias);
+    assert.ok(nodes(code).some(node => node.className.startsWith("syntax-")), alias);
+    assert.ok(nodes(code).every(node => ["code", "span", "text"].includes(node.tag)), alias);
+    assert.equal(codeSnapshots.at(-1).text, value);
+  }
+});
+
+test("unknown labels and each UTF-16 resource budget retain plain source and code actions", () => {
+  const cases = [
+    ["unknown", 'const x = "plain";'], ["javascript/../../html", '<img src=x>'],
+    ["js", ('const x = 1;\n').repeat(850)], ["js", '\n'.repeat(500)],
+    ["js", 'x'.repeat(1001)], ["js", '雪'.repeat(1001)], ["js", '😀'.repeat(501)],
+  ];
+  for (const [language, value] of cases) {
+    const root = new Node("main");
+    renderMarkdown(root, "```" + language + "\n" + value + "\n```", { codeViews: true });
+    const code = nodes(root).find(node => node.tag === "code");
+    assert.equal(code.textContent, value);
+    assert.equal(nodes(code).filter(node => node.tag === "span").length, 0);
+    assert.equal(codeSnapshots.at(-1).text, value);
+    assert.ok(nodes(root).some(node => node.attributes.get("aria-label") === "Copy code"));
+  }
+});
+
+test("malformed quote, nesting, tag and assignment stress inputs remain exact inert text", { timeout: 5000 }, () => {
+  const patterns = ['"\'`'.repeat(300), '([{'.repeat(300), '<a x="'.repeat(150), 'a'.repeat(900) + '=', '/\\*'.repeat(300)];
+  for (const language of ["html", "css", "js", "ts", "json", "bash", "py", "rs", "sql", "yaml", "ps1"]) {
+    for (const pattern of patterns) {
+      const value = (pattern + "\n").repeat(10).trimEnd(), root = new Node("main");
+      renderMarkdown(root, "~~~" + language + "\n" + value + "\n~~~");
+      const code = nodes(root).find(node => node.tag === "code");
+      assert.equal(code.textContent, value);
+      assert.ok(nodes(code).every(node => ["code", "span", "text"].includes(node.tag)));
+    }
+  }
+});
+
 test("provisional incomplete code stays literal and selectable without mutable actions", () => {
   const root = new Node("main"), code = "<script>literal</script>  \n\tconst snow = '雪';";
   assert.equal(renderMarkdown(root, "```ts\n" + code, { codeActions: false }), true);
   assert.equal(nodes(root).find(node => node.tag === "code").textContent, code);
   assert.equal(nodes(root).find(node => node.tag === "pre").tabIndex, 0);
+  assert.equal(nodes(nodes(root).find(node => node.tag === "code")).filter(node => node.tag === "span").length, 0);
   assert.equal(nodes(root).filter(node => node.tag === "button").length, 0);
   assert.equal(nodes(root).some(node => ["script", "img", "iframe"].includes(node.tag)), false);
   assert.deepEqual(codeSnapshots, []);
