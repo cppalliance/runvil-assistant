@@ -13,7 +13,9 @@ type DiffHunk = {
 };
 
 type DiffFile = {
-  headers: string[];
+  name: string;
+  added: number;
+  deleted: number;
   hunks: DiffHunk[];
 };
 
@@ -71,13 +73,13 @@ function parseDiff(source: string): DiffFile[] | undefined {
 
   const files: DiffFile[] = [];
   while (index < rows.length) {
-    const start = index;
     if (/^diff --git \S+ .*\S$/u.test(rows[index] ?? "")) {
       index++;
       while (gitMetadata.test(rows[index] ?? "")) index++;
     }
-    if (!/^---[ \t]+\S/u.test(rows[index++] ?? "") || !/^\+\+\+[ \t]+\S/u.test(rows[index++] ?? "")) return;
-    const headers = rows.slice(start, index);
+    const before = /^---[ \t]+(\S.*)$/u.exec(rows[index++] ?? "")?.[1];
+    const after = /^\+\+\+[ \t]+(\S.*)$/u.exec(rows[index++] ?? "")?.[1];
+    if (!before || !after) return;
     const hunks: DiffHunk[] = [];
     while (rows[index]?.startsWith("@@")) {
       const hunk = readHunk(rows[index++] ?? "");
@@ -85,7 +87,13 @@ function parseDiff(source: string): DiffFile[] | undefined {
       hunks.push(hunk);
     }
     if (!hunks.length) return;
-    files.push({ headers, hunks });
+    const lines = hunks.flatMap(hunk => hunk.lines);
+    files.push({
+      name: /^\/dev\/null(?:\t|$)/u.test(after) ? before : after,
+      added: lines.filter(line => line.oldNumber === null && line.newNumber !== null).length,
+      deleted: lines.filter(line => line.newNumber === null && line.oldNumber !== null).length,
+      hunks,
+    });
   }
   return files.length ? files : undefined;
 }
@@ -102,8 +110,17 @@ export function renderDiff(root: HTMLElement, source: string): boolean {
     details.open = true;
     const toggle = document.createElement("summary");
     const title = document.createElement("h3");
-    title.textContent = file.headers.join("\n");
-    toggle.append(title);
+    title.textContent = file.name;
+    title.title = file.name;
+    toggle.setAttribute("aria-label", file.name + ", " + file.added.toString()
+      + " added lines, " + file.deleted.toString() + " deleted lines");
+    // Generated counts stay outside searchable and selectable patch text.
+    const stats = document.createElement("span");
+    stats.className = "diff-stats";
+    stats.setAttribute("aria-hidden", "true");
+    stats.dataset.added = "+" + file.added.toString();
+    stats.dataset.deleted = "−" + file.deleted.toString();
+    toggle.append(title, stats);
     toggle.onclick = event => {
       if (!event.altKey) return;
       event.preventDefault();

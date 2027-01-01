@@ -86,7 +86,7 @@
     user-select: text;
   }
 
-  .file-source { font: 13px/1.6 Consolas, monospace; }
+  .file-source { font: 12px/1.8 var(--font-mono); }
 
   #go-to-line:not([hidden]) {
     position: absolute;

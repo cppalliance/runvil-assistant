@@ -1,11 +1,21 @@
 @layer chat {
-  .file-preview:has(> .diff-preview) { padding: 0; }
+  .file-preview:has(> .diff-preview) {
+    container-type: inline-size;
+    padding: 0;
+  }
 
   .diff-preview {
+    --diff-surface: color-mix(in srgb, var(--paper) 94%, var(--ink));
+    --diff-added: light-dark(#008635, #40c977);
+    --diff-deleted: light-dark(#ba2623, #fa423e);
+    --diff-add-base: light-dark(#0dbe4e, #5ecc71);
+    --diff-delete-base: light-dark(#ff2e3f, #ff6762);
+
     width: max-content;
     min-width: 100%;
-    font: 13px/1.6 Consolas, monospace;
+    font: 12px/1.8 var(--font-mono);
     white-space: pre;
+    background: var(--diff-surface);
   }
 
   .diff-preview section {
@@ -22,12 +32,16 @@
   }
 
   .diff-preview summary {
+    position: sticky;
+    inset-inline-start: 0;
     display: flex;
+    inline-size: 100cqi;
     align-items: center;
     gap: 6px;
     cursor: pointer;
     outline-offset: -2px;
     background: var(--panel);
+    font-family: var(--font-sans);
   }
 
   .diff-preview summary::before {
@@ -47,9 +61,32 @@
   }
 
   .diff-preview h3 {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     margin: 0;
     font: inherit;
     font-weight: 600;
+  }
+
+  .diff-stats {
+    display: inline-flex;
+    flex: none;
+    gap: 8px;
+    margin-inline-start: auto;
+    padding-inline-start: 12px;
+    user-select: none;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .diff-stats::before {
+    content: attr(data-added);
+    color: var(--diff-added);
+  }
+
+  .diff-stats::after {
+    content: attr(data-deleted);
+    color: var(--diff-deleted);
   }
 
   .diff-preview h4 {
@@ -68,7 +105,7 @@
   .diff-preview p::before, .diff-preview p::after {
     user-select: none;
     text-align: end;
-    padding-inline: 0.5ch;
+    padding-inline: 1.5ch;
     color: var(--secondary);
   }
 
@@ -89,17 +126,32 @@
   }
 
   .diff-preview p:has(ins) {
-    color: light-dark(#006427, #8ad8a7);
-    background: light-dark(#e6faed, #14331f);
+    --diff-change: var(--diff-add-base);
   }
 
   .diff-preview p:has(del) {
-    color: light-dark(#992725, #ff9e99);
-    background: light-dark(#ffefed, #3b2020);
+    --diff-change: var(--diff-delete-base);
+  }
+
+  .diff-preview p:has(ins, del) {
+    background: light-dark(
+      color-mix(in srgb, var(--paper) 92%, var(--diff-change)),
+      color-mix(in srgb, var(--paper) 88%, var(--diff-change))
+    );
+  }
+
+  .diff-preview p:has(ins, del):hover {
+    background: light-dark(
+      color-mix(in srgb, var(--paper) 80%, var(--diff-change)),
+      color-mix(in srgb, var(--paper) 70%, var(--diff-change))
+    );
   }
 
   .diff-preview p:has(ins, del)::before, .diff-preview p:has(ins, del)::after {
     color: inherit;
-    background: color-mix(in srgb, currentcolor 8%, transparent);
+    background: light-dark(
+      color-mix(in srgb, var(--paper) 91%, var(--diff-change)),
+      color-mix(in srgb, var(--paper) 85%, var(--diff-change))
+    );
   }
 }

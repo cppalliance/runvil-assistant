@@ -59,11 +59,39 @@ test("inspect unified changes from a project or attachment without resolving pat
   assert.equal(await diff.locator('p[data-new="9"] ins').textContent(), '+    show("dark");');
   assert.equal(await diff.locator('p[data-old="9"]').getAttribute("data-new"), "10");
   assert.equal(await diff.locator("section").last().locator("p").last().textContent(), "\\ No newline at end of file");
-  if (process.env.ASSISTANT_SCREENSHOT) {
-    await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../diff.png"), scale: "css" });
+  assert.deepEqual(await diff.locator("summary h3").allTextContents(), ["b/src/lib.rs", "b/preview.html"]);
+  assert.equal(await diff.locator("summary").first().getAttribute("aria-label"), "b/src/lib.rs, 3 added lines, 2 deleted lines");
+  assert.equal(await diff.locator(".diff-stats").first().getAttribute("data-added"), "+3");
+  assert.equal(await diff.locator(".diff-stats").first().getAttribute("data-deleted"), "−2");
+  assert.equal(await diff.locator(".diff-stats").last().getAttribute("data-added"), "+2");
+  assert.equal(await diff.locator(".diff-stats").last().getAttribute("data-deleted"), "−0");
+  assert.equal(await diff.locator("summary").first().evaluate(node => {
+    const selection = getSelection(), range = document.createRange();
+    range.selectNodeContents(node); selection.removeAllRanges(); selection.addRange(range);
+    const text = selection.toString(); selection.removeAllRanges(); return text;
+  }), "b/src/lib.rs");
+  assert.equal(await diff.evaluate(node => getComputedStyle(node).fontSize), "12px");
+  assert.equal(await diff.evaluate(node => getComputedStyle(node).lineHeight), "21.6px");
+  for (const width of [1121, 390]) {
+    await page.setViewportSize({ width, height: 758 });
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
+      await page.evaluate(() => Promise.allSettled(document.getAnimations().filter(animation => animation.effect?.getTiming().iterations !== Infinity).map(animation => animation.finished)));
+      const bounds = await preview.boundingBox(), stats = await diff.locator(".diff-stats").first().boundingBox();
+      assert.ok(stats.x >= bounds.x && stats.x + stats.width <= bounds.x + bounds.width, "Change counts stay in the visible preview");
+      await preview.evaluate(node => { node.scrollLeft = node.scrollWidth; });
+      const scrolled = await diff.locator(".diff-stats").first().boundingBox();
+      assert.ok(scrolled.x >= bounds.x && scrolled.x + scrolled.width <= bounds.x + bounds.width, "Change counts remain visible after horizontal scrolling");
+      await preview.evaluate(node => { node.scrollLeft = 0; });
+      if (process.env.ASSISTANT_SCREENSHOT) await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, `diff-${theme}-${width}.png`), scale: "css" });
+    }
   }
+  await page.setViewportSize({ width: 1121, height: 758 });
+  await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });
   await preview.press("Control+f");
   const find = page.getByRole("textbox", { name: "Find in file" });
+  await find.fill("+3");
+  await panel.getByText("0 results", { exact: true }).waitFor();
   await find.fill("apply(name)");
   assert.match(await panel.locator("#find output").textContent(), /^1 \/ 1 result/);
   const first = diff.locator("summary").filter({ hasText: "src/lib.rs" });

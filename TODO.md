@@ -15,16 +15,16 @@ existing detached worktrees. Refresh root/family/area AGENTS at each handoff.
 - Worktree 2: command-palette groups/actions and focused shell tests; shared
   search, model markup and new global shortcuts remain excluded. Approval
   source/tests passed integrated verification and real-model permission turns.
-- Worktree 3: diff presentation in files, its tests and viewer font styling;
-  panel geometry remains a separate proposal. File-tree recovery is delivered.
+- Worktree 3: panel width memory, responsive geometry and focused Files tests;
+  diff summaries/counts and viewer typography passed integrated verification.
 - Other shared roots, protocol and transport remain unassigned. Native Windows
-  runs are serialized; model-picker verification owns the current gate,
-  followed by diff checks. Use hidden
+  runs are serialized; command-palette verification owns the current gate,
+  followed by model-picker affected-suite checks. Use hidden
   windows, disposable profiles and intercepted host dialogs.
 
 ## Verified state and next action
 
-Delivered changes are pushed; CI results remain pending. Balance: fifty-two UI,
+Delivered changes are pushed; CI results remain pending. Balance: fifty-three UI,
 sixteen agent-loop outcomes. Integrated checks/screenshots cover sidebar actions,
 resize, local rename/Delete focus, archive Undo, shared notices, appearance,
 motion, streaming Markdown, typography, highlighting and activity durations.
@@ -37,12 +37,14 @@ Refresh copied source timestamps before embedded builds; finish root builds befo
 root native runs to avoid executable locks. Worktrees are synchronized with edits
 preserved.
 
-Next: finish model-picker verification, then grouped commands and diff presentation.
+Next: finish model-picker and grouped-command verification, then panel geometry.
 Approval cards passed integrated checks, native recovery scenarios and real
 ordinary/denied turns. Broader choices use a menu; Escape restores its trigger.
 A false send means not queued; a true send does not promise server acceptance.
 Approval-menu bounds and Stop interactions passed worker verification.
 Root tree checks cover retry, sticky boundaries, exact identities and navigation.
+Diff counts stay visible while scrolling and outside copied/searchable source;
+raw fallback, exact snapshot copy and collapsed-file Find remain intact.
 
 Independent API reviews/challenge are complete; backend retry, cache, persistence
 and checker findings remain deferred. Open decisions: profile fallback, journal
@@ -101,7 +103,8 @@ items and promote Wave 2 from ../chat-gpt/spec/assistant-vs-codex-gaps.md.
 - [x] Composer elevation/focus, pill-to-multiline, Send reasons and responsive
   controls; keyboard, exact images, attachment Undo and queue behavior verified.
 - [ ] Anchored model popover with bounded unified auto-loaded search.
-- [ ] Right-panel width memory/chrome/breakpoints and code/diff presentation.
+- [x] Code/diff typography, filename/count summaries and theme ramps.
+- [ ] Right-panel width memory/chrome/breakpoints; implementation active.
 - [x] File icons, sticky context, guides and loading status; root retry and stale
   callback protection verified alongside existing navigation and exact paths.
 - [ ] Command palette groups/icons/matches/Home-End/hints/actions and missing
