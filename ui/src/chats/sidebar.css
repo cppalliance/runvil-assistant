@@ -152,7 +152,7 @@
 
   nav li { position: relative; }
 
-  .chat-row {
+  .chat-row:not([hidden]) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     border-radius: 10px;

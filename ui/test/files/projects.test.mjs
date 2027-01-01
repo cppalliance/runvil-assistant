@@ -245,7 +245,7 @@ async function checkFolderPages(page, folder, editor) {
   assert.equal(await editor.inputValue(), "runvil-assistant");
   await page.keyboard.press("Control+k");
   await page.locator("#query").fill("Older chat 1");
-  await page.getByRole("option", { name: "Older chat 1", exact: true }).click();
+  await page.getByRole("option", { name: "Older chat 1 Runvil", exact: true }).click();
   await folder.locator("[aria-current]").waitFor();
   assert.ok(await folder.locator("[aria-current]").evaluate(node => {
     const viewport = node.closest(".chat-lists").getBoundingClientRect();
@@ -408,6 +408,8 @@ async function checkGlob(page, fixture, project) {
 }
 
 async function checkMessageNavigation(page) {
+  // Leave enough space beside the transcript for the message rail.
+  await page.setViewportSize({ width: 1400, height: 758 });
   await page.emulateMedia({ reducedMotion: "no-preference" });
   const rail = page.getByRole("navigation", { name: "User messages" });
   const second = rail.getByRole("button", { name: "Jump to user message 2" });
@@ -476,7 +478,7 @@ async function checkMessageNavigation(page) {
     node === document.activeElement, node.selectionStart, node.selectionEnd,
   ]), [true, 4, 8]);
   await page.emulateMedia({ reducedMotion: null });
-  await page.setViewportSize({ width: 1121, height: 758 });
+  await page.setViewportSize({ width: 1400, height: 758 });
   await rail.waitFor();
   await second.hover();
   await preview.waitFor();
@@ -486,6 +488,7 @@ async function checkMessageNavigation(page) {
   await rail.waitFor();
   assert.ok(await preview.isHidden());
   assert.equal(await prompt.inputValue(), "Preserve this unsent follow-up");
+  await page.setViewportSize({ width: 1121, height: 758 });
 }
 
 async function checkGrep(page, fixture, project) {
