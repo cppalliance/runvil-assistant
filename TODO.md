@@ -9,21 +9,22 @@ lands. TODO.md holds short working memory, never a replacement checklist.
 
 ## Exclusive work and pending delivery
 
-- Worktree 1: verified sidebar history-error feedback in app composition, root
-  markup, chat-list synchronization, sidebar CSS and its recovery test. The native
-  test explicitly captures both themes at desktop and narrow widths. Combined CSS
-  includes the delivered hidden-row correction. Composer drag feedback is assessed,
-  not implemented. App and markup remain reserved.
+- Worktree 1: sidebar history-error feedback is delivered with recovery and
+  responsive theme verification. Composer drag feedback implementation passed local
+  checks; finish its static drop copy after synchronization, then native verification.
+  App and markup remain reserved. Independently reviewing approval Reason links.
 - Worktree 2: verified Close all tabs confirmation in the tab owner, separate dialog
   owner and menu tests; verified Project options rename in sidebar menu, project
   preview/wiring and existing tests. Nine files remain frozen. Approval Reason URL
-  links are assessed but not implemented; retain existing external-link policy.
+  links passed local checks; native and required configured-model turns are running
+  under its exclusive Windows gate, retaining existing external-link policy.
 - Worktree 3: verified rail target/card polish in transcript CSS and bookmarks test,
-  preserving actual Codex tick scaling. Its projects fixture corrections are
+  preserving actual Codex tick scaling. Earlier pagination fixture corrections are
   delivered. Submenu diagnosis proves correct anchors plus intentional entry motion;
   measure same-task computed top instead of animated rectangle top. Fresh reviews
   found no defect in Close all or history feedback. About and titlebar throttling
-  are assessed separately, not implemented.
+  remain separate: titlebar throttling passed local checks and awaits native gate;
+  About is unimplemented. Diagnose the projects fixture's duplicated content count.
 
 Workers implement and test exclusive files; root owns tracking, review, integration,
 verification and Git. Every assignment, completion and commit gets one main-chat
@@ -33,7 +34,7 @@ Never create branches or merge commits. Rebase is authorized; push to origin/mas
 
 ## Verified state and next actions
 
-Delivered balance: sixty-seven UI outcomes, sixteen agent-loop outcomes. SPEC.md
+Delivered balance: sixty-eight UI outcomes, sixteen agent-loop outcomes. SPEC.md
 records completed features and remaining work. Notification placement, Actions/Chats
 search handoff and independent live code following passed full integrated UI/Rust
 checks, native scenarios and responsive theme review. Live code positions survive
@@ -42,15 +43,16 @@ Search preserves query, selection, original focus and project-filter lifetime wh
 retiring stale offers and admitting Return only after accepted navigation.
 
 Hidden project rows now respect pagination. The unchanged pagination assertions,
-project-aware search reveal, smoke and both-theme visual proof pass. The full projects
-suite proceeds beyond pagination but fails a separate first-frame submenu assertion.
-Native diagnosis confirms matching layout anchors and a four-pixel entry-animation
-offset; correct the fixture without waiting or changing motion. Navigation fixtures
-need sufficient width under the existing rail margin guard.
+project-aware search reveal, smoke and both-theme visual proof pass. Submenu checks
+now compare layout anchors without conflating intentional entry motion. Navigation
+fixtures use sufficient width under the existing rail margin guard.
 
-Next: synchronize the row fix, correct the submenu fixture, and integrate verified
-history notice, Close all, project rename and rail polish with combined checks and
-distinct commits. Mark only completed SPEC outcomes; composite items stay unchecked
+Integrated checks and full UI/Rust suites pass; Linux native container smoke passes.
+Windows feature scenarios pass except the projects fixture, whose workspace check
+counts both normalized content and original blocks. Correct its canonical-content
+assertion, then verify projects again. History feedback is delivered.
+Next: integrate Close all, project rename and rail polish in distinct commits.
+Mark only completed SPEC outcomes; composite items stay unchecked
 with partial progress recorded. Existing rail scaling is intentional in Codex CSS.
 
 Prompt-history client storage remains unchecked. Journals reconstruct ordinary

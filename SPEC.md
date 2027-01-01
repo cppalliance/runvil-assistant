@@ -57,7 +57,7 @@ Live `[ ]` / `[x]` tracker for Codex parity work in `runvil-assistant/`. Keep `T
 - [ ] `@` mention popup quick-select (`1`-`3`), `Ctrl+N`/`Ctrl+P`, and popup layout polish.
 - [ ] Add `Rename project` to `projectMenu` (already in `protocol.ts`).
 - [ ] Bulk delete loop with partial-failure retry.
-- [ ] Visible `historyError` state in sidebar.
+- [x] Visible `historyError` state in sidebar (`2281472`).
 - [ ] Align 768px docked sidebar breakpoint and `inert` collapsed state.
 - [ ] Nav rail visual parity (36px rail, full 26px opacity-scaled ticks, elevated preview card).
 - [ ] Code block inner `Scroll to bottom` control.
