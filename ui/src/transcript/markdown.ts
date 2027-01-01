@@ -1,4 +1,4 @@
-// Scope: Safe Markdown AST-to-DOM rendering, read-only task items, tables, and fenced code blocks with word-wrap, copy, and code-reader actions.
+// Scope: Safe Markdown AST-to-DOM rendering, read-only task items, tables, and fenced code blocks with snapshot actions.
 // Excludes: External HTTP/HTTPS link validation and browser opening (shell/web-links.ts), file snapshot storage (files/file-snapshot.ts), and clipboard execution (shell/clipboard.ts).
 
 import { fromMarkdown } from "mdast-util-from-markdown";
@@ -21,17 +21,23 @@ import powershell from "highlight.js/lib/languages/powershell";
 import { openFileButton } from "../files/file-snapshot";
 import { copyButton } from "../shell/clipboard";
 import { webLink } from "../shell/web-links";
+import { saveTextButton } from "../shell/text-save-actions";
 
-type Context = { source: string; links: boolean; codeViews: boolean; codeActions: boolean; definitions: Map<string, string> };
+type Context = { source: string; links: boolean; codeViews: boolean; codeSaves: boolean; codeActions: boolean; definitions: Map<string, string> };
 
 const highlighter = createLowlight({ xml, css, javascript, typescript, json, bash, python, rust, sql, yaml, powershell });
-const languages = new Map([
-  ["html", "xml"], ["xml", "xml"], ["svg", "xml"], ["markup", "xml"], ["css", "css"],
-  ["js", "javascript"], ["javascript", "javascript"], ["ts", "typescript"], ["typescript", "typescript"],
-  ["json", "json"], ["sh", "bash"], ["shell", "bash"], ["bash", "bash"], ["py", "python"], ["python", "python"],
-  ["rs", "rust"], ["rust", "rust"], ["sql", "sql"], ["yml", "yaml"], ["yaml", "yaml"],
-  ["ps1", "powershell"], ["powershell", "powershell"],
-]);
+const languageGroups: [string[], string, string, string][] = [
+  [["html"], "xml", "HTML", "html"], [["xml", "markup"], "xml", "XML", "xml"],
+  [["svg"], "xml", "SVG", "svg"], [["css"], "css", "CSS", "css"],
+  [["js", "javascript"], "javascript", "JavaScript", "js"],
+  [["ts", "typescript"], "typescript", "TypeScript", "ts"],
+  [["json"], "json", "JSON", "json"], [["sh", "shell", "bash"], "bash", "Shell", "sh"],
+  [["py", "python"], "python", "Python", "py"], [["rs", "rust"], "rust", "Rust", "rs"],
+  [["sql"], "sql", "SQL", "sql"], [["yml", "yaml"], "yaml", "YAML", "yaml"],
+  [["ps1", "powershell"], "powershell", "PowerShell", "ps1"],
+];
+const languages = new Map(languageGroups.flatMap(([aliases, syntax, label, extension]) =>
+  aliases.map(alias => [alias, { syntax, label, extension }] as const)));
 const syntaxClasses = new Map([
   ["hljs-built_in", "syntax-1"], ["hljs-title", "syntax-1"],
   ["hljs-keyword", "syntax-2"], ["hljs-symbol", "syntax-2"], ["hljs-deletion", "syntax-2"],
@@ -68,7 +74,7 @@ function codeContent(code: HTMLElement, value: string, label?: string | null) {
   if (lines.length > 500 || lines.some(line => line.length > 1_000)) return;
   try {
     const content = document.createDocumentFragment();
-    syntaxNodes(content, highlighter.highlight(language, value).children);
+    syntaxNodes(content, highlighter.highlight(language.syntax, value).children);
     if (content.textContent === value) code.replaceChildren(content);
   } catch {
     // Invalid or excessively nested syntax is still readable as literal code.
@@ -94,13 +100,14 @@ function action(label: string, path: string, button = document.createElement("bu
   return button;
 }
 
-function snippet(value: string, language?: string | null, options: { viewInFiles?: boolean; actions: boolean } = { actions: true }): HTMLElement {
+function snippet(value: string, language?: string | null, options: { viewInFiles?: boolean; save?: boolean; actions: boolean } = { actions: true }): HTMLElement {
   const box = document.createElement("div");
   box.className = "snippet";
   const toolbar = document.createElement("div");
   toolbar.className = "snippet-bar";
   const name = document.createElement("span");
-  name.textContent = language ?? "";
+  const format = languages.get(language?.toLowerCase() ?? "");
+  name.textContent = format?.label ?? language ?? "";
   const pre = document.createElement("pre");
   pre.tabIndex = 0;
   const code = document.createElement("code");
@@ -123,6 +130,10 @@ function snippet(value: string, language?: string | null, options: { viewInFiles
   if (options.viewInFiles && value) {
     const file = { name: language ? "Code (" + language + ")" : "Code block", text: value };
     toolbar.append(action("View code in Files", "M8 3H3v5m9-5h5v5M3 12v5h5m9-5v5h-5", openFileButton(file)));
+  }
+  if (options.save) {
+    const copy = { text: value, suggestedName: "code." + (format?.extension ?? "txt") };
+    toolbar.append(action("Save code as a file…", "M10 2v10m-4-4 4 4 4-4M3 13v4h14v-4", saveTextButton(copy)));
   }
   toolbar.append(wrap, copyButton(value, "Copy code"));
   return box;
@@ -210,7 +221,7 @@ function children(container: HTMLElement | DocumentFragment, nodes: RootContent[
         break;
       }
       case "code":
-        container.append(snippet(node.value, node.lang, { viewInFiles: context.codeViews, actions: context.codeActions }));
+        container.append(snippet(node.value, node.lang, { viewInFiles: context.codeViews, save: context.codeSaves, actions: context.codeActions }));
         break;
       case "table":
         container.append(table(node, context));
@@ -288,7 +299,7 @@ function definitions(nodes: RootContent[], result = new Map<string, string>()) {
 export function renderMarkdown(
   element: HTMLElement,
   source: string,
-  options: { links?: boolean; codeViews?: boolean; codeActions?: boolean } = {},
+  options: { links?: boolean; codeViews?: boolean; codeSaves?: boolean; codeActions?: boolean } = {},
 ): boolean {
   try {
     const tree = fromMarkdown(source, {
@@ -300,6 +311,7 @@ export function renderMarkdown(
       source,
       links: options.links ?? false,
       codeViews: options.codeViews ?? false,
+      codeSaves: options.codeSaves ?? false,
       codeActions: options.codeActions ?? true,
       definitions: definitions(tree.children),
     });

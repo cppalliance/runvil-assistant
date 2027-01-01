@@ -90,13 +90,29 @@ test("malformed quote, nesting, tag and assignment stress inputs remain exact in
 
 test("provisional incomplete code stays literal and selectable without mutable actions", () => {
   const root = new Node("main"), code = "<script>literal</script>  \n\tconst snow = '雪';";
-  assert.equal(renderMarkdown(root, "```ts\n" + code, { codeActions: false }), true);
+  assert.equal(renderMarkdown(root, "```ts\n" + code, { codeActions: false, codeSaves: true }), true);
   assert.equal(nodes(root).find(node => node.tag === "code").textContent, code);
   assert.equal(nodes(root).find(node => node.tag === "pre").tabIndex, 0);
   assert.equal(nodes(nodes(root).find(node => node.tag === "code")).filter(node => node.tag === "span").length, 0);
   assert.equal(nodes(root).filter(node => node.tag === "button").length, 0);
   assert.equal(nodes(root).some(node => ["script", "img", "iframe"].includes(node.tag)), false);
   assert.deepEqual(codeSnapshots, []);
+});
+
+test("friendly language labels retain unknown literal labels and save requires explicit eligibility", () => {
+  const cases = [["ts", "TypeScript"], ["JAVASCRIPT", "JavaScript"], ["ps1", "PowerShell"],
+    ["html", "HTML"], ["xml", "XML"], ["svg", "SVG"], ["py", "Python"], ["rs", "Rust"],
+    ["yml", "YAML"], ["bash", "Shell"], ["css", "CSS"], ["json", "JSON"], ["sql", "SQL"],
+    ["../untrusted.sh", "../untrusted.sh"], ["", ""]];
+  for (const [language, label] of cases) {
+    const root = new Node("main"), source = "```" + language + "\n雪  \n\tvalue\n```";
+    renderMarkdown(root, source, { codeViews: true });
+    assert.equal(nodes(root).find(node => node.className === "snippet-bar").children[0].textContent, label);
+    assert.equal(nodes(root).filter(node => node.attributes.get("aria-label") === "Save code as a file…").length, 0);
+    renderMarkdown(root, source, { codeSaves: true });
+    assert.equal(nodes(root).filter(node => node.attributes.get("aria-label") === "Save code as a file…").length, 1);
+    assert.equal(nodes(root).find(node => node.tag === "code").textContent, "雪  \n\tvalue");
+  }
 });
 
 test("only explicit code-reader rendering creates literal snapshots with the original language label", () => {

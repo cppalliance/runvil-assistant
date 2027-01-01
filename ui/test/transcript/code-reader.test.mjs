@@ -32,7 +32,7 @@ test("completed code opens exact independent snapshots with Find, Copy and reope
   await page.locator(".answer-actions").waitFor();
   const actions = page.locator(".answer").getByRole("button", { name: "View code in Files", exact: true });
   assert.equal(await actions.count(), 3);
-  assert.deepEqual(await page.locator(".answer .snippet-bar > span:first-child").allTextContents(), ["typescript", "typescript", "md"]);
+  assert.deepEqual(await page.locator(".answer .snippet-bar > span:first-child").allTextContents(), ["TypeScript", "TypeScript", "md"]);
   const baseline = work(commands).length;
   await prompt.fill("Keep code-review draft"); await prompt.evaluate(node => node.setSelectionRange(5, 11, "backward"));
   const draft = await prompt.evaluate(node => [node.value, node.selectionStart, node.selectionEnd, node.selectionDirection]);

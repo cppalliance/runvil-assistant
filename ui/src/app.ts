@@ -31,6 +31,7 @@ import { desktopShortcuts } from "./shell/shortcuts";
 import { readStateView } from "./chats/read-state-view";
 import { initializeTitlebar } from "./shell/titlebar";
 import { textSaveNotice } from "./shell/save-text";
+import { textSaveActions } from "./shell/text-save-actions";
 import { windowFullscreen } from "./shell/window-fullscreen";
 import { windowZoom } from "./shell/window-zoom";
 import { turnController } from "./turns/turn-controller";
@@ -51,6 +52,7 @@ initializeTitlebar(element("window-controls", HTMLElement));
 const transcript = element("transcript", HTMLElement);
 const clipboard = chatClipboard(transcript, toasts);
 const saveNotice = textSaveNotice(toasts);
+const codeSaves = textSaveActions(transcript, toasts);
 const dismissWebLinks = webLinks(transcript, clipboard.url, toasts);
 const dismissReferenceMenu = referenceMenu(transcript, clipboard.path);
 const messages = messageNavigation(transcript, element("message-nav", HTMLElement), {
@@ -149,7 +151,10 @@ const files = composerFiles(workspace, prompt, transcript, find, {
   ensureChat,
   transmit,
   refresh,
-  visibilityChanged: readStates.sync,
+  visibilityChanged() {
+    readStates.sync();
+    codeSaves.sync();
+  },
 });
 const controller = turnController(workspace, {
   transmit,
@@ -187,6 +192,7 @@ const editor = composer(workspace, prompt, controller, {
     newMessageProblem: recovery.idle.newMessageProblem,
   },
   beforeExpand() {
+    codeSaves.clear();
     if (!find.inFile()) find.close();
   },
   clearAttachmentUndo: files.clearAttachmentUndo,
@@ -258,6 +264,7 @@ function refresh(): void {
   editor.sync(available);
   files.sync(available);
   readStates.sync();
+  codeSaves.sync();
   activity.sync();
   preferences.refresh();
   approvals.sync();
@@ -286,6 +293,7 @@ function renderSelection(chat?: Chat, project = chat?.project ?? null, view: "ch
   dismissWebLinks();
   clipboard.clear();
   saveNotice.clear();
+  codeSaves.clear();
   if (chat !== active) find.reset();
   if (active) {
     active.button.removeAttribute("aria-current");
