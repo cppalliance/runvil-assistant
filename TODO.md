@@ -9,15 +9,15 @@ lands. TODO.md holds short working memory, never a replacement checklist.
 
 ## Exclusive work and pending delivery
 
-- Worktree 1: Ctrl+N/P mention/model navigation is delivered; digits remain filename
-  text. Frozen implementation copies await synchronization. Read-only milestone
-  review now covers protocol after chat and MCP reviews completed.
-- Worktree 2: ten-pixel transcript pinning and explicit latest-jump cancellation
-  are delivered; frozen implementation copies await synchronization. Read-only
-  milestone review now covers plugins after inference review completed.
-- Worktree 3: About dialog and narrow native version capability are delivered;
-  frozen copies await synchronization. Read-only milestone review now covers
-  projects after input and journal reviews completed.
+- Worktree 1: composer follow-up design is revising new-draft steering into one
+  controller operation after fresh caller review. Reuse existing queue identity,
+  admission and uncertainty handling. No implementation authorized yet.
+- Worktree 2: fresh architectural comparison after all local milestone reviews.
+  Reconcile ownership questions, then independently challenge substantial findings.
+- Worktree 3: implementing Settings navigation only: existing General/Appearance
+  controls, private remembered section, hidden inactive panel, responsive layout.
+  Owns Settings source and markup plus the enumerated native navigation callers.
+  No new preference storage or accessibility overrides in this slice.
 
 Workers implement and test exclusive files; root owns tracking, review, integration,
 verification and Git. Every assignment, completion and commit gets one main-chat
@@ -46,10 +46,10 @@ scrolling already satisfies Codex's streaming-only inner Scroll to bottom behavi
 recorded its delivered evidence without adding a redundant control or outcome count.
 Combined UI/Rust checks, all current units and focused native scenarios pass;
 About's screenshot directory omission was corrected in the invocation and its
-rerun passes. Updated Linux container smoke passes. Synchronize all delivered work.
-Milestone VibeLight generated twelve outlines. Five reviews are complete and three
-are verifying; continue one independent caller/implementation review per outline,
-then reconcile architecture and challenge substantial findings before any changes.
+rerun passes. Updated Linux container smoke passes. All delivered source was
+synchronized before the next Settings implementation. All local VibeLight reviews
+are complete; architecture comparison and independent challenge remain. Keep
+generated outlines and review records local; findings are not implementation work.
 Mark only completed SPEC outcomes; composite items stay unchecked
 with partial progress recorded. Existing rail scaling is intentional in Codex CSS.
 
@@ -57,9 +57,11 @@ Prompt-history client storage remains unchecked. Journals reconstruct ordinary
 recall but do not implement the requested cache. Origin plus chat identity suffices
 for same-origin reload; no cross-restart guarantee is promised. Admission/replay
 identities, repeated text, deletion and storage bounds need caller-first design.
-Keep audit findings separate from implementation: mixed attachment ordering and
-inference retry acceptance need independent challenge; stale documentation needs
-precise correction. Permanent AGENTS changes still require explicit user direction.
+Audit findings cover uncertain admission, replay failure classification, automation
+editor authority, attachment order, plugin selection, profile ownership and checker
+completeness. Challenge before changing behavior. Stale documentation needs precise
+correction. Permanent AGENTS changes require explicit user direction; backend
+implementation remains outside the current wave.
 
 ## Boundaries and verification limits
 
