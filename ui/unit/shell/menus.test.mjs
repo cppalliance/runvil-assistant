@@ -41,12 +41,14 @@ test("chat and project menus invoke the action captured when their visible label
   const read = menu.children.find(item => item.textContent === "Mark as read");
   read.click(); assert.deepEqual(calls, ["old"]);
   blocked = true; read.click(); assert.deepEqual(calls, ["old"]);
-  const project = projectMenu(new Control(), { pin: { pinned: () => false, toggle: noop }, remove: noop,
+  const project = projectMenu(new Control(), { rename: () => calls.push("rename captured project"), pin: { pinned: () => false, toggle: noop }, remove: noop,
     unread: () => { const captured = revision; return { count: 1, run: () => calls.push(captured) }; },
   });
   project.onbeforetoggle({ newState: "open" }); revision = "newer";
   project.children.find(item => item.textContent === "Mark all as read").click();
   assert.deepEqual(calls, ["old", "new"]);
+  project.children.find(item => item.textContent === "Rename project").click();
+  assert.deepEqual(calls, ["old", "new", "rename captured project"]);
 });
 function key(name, options = {}) {
   return { key: name, defaultPrevented: false, getModifierState: () => false,

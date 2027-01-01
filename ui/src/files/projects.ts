@@ -22,7 +22,7 @@ type ProjectActions = {
   start: (id: string) => void;
   unread: (id: string) => ReadBatch;
   requestRemoval: (id: string, name: string) => void;
-  preview: (button: HTMLButtonElement, id: string, pin: ProjectPin) => void;
+  preview: (button: HTMLButtonElement, id: string, pin: ProjectPin) => { rename: () => void };
   onPin: (pinned: boolean) => void;
 };
 
@@ -133,7 +133,9 @@ export function projectGroups(
         if (options.checkVisibility()) options.focus();
       },
     };
+    const preview = actions.preview(toggle, id, pinAction);
     const menu = projectMenu(options, {
+      rename: preview.rename,
       pin: pinAction,
       unread: () => actions.unread(id),
       remove: () => {
@@ -146,7 +148,6 @@ export function projectGroups(
       options.focus();
       menu.showPopover();
     };
-    actions.preview(toggle, id, pinAction);
     list.id = "chats-" + id;
     toggle.setAttribute("aria-controls", list.id);
     create.onclick = () => {

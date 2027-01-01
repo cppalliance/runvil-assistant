@@ -51,8 +51,8 @@ test("rename a local project while keeping the same folder, chats and approvals"
     assert.equal(await editor.inputValue(), "Keep this draft");
   };
   await renamed("Original");
-  await trigger.hover();
-  await label("Original").click();
+  await trigger.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Rename project", exact: true }).click();
   assert.deepEqual(await input.evaluate(node => [node.selectionStart, node.selectionEnd]), [0, 8]);
   await input.fill("Cancel me");
   await input.press("Escape");
@@ -60,12 +60,55 @@ test("rename a local project while keeping the same folder, chats and approvals"
   await page.keyboard.press("Escape");
   await card.waitFor({ state: "hidden" });
   assert.equal(sent.length, 0);
-  await trigger.press("ArrowRight");
-  await page.keyboard.press("Enter");
+  for (const unavailable of ["hidden", "inert", "replaced"]) {
+    await folder.locator(".folder-options").click();
+    const action = page.getByRole("menuitem", { name: "Rename project", exact: true });
+    assert.equal(await action.evaluate((item, unavailable) => {
+      const button = item.closest(".project").querySelector(".folder");
+      const replacement = button.cloneNode(true);
+      if (unavailable === "replaced") button.replaceWith(replacement);
+      else button.setAttribute(unavailable, "");
+      try {
+        item.click();
+        return document.querySelector("#project-preview").matches(":popover-open");
+      } finally {
+        if (unavailable === "replaced") replacement.replaceWith(button);
+        else button.removeAttribute(unavailable);
+      }
+    }, unavailable), false, "a stale menu cannot rename a hidden, inert, or same-name replacement opener");
+  }
+  const originalTheme = await page.evaluate(() => document.documentElement.dataset.theme);
+  for (const width of [1121, 390]) {
+    await page.setViewportSize({ width, height: 758 });
+    if (width === 390) await page.getByRole("button", { name: "Show sidebar" }).click();
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
+      await folder.locator(".folder-options").click();
+      await page.getByRole("menuitem", { name: "Rename project", exact: true }).click();
+      const bounds = await card.boundingBox();
+      assert.ok(bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= width + 1
+        && bounds.y + bounds.height <= 759, JSON.stringify(bounds));
+      assert.ok(await input.evaluate(node => node === document.activeElement));
+      assert.equal(await input.inputValue(), "Original");
+      if (process.env.ASSISTANT_SCREENSHOT) await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, `project-rename-${theme}-${width}.png`), scale: "css" });
+      await input.press("Escape");
+      await page.keyboard.press("Escape");
+      await card.waitFor({ state: "hidden" });
+    }
+  }
+  await page.evaluate(theme => {
+    if (theme === undefined) delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = theme;
+  }, originalTheme);
+  await page.setViewportSize({ width: 1121, height: 758 });
+  assert.equal(sent.length, 0);
+  await folder.locator(".folder-options").press("Enter");
+  await page.getByRole("menuitem", { name: "Rename project", exact: true }).press("Enter");
   await input.fill(" Other ");
   await input.press("Enter");
   await page.getByText(/Failed to rename project/).waitFor();
   await renamed("Original");
+  assert.ok(await input.isHidden(), "server rejection exits editing before a deliberate retry");
   await label("Original").click();
   await input.fill("  New name  ");
   if (process.env.ASSISTANT_SCREENSHOT) {
@@ -163,8 +206,8 @@ test("a pending project approval only blocks changes to its own project", {
 
   const preview = page.getByRole("dialog", { name: "Project preview" });
   const rename = async (name, value) => {
-    await page.getByRole("button", { name: "Collapse folder " + name }).hover();
-    await preview.getByRole("button", { name, exact: true }).click();
+    await page.getByRole("button", { name: "Collapse folder " + name }).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Rename project", exact: true }).click();
     const field = preview.getByRole("textbox", { name: "Project name" });
     await field.fill(value);
     await field.press("Enter");

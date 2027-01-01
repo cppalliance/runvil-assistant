@@ -186,15 +186,17 @@ export function chatMenu(options: HTMLButtonElement, actions: ChatActions): HTML
 }
 
 type ProjectMenuActions = {
+  rename: () => void;
   pin: ProjectPin;
   unread: () => ReadBatch;
   remove: () => void;
 };
 
-export function projectMenu(options: HTMLButtonElement, { pin, unread, remove }: ProjectMenuActions): HTMLElement {
+export function projectMenu(options: HTMLButtonElement, { rename, pin, unread, remove }: ProjectMenuActions): HTMLElement {
   // A reply arriving after this menu opens still needs the user's attention.
   let targets: ReadBatch | undefined;
   const menu = menuFor(options, "Project options", [
+    { label: "Rename project", select: rename },
     { label: () => pin.pinned() ? "Unpin project" : "Pin project", shortcut: "P", select: pin.toggle },
     {
       label() {

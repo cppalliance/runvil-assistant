@@ -31,7 +31,7 @@ export function projectPreview(
   chats: () => Chat[],
   rename: (id: string, label: string) => void,
 ): {
-  track: (button: HTMLButtonElement, id: string, pin: ProjectPin) => void;
+  track: (button: HTMLButtonElement, id: string, pin: ProjectPin) => { rename: () => void };
   refresh: () => void;
 } {
   const name = card.querySelector<HTMLButtonElement>(".rename-project");
@@ -62,7 +62,7 @@ export function projectPreview(
     if (save && next && next !== name.textContent) rename(id, next);
   };
 
-  name.onclick = () => {
+  const editName = () => {
     clearTimeout(timer);
     input.value = name.textContent;
     name.hidden = true;
@@ -70,6 +70,7 @@ export function projectPreview(
     input.focus({ preventScroll: true });
     input.select();
   };
+  name.onclick = editName;
 
   input.onblur = () => {
     finish(true);
@@ -177,6 +178,13 @@ export function projectPreview(
       }
     };
     button.addEventListener("click", close);
+    return {
+      rename() {
+        if (!button.isConnected || !button.checkVisibility() || button.closest("[hidden], [inert]")) return;
+        show();
+        if (current?.button === button && current.id === id && card.matches(":popover-open")) editName();
+      },
+    };
   };
   return { track, refresh };
 }
