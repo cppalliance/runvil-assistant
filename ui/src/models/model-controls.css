@@ -71,9 +71,10 @@
 
   #effort:enabled:hover { background: var(--hover); }
 
-  .context { position: relative; }
+  #context { position: relative; }
 
-  .gauge {
+  #context .gauge {
+    anchor-name: --context-gauge;
     display: grid;
     place-items: center;
     width: 24px;
@@ -81,23 +82,34 @@
     border-radius: 50%;
   }
 
+  #context .gauge svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  #context .gauge:focus-visible { outline-offset: 2px; }
+
   @media (prefers-reduced-motion: no-preference) {
-    .gauge circle { transition: stroke-dashoffset 120ms ease-out, opacity 120ms ease-out; }
+    #context .gauge circle { transition: stroke-dashoffset 120ms ease-out, opacity 120ms ease-out; }
   }
 
   #context-tip {
     display: none;
-    position: absolute;
-    inset-block-end: calc(100% + 4px);
-    right: -26px;
-    width: 152px;
+    position: fixed;
+    position-anchor: --context-gauge;
+    inset: auto;
+    bottom: calc(anchor(top) + 4px);
+    left: clamp(8px, calc(anchor(center) - 76px), calc(100dvw - 160px));
+    width: min(152px, calc(100dvw - 16px));
     padding: 8px;
-    background: var(--ink);
-    color: var(--paper);
-    border-radius: 8px;
+    background: var(--surface-elevated);
+    color: var(--ink);
+    border: var(--hairline) solid var(--line);
+    border-radius: var(--radius-md);
     text-align: center;
-    font-size: 12px;
-    box-shadow: 0 3px 12px #0002;
+    font-size: var(--text-sm);
+    box-shadow: var(--shadow-lg);
+    z-index: 1;
   }
 
   #context-tip::after {
@@ -107,9 +119,13 @@
     height: 4px;
   }
 
-  .context:not(.dismissed):is(:hover, :focus-within) #context-tip {
+  #context:not(.dismissed):is(:hover, :focus-within) #context-tip {
     display: grid;
     gap: 2px;
+  }
+
+  @media (forced-colors: active) {
+    #context-tip { border-color: canvastext; }
   }
 
   #model-name, .recent-selector, #file-mentions :is(span, small) {

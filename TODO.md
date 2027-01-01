@@ -9,13 +9,13 @@ in the existing detached worktrees. Refresh root/family/area AGENTS at each hand
 
 ## Exclusive assignments and acceptance
 
-- Worktree 1: context-meter polish remains verified and frozen for delivery;
-  the Linux picker fix is delivered. The replacement worker improves bounded
+- Worktree 1: context-meter polish and the Linux picker fix are delivered.
+  The replacement worker completed bounded
   container screenshot preparation; smoke and Save pass with the actual saved-state
-  image inspected. That runner candidate is frozen. Next, investigate a bounded
-  unified-search handoff read-only. Keep frozen files untouched.
+  image inspection. That runner candidate is frozen. A fresh reviewer now checks
+  Actions/Chats query/caret handoff and original-focus lifetime before implementation.
 - Worktree 2: queued-image previews in queue-view, composer styling, image-preview
-  and owning native tests, starting after delivered Undo sync. Reuse captured image
+  and owning native tests, including an existing image-send label assertion. Reuse captured image
   data and existing preview controls; navigate only the selected row's images.
   Retire exact detached row groups without disturbing draft/question previews.
   Narrow menu/text selectors so thumbnail controls cannot displace row actions.
@@ -37,7 +37,7 @@ A changed query removes old matches immediately. Retyping retries failed search.
 
 ## Verified state and next action
 
-Delivered feature balance: sixty UI, sixteen agent-loop outcomes.
+Delivered feature balance: sixty-one UI, sixteen agent-loop outcomes.
 Wave 1 verification covers neutral surfaces, motion, notices, streaming Markdown,
 code highlighting and typography, activity outcomes/durations, approval cards,
 sidebar actions and resizing, local rename/Delete focus, archive Undo, composer
@@ -66,8 +66,8 @@ confirmation, cancellation, held-key, chat-switch, pause and edit scenarios.
 Visual review covers both themes and widths. Only paused, writable, certain rows
 can be cleared; stale reviews retire, exact drafts survive, and no work starts.
 Existing persistence remains; offline writable does not promise acknowledgment.
-Context layout, usage and active-turn Escape checks pass with the accessible Stop
-button, plus themes, zoom and forced colors. Tree type-to-search
+Context layout, usage and active-turn Escape pass integrated native and full local
+checks, including themes, zoom, forced colors and reconnect recovery. Tree type-to-search
 passes integrated UI, Rust and native checks: focused row typing starts filename
 search without activation, guarded keys stay untouched, and cancellation rejects
 stale results. Filename matching remains case-sensitive.
