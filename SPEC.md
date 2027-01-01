@@ -28,6 +28,7 @@ Live `[ ]` / `[x]` tracker for Codex parity work in `runvil-assistant/`. Keep `T
 - [x] Local inline chat renaming, reliable Delete focus, and responsive glass dialogs (`6e432bb`, `3641737`).
 - [ ] Per-rename pending/saved/error receipt state - `BLOCKED:` needs an Assistant-owned correlated operation or versioned save receipt (`TODO.md`).
 - [x] Composer elevation, pill morph, compact 640px layout, and actionable disabled `#send` tooltips (`ede4795`).
+  - Follow-up: Retained-file edits stay disabled while attachments load, previews remain available, and explicit Cancel reading files preserves existing attachments; native recovery and stale-completion checks pass (`a88a6c8`).
 - [x] Anchored model picker popover with unified search and empty-list footer fix (`eab13f1`, `6118c3b`).
 - [x] Right panel chrome, remembered widths, responsive focus, and readable diff summaries (`9b1d49f`, `51ae7d0`).
 - [x] File-tree context, per-extension icons, sticky folders, transitions, and root loading recovery (`0c1b747`).
