@@ -18,18 +18,20 @@ in the existing detached worktrees. Refresh root/family/area AGENTS at each hand
   guards; ordinary body notices must not become open popovers.
   Container screenshot preparation is delivered; smoke and native Save pass with
   actual saved-state image inspection and bounded capture preparation.
-- Worktree 2: Files-tab reordering is delivered. Investigate one remaining UI
-  outcome in Files/project tree or models against the current gap audit and app.
-  Keep search, notifications and transcript/turns ownership separate; propose a
-  concrete user flow and minimal scope before implementation.
+- Worktree 2: Retry preview is delivered. Independent reading-lifecycle review
+  found no confirmed defect; native visibility cases remain required. The fresh
+  worker now investigates one separate Files/project-tree or model UI gap against
+  actual app and Codex evidence, without edits until scope is approved.
 - Worktree 3: live code-pane following in transcript and streaming-answer areas.
   Preserve independent paused reading positions; offer Resume only after new growth.
   Keep selected text and focused code stable, retire old controls on replay, and
   preserve matching geometry at terminal rendering with authoritative action text.
   Caller review established one answer-owned lifecycle and cleanup on paint errors.
-  Verify actual parser origins and background terminal rendering before claiming
-  retained geometry; detached browser layout may clamp direct scroll assignments.
-- Root app composition, markup, styles and protocol remain unassigned.
+  Real parser origins are covered. Direct assignments and retained scrollport DOM
+  both fail hidden terminal restoration. A window layout owner now applies weak
+  exact-pane offsets once measurable; verify paused/following and prefix mismatch.
+- Root app composition is reserved to worktree three for the code-reading layout
+  hook; root markup, styles and protocol remain unassigned.
   Existing rail scaling stays.
   Native Windows runs require the coordinator's serialized gate, hidden windows,
   disposable profiles and intercepted host dialogs. No native Save dialog on host.
@@ -41,7 +43,7 @@ A changed query removes old matches immediately. Retyping retries failed search.
 
 ## Verified state and next action
 
-Delivered feature balance: sixty-four UI, sixteen agent-loop outcomes.
+Delivered feature balance: sixty-five UI, sixteen agent-loop outcomes.
 Wave 1 verification covers neutral surfaces, motion, notices, streaming Markdown,
 code highlighting and typography, activity outcomes/durations, approval cards,
 sidebar actions and resizing, local rename/Delete focus, archive Undo, composer
@@ -100,8 +102,15 @@ snapshots remain distinct; cycling and Close-right follow the new visible order.
 Stale offers cannot adopt newer menus. Full integrated checks and native menu,
 cycling and zoom regressions pass on matching source, with narrow visuals reviewed.
 
-Next: verify notification placement, then thaw the pending search project-option
-correction and deliver search; review live code-pane following when ready.
+Failed project previews now offer one explicit retry per captured attempt.
+Drafts, saved scroll and Loading focus survive recovery; hidden panels suspend
+the offer and identity changes retire it. No automatic retry or indefinitely
+pending-read recovery is promised. Full integrated checks and owning native
+regressions pass on matching source; narrow error/action layout is reviewed.
+
+Next: isolate and verify the frozen notification candidate while its worker fixes
+search project-option refresh independently; deliver search afterward and review
+live code-pane following when ready.
 Ranked alternatives:
 live code-pane following, transcript navigation rail, remaining searchable scope
 handoffs. Re-rank against the gap audit after each delivery.

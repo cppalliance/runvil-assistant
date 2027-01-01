@@ -116,6 +116,23 @@ export function projectBrowser(
     } catch (error) {
       if (request === current) {
         status.textContent = error instanceof Error ? error.message : "Unable to preview this file.";
+        const retry = document.createElement("button");
+        retry.type = "button";
+        retry.textContent = "Retry preview";
+        let consumed = false;
+        retry.onclick = () => {
+          if (consumed || request !== current || project !== id || workspace.project() !== id
+            || !retry.isConnected || !status.contains(retry) || !retry.checkVisibility()
+            || retry.closest("[inert]")) return;
+          consumed = true;
+          view.open(id, path);
+        };
+        retry.onkeydown = event => {
+          if ((event.key === "Enter" || event.key === " ") && (event.repeat || event.isComposing)) {
+            event.preventDefault();
+          }
+        };
+        status.append(" ", retry);
       }
     }
   };
