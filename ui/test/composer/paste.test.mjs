@@ -117,9 +117,9 @@ test("restore, remove and send long pastes", { skip: process.platform !== "win32
   await prompt.fill("Explain this paste");
   await prompt.press("Enter");
   await answer.getByText("Hello", { exact: true }).waitFor();
-  const request = JSON.stringify(fixture.exchanges.at(-1).messages.at(-1));
+  const request = fixture.exchanges.at(-1).messages.at(-1).content;
   assert.match(request, /Attached file: Pasted text\.txt/);
-  assert.equal(request.split(JSON.stringify(pasted).slice(1, -1)).length, 2);
+  assert.equal(request.split(pasted).length, 2);
   await page.locator(".question .paste").getByText("Pasted text", { exact: true }).waitFor();
   assert.equal(await page.getByRole("button", { name: "Show in text field" }).count(), 0);
   fixture.finish(" pasted");
