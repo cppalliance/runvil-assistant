@@ -22,13 +22,28 @@ function icon(viewBox: string, ...paths: string[]): SVGSVGElement {
 let folderIcon: SVGSVGElement | undefined;
 let fileIcon: SVGSVGElement | undefined;
 
-function glyph(directory: boolean): Node {
+function glyph(directory: boolean, name: string): Node {
   if (directory) {
     folderIcon ??= icon(
       "0 0 12 12",
       "M8.71875 4.715625c0.15-0.159375 0.4125-0.159375 0.5625 0 0.159375 0.159375 0.159375 0.4125 0 0.571875l-2.821875 2.821875c-0.253125 0.253125-0.665625 0.253125-0.91875 0l-2.821875-2.821875c-0.159375-0.159375-0.159375-0.4125 0-0.571875 0.15-0.159375 0.4125-0.159375 0.5625 0l2.71875 2.71875 2.71875-2.71875z",
     );
     return folderIcon.cloneNode(true);
+  }
+  const extension = name.split(".").at(-1)?.toLowerCase() ?? "";
+  const kinds = [
+    ["code", /^(ts|tsx|js|jsx|rs|py|go|c|h|cpp|java|html|css|sh)$/u, "M5 4 1 8l4 4m6-8 4 4-4 4M9 2 7 14"],
+    ["config", /^(json|yaml|yml|toml|xml|ini|env|gitignore)$/u, "M2 4h12M2 8h12M2 12h12M5 2v4m6 0v4m-6 0v4"],
+    ["markdown", /^(md|mdx|markdown)$/u, "M2 12V4l3 4 3-4v8m3-4 2 3 2-3m-2-4v7"],
+    ["image", /^(png|jpg|jpeg|gif|svg|webp|ico)$/u, "M1 2h14v12H1zM1 11l4-4 3 3 3-4 4 5M5 4h.01"],
+    ["archive", /^(zip|tar|gz|bz2|xz|7z)$/u, "M2 2h12v12H2zM8 2v3m0 2v2m0 2v3M6 5h4"],
+  ] as const;
+  const match = kinds.find(([, pattern]) => pattern.test(extension));
+  if (match) {
+    const svg = icon("0 0 16 16", match[2]);
+    svg.classList.add("file-kind");
+    svg.dataset.kind = match[0];
+    return svg;
   }
   fileIcon ??= icon(
     "0 0 16 16",
@@ -56,7 +71,7 @@ function item(path: string, name: string, level: number, directory: boolean, fir
   row.title = row.dataset.path = path;
   const label = document.createElement("span");
   label.textContent = name;
-  row.append(glyph(directory), label);
+  row.append(glyph(directory, name), label);
   return row;
 }
 
@@ -231,13 +246,27 @@ export function projectTree(
 
   async function load(group: HTMLElement, path: string, level: number) {
     group.ariaBusy = "true";
-    group.replaceChildren(notice("Loading directory entries…"));
+    const loading = notice("Loading directory entries…");
+    loading.className = "tree-loading";
+    group.replaceChildren(loading);
     let entries: readonly Entry[];
     try {
       entries = await list(path);
     } catch (error) {
       if (signal.aborted) return;
-      group.replaceChildren(notice(error instanceof Error ? error.message : "Load failed", "alert"));
+      const message = error instanceof Error ? error.message : "Load failed";
+      group.replaceChildren(notice(message + (group === folders ? "" : " Collapse and reopen this folder to retry."), "alert"));
+      if (group === folders) {
+        const retry = document.createElement("button");
+        retry.type = "button";
+        retry.textContent = "Retry loading files";
+        retry.onclick = () => {
+          if (signal.aborted || !group.contains(retry)) return;
+          filter?.focus();
+          void ensureLoaded(group, path, level);
+        };
+        group.append(retry);
+      }
       group.ariaBusy = "false";
       return;
     }
@@ -246,16 +275,19 @@ export function projectTree(
     for (const { name, directory } of entries) {
       if (!name || name === "." || name === ".." || /[/\\]/u.test(name)) continue;
       const row = item(path + "/" + name, name, level, directory, group === folders && !rows.firstChild);
-      rows.append(row);
       if (directory) {
+        const wrapper = document.createElement("div");
+        wrapper.className = "tree-branch";
+        wrapper.role = "presentation";
         const branch = document.createElement("div");
         branch.hidden = true;
         branch.role = "group";
         branch.style.setProperty("--tree-depth", String(level));
         row.ariaExpanded = "false";
         row.ariaOwnsElements = [branch];
-        rows.append(branch);
-      }
+        wrapper.append(row, branch);
+        rows.append(wrapper);
+      } else rows.append(row);
     }
     group.replaceChildren(rows.firstChild ? rows : notice("No files in this folder"));
     group.ariaBusy = "false";
@@ -290,7 +322,7 @@ export function projectTree(
       await ensureLoaded(group, parent, level + 1);
       if (current !== navigation || document.activeElement !== filter || root.closest("[hidden]")) return;
       const target = parent + "/" + name;
-      const row = Array.from(group.children).find(
+      const row = Array.from(group.querySelectorAll(":scope > button, :scope > .tree-branch > button")).find(
         el => el instanceof HTMLButtonElement && el.dataset.path === target,
       );
       if (row instanceof HTMLButtonElement) {
@@ -382,7 +414,7 @@ export function projectTree(
         }
         break;
       case "ArrowLeft": {
-        const group = row.parentElement;
+        const group = row.parentElement?.closest('[role="group"]');
         if (row.ariaExpanded === "true") {
           row.click();
         } else if (group?.role === "group" && group.previousElementSibling instanceof HTMLButtonElement) {

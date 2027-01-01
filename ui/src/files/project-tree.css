@@ -73,13 +73,23 @@
 
   .project-tree :where([role="group"]) { position: relative; }
 
-  .project-tree:hover :where([role="group"])::before {
+  .project-tree :where([role="group"])::before {
     content: "";
     position: absolute;
     inset-block: 0;
     inset-inline-start: min(65%, 2px + var(--tree-depth) * var(--tree-indent));
     border-inline-start: 1px solid var(--edge);
     pointer-events: none;
+    opacity: 0;
+  }
+
+  .project-tree:is(:hover, :focus-within) :where([role="group"])::before { opacity: 0.75; }
+
+  .tree-branch > button {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    background: var(--surface);
   }
 
   .project-tree button {
@@ -111,6 +121,42 @@
 
   .project-tree [aria-expanded="false"] svg { transform: rotate(-90deg); }
   .project-tree :where(:not([aria-expanded])) > svg path:first-child { opacity: 0.5; }
+
+  .project-tree svg.file-kind {
+    fill: none;
+    stroke: currentcolor;
+    stroke-width: 1.5px;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .project-tree .file-kind path:first-child { opacity: 1; }
+
+  .tree-loading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .tree-loading::before {
+    content: "";
+    box-sizing: border-box;
+    flex: none;
+    inline-size: 20px;
+    block-size: 20px;
+    border: 2px solid var(--line);
+    border-block-start-color: var(--secondary);
+    border-radius: 50%;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .project-tree :where([role="group"])::before { transition: opacity 150ms; }
+    .tree-loading::before { animation: tree-loading 800ms linear infinite; }
+  }
+
+  @keyframes tree-loading {
+    to { transform: rotate(360deg); }
+  }
 
   .project-tree p {
     padding-block: 8px;

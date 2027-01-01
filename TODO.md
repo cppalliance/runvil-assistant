@@ -9,21 +9,22 @@ existing detached worktrees. Refresh root/family/area AGENTS at each handoff.
 
 ## Exclusive assignments
 
-- Worktree 1: model-picker design in models, with picker-only markup reserved;
+- Worktree 1: model-picker implementation in models, with picker-only markup and
+  exact-key preservation in shell search reserved exclusively;
   composer presentation passed integrated checks and native verification.
 - Worktree 2: approval-card source/tests in turns; concurrent-chat/live tests may
   adopt the new options menu. Preserve exact decision authority and reconnect
   locks. Activity styling is delivered.
-- Worktree 3: file-tree icons, sticky context and loading presentation in files;
-  design review precedes changes to keyboard/reveal structure. Dialogs delivered.
+- Worktree 3: right-panel geometry and diff presentation design in files;
+  file-tree presentation and recovery passed integrated verification.
 - Other shared roots, protocol and transport remain unassigned. Native Windows
-  runs are serialized; file-tree verification owns the current gate,
-  followed by corrected approval scenarios. Use hidden
+  runs are serialized; integrated approval verification owns the current gate,
+  followed by model-picker and panel checks. Use hidden
   windows, disposable profiles and intercepted host dialogs.
 
 ## Verified state and next action
 
-Delivered changes are pushed; CI results remain pending. Balance: fifty UI,
+Delivered changes are pushed; CI results remain pending. Balance: fifty-one UI,
 sixteen agent-loop outcomes. Integrated checks/screenshots cover sidebar actions,
 resize, local rename/Delete focus, archive Undo, shared notices, appearance,
 motion, streaming Markdown, typography, highlighting and activity durations.
@@ -36,10 +37,12 @@ Refresh copied source timestamps before embedded builds; finish root builds befo
 root native runs to avoid executable locks. Worktrees are synchronized with edits
 preserved.
 
-Next: finish file-tree and approval verification, then model-picker implementation.
+Next: finish approval verification and live turns, then model-picker and panel work.
 Approval changes require ordinary/denied real model turns. Broader approval
 choices move into a menu; Escape restores its trigger.
 A false send means not queued; a true send does not promise server acceptance.
+Approval-menu bounds and Stop interactions passed worker verification.
+Root tree checks cover retry, sticky boundaries, exact identities and navigation.
 
 Independent API reviews/challenge are complete; backend retry, cache, persistence
 and checker findings remain deferred. Open decisions: profile fallback, journal
@@ -99,6 +102,7 @@ items and promote Wave 2 from ../chat-gpt/spec/assistant-vs-codex-gaps.md.
   controls; keyboard, exact images, attachment Undo and queue behavior verified.
 - [ ] Anchored model popover with bounded unified auto-loaded search.
 - [ ] Right-panel width memory/chrome/breakpoints and code/diff presentation.
-- [ ] File extension icons, sticky parents, guide transitions and folder spinner.
+- [x] File icons, sticky context, guides and loading status; root retry and stale
+  callback protection verified alongside existing navigation and exact paths.
 - [ ] Command palette groups/icons/matches/Home-End/hints/actions and missing
   existing shortcuts (shell audit supplies exact gestures).
