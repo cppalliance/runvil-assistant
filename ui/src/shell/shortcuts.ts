@@ -11,6 +11,7 @@ import { desktopMenus } from "./menus";
 import { chatSearch } from "../chats/chat-search";
 import { commandPalette, type PaletteCommand } from "./command-palette";
 import { searchSession } from "./search-session";
+import { regionFocus } from "./region-focus";
 import { keyboardHelp } from "./keyboard-help";
 import { aboutDialog } from "./about";
 import { nextUnreadCommand } from "../chats/unread-navigation";
@@ -51,6 +52,7 @@ export function desktopShortcuts(
   const { select, find, viewer } = actions;
   const { currentActions } = sidebar;
   const prompt = element("prompt", HTMLTextAreaElement);
+  const regions = regionFocus(sidebar.overlayOpen);
   const switcher = element("switcher", HTMLDialogElement);
   const create = () => {
     select();
@@ -281,6 +283,7 @@ export function desktopShortcuts(
     ) {
       return;
     }
+    if (regions.handleKey(event)) return;
     if (actions.fullscreen.handleKey(event) || actions.zoom.handleKey(event)) {
       document.querySelector<HTMLElement>(".app-menu:popover-open")?.hidePopover();
       return;

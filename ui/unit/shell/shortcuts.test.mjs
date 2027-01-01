@@ -4,6 +4,7 @@ import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
 
 const fixtures = {
+  "./region-focus": "export const regionFocus = () => ({ handleKey: event => { if (event.key !== 'F6' || event.ctrlKey || event.altKey || event.metaKey) return false; event.preventDefault(); globalThis.shortcutFixture.calls.push('regions'); return true; } });",
   "./element": "export const element = id => globalThis.shortcutFixture.element(id);",
   "./menus": "export const desktopMenus = (...args) => { globalThis.shortcutFixture.menu = args[4]; globalThis.shortcutFixture.help = args[2]; };",
   "../chats/chat-search": "export const chatSearch = () => ({ view: {}, returnAction: () => globalThis.shortcutFixture.returnAction });",
@@ -395,4 +396,14 @@ test("scope shortcuts reach the owner inside search, while repeats, composition 
   state.modal = false;
   key("KeyP");
   assert.equal(calls.at(-1), "files-search");
+});
+
+test("F6 routes to its owner before modal early return without invoking other commands", t => {
+  const { state, calls, key } = fixture(t);
+  state.modal = true;
+  assert.equal(key("F6", { ctrlKey: false }).defaultPrevented, true);
+  assert.deepEqual(calls, ["regions"]);
+  assert.equal(key("F6", { ctrlKey: false, isComposing: true }).defaultPrevented, false);
+  assert.equal(key("F6", { ctrlKey: true }).defaultPrevented, false);
+  assert.deepEqual(calls, ["regions"]);
 });

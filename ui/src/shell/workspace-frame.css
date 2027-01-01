@@ -1,4 +1,6 @@
 @layer chat {
+  .focus-region:focus-visible { outline-offset: -2px; }
+
   main {
     position: relative;
     display: grid;

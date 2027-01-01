@@ -14,16 +14,15 @@ TODO.md is short working memory, never a replacement checklist.
   mostly smooth. Implement the reviewed bounded viewport with logical navigation,
   variable-height notices, sticky ancestry and preserved selection. The host
   rejects oversized individual folders. No shared markup ownership.
-- Worktree 2: single Actions/Chats Search is delivered with verified recovery,
-  keyboard handoffs, themes, narrow layout and native zoom. Implement reviewed F6
-  cycling across available regions; preserve selections, skip hidden surfaces and
-  consume blocked gestures within modals. Owns keyboard-help markup and the native
-  verification gate. No regex work.
+- Worktree 2: F6 cycling and keyboard help passed combined checks and native
+  verification, preserving live selections and modal ownership. Frozen for
+  delivery. Next design regex Find with cancellable isolated execution and explicit
+  static-worker delivery; no regex implementation or protocol changes yet.
 - Worktree 3: diff line navigation is delivered with verified exact addressing,
   cancellation, stale-render cleanup, Find handoff, themes and native zoom.
   Existing categorical effort controls satisfy the available host contract.
-  Review opt-in context visibility with best-effort same-origin storage; no
-  implementation or shared roots yet.
+  Opt-in context visibility is implemented with best-effort same-origin storage;
+  it awaits checkbox markup after F6 releases index.html, then native verification.
 
 Workers implement and test exclusive paths. Root reviews, integrates, verifies,
 commits, pushes and tracks delivery. Report every assignment, completion and commit
@@ -34,7 +33,7 @@ pushes are authorized. Preserve pending bytes during fast-forward synchronizatio
 
 ## Verified state and next actions
 
-Delivered balance: eighty-six UI outcomes, sixteen agent-loop outcomes. SPEC.md
+Delivered balance: eighty-seven UI outcomes, sixteen agent-loop outcomes. SPEC.md
 retains all sixty-two outcomes, forty-one completed. Composite features remain open
 with partial delivery recorded. Settings navigation is delivered; accessibility
 toggles remain deferred. Recent model history survives same-origin reloads without
@@ -49,8 +48,7 @@ and WebKitGTK.
 Rust formatting, lint, workspace tests and doctests passed at the integrated
 milestone; reuse those results until relevant source changes justify rerunning.
 
-Finish F6 native verification and deliver it, then release checkbox markup for
-context visibility. Verify bounded tree rendering against measured latency,
+Deliver F6, then release checkbox markup for context visibility. Verify bounded tree rendering against measured latency,
 retained DOM and existing focus guarantees. Effort levels remain categorical host
 order; a numeric strength slider would invent unavailable semantics.
 
