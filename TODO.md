@@ -9,8 +9,8 @@ lands. TODO.md holds short working memory, never a replacement checklist.
 
 ## Exclusive work and pending delivery
 
-- Worktree 1: drag feedback and canonical-content paste correction passed native
-  checks and responsive theme review, frozen for integration. Implementing Ctrl+N/P
+- Worktree 1: drag feedback and canonical-content paste correction are delivered
+  after native checks and responsive theme review. Implemented Ctrl+N/P
   navigation in the existing composer popup with file/model coverage; digits remain
   filename text as observed in Codex. Owns markup and composer-files, not app.
 - Worktree 2: Close all, project rename and approval Reason links are delivered,
@@ -30,7 +30,7 @@ Never create branches or merge commits. Rebase is authorized; push to origin/mas
 
 ## Verified state and next actions
 
-Delivered balance: seventy-three UI outcomes, sixteen agent-loop outcomes. SPEC.md
+Delivered balance: seventy-four UI outcomes, sixteen agent-loop outcomes. SPEC.md
 records completed features and remaining work. Notification placement, Actions/Chats
 search handoff and independent live code following passed full integrated UI/Rust
 checks, native scenarios and responsive theme review. Live code positions survive
@@ -47,7 +47,9 @@ Integrated checks and full UI/Rust suites pass; Linux native container smoke pas
 Windows project and approval scenarios now pass with smoke. Existing Resume code
 scrolling already satisfies Codex's streaming-only inner Scroll to bottom behavior;
 recorded its delivered evidence without adding a redundant control or outcome count.
-Next: integrate verified drag feedback and its paste fixture prerequisite.
+Next: verify mention navigation, pinned-scroll behavior and About independently.
+The required milestone VibeLight generation is running; queue read-only outline
+reviews as implementation workers finish, preserving all pending candidates.
 Mark only completed SPEC outcomes; composite items stay unchecked
 with partial progress recorded. Existing rail scaling is intentional in Codex CSS.
 

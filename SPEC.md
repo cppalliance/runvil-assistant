@@ -53,7 +53,7 @@ Live `[ ]` / `[x]` tracker for Codex parity work in `runvil-assistant/`. Keep `T
 - [ ] `Cmd/Ctrl+Shift+Enter` steer/queue invert and default follow-up toggle in composer.
 - [ ] Per-row rejected queued message `Retry` affordance (verify safety against duplicate admission first).
 - [ ] Persistent `PromptHistory` across reloads (20 per chat) in client storage.
-- [ ] Drag-active composer dimming (`[data-composer-drag-active]`) and drop copy polish.
+- [x] Drag-active composer dimming (`[data-composer-drag-active]`) and drop copy polish (`de7cca8`).
 - [ ] `@` mention popup quick-select (`1`-`3`), `Ctrl+N`/`Ctrl+P`, and popup layout polish.
 - [x] Add `Rename project` to `projectMenu` (`309a8e5`).
 - [ ] Bulk delete loop with partial-failure retry.
