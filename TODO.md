@@ -3,6 +3,9 @@
 ## Active: Codex parity Wave 2
 
 Goal and thirty-minute instruction refresh remain active. Continue UI-only work.
+SPEC.md is the durable feature checklist, owned only by the coordinator. Preserve
+its items and mark completion only after verification and the implementation commit
+lands. This file holds working memory, not a replacement feature checklist.
 Wave 1's available UI outcomes are delivered; two host-bound items remain deferred.
 Coordinator owns TODO, review, integration, verification and Git. Workers implement
 in the existing detached worktrees. Refresh root/family/area AGENTS at each handoff.
@@ -12,16 +15,16 @@ in the existing detached worktrees. Refresh root/family/area AGENTS at each hand
 - Worktree 1: Actions/Chats search-session implementation preserves query, caret,
   original focus and project scope across handoffs without executing work.
   Fresh-reader review established shared session ownership and stale-row retirement.
-  Search is frozen while its worker implements a separate notification prerequisite:
-  modal glass traps fixed notices over controls, with or without scope buttons.
-  Modal-only manual presentation must preserve focus, timers, dismissal and command
-  guards; ordinary body notices must not become open popovers.
+  Search is frozen and verified, awaiting integration. Its notification prerequisite
+  is delivered: modal-only manual presentation preserves viewport placement, focus,
+  timers, dismissal and command guards; ordinary body notices remain non-popovers.
+  The next sidebar history-error slice awaits the shared app composition seam.
   Container screenshot preparation is delivered; smoke and native Save pass with
   actual saved-state image inspection and bounded capture preparation.
-- Worktree 2: Retry preview is delivered. Independent reading-lifecycle review
-  found no confirmed defect; native visibility cases remain required. The fresh
-  worker now investigates one separate Files/project-tree or model UI gap against
-  actual app and Codex evidence, without edits until scope is approved.
+- Worktree 2: Close all tabs with confirmation, restricted to the tab owner and
+  its unit/native menu suites. Capture exact entries, preserve draft and focus,
+  retire stale offers, and keep existing bounded reopen policy. Fresh-reader
+  questions clarified the external reopen command and project-scoped history.
 - Worktree 3: live code-pane following in transcript and streaming-answer areas.
   Preserve independent paused reading positions; offer Resume only after new growth.
   Keep selected text and focused code stable, retire old controls on replay, and
@@ -29,7 +32,8 @@ in the existing detached worktrees. Refresh root/family/area AGENTS at each hand
   Caller review established one answer-owned lifecycle and cleanup on paint errors.
   Real parser origins are covered. Direct assignments and retained scrollport DOM
   both fail hidden terminal restoration. A window layout owner now applies weak
-  exact-pane offsets once measurable; verify paused/following and prefix mismatch.
+  exact-pane offsets once measurable; native paused/following, hidden completion,
+  Files and composer reveal now pass. Responsive theme screenshots are captured.
 - Root app composition is reserved to worktree three for the code-reading layout
   hook; root markup, styles and protocol remain unassigned.
   Existing rail scaling stays.
@@ -108,9 +112,9 @@ the offer and identity changes retire it. No automatic retry or indefinitely
 pending-read recovery is promised. Full integrated checks and owning native
 regressions pass on matching source; narrow error/action layout is reviewed.
 
-Next: isolate and verify the frozen notification candidate while its worker fixes
-search project-option refresh independently; deliver search afterward and review
-live code-pane following when ready.
+Next: integrate verified search and live code-pane following separately, then mark
+their SPEC items complete after their commits land. Search project-option refresh
+passes its focused native check. Notification checks and responsive visuals pass.
 Ranked alternatives:
 live code-pane following, transcript navigation rail, remaining searchable scope
 handoffs. Re-rank against the gap audit after each delivery.

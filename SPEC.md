@@ -5,7 +5,7 @@ Live `[ ]` / `[x]` tracker for Codex parity work in `runvil-assistant/`. Keep `T
 ## Rules
 
 - Only the coordinator reads and edits `SPEC.md`. Subagents never edit `SPEC.md` or `../chat-gpt/`.
-- Flip `[ ]` to `[x]` only after verification passes (`npm run check --prefix ui`, `npm run test:unit --prefix ui`, focused `ui/test/` suite, and light/dark screenshots for visual changes).
+- Flip `[ ]` to `[x]` only after verification passes (`npm run check --prefix ui`, `npm run test:unit --prefix ui`, focused `ui/test/` suite, and light/dark screenshots for visual changes) and the implementation commit lands.
 - Leave blocked items `[ ]` with a short `BLOCKED:` note naming the missing host, server, or protocol capability.
 - Reference specs live read-only in `../chat-gpt/spec/`.
 
@@ -14,7 +14,7 @@ Live `[ ]` / `[x]` tracker for Codex parity work in `runvil-assistant/`. Keep `T
 - [x] Shell appearance tokens, neutral dark surface/frame/text, alpha hairlines, motion, reduced-motion guards, and scrollbars (`755b2e9`).
 - [x] Startup loader revealing a recoverable initial surface (`755b2e9`).
 - [ ] Cached-theme prepaint across random host origins - `BLOCKED:` needs a persistent client-device bootstrap/appearance boundary (`TODO.md`).
-- [x] Unified toast stack replacing fragmented notice bars (`b1cae84`; modal-surface follow-up active).
+- [x] Unified toast stack replacing fragmented notice bars (`b1cae84`; modal-surface follow-up `7ace448`).
 - [x] Throttled, selection-safe Markdown rendering while answers stream (`30edafd`).
 - [x] Compact code block frame, max-height cap, and syntax highlighting (`b474488`).
 - [x] Markdown typography hierarchy, inline code pills, tables, and user bubble layout (`4218da8`).
@@ -47,7 +47,7 @@ Live `[ ]` / `[x]` tracker for Codex parity work in `runvil-assistant/`. Keep `T
 ### Remaining
 
 - [ ] Actions/Chats search-session handoff preserving query, caret, focus, and project scope without executing work (in progress).
-- [ ] Modal-surface notification presentation keeping notices usable above modal glass (in progress).
+- [x] Modal-surface notification presentation keeping notices usable above modal glass (`7ace448`).
 - [ ] Live code-pane following in transcript/streaming areas with independent paused scroll and Resume cue (in progress).
 - [ ] `Cmd/Ctrl+Shift+Enter` steer/queue invert and default follow-up toggle in composer.
 - [ ] Per-row rejected queued message `Retry` affordance (verify safety against duplicate admission first).
