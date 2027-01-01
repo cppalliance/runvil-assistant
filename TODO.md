@@ -17,11 +17,13 @@ TODO.md is short working memory, never a replacement checklist.
 - Worktree 2: single Actions/Chats Search is delivered with verified recovery,
   keyboard handoffs, themes, narrow layout and native zoom. Implement reviewed F6
   cycling across available regions; preserve selections, skip hidden surfaces and
-  consume blocked gestures within modals. No regex work or shared markup ownership.
-- Worktree 3: diff line navigation passed integrated checks, exact addressing,
+  consume blocked gestures within modals. Owns keyboard-help markup and the native
+  verification gate. No regex work.
+- Worktree 3: diff line navigation is delivered with verified exact addressing,
   cancellation, stale-render cleanup, Find handoff, themes and native zoom.
-  Its frozen candidate is ready for delivery. Next design categorical effort
-  controls and opt-in context visibility; no implementation or shared roots yet.
+  Existing categorical effort controls satisfy the available host contract.
+  Review opt-in context visibility with best-effort same-origin storage; no
+  implementation or shared roots yet.
 
 Workers implement and test exclusive paths. Root reviews, integrates, verifies,
 commits, pushes and tracks delivery. Report every assignment, completion and commit
@@ -33,7 +35,7 @@ pushes are authorized. Preserve pending bytes during fast-forward synchronizatio
 ## Verified state and next actions
 
 Delivered balance: eighty-six UI outcomes, sixteen agent-loop outcomes. SPEC.md
-retains all sixty-two outcomes, forty completed. Composite features remain open
+retains all sixty-two outcomes, forty-one completed. Composite features remain open
 with partial delivery recorded. Settings navigation is delivered; accessibility
 toggles remain deferred. Recent model history survives same-origin reloads without
 selecting a model or trusting cached capabilities. Existing catalog retry is
@@ -47,11 +49,10 @@ and WebKitGTK.
 Rust formatting, lint, workspace tests and doctests passed at the integrated
 milestone; reuse those results until relevant source changes justify rerunning.
 
-Deliver diff navigation, then reserve keyboard-help markup for F6. Verify bounded tree
-rendering against measured latency, retained DOM and existing focus guarantees.
-Effort ticks/context visibility have a caller-first design but no implementation
-assignment; effort levels are categorical host order,
-not an inferred numeric scale.
+Finish F6 native verification and deliver it, then release checkbox markup for
+context visibility. Verify bounded tree rendering against measured latency,
+retained DOM and existing focus guarantees. Effort levels remain categorical host
+order; a numeric strength slider would invent unavailable semantics.
 
 ## Boundaries and deferred work
 
