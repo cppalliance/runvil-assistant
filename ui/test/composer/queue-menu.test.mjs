@@ -20,8 +20,24 @@ test("move queued requests with their files while running or paused", {
   const order = () => list.locator("li span").allTextContents();
   const focused = element => element.evaluate(node => node === document.activeElement);
   const anchored = async trigger => {
-    const box = await menu.boundingBox();
-    const anchor = await trigger.boundingBox();
+    await menu.evaluate(async node => {
+      let deadline;
+      try {
+        await Promise.race([
+          Promise.all(node.getAnimations().map(animation => animation.finished)),
+          new Promise((_, reject) => {
+            deadline = setTimeout(() => reject(new Error("Queued menu entrance animation did not finish")), 1000);
+          }),
+        ]);
+      } finally {
+        clearTimeout(deadline);
+      }
+    });
+    const { box, anchor } = await trigger.evaluate(node => {
+      const popup = node.nextElementSibling;
+      if (!popup?.matches(":popover-open")) throw Error("Queued menu is no longer open beside its trigger");
+      return { box: popup.getBoundingClientRect().toJSON(), anchor: node.getBoundingClientRect().toJSON() };
+    });
     assert.ok(Math.abs(box.x + box.width - anchor.x - anchor.width) < 2, JSON.stringify(box));
     assert.ok(Math.abs(box.y + box.height - anchor.y) < 2, JSON.stringify(box));
   };

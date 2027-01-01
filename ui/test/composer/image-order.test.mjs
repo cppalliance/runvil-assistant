@@ -69,8 +69,8 @@ test("reorder selected screenshots with the existing image menu and send the exa
   await gallery.waitFor({ state: "hidden" });
   await editor.press("Enter");
   await page.locator(".answer").last().getByText("Hello", { exact: true }).waitFor();
-  const content = fixture.exchanges[0].messages.at(-1).content;
-  assert.deepEqual(content.filter(block => block.type === "image_url").map(block => block.image_url.url), urls.toReversed());
+  const content = fixture.exchanges[0].messages.at(-1).blocks;
+  assert.deepEqual(content.filter(block => block.type === "image").map(block => block.url), urls.toReversed());
   assert.ok(!JSON.stringify(content).includes("Keep the exact context"));
   fixture.finish(" reviewed"); await page.getByText("Hello reviewed", { exact: true }).waitFor();
   await page.locator(".question").getByRole("button", { name: "after.jpg", exact: true }).click({ button: "right" });

@@ -6,6 +6,7 @@ import { hasMessage } from "../chats/chat";
 import { queuedReferences, type ReferenceActions } from "./queued-references";
 import { queueClear } from "./queue-clear";
 import { queueDelete } from "./queue-delete";
+import { fileChip } from "./attachment";
 
 type Row = { row: HTMLLIElement; grip: HTMLButtonElement; drop: (position: number) => void };
 
@@ -191,7 +192,7 @@ function messageActions(
   row: HTMLLIElement, index: number, count: number, writable: () => boolean,
   canEdit: () => boolean, edit: () => void, move: (to: number) => void,
 ) {
-  const trigger = row.querySelector<HTMLButtonElement>("[aria-haspopup]");
+  const trigger = row.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]');
   const menu = row.querySelector<HTMLElement>('[role="menu"]');
   const change = menu?.querySelector<HTMLButtonElement>('[value="edit"]');
   const up = menu?.querySelector<HTMLButtonElement>('[value="up"]');
@@ -296,6 +297,16 @@ export function queueView(
       const remove = row.querySelector<HTMLButtonElement>(".remove");
       const grip = row.querySelector<HTMLButtonElement>(".grip");
       if (!text || !send || !sending || !remove || !grip) throw new Error("Missing queue row controls");
+      text.className = "queued-label";
+      const images = message.files.filter(file => file.payload.kind === "image");
+      if (images.length) {
+        const strip = document.createElement("div");
+        strip.className = "queued-images";
+        strip.role = "group";
+        strip.setAttribute("aria-label", "Images in queued message " + (index + 1).toString());
+        strip.append(...images.map(file => fileChip(file)));
+        text.before(strip);
+      }
       const context = message.files.map(file => file.name);
       if (message.quotes.length) context.push(message.quotes.length.toString() + " selected");
       const words = hasMessage(message.prompt) ? [message.prompt] : [];
@@ -307,7 +318,7 @@ export function queueView(
       grip.setAttribute("aria-label", "Reorder queued message " + (index + 1).toString() + ": " + summary(preview));
       const editable = () => queue.steering !== message && canEdit();
       const syncEdit = messageActions(row, index, messages.length, current, editable, () => { edit(message); }, to => {
-        if (row.isConnected) move(message, to, "[aria-haspopup]");
+        if (row.isConnected) move(message, to, '[aria-haspopup="menu"]');
       });
       const sync = (enabled: boolean, readOnly: boolean) => {
         const pending = queue.steering === message;

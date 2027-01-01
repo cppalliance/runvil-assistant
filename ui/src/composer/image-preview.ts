@@ -175,7 +175,21 @@ export function imagePreview(
   const resetCopy = imageCopy(dialog, image, order);
   let images: HTMLImageElement[] = [];
   let index = 0;
+  let queuedGroup: HTMLElement | undefined;
+  const sourceObserver = new MutationObserver(() => {
+    if (queuedGroup && !queuedGroup.isConnected) retireQueued();
+  });
+  function releaseQueued() {
+    sourceObserver.disconnect();
+    queuedGroup = undefined;
+  }
+  function retireQueued() {
+    releaseQueued();
+    resetCopy();
+    dialog.close();
+  }
   const show = (position: number) => {
+    if (queuedGroup && !queuedGroup.isConnected) { retireQueued(); return; }
     const selected = images[position];
     if (!selected) return;
     resetCopy();
@@ -192,8 +206,17 @@ export function imagePreview(
   document.addEventListener("click", event => {
     if (!(event.target instanceof Element)) return;
     const thumbnail = event.target.closest(".open-image")?.querySelector("img");
-    const group = thumbnail?.closest("#selected, .question");
+    const group = thumbnail?.closest<HTMLElement>("#selected, .question, .queued-images");
     if (!thumbnail || !group) return;
+    releaseQueued();
+    if (group.matches(".queued-images")) {
+      const queue = group.closest("#follow-ups");
+      if (!queue || !group.isConnected) return;
+      queuedGroup = group;
+      // Queue edits and Undo rebuild rows. Never adopt a replacement group,
+      // even when it contains the same filenames and image bytes.
+      sourceObserver.observe(queue, { childList: true, subtree: true });
+    }
     images = Array.from(group.querySelectorAll<HTMLImageElement>(".open-image img"));
     show(images.indexOf(thumbnail));
     dialog.showModal();
@@ -212,6 +235,7 @@ export function imagePreview(
   };
   dialog.onclose = () => {
     if (dialog.open) return;
+    releaseQueued();
     resetCopy();
     resetZoom();
     images = [];

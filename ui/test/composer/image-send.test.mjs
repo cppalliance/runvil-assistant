@@ -67,7 +67,7 @@ test("send images without text, retry unchanged, queue an image and restore its 
   await selected.getByRole("button", { name: "photo.jpg", exact: true }).waitFor();
   await editor.press("Control+Enter");
   await queue.getByText("photo.jpg", { exact: true }).waitFor();
-  assert.deepEqual(await queue.locator("li span").allTextContents(), ["photo.jpg"]);
+  assert.deepEqual(await queue.locator("li > .queued-label").allTextContents(), ["photo.jpg"]);
   assert.ok(await queue.getByRole("button", { name: "Steer", exact: true }).isHidden());
   assert.ok(await queue.getByRole("group", { name: "Preview queued message 1: photo.jpg" }).isVisible());
   await editor.fill("Keep my next draft");

@@ -14,12 +14,10 @@ in the existing detached worktrees. Refresh root/family/area AGENTS at each hand
   Fresh-reader review established shared session ownership and stale-row retirement.
   Container screenshot preparation is delivered; smoke and native Save pass with
   actual saved-state image inspection and bounded capture preparation.
-- Worktree 2: queued-image previews in queue-view, composer styling, image-preview
-  and owning native tests, including image-send labels and image-order fixture blocks. Reuse captured image
-  data and existing preview controls; navigate only the selected row's images.
-  Retire exact detached row groups without disturbing draft/question previews.
-  Narrow menu/text selectors so thumbnail controls cannot displace row actions.
-  Preserve draft content and selection; previews send or upload nothing.
+- Worktree 2: queued-image previews and owning regression corrections are delivered.
+  Investigate one independent UI outcome in files, models or composer, checking
+  current implementation and Codex evidence before proposing exclusive ownership.
+  Do not overlap search or live code-pane work or resume deferred backend work.
 - Worktree 3: live code-pane following in transcript and streaming-answer areas.
   Preserve independent paused reading positions; offer Resume only after new growth.
   Keep selected text and focused code stable, retire old controls on replay, and
@@ -37,7 +35,7 @@ A changed query removes old matches immediately. Retyping retries failed search.
 
 ## Verified state and next action
 
-Delivered feature balance: sixty-two UI, sixteen agent-loop outcomes.
+Delivered feature balance: sixty-three UI, sixteen agent-loop outcomes.
 Wave 1 verification covers neutral surfaces, motion, notices, streaming Markdown,
 code highlighting and typography, activity outcomes/durations, approval cards,
 sidebar actions and resizing, local rename/Delete focus, archive Undo, composer
@@ -72,18 +70,16 @@ passes integrated UI, Rust and native checks: focused row typing starts filename
 search without activation, guarded keys stay untouched, and cancellation rejects
 stale results. Filename matching remains case-sensitive.
 
-The Linux model-picker footer became clickable after removing the empty list's
-unused height. Container smoke and native Save cancellation/exact replacement pass;
-temporary diagnostics are removed. The isolated stylesheet fix is delivered
-separately from context-meter polish.
-
 Undo passes integrated UI, unit, full Rust and native checks, with responsive
 screenshots reviewed. Exact rich rows restore paused without changing drafts or
 sending work. A removal generation retires late-admission and restored
 array identities. Rejected-row Retry is deferred because rejection may name
 already-admitted work; uncertain references must remain locked. Queued-image
-preview design now has a caller and lifetime review; no new protocol is required
-for rich rows already held in memory.
+previews now reuse captured image data in row-scoped galleries without sending
+work or changing drafts. Exact row retirement closes its gallery without affecting
+draft/question previews. Integrated full checks, image/queue native regressions
+and both-theme narrow visuals pass. The menu positioning test now waits for its
+bounded entrance animation; settled geometry and normal motion are unchanged.
 
 Completed code now offers exact-text export with safe suggested filenames and
 friendly language labels. Cancellation, failure, unconfirmed results and explicit
@@ -92,8 +88,8 @@ unit, full Rust, hidden desktop and both-theme responsive visual checks pass.
 Host Save dialogs were intercepted before gestures. Native Linux Save remains
 verified separately through the isolated container.
 
-Next: integrate the frozen queued-image candidate and verify search-session work;
-diagnose baseline queue-menu narrow geometry without weakening assertions.
+Next: verify search-session scope controls and existing preview behavior after
+moving controls above results; review live code-pane following when ready.
 Ranked alternatives:
 live code-pane following, transcript navigation rail, remaining searchable scope
 handoffs. Re-rank against the gap audit after each delivery.
