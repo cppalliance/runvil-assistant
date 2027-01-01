@@ -677,28 +677,23 @@
         </div>
       </form>
     </dialog>
-    <dialog id="command-palette" class="switcher" aria-label="Command palette">
+    <dialog id="switcher" class="switcher" aria-label="Search">
+      <section id="command-palette" role="tabpanel" aria-labelledby="search-tab-actions" hidden inert>
       <div class="search-field">
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 5 5-5 5m6 0h5"/></svg>
         <label class="sr-only" for="command-query">Search commands</label>
         <input id="command-query" placeholder="Search commands" role="combobox" aria-expanded="true" aria-controls="command-results" aria-autocomplete="list" autocomplete="off" autofocus>
-        <button type="button" class="icon" aria-label="Close command palette">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M5 15 15 5"/></svg>
-        </button>
       </div>
       <div id="command-results" role="listbox" aria-label="Commands"></div>
       <p id="command-empty" role="status" hidden>No matching commands</p>
-    </dialog>
-    <dialog id="switcher" class="switcher" aria-label="Search chats">
+      </section>
+      <section id="chat-search" role="tabpanel" aria-labelledby="search-tab-chats" hidden inert>
       <div class="search-field">
         <svg viewBox="0 0 20 20" aria-hidden="true">
           <circle cx="8.7" cy="8.7" r="5.9"/><path d="M13 13l4.2 4.2"/>
         </svg>
         <label class="sr-only" for="query">Search chats</label>
         <input id="query" placeholder="Search chats and messages" role="combobox" aria-expanded="true" aria-controls="results" aria-autocomplete="list" autocomplete="off" autofocus>
-        <button type="button" id="close-search" class="icon" aria-label="Close search">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M5 15 15 5"/></svg>
-        </button>
       </div>
       <div class="chat-search-project">
         <label for="search-project">Project</label>
@@ -706,6 +701,12 @@
       </div>
       <div id="results" role="listbox" aria-label="Chats"></div>
       <p id="no-results" role="status" hidden>No matches</p>
+      </section>
+      <div class="dialog-actions">
+        <button type="button" id="close-search" class="icon" aria-label="Close search">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M5 15 15 5"/></svg>
+        </button>
+      </div>
     </dialog>
     <dialog id="generation-limit-dialog" class="generation-limit-dialog" aria-labelledby="generation-limit-title" aria-describedby="generation-limit-help">
       <form id="generation-limit-form" class="generation-limit-form" novalidate>

@@ -8,7 +8,7 @@ const options = { skip: process.platform !== "win32", timeout: 90000 };
 
 function controls(page) {
   const prompt = page.locator("#prompt");
-  const palette = page.getByRole("dialog", { name: "Command palette", exact: true });
+  const palette = page.getByRole("dialog", { name: "Search", exact: true });
   const query = palette.getByRole("combobox", { name: "Search commands" });
   const row = title => page.locator("nav .chat").filter({ hasText: title });
   // Dialog hiding precedes its queued close handler, which performs selection.

@@ -6,6 +6,7 @@ const { searchSession } = await loadSource("shell/search-session.ts");
 class Control {
   children = []; listeners = new Map(); attrs = new Map(); isConnected = true;
   hidden = false; disabled = false; inert = false;
+  prepend(...nodes) { this.children.unshift(...nodes); }
   append(...nodes) { this.children.push(...nodes); }
   setAttribute(key, value) { this.attrs.set(key, value); }
   contains(node) { return node === this || this.children.some(child => child.contains(node)); }
@@ -40,29 +41,33 @@ function fixture(t) {
   globalThis.document = Object.assign(new Control(), { activeElement: origin,
     createElement: () => new Control(), querySelectorAll: () => dialogs.filter(dialog => dialog.open) });
   t.after(() => { for (const name of ["Node", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement", "document"]) delete globalThis[name]; });
+  const dialog = new Control(), close = new Control();
+  dialogs.push(dialog);
+  dialog.querySelector = () => close;
+  let opener;
+  dialog.opens = dialog.closes = 0;
+  dialog.showModal = () => { dialog.opens++; opener = document.activeElement; dialog.open = true; };
+  dialog.close = () => {
+    dialog.closes++; dialog.open = false; opener?.focus();
+    if (opener instanceof Input) opener.setSelectionRange(0, 0);
+  };
   function view(scope) {
-    const dialog = new Control(), input = new Input(), close = new Control();
-    dialog.append(input, close); dialogs.push(dialog);
-    dialog.querySelector = () => close;
-    let opener;
-    dialog.showModal = () => { opener = document.activeElement; dialog.open = true; input.focus(); };
-    dialog.close = () => {
-      dialog.open = false; opener?.focus();
-      if (opener instanceof Input) opener.setSelectionRange(0, 0);
+    const panel = new Control(), input = new Input();
+    panel.id = scope; panel.append(input); dialog.append(panel);
+    return { panel, dialog, input, close, visits: [], begins: 0, leaves: 0, visible: false,
+      begin() { this.begins++; calls.push([scope, "begin", document.activeElement, origin.selectionStart]); },
+      enter(visit) { this.visits.push(visit); this.visible = true; calls.push([scope, "enter", input.value]); },
+      leave() { this.leaves++; this.visible = false; },
     };
-    const state = { dialog, input, close, visits: [], begins: 0, leaves: 0, visible: false,
-      begin() { state.begins++; calls.push([scope, "begin", document.activeElement, origin.selectionStart]); },
-      enter(visit) { state.visits.push(visit); state.visible = true; calls.push([scope, "enter", input.value]); },
-      leave() { state.leaves++; state.visible = false; },
-    };
-    return state;
   }
   const actions = view("actions"), chats = view("chats");
-  const owner = searchSession({ actions, chats }, fallback);
-  const flush = scope => ({ actions, chats })[scope].dialog.onclose();
-  const scopeButton = (view, index) => view.dialog.children.at(-1).children[index];
-  return { owner, actions, chats, origin, fallback, calls, dialogs, flush, scopeButton };
+  dialog.append(close);
+  const owner = searchSession(dialog, { actions, chats }, fallback);
+  const flush = () => dialog.onclose();
+  const scopeButton = (_view, index) => dialog.children[0].children[index];
+  return { owner, actions, chats, dialog, origin, fallback, calls, dialogs, flush, scopeButton };
 }
+
 const range = input => [input.value, input.selectionStart, input.selectionEnd, input.selectionDirection];
 
 test("one query and original opener survive same-scope focus, buttons and rapid delayed close events", t => {
@@ -75,14 +80,14 @@ test("one query and original opener survive same-scope focus, buttons and rapid 
   f.owner.open("actions"); assert.deepEqual(range(f.actions.input), saved);
   f.scopeButton(f.actions, 1).onclick(); assert.deepEqual(range(f.chats.input), saved);
   assert.equal(f.actions.visible, false); assert.equal(document.activeElement, f.chats.input);
-  assert.equal(f.scopeButton(f.chats, 0).attrs.get("aria-pressed"), "false");
-  assert.equal(f.scopeButton(f.chats, 1).attrs.get("aria-pressed"), "true");
+  assert.equal(f.scopeButton(f.chats, 0).attrs.get("aria-selected"), "false");
+  assert.equal(f.scopeButton(f.chats, 1).attrs.get("aria-selected"), "true");
   f.owner.open("actions");
   f.flush("actions"); f.flush("chats");
   assert.equal(f.actions.dialog.open, true); assert.equal(f.actions.visible, true);
   assert.deepEqual(range(f.actions.input), saved);
   oldVisit.finish(() => assert.fail("Departed selection ran")); staleButton(); staleClose();
-  assert.equal(f.actions.dialog.open, true); assert.equal(f.chats.dialog.open, false);
+  assert.equal(f.actions.dialog.open, true); assert.equal(f.chats.panel.hidden, true);
   f.actions.close.onclick(); f.flush("actions");
   assert.equal(document.activeElement, f.origin);
   assert.deepEqual(range(f.origin), ["Original unsent draft", 2, 7, "backward"]);
@@ -104,7 +109,7 @@ test("accepted completion runs once after close and original restoration, and ma
   assert.equal(count, 0); f.flush("actions"); f.flush("actions");
   visit.finish(() => { count++; }); assert.equal(count, 1);
   assert.equal(document.activeElement, f.dialogs.at(-1));
-  f.owner.open("chats"); assert.equal(f.chats.dialog.open, undefined);
+  f.owner.open("chats"); assert.equal(f.dialog.open, false);
 });
 
 test("a fresh session supersedes pending acceptance, and a new modal prevents delayed focus theft", t => {
@@ -155,4 +160,29 @@ test("composition blocks opening, handoff, activation and cancellation; held Ent
   assert.equal(f.origin.event("keydown", { key: "Enter", repeat: true }).stopped, true);
   f.origin.event("keyup", { key: "Enter" });
   assert.equal(f.origin.event("keydown", { key: "Enter", repeat: true }).prevented, false);
+});
+
+
+test("tabs switch panels within one modal and own arrow Home End navigation with a single tab stop", t => {
+  const f = fixture(t); f.owner.open("actions");
+  const actions = f.scopeButton(f.actions, 0), chats = f.scopeButton(f.actions, 1);
+  f.actions.input.value = " exact "; f.actions.input.setSelectionRange(1, 5, "backward");
+  const saved = range(f.actions.input);
+  actions.focus(); actions.event("keydown", { key: "ArrowRight" });
+  assert.equal(document.activeElement, chats);
+  assert.equal(actions.tabIndex, -1); assert.equal(chats.tabIndex, 0);
+  assert.equal(f.actions.panel.hidden && f.actions.panel.inert, true);
+  assert.equal(f.chats.panel.hidden || f.chats.panel.inert, false);
+  assert.equal(f.chats.panel.attrs.get("aria-labelledby"), chats.id);
+  assert.deepEqual(range(f.chats.input), saved);
+  chats.event("keydown", { key: "Home" });
+  assert.equal(document.activeElement, actions);
+  actions.event("keydown", { key: "End" });
+  assert.equal(document.activeElement, chats);
+  chats.event("keydown", { key: "ArrowLeft", isComposing: true });
+  assert.equal(document.activeElement, chats);
+  assert.equal(f.dialog.opens, 1); assert.equal(f.dialog.closes, 0);
+  f.chats.close.onclick(); f.flush();
+  assert.equal(f.dialog.closes, 1);
+  assert.deepEqual(range(f.origin), ["Original unsent draft", 2, 7, "backward"]);
 });

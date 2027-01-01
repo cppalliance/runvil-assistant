@@ -17,6 +17,7 @@ class Node {
   checkVisibility() { return !this.hidden; }
   closest() { return null; }
   setSelectionRange(start, end, direction) { Object.assign(this, { selectionStart: start, selectionEnd: end, selectionDirection: direction }); }
+  prepend(...nodes) { this.children.unshift(...nodes); }
   append(...nodes) { this.children.push(...nodes); }
   replaceChildren(...nodes) { this.children = new Nodes(...nodes); }
   setAttribute(key, value) { this.attrs.set(key, value); }
@@ -36,18 +37,18 @@ beforeEach(t => {
   t.after(() => { for (const name of ["Node", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement"]) delete globalThis[name]; });
 });
 function navigationFixture(dialog, input, results, empty, entries, editor) {
-  const navigation = chatSearch(dialog, input, results, empty, entries, editor);
-  const actionDialog = new Node(), actionInput = new Node();
-  actionDialog.querySelector = () => new Node();
-  actionDialog.showModal = () => { actionDialog.open = true; };
-  actionDialog.close = () => { actionDialog.open = false; };
-  actionDialog.append(actionInput);
-  const contains = dialog.contains.bind(dialog);
-  dialog.contains = node => [input, results, dialog.querySelector()].includes(node) || contains(node);
-  document.querySelectorAll = () => [dialog, actionDialog].filter(item => item.open);
-  const session = searchSession({ chats: navigation.view,
-    actions: { dialog: actionDialog, input: actionInput, begin() {}, enter() {}, leave() {} } }, editor);
-  return { ...navigation, open: () => session.open("chats"), actions: () => session.open("actions"), actionDialog, actionInput };
+  const panel = new Node(); panel.id = "chats";
+  panel.querySelector = dialog.querySelector;
+  panel.append(input, results, empty, dialog.querySelector());
+  const navigation = chatSearch(panel, input, results, empty, entries, editor);
+  const actionPanel = new Node(), actionInput = new Node(); actionPanel.id = "actions";
+  actionPanel.append(actionInput);
+  dialog.append(panel, actionPanel);
+  document.querySelectorAll = () => dialog.open ? [dialog] : [];
+  const session = searchSession(dialog, { chats: navigation.view,
+    actions: { panel: actionPanel, input: actionInput, begin() {}, enter() {}, leave() {} } }, editor);
+  return { ...navigation, panel, open: () => session.open("chats"), actions: () => session.open("actions"), actionDialog: dialog, actionInput };
+
 }
 
 test("chat search retains recent/title/draft matching and waits for modal close before keyboard handoff", t => {
@@ -130,7 +131,7 @@ test("Return footer waits for close, ignores stale openings and consumes held or
   }));
   const navigation = navigationFixture(dialog, input, results, empty, entries, editor);
   navigation.open();
-  const footer = dialog.children[0], back = footer.children[0];
+  const footer = navigation.panel.children[4], back = footer.children[0];
   assert.equal(footer.hidden, true);
   input.value = "Chat 1"; input.event("input"); input.event("keydown", { key: "Enter" }); dialog.onclose();
   assert.deepEqual(calls, [1]);
@@ -170,7 +171,7 @@ function matchingFixture(t) {
     navigation.open(); input.value = "deployment failed"; input.event("input");
     project.value = '"work"'; project.event("change");
   };
-  const toggle = dialog.children[1].children[0], status = dialog.children[2], preview = dialog.children[3];
+  const toggle = navigation.panel.children[5].children[0], status = navigation.panel.children[6], preview = navigation.panel.children[7];
   return { dialog, input, results, project, editor, origin, target, first, middle, later, calls, state, navigation, search,
     toggle, status, preview };
 }

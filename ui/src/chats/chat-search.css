@@ -1,10 +1,4 @@
 @layer chat {
-  dialog#switcher {
-    width: min(520px, 92vw);
-    padding: 6px;
-    border-radius: 24px;
-  }
-
   .chat-search-project:not([hidden]) {
     display: flex;
     align-items: center;
@@ -26,6 +20,16 @@
   }
 
   [id="results"]:not(:empty) { max-height: min(52dvh, 72dvh - 110px); }
+
+  [id="results"] [role="option"] {
+    padding: 8px 10px;
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  [id="results"] [aria-selected="true"] { background: var(--selected); }
 
   [id="results"] small {
     display: block;

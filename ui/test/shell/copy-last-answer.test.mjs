@@ -6,7 +6,7 @@ const options = { skip: process.platform !== "win32", timeout: 90000 };
 const title = "Copy last completed answer";
 const effects = commands => commands.filter(command => ["ask", "askQueued", "decide", "stop", "steer", "previewFile"].includes(command.kind));
 function paletteControls(page) {
-  const palette = page.getByRole("dialog", { name: "Command palette", exact: true });
+  const palette = page.getByRole("dialog", { name: "Search", exact: true });
   const query = palette.getByRole("combobox", { name: "Search commands" });
   const open = async () => {
     await page.locator("#prompt").focus(); await page.keyboard.press("Control+Shift+p"); await palette.waitFor();

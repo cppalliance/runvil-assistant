@@ -99,7 +99,7 @@ test("bookmarks navigate exact failed and duplicate turns while preserving rich 
   await open(page); await panel(page).getByRole("button", { name: "Cancel", exact: true }).click();
   assert.ok(await files.isVisible()); assert.ok(await fileFocus.evaluate(node => node === document.activeElement)); await fileFocus.dispose();
   await page.keyboard.press("Control+Shift+p");
-  await page.getByRole("dialog", { name: "Command palette", exact: true }).getByRole("option").filter({ hasText: "Bookmarked turns…" }).click();
+  await page.getByRole("dialog", { name: "Search", exact: true }).getByRole("option").filter({ hasText: "Bookmarked turns…" }).click();
   const original = await row(page, 7).elementHandle(); await original.evaluate(node => node.replaceWith(node.cloneNode(true)));
   await entry(page, 7).click(); assert.match(await page.locator("#turn-bookmarks-error").textContent(), /turn is no longer available/);
   assert.ok(await files.isVisible()); await panel(page).getByRole("button", { name: "Cancel", exact: true }).click();
@@ -129,7 +129,7 @@ test("bookmarks survive chat switching, reject stale menu and palette offers, an
   const staleMenu = await page.getByRole("menuitem", { name: "Bookmarked turns…", exact: true }).elementHandle();
   await second.evaluate(node => node.click()); await staleMenu.evaluate(node => node.click()); await staleMenu.dispose();
   assert.ok(await panel(page).isHidden()); await page.keyboard.press("Control+Shift+p");
-  const palette = page.getByRole("dialog", { name: "Command palette", exact: true });
+  const palette = page.getByRole("dialog", { name: "Search", exact: true });
   const stalePalette = await palette.getByRole("option").filter({ hasText: "Bookmarked turns…" }).elementHandle();
   await first.evaluate(node => node.click()); await stalePalette.evaluate(node => node.click()); await stalePalette.dispose();
   assert.ok(await palette.isVisible()); assert.ok(await panel(page).isHidden()); await page.keyboard.press("Escape");

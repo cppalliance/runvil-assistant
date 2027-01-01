@@ -22,7 +22,7 @@ async function observe(page, commands, approvals = []) {
 }
 
 function picker(page) {
-  const dialog = page.getByRole("dialog", { name: "Command palette", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Search", exact: true });
   const query = dialog.getByRole("combobox", { name: "Search commands", exact: true });
   const open = async () => { await page.keyboard.press("Control+Shift+p"); await dialog.waitFor(); };
   const select = async title => {

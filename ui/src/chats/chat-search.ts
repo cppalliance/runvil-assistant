@@ -105,14 +105,14 @@ type ChatEntry = SearchTarget & {
 
 // Loaded transcript sources belong to the chat. Search reads them on demand.
 export function chatSearch(
-  dialog: HTMLDialogElement,
+  panel: HTMLElement,
   input: HTMLInputElement,
   results: HTMLElement,
   empty: HTMLElement,
   entries: () => ChatEntry[],
   editor: HTMLTextAreaElement,
 ): { view: SearchView; returnAction: () => SearchReturnAction | undefined } {
-  const project = dialog.querySelector<HTMLSelectElement>("#search-project");
+  const project = panel.querySelector<HTMLSelectElement>("#search-project");
   if (!project) throw new Error("Missing chat search project filter");
   let opened: ChatEntry[] = [];
   let activation: SearchVisit | undefined;
@@ -127,7 +127,7 @@ export function chatSearch(
   footer.className = "chat-search-project";
   back.type = "button";
   footer.append(back);
-  dialog.append(footer);
+  panel.append(footer);
   const controls = document.createElement("div");
   const toggle = document.createElement("button");
   const preview = document.createElement("section");
@@ -142,7 +142,7 @@ export function chatSearch(
   previewStatus.className = "chat-search-preview-status";
   previewStatus.setAttribute("role", "status");
   controls.append(toggle);
-  dialog.append(controls, previewStatus, preview);
+  panel.append(controls, previewStatus, preview);
 
   function refreshPreviewControls() {
     toggle.textContent = previewOpen ? "Hide preview" : "Show preview";
@@ -280,7 +280,7 @@ export function chatSearch(
     showResults();
   };
   const view: SearchView = {
-    dialog,
+    panel,
     input,
     begin() {
       projectFilter = "";

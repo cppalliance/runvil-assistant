@@ -1,4 +1,4 @@
-// Scope: One Actions/Chats search session, scope controls, modal handoff, and original focus/selection ownership.
+// Scope: One Actions/Chats search session, tabs, modal handoff, and original focus/selection ownership.
 // Excludes: Result matching, command availability, chat identities, project filters, archive recovery, and Return admission.
 export type SearchScope = "actions" | "chats";
 export type SearchSession = { open(scope: SearchScope): void };
@@ -10,9 +10,9 @@ export type SearchVisit = {
   finish(afterClose?: () => void): void;
 };
 export type SearchView = {
-  readonly dialog: HTMLDialogElement;
+  readonly panel: HTMLElement;
   readonly input: HTMLInputElement;
-  // Capture domain origin and reset per-session filters before either modal opens.
+  // Capture domain origin and reset per-session filters before the modal opens.
   begin(): void;
   enter(visit: SearchVisit): void;
   leave(): void;
@@ -44,7 +44,7 @@ function available(target: HTMLElement | undefined): target is HTMLElement {
 
 // Opening from closed starts empty. Switching transfers the exact query/caret;
 // selecting the current scope only focuses it. Other dialogs and IME block both.
-export function searchSession(views: Record<SearchScope, SearchView>, fallback: HTMLElement): SearchSession {
+export function searchSession(dialog: HTMLDialogElement, views: Record<SearchScope, SearchView>, fallback: HTMLElement): SearchSession {
   type Activation = { scope: SearchScope; view: SearchView; visit: SearchVisit };
   let active: Activation | undefined;
   let origin: HTMLElement | undefined;
@@ -52,17 +52,17 @@ export function searchSession(views: Record<SearchScope, SearchView>, fallback: 
   let generation = 0;
   let composing = false;
   let handoffEnter = false;
-  const pending = new Map<HTMLDialogElement, (() => void)[]>();
-  const controls = new Map<SearchScope, Map<SearchScope, HTMLButtonElement>>();
-  const closeControls = new Map<SearchScope, HTMLButtonElement>();
+  const pending: (() => void)[] = [];
+  const controls = new Map<SearchScope, HTMLButtonElement>();
+  const closeButton = dialog.querySelector<HTMLButtonElement>("#close-search");
+  if (!closeButton) throw new Error("Missing search close control");
+  const dismiss = closeButton;
   const otherModal = () => Array.from(document.querySelectorAll("dialog[open]"))
-    .some(dialog => dialog !== active?.view.dialog);
-
-  function close(view: SearchView, after: () => void) {
-    if (!view.dialog.open) { after(); return; }
-    const queued = pending.get(view.dialog);
-    queued?.push(after);
-    view.dialog.close();
+    .some(candidate => candidate !== dialog);
+  function close(after: () => void) {
+    if (!dialog.open) { after(); return; }
+    pending.push(after);
+    dialog.close();
   }
   function finish(activation: Activation, afterClose?: () => void) {
     if (!activation.visit.current()) return;
@@ -74,7 +74,7 @@ export function searchSession(views: Record<SearchScope, SearchView>, fallback: 
     origin = undefined;
     originSelection = undefined;
     activation.view.leave();
-    close(activation.view, () => {
+    close(() => {
       if (generation !== attempt || active || otherModal()) return;
       const target = available(previous) ? previous : available(fallback) ? fallback : undefined;
       if (target) {
@@ -100,12 +100,6 @@ export function searchSession(views: Record<SearchScope, SearchView>, fallback: 
       caret = selection(outgoing.view.input);
       active = undefined;
       outgoing.view.leave();
-      // Each native close has its own completion. An old queued event must not
-      // clear or close a later visit to the same dialog.
-      const liveOrigin = selection(origin);
-      close(outgoing.view, () => {});
-      if (origin && available(origin)) restoreSelection(origin,
-        liveOrigin?.value === originSelection?.value ? originSelection : liveOrigin);
     } else {
       generation++;
       origin = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
@@ -118,70 +112,79 @@ export function searchSession(views: Record<SearchScope, SearchView>, fallback: 
       scope,
       view,
       visit: {
-        current: () => active === activation && view.dialog.open && !composing && !otherModal(),
+        current: () => active === activation && dialog.open && !composing && !otherModal(),
         finish: afterClose => { finish(activation, afterClose); },
       },
     };
     active = activation;
-    for (const [target, button] of controls.get(scope) ?? []) {
-      button.setAttribute("aria-pressed", String(target === scope));
-      button.onclick = () => { if (activation.visit.current()) open(target); };
+    for (const target of ["actions", "chats"] as const) {
+      const selected = target === scope;
+      views[target].panel.hidden = views[target].panel.inert = !selected;
+      const button = controls.get(target);
+      if (button) {
+        button.setAttribute("aria-selected", String(selected));
+        button.tabIndex = selected ? 0 : -1;
+        button.onclick = () => { if (activation.visit.current()) open(target); };
+      }
     }
-    const closeButton = closeControls.get(scope);
-    if (closeButton) closeButton.onclick = () => { activation.visit.finish(); };
+    dismiss.onclick = () => { activation.visit.finish(); };
     view.input.value = query;
     view.enter(activation.visit);
-    view.dialog.showModal();
+    if (!dialog.open) dialog.showModal();
     view.input.focus();
     restoreSelection(view.input, caret);
   }
+  const tabs = document.createElement("div");
+  tabs.className = "search-tabs";
+  tabs.setAttribute("role", "tablist");
+  tabs.setAttribute("aria-label", "Search scope");
   for (const scope of ["actions", "chats"] as const) {
     const view = views[scope];
-    const queue: (() => void)[] = [];
-    pending.set(view.dialog, queue);
-    const closeButton = view.dialog.querySelector("button");
-    if (!closeButton) throw new Error("Missing search close control");
-    const group = document.createElement("div");
-    group.className = "search-field";
-    group.setAttribute("role", "group");
-    group.setAttribute("aria-label", "Search scope");
-    const buttons = new Map<SearchScope, HTMLButtonElement>();
-    for (const target of ["actions", "chats"] as const) {
-      const button = document.createElement("button");
-      button.type = "button";
-      const label = document.createElement(target === scope ? "strong" : "span");
-      label.textContent = target === "actions" ? "Actions" : "Chats";
-      button.append(label);
-      button.setAttribute("aria-pressed", String(target === scope));
-      buttons.set(target, button);
-      group.append(button);
-    }
-    controls.set(scope, buttons);
-    const field = view.input.closest(".search-field");
-    if (field) field.after(group);
-    else view.dialog.append(group);
-    closeControls.set(scope, closeButton);
-    view.dialog.oncancel = event => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.id = "search-tab-" + scope;
+    button.textContent = scope === "actions" ? "Actions" : "Chats";
+    button.setAttribute("role", "tab");
+    button.setAttribute("aria-controls", view.panel.id);
+    button.setAttribute("aria-selected", "false");
+    button.tabIndex = -1;
+    view.panel.setAttribute("role", "tabpanel");
+    view.panel.setAttribute("aria-labelledby", button.id);
+    view.panel.hidden = view.panel.inert = true;
+    controls.set(scope, button);
+    tabs.append(button);
+    button.onkeydown = event => {
+      if (!active?.visit.current() || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+      let next: SearchScope;
+      if (event.key === "Home") next = "actions";
+      else if (event.key === "End") next = "chats";
+      else if (event.key === "ArrowLeft" || event.key === "ArrowRight") next = scope === "actions" ? "chats" : "actions";
+      else return;
       event.preventDefault();
-      if (active?.scope === scope) active.visit.finish();
-    };
-    view.dialog.onclose = () => {
-      const completed = queue.shift();
-      if (completed) { completed(); return; }
-      if (active?.scope === scope && !view.dialog.open) {
-        // Also retire an externally closed dialog. Normal dismissal uses finish.
-        const departed = active;
-        active = undefined;
-        departed.view.leave();
-        origin = undefined;
-        originSelection = undefined;
-      }
+      open(next);
+      controls.get(next)?.focus();
     };
   }
+  dialog.prepend(tabs);
+  dialog.oncancel = event => {
+    event.preventDefault();
+    active?.visit.finish();
+  };
+  dialog.onclose = () => {
+    const completed = pending.shift();
+    if (completed) { completed(); return; }
+    if (active && !dialog.open) {
+      const departed = active;
+      active = undefined;
+      departed.view.leave();
+      origin = undefined;
+      originSelection = undefined;
+    }
+  };
   document.addEventListener("compositionstart", () => { composing = true; }, true);
   document.addEventListener("compositionend", () => { composing = false; }, true);
   document.addEventListener("keydown", event => {
-    const owned = active && event.target instanceof Node && active.view.dialog.contains(event.target);
+    const owned = active && event.target instanceof Node && dialog.contains(event.target);
     if (event.key === "Enter") {
       if (event.repeat && (owned || handoffEnter)) {
         event.preventDefault();

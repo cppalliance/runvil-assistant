@@ -20,14 +20,13 @@ export type PaletteCommand = {
 
 // A picker over existing callbacks, not an alternate command dispatcher.
 export function commandPalette(
-  dialog: HTMLDialogElement,
+  panel: HTMLElement,
   entries: () => readonly PaletteCommand[],
 ): SearchView {
-  const input = dialog.querySelector("input");
-  const results = dialog.querySelector<HTMLElement>('[role="listbox"]');
-  const empty = dialog.querySelector<HTMLElement>('[role="status"]');
-  const close = dialog.querySelector("button");
-  if (!input || !results || !empty || !close) throw new Error("Missing command palette controls");
+  const input = panel.querySelector("input");
+  const results = panel.querySelector<HTMLElement>('[role="listbox"]');
+  const empty = panel.querySelector<HTMLElement>('[role="status"]');
+  if (!input || !results || !empty) throw new Error("Missing command palette controls");
   let rows: { command: PaletteCommand; button: HTMLButtonElement }[] = [];
   let current = -1;
   results.tabIndex = 0;
@@ -114,17 +113,6 @@ export function commandPalette(
   input.oninput = () => { showCommands(); };
   const navigate = (event: KeyboardEvent) => {
     if (!visit?.current() || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
-    if (event.key === "Tab") {
-      if (event.target === input && event.shiftKey) {
-        const lastScope = dialog.querySelectorAll<HTMLElement>('[aria-label="Search scope"] button')[1];
-        if (lastScope) { event.preventDefault(); lastScope.focus(); }
-      } else if (event.target === input && !event.shiftKey) {
-        event.preventDefault(); results.focus();
-      } else if (event.target === results) {
-        event.preventDefault(); (event.shiftKey ? input : close).focus();
-      }
-      return;
-    }
     if (event.key === "Enter") {
       event.preventDefault();
       const row = rows[current];
@@ -140,19 +128,8 @@ export function commandPalette(
   };
   input.onkeydown = navigate;
   results.onkeydown = navigate;
-  close.addEventListener("keydown", event => {
-    if (event.key === "Tab") {
-      event.preventDefault();
-      (event.shiftKey ? results : dialog.querySelector<HTMLElement>('[aria-label="Search scope"] button') ?? input).focus();
-    }
-  });
-  dialog.addEventListener("keydown", event => {
-    if (event.key !== "Tab" || event.shiftKey) return;
-    const lastScope = dialog.querySelectorAll<HTMLElement>('[aria-label="Search scope"] button')[1];
-    if (event.target === lastScope) { event.preventDefault(); input.focus(); }
-  });
   return {
-    dialog,
+    panel,
     input,
     begin() { visit = undefined; },
     enter(opening) {

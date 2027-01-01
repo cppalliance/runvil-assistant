@@ -56,7 +56,7 @@ export function desktopShortcuts(
     select();
   };
   const searchNavigation = chatSearch(
-    switcher,
+    element("chat-search", HTMLElement),
     element("query", HTMLInputElement),
     element("results", HTMLElement),
     element("no-results", HTMLElement),
@@ -101,7 +101,7 @@ export function desktopShortcuts(
   const showKeyboardHelp = keyboardHelp(element("keyboard", HTMLDialogElement));
   const showAbout = aboutDialog();
   const actionSearch = commandPalette(
-    element("command-palette", HTMLDialogElement),
+    element("command-palette", HTMLElement),
     () => {
       const back = searchNavigation.returnAction();
       const unread = nextUnreadCommand(workspace, sidebar.archives.archived, select);
@@ -210,7 +210,7 @@ export function desktopShortcuts(
       });
     },
   );
-  const session = searchSession({ actions: actionSearch, chats: searchNavigation.view }, prompt);
+  const session = searchSession(switcher, { actions: actionSearch, chats: searchNavigation.view }, prompt);
   const commands = () => { session.open("actions"); };
   element("create", HTMLButtonElement).onclick = create;
   element("search", HTMLButtonElement).onclick = search;

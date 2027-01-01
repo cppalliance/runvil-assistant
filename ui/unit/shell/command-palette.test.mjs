@@ -9,6 +9,7 @@ class Node {
   selectionStart = 0; selectionEnd = 0; selectionDirection = "none";
   value = ""; textContent = ""; hidden = false; isConnected = true;
   contains(node) { return node === this || this.children.some(child => child.contains(node)); }
+  prepend(...nodes) { this.children.unshift(...nodes); }
   append(...nodes) { this.children.push(...nodes); }
   replaceChildren(...nodes) { this.children = new Children(...nodes); }
   setAttribute(name, value) { this.attributes.set(name, value); }
@@ -39,16 +40,16 @@ function setup(entries) {
   const input = new Node(), results = new Node(), empty = new Node(), close = new Node(), prompt = new Node();
   prompt.value = "Do not send"; prompt.selectionStart = 3; prompt.selectionEnd = 8; prompt.focus();
   const dialog = new Node(); dialog.open = false;
-  const scopeButtons = () => dialog.children.at(-1)?.children ?? [];
-  dialog.querySelector = selector => selector === '[aria-label="Search scope"] button' ? scopeButtons()[0]
-    : ({ input, button: close, '[role="listbox"]': results, '[role="status"]': empty })[selector];
-  dialog.querySelectorAll = scopeButtons;
+  const panel = new Node(); panel.id = "actions";
+  panel.querySelector = selector => ({ input, '[role="listbox"]': results, '[role="status"]': empty })[selector];
+  panel.append(input, results, empty);
+  dialog.querySelector = () => close;
+  const scopeButtons = () => dialog.children[0]?.children ?? [];
   dialog.showModal = () => { dialog.open = true; }; dialog.close = () => { dialog.open = false; }; current = dialog;
-  dialog.append(input, close, results, empty);
-  const otherDialog = new Node(), otherInput = new Node();
-  otherDialog.querySelector = () => new Node();
-  const session = searchSession({ actions: commandPalette(dialog, entries),
-    chats: { dialog: otherDialog, input: otherInput, begin() {}, enter() {}, leave() {} } }, prompt);
+  const otherPanel = new Node(), otherInput = new Node(); otherPanel.id = "chats";
+  otherPanel.append(otherInput); dialog.append(panel, otherPanel, close);
+  const session = searchSession(dialog, { actions: commandPalette(panel, entries),
+    chats: { panel: otherPanel, input: otherInput, begin() {}, enter() {}, leave() {} } }, prompt);
   const open = () => session.open("actions");
   return { input, results, empty, close, prompt, dialog, open, scopeButtons, flush: () => dialog.onclose() };
 }
@@ -129,25 +130,13 @@ test("groups stay outside selection; literal matching and list Home/End preserve
   assert.deepEqual(Array.from(view.results.children, node => node.attributes.get("aria-label")), ["Chat", "Configure"]);
   assert.equal(options(view)[0].attributes.get("aria-selected"), "true");
   assert.equal(view.input.event("keydown", { key: "End" }).prevented, false);
-  view.input.event("keydown", { key: "Tab" });
-  assert.equal(document.activeElement, view.results);
+  assert.equal(view.input.event("keydown", { key: "Tab" }).prevented, false);
+  view.results.focus();
   view.results.event("keydown", { key: "End" });
   assert.equal(options(view)[1].attributes.get("aria-selected"), "true");
   view.results.event("keydown", { key: "Home" });
   assert.equal(options(view)[0].attributes.get("aria-selected"), "true");
-  view.results.event("keydown", { key: "Tab", shiftKey: true });
-  assert.equal(document.activeElement, view.input);
-  view.input.event("keydown", { key: "Tab" });
-  view.results.event("keydown", { key: "Tab" });
-  assert.equal(document.activeElement, view.close);
-  view.close.event("keydown", { key: "Tab" });
-  assert.equal(document.activeElement, view.scopeButtons()[0]);
-  view.dialog.event("keydown", { key: "Tab", target: view.scopeButtons()[1] });
-  assert.equal(document.activeElement, view.input);
-  view.input.event("keydown", { key: "Tab", shiftKey: true });
-  assert.equal(document.activeElement, view.scopeButtons()[1]);
-  view.close.event("keydown", { key: "Tab", shiftKey: true });
-  assert.equal(document.activeElement, view.results);
+  assert.equal(view.results.event("keydown", { key: "Tab", shiftKey: true }).prevented, false);
   view.input.value = "<literal>"; view.input.event("input");
   assert.deepEqual(Array.from(options(view)[0].children[1].children, node => node.textContent), ["Settings ", "<literal>", ""]);
 });

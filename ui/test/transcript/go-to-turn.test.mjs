@@ -118,7 +118,7 @@ test("Go to turn preserves rich drafts and approval, validates exact numbered ro
   assert.ok(await fileFocus.evaluate(node => node === document.activeElement));
   await fileFocus.dispose();
   await page.keyboard.press("Control+Shift+p");
-  await page.getByRole("dialog", { name: "Command palette", exact: true }).getByRole("option").filter({ hasText: "Go to turn…" }).click();
+  await page.getByRole("dialog", { name: "Search", exact: true }).getByRole("option").filter({ hasText: "Go to turn…" }).click();
   await number(page).fill("18");
   await page.keyboard.down("Enter"); await panel(page).waitFor({ state: "hidden" });
   await page.keyboard.down("Enter"); await page.keyboard.up("Enter");
@@ -181,7 +181,7 @@ test("visible menu and palette offers cannot retarget another chat; changed sele
   await oldMenu.dispose();
   assert.ok(await panel(page).isHidden()); assert.equal(await editor.inputValue(), "First chat unsent");
   await page.keyboard.press("Control+Shift+p");
-  const palette = page.getByRole("dialog", { name: "Command palette", exact: true });
+  const palette = page.getByRole("dialog", { name: "Search", exact: true });
   const oldPalette = await palette.getByRole("option").filter({ hasText: "Go to turn…" }).elementHandle();
   await second.evaluate(node => node.click()); await oldPalette.evaluate(node => node.click());
   await oldPalette.dispose();

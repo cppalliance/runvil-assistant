@@ -14,7 +14,7 @@
     backdrop-filter: blur(3px);
   }
 
-  dialog:is(#rename, #delete-chat, #remove-project, .archived-chats, #activity-overview, #switcher) {
+  dialog:is(#rename, #delete-chat, #remove-project, .archived-chats, #activity-overview), dialog[id="switcher"] {
     max-width: 92vw;
     max-height: calc(100dvh - 32px);
     background: color-mix(in oklab, var(--surface-elevated) 90%, transparent);
@@ -29,14 +29,14 @@
   }
 
   @media (prefers-reduced-transparency: reduce) {
-    dialog:is(#rename, #delete-chat, #remove-project, .archived-chats, #activity-overview, #switcher) {
+    dialog:is(#rename, #delete-chat, #remove-project, .archived-chats, #activity-overview), dialog[id="switcher"] {
       background: var(--surface-elevated);
       backdrop-filter: none;
     }
   }
 
   @media (forced-colors: active) {
-    dialog:is(#rename, #delete-chat, #remove-project, .archived-chats, #activity-overview, #switcher) {
+    dialog:is(#rename, #delete-chat, #remove-project, .archived-chats, #activity-overview), dialog[id="switcher"] {
       background: Canvas;
       color: CanvasText;
       border: 1px solid CanvasText;

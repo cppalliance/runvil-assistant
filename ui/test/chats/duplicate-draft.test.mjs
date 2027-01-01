@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, rename, rmdir, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { session, savedState, chooseModel } from "../desktop.mjs";
 
 const options = { skip: process.platform !== "win32", timeout: 90000 };
@@ -19,7 +20,7 @@ async function duplicate(page, palette = false) {
   const previous = await count(page);
   if (palette) {
     await page.keyboard.press("Control+Shift+P");
-    await page.getByRole("dialog", { name: "Command palette" }).getByRole("combobox", { name: "Search commands" }).fill(title);
+    await page.getByRole("dialog", { name: "Search" }).getByRole("combobox", { name: "Search commands" }).fill(title);
     await page.getByRole("option", { name: title, exact: true }).click();
   } else await (await fileMenu(page)).click();
   await page.waitForFunction(expected => document.querySelectorAll("nav .chat").length === expected, previous + 1);
@@ -27,12 +28,25 @@ async function duplicate(page, palette = false) {
 }
 async function observe(page) {
   const commands = [], approvals = [];
+  const saves = [];
   let client, server, blocked = false, holdHistory = false, heldHistory;
+  let failFirstSave = false, holdSaves = false, retrying = false, latestText;
+  const heldSave = Promise.withResolvers(), retriedSave = Promise.withResolvers();
+  const historyHeld = Promise.withResolvers();
   await page.routeWebSocket("**/socket", connection => {
     if (blocked) return connection.close();
     client = connection; server = connection.connectToServer(); const peer = server;
     connection.onMessage(frame => {
       const command = JSON.parse(frame); commands.push(command);
+      if (command.kind === "remember") {
+        saves.push({ kind: holdSaves ? "held" : "forwarded", texts: command.drafts.items.map(item => item.text) });
+        if (holdSaves) {
+          if (command.drafts.items.some(item => item.text === latestText)) heldSave.resolve(command);
+          return;
+        }
+        if (failFirstSave) { failFirstSave = false; holdSaves = true; }
+        if (retrying) retriedSave.resolve(command);
+      }
       if (command.kind === "listMcpServers") {
         connection.send(JSON.stringify({ kind: "mcpServers", id: command.id, servers: [{ name: "staged-server", configurationError: false }] }));
       } else if (command.kind === "inspect") {
@@ -41,17 +55,20 @@ async function observe(page) {
     });
     peer.onMessage(frame => {
       const event = JSON.parse(frame);
+      if (event.kind === "storage") saves.push(event);
       if (event.kind === "turn" && event.event.kind === "permission") approvals.push(event);
-      if (holdHistory && event.kind === "historyComplete") { heldHistory = frame; return; }
+      if (holdHistory && event.kind === "historyComplete") { heldHistory = frame; historyHeld.resolve(); return; }
       connection.send(frame);
     });
   });
   await page.reload(); await online(page);
   return {
-    commands, approvals,
+    commands, approvals, saves,
     async offline() { blocked = true; await Promise.all([client.close(), server.close()]); },
     reconnect() { blocked = false; },
-    holdHistory() { holdHistory = true; },
+    failNextSave(text) { latestText = text; failFirstSave = true; return heldSave.promise; },
+    retrySave() { holdSaves = false; retrying = true; return retriedSave.promise; },
+    holdHistory() { holdHistory = true; return historyHeld.promise; },
     releaseHistory() { assert.ok(heldHistory); holdHistory = false; client.send(heldHistory); heldHistory = undefined; },
   };
 }
@@ -169,7 +186,7 @@ test("File and palette reject stale actions and held Enter makes one unsent copy
     await prompt.fill(palette ? "Held palette" : "Held File"); const previous = await count(page);
     if (palette) {
       await page.keyboard.press("Control+Shift+P");
-      await page.getByRole("dialog", { name: "Command palette" }).getByRole("combobox", { name: "Search commands" }).fill(title);
+      await page.getByRole("dialog", { name: "Search" }).getByRole("combobox", { name: "Search commands" }).fill(title);
     } else await (await fileMenu(page)).focus();
     await page.keyboard.down("Enter");
     await page.waitForFunction(expected => document.querySelectorAll("nav .chat").length === expected, previous + 1);
@@ -205,22 +222,42 @@ test("loading, failure, offline and unsettled history require a fresh invocation
   const path = join(profile, "state", "drafts.json");
   await page.waitForFunction(() => document.querySelector("#draft-warning")?.hidden);
   await rename(path, path + ".before"); await mkdir(path);
+  // Let the first write fail on disk, then hold later snapshots until Retry.
+  const updated = "Recovery source edited after failure", latestSave = wire.failNextSave(updated);
   await duplicate(page, true); assert.equal(await count(page), 2);
   await page.locator("#draft-warning").getByText(/Couldn’t save drafts/).waitFor();
   assert.equal(await prompt.inputValue(), "Recovery source"); assert.ok(await selected.isVisible());
-  await rmdir(path); await rename(path + ".before", path);
+  await prompt.fill(updated);
+  const latest = await latestSave;
   await page.keyboard.press("Control+Comma");
-  await page.getByRole("button", { name: "Retry saving", exact: true }).click();
+  const retry = page.getByRole("button", { name: "Retry saving", exact: true });
+  await retry.click({ trial: true });
+  await rmdir(path); await rename(path + ".before", path);
+  const retried = wire.retrySave();
+  await retry.click();
+  assert.deepEqual(await retried, latest, "Explicit Retry saves the latest held draft");
   await page.getByRole("button", { name: "Close settings", exact: true }).click();
   await page.locator("#draft-warning").waitFor({ state: "hidden" });
   assert.equal(await count(page), 2);
-  const saved = JSON.parse(await readFile(path, "utf8")); assert.equal(saved.items.length, 2);
-  wire.holdHistory(); await page.reload();
-  await page.locator("nav .chat").first().waitFor();
-  assert.equal(await prompt.inputValue(), "Recovery source");
-  assert.ok(await (await fileMenu(page)).isDisabled(), "A restored draft is unavailable while history is unsettled");
-  await page.keyboard.press("Escape"); wire.releaseHistory();
+  let saved;
+  for (let attempt = 0; attempt < 100; attempt++) {
+    saved = JSON.parse(await readFile(path, "utf8"));
+    if (saved.items.some(item => item.text === updated)) break;
+    await delay(50);
+  }
+  assert.equal(saved.items.length, 2);
+  assert.ok(saved.items.some(item => item.text === updated), JSON.stringify(wire.saves));
+  const pendingHistory = wire.holdHistory(); await page.reload(); await pendingHistory;
+  await page.locator("nav .chat").first().waitFor({ state: "attached" });
+  assert.equal(await prompt.inputValue(), updated);
+  assert.equal(await page.locator("#startup").isVisible(), true);
+  assert.equal(await page.locator("#menus").evaluate(node => node.inert), true);
+  await page.keyboard.press("Control+Shift+p");
+  assert.equal(await page.locator("#switcher").evaluate(node => node.open), false);
+  assert.equal(await count(page), 2, "Startup cannot duplicate a restored draft before history settles");
+  wire.releaseHistory();
   await online(page);
+  assert.equal(await page.locator("#startup").isVisible(), false);
   assert.equal(await count(page), 2); assert.ok(await selected.isHidden());
   assert.ok(await page.locator("#quotes").isHidden()); assert.ok(await page.locator("#project-instructions").isHidden());
   assert.ok(await (await fileMenu(page)).isEnabled()); await page.keyboard.press("Escape");

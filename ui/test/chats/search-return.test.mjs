@@ -76,7 +76,7 @@ test("Return from consecutive search results preserves the original draft, attac
   await search(page, "Result Beta");
   assert.equal(await prompt.inputValue(), "Beta stays too");
   await prompt.press("Control+Shift+p");
-  const palette = page.getByRole("dialog", { name: "Command palette", exact: true });
+  const palette = page.getByRole("dialog", { name: "Search", exact: true });
   await palette.getByRole("combobox").fill("Return to search origin");
   await palette.getByRole("option").getByText("Return to search origin: Origin Alpha", { exact: true }).waitFor();
   await palette.getByRole("combobox").press("Enter");

@@ -9,15 +9,15 @@ TODO.md is short working memory, never a replacement checklist.
 
 ## Exclusive work
 
-- Worktree 1: tab pinning is delivered. An ignored native benchmark is prepared
-  for supported large trees before deciding whether virtualization earns its cost.
-  Measure one thousand entries per folder and ten thousand cumulative expanded
-  rows; the host rejects larger individual folders. Await the serialized gate.
-- Worktree 2: single Actions/Chats search modal preserves query, selection,
-  project scope and activation guards. Native verification passed most scenarios;
-  focused reruns check owned caption clipping, short-window bounds and an explicit
-  save-retry fixture with pending writes held. Owns shared Search markup until
-  verified delivery. No Files tab, F6 cycle or regex implementation in this slice.
+- Worktree 1: tab pinning is delivered. The large-tree benchmark found slow
+  expansion and retained DOM across ten thousand cumulative rows; scrolling was
+  mostly smooth. Implement the reviewed bounded viewport with logical navigation,
+  variable-height notices, sticky ancestry and preserved selection. The host
+  rejects oversized individual folders. No shared markup ownership.
+- Worktree 2: single Actions/Chats Search has passed integrated checks, recovery
+  scenarios, keyboard handoffs, themes, narrow layout and native zoom. Its source
+  is frozen for delivery. Next design F6 focus cycling across available regions;
+  preserve selections, skip hidden surfaces and respect modals. No regex work.
 - Worktree 3: diff syntax highlighting is delivered. Diff line navigation has
   passed checks and units; it needs labelled File/Side markup after Search releases
   index.html. Diff Enter now clears its transient highlight while preserving
@@ -33,7 +33,7 @@ pushes are authorized. Preserve pending bytes during fast-forward synchronizatio
 
 ## Verified state and next actions
 
-Delivered balance: eighty-four UI outcomes, sixteen agent-loop outcomes. SPEC.md
+Delivered balance: eighty-five UI outcomes, sixteen agent-loop outcomes. SPEC.md
 retains all sixty-two outcomes, forty completed. Composite features remain open
 with partial delivery recorded. Settings navigation is delivered; accessibility
 toggles remain deferred. Recent model history survives same-origin reloads without
@@ -47,11 +47,10 @@ unattended Linux GUI container smoke passes with native Tauri and WebKitGTK.
 Rust formatting, lint, workspace tests and doctests passed at the integrated
 milestone; reuse those results until relevant source changes justify rerunning.
 
-Finish Search recovery/layout verification and deliver it, then release shared
-markup for diff navigation. Run the prepared tree benchmark at the next available
-native gate. Use measured latency and retained DOM evidence before authorizing a
-virtualization state machine. Effort ticks/context visibility have a caller-first
-design but no implementation assignment; effort levels are categorical host order,
+Deliver Search and release shared markup for diff navigation. Verify bounded tree
+rendering against measured latency, retained DOM and existing focus guarantees.
+Effort ticks/context visibility have a caller-first design but no implementation
+assignment; effort levels are categorical host order,
 not an inferred numeric scale.
 
 ## Boundaries and deferred work

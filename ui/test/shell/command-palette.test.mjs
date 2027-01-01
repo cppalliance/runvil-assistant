@@ -12,7 +12,7 @@ test("command palette preserves drafts, IME, focus and existing picker handoffs 
     client.onMessage(frame => { commands.push(JSON.parse(frame)); server.send(frame); });
   });
   await page.reload(); await chooseModel(page);
-  const prompt = page.locator("#prompt"), palette = page.getByRole("dialog", { name: "Command palette", exact: true });
+  const prompt = page.locator("#prompt"), palette = page.getByRole("dialog", { name: "Search", exact: true });
   const query = palette.getByRole("combobox", { name: "Search commands" });
   const open = async () => { await page.keyboard.press("Control+Shift+p"); await palette.waitFor(); };
   const select = async name => { await query.fill(name); await query.press("Enter"); await palette.waitFor({ state: "hidden" }); };
@@ -65,7 +65,9 @@ test("command palette preserves drafts, IME, focus and existing picker handoffs 
   if (process.env.ASSISTANT_SCREENSHOT) await page.screenshot({ path: process.env.ASSISTANT_SCREENSHOT + "/command-palette-light.png", scale: "css" });
   await page.keyboard.press("Escape");
   await prompt.focus(); await page.keyboard.press("Control+k"); await page.locator("#switcher").waitFor();
-  assert.equal(await palette.isVisible(), false); await page.keyboard.press("Escape");
+  assert.equal(await palette.isVisible(), true);
+  assert.equal(await page.locator("#command-palette").isVisible(), false);
+  assert.equal(await page.locator("#chat-search").isVisible(), true); await page.keyboard.press("Escape");
   await open(); await select("Toggle Files"); await page.locator("#file-viewer").waitFor();
   assert.equal(await prompt.inputValue(), "Keep this draft");
   await page.keyboard.press("Control+Alt+b");
@@ -96,7 +98,7 @@ test("palette omits unavailable model action and cannot answer or stop a pending
   const prompt = page.locator("#prompt"); await prompt.fill("Review file"); await page.locator("#send").click();
   await page.locator(".approval").getByText("/review.txt", { exact: true }).waitFor();
   await prompt.fill("Later follow-up"); await page.keyboard.press("Control+Shift+p");
-  const palette = page.getByRole("dialog", { name: "Command palette", exact: true });
+  const palette = page.getByRole("dialog", { name: "Search", exact: true });
   assert.equal(await palette.getByRole("option").filter({ hasText: "Choose model" }).count(), 0);
   await page.keyboard.press("Escape"); await palette.waitFor({ state: "hidden" });
   assert.equal(await prompt.inputValue(), "Later follow-up");

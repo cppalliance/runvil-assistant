@@ -23,7 +23,7 @@ test("identify and filter same-title chats by project while preserving the query
     ], selected: 0, projects,
   })));
   const desktop = await launch(), { page } = desktop;
-  const editor = page.locator("#prompt"), dialog = page.getByRole("dialog", { name: "Search chats", exact: true });
+  const editor = page.locator("#prompt"), dialog = page.getByRole("dialog", { name: "Search", exact: true });
   const query = dialog.getByRole("combobox", { name: "Search chats", exact: true });
   const filter = dialog.getByRole("combobox", { name: "Project", exact: true });
   const rows = dialog.locator("#results").getByRole("option");
