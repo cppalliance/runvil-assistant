@@ -67,6 +67,8 @@
     overflow: auto;
   }
 
+  .model-picker [role="listbox"]:empty { display: none; }
+
   .model-picker [role="option"] {
     padding: 8px;
     border-radius: 8px;

@@ -9,14 +9,10 @@ in the existing detached worktrees. Refresh root/family/area AGENTS at each hand
 
 ## Exclusive assignments and acceptance
 
-- Worktree 1: context-meter visual polish, limited to models/model-controls.css
-  and its new native context-meter scenario. Hover or keyboard focus shows a
-  centered, viewport-bounded tooltip and a fourteen-pixel ring inside the existing
-  focus target. Preserve reported zero, unknown usage, model identity, dismissal
-  and active-turn Stop guards. Verify themes, narrow width, zoom and forced colors.
-  Also diagnose the delivered Linux model-picker smoke failure in the isolated
-  container runner and model-catalog.css. Ready DOM and stable footer clipping
-  are measured; preserve real clicks while finding the smallest layout fix.
+- Worktree 1: context-meter polish and Linux picker fix are verified and frozen
+  for separate deliveries. The replacement worker completed independent code-export
+  caller review and now improves bounded container screenshot preparation. Keep
+  the frozen model files untouched and distinguish DOM readiness from OS paint.
 - Worktree 2: queued-message delete Undo in composer follow-ups, queue-view and
   new queue-delete, with owning unit/native tests.
   Restore the exact reviewed rich row without changing the current draft or sending
@@ -24,10 +20,10 @@ in the existing detached worktrees. Refresh root/family/area AGENTS at each hand
   retirement must include late admission even when it consumes no current row.
   Clear queue is delivered. Undo must not revive after eligibility returns or
   after another delete/restore cycle returns an old array identity.
-- Worktree 3: next transcript outcome investigation, currently read-only.
-  Compare navigation preview readability with code download and language labels;
-  choose the smallest useful action rather than geometry-only polish. Existing
-  collapsed tick scaling already matches actual Codex evidence and stays intact.
+- Worktree 3: code export and friendly language labels, design awaiting explicit
+  lifetime wiring. Reuse the existing selected-chat save owner; visibility alone
+  cannot prevent switch-away/back retry revival. Shared root composition may be
+  reserved narrowly after review. Existing rail tick scaling matches Codex.
 - Shared root markup, composition, styles and protocol are unassigned. No overlap.
   Native Windows runs require the coordinator's serialized gate, hidden windows,
   disposable profiles and intercepted host dialogs. No native Save dialog on host.
@@ -49,10 +45,10 @@ commands and guarded Find/Attach/Archive/model shortcuts with searchable help.
 The combined app passes UI checks, units, full Rust formatting/Clippy/tests/build,
 native interaction scenarios and light/dark/narrow/zoom visual review. Model and
 approval integration also passed ordinary and denied local-model turns. Their
-owned disposable daemon stopped. Earlier Linux Save cancellation/exact replacement
-passed; a fresh Linux smoke run now fails clicking Use model. Its captured native
-window is blank. Distinguish readiness, geometry and rendering before changing
-tests or product code; never bypass a genuine usability defect with a script click.
+owned disposable daemon stopped. Linux smoke exposed a clipped model-picker footer;
+the isolated fix passes integrated Linux smoke, Windows picker regressions and
+full local checks, plus worker native Save cancellation/replacement. Never bypass a genuine control
+failure with a script click; current screenshots may lag verified DOM/file state.
 
 Repeated ambient model discovery caused recovery-test timeouts. A shared local
 empty-catalog fixture now preserves the same assertions and deadlines; normal
@@ -68,19 +64,25 @@ confirmation, cancellation, held-key, chat-switch, pause and edit scenarios.
 Visual review covers both themes and widths. Only paused, writable, certain rows
 can be cleared; stale reviews retire, exact drafts survive, and no work starts.
 Existing persistence remains; offline writable does not promise acknowledgment.
-Context layout and usage checks pass after exact terminal-event synchronization;
-its final fixture now targets the accessible Stop button. Tree type-to-search
+Context layout, usage and active-turn Escape checks pass with the accessible Stop
+button, plus themes, zoom and forced colors. Tree type-to-search
 passes integrated UI, Rust and native checks: focused row typing starts filename
 search without activation, guarded keys stay untouched, and cancellation rejects
 stale results. Filename matching remains case-sensitive.
 
 The Linux model-picker footer became clickable after removing the empty list's
 unused height. Container smoke and native Save cancellation/exact replacement pass;
-temporary diagnostics are removed. Windows picker regressions also pass. Review
-and deliver that isolated stylesheet fix separately from context-meter polish.
+temporary diagnostics are removed. The isolated stylesheet fix is delivered
+separately from context-meter polish.
 
-Next: finish native verification, integrate and deliver each outcome. Worker two
-implements guarded Undo while worker three resolves its next transcript scope.
+Undo passes worker UI, unit and native checks; root reviewed its source and
+responsive screenshots. A removal generation retires late-admission and restored
+array identities. Rejected-row Retry is deferred because rejection may name
+already-admitted work; uncertain references must remain locked. Worker two now
+investigates queued-image previews read-only while Undo stays frozen.
+
+Next: finish integrated verification and deliver each frozen outcome while worker
+three resolves code export's lifetime contract.
 Ranked alternatives:
 queued-message delete Undo/retry, transcript navigation rail, code download and
 friendly language names. Re-rank against the gap audit after each delivery.
