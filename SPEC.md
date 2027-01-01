@@ -59,7 +59,7 @@ Live `[ ]` / `[x]` tracker for Codex parity work in `runvil-assistant/`. Keep `T
 - [ ] Bulk delete loop with partial-failure retry.
 - [x] Visible `historyError` state in sidebar (`2281472`).
 - [ ] Align 768px docked sidebar breakpoint and `inert` collapsed state.
-- [ ] Nav rail visual parity (36px rail, full 26px opacity-scaled ticks, elevated preview card).
+- [x] Nav rail visual parity (36px rail and elevated preview card; observed Codex uses a 26px base with scaled tick widths, preserved here) (`523e3d0`).
 - [ ] Code block inner `Scroll to bottom` control.
 - [ ] Distinct 10px `pinnedToBottom` threshold and explicit wheel-cancel.
 - [ ] Auto-link URLs inside approval `Reason` text.
