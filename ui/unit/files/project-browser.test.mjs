@@ -40,6 +40,7 @@ class Element {
   querySelectorAll() { return []; }
   matches() { return false; }
   addEventListener() {}
+  setAttribute(name, value) { this[name] = value; }
   removeAttribute(name) { delete this[name]; }
   focus() { document.activeElement = this; }
 }
@@ -47,7 +48,7 @@ class Element {
 function fixture(t) {
   const saved = new Map(["document", "toastFixture", "ResizeObserver"].map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
   const body = new Element(); body.connected = true;
-  globalThis.document = { activeElement: null, addEventListener() {}, createElement: tag => new Element(tag), createDocumentFragment: () => new Element() };
+  globalThis.document = { activeElement: null, addEventListener() {}, createElement: tag => new Element(tag), createElementNS: (_, tag) => new Element(tag), createDocumentFragment: () => new Element() };
   globalThis.toastFixture = toastSpy();
   globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
   const panel = new Element(), title = new Element(), tree = new Element(), status = new Element();

@@ -21,6 +21,7 @@ Live `[ ]` / `[x]` tracker for Codex parity work in `runvil-assistant/`. Keep `T
 - [x] Permission/approval card hierarchy, narrow stacking, scoped choices, and keyboard controls (`e89a5b7`).
   - Follow-up: Exact pending-approval cycling, command-palette discovery and per-chat draft-selection preservation delivered (`81866e6`); navigation never decides or resends work.
 - [x] Activity row polish (icons, rail, scale, chevron, stdout footer, and reported `Output.durationMs`) (`c785fe0`).
+  - Follow-up: Unread failed/interrupted Activity filtering delivered (`fa760c5`), with live-state precedence, visible global read scope and verified focus/recovery behavior.
 - [x] Sidebar inline attention badges, hover quick actions, unread dot, and glass menus (`57e1e06`).
 - [x] Reversible optimistic chat archiving with Undo toast and fixed Delete shortcut in row menu (`b1cae84`, `6e432bb`).
 - [x] Accessible sidebar resizing, double-click reset, and opaque narrow overlays (`f34f6df`).

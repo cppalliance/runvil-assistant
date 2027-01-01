@@ -118,6 +118,18 @@ export function projectTree(
   const filter = root.querySelector("input");
   const clear = root.querySelector<HTMLButtonElement>(".file-filter button");
   if (!filter || !clear) throw new Error("Missing file filter");
+  const collapse = document.createElement("button");
+  collapse.type = "button";
+  collapse.className = "tree-collapse icon";
+  collapse.title = collapse.ariaLabel = "Collapse all folders";
+  const glyph = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  glyph.setAttribute("viewBox", "0 0 20 20");
+  glyph.setAttribute("aria-hidden", "true");
+  const strokes = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  strokes.setAttribute("d", "M7 3h10v10M3 7h10v10H3ZM5.5 12h5");
+  glyph.append(strokes);
+  collapse.append(glyph);
+  root.insertBefore(collapse, root.firstChild);
   const tree = document.createElement("div");
   tree.className = "project-tree";
   const folders = document.createElement("div");
@@ -191,8 +203,31 @@ export function projectTree(
     return children;
   }
 
+  function collapseState() {
+    collapse.hidden = !matches.hidden;
+    collapse.disabled = !Array.from(branches.values()).some(branch => branch !== base && branch.expanded);
+  }
+
+  // This changes only local expansion. In-flight replies still populate their
+  // cache, while the navigation generation retires an awaiting Reveal walk.
+  function collapseAll() {
+    if (signal.aborted || collapse.hidden || collapse.disabled || !root.isConnected
+      || !root.checkVisibility({ visibilityProperty: true }) || root.closest("[inert]")) return;
+    navigation++;
+    clearMissing();
+    selection.view(viewport.visibleFiles(), true);
+    for (const branch of branches.values()) if (branch !== base) branch.expanded = false;
+    publish();
+    viewport.focusFirst();
+  }
+  collapse.onclick = collapseAll;
+  collapse.onkeydown = event => {
+    if ((event.key === "Enter" || event.key === " ") && (event.repeat || event.isComposing)) event.preventDefault();
+  };
+
   function publish() {
     viewport.replace(snapshot(base));
+    collapseState();
     if (matches.hidden) selection.view(viewport.visibleFiles());
   }
   function clearMissing() { missing.remove(); }
@@ -240,6 +275,7 @@ export function projectTree(
     clear.hidden = !filter.value;
     folders.hidden = !!query;
     matches.hidden = !query;
+    collapseState();
     if (!query) {
       matches.replaceChildren();
       selection.view(viewport.visibleFiles());
@@ -464,6 +500,7 @@ export function projectTree(
     clear.hidden = true;
     controller.abort();
     tree.remove();
+    collapse.remove();
   };
 
   return {

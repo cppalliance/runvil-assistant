@@ -1,5 +1,6 @@
 @layer chat {
   #project-files:not([hidden]) {
+    position: relative;
     display: grid;
     grid-template-rows: 36px auto minmax(0, 1fr);
     grid-template-columns: minmax(0, 1fr);
@@ -11,10 +12,27 @@
     display: flex;
     align-items: center;
     margin: 0;
-    padding-inline: 12px;
+    padding-inline: 12px 44px;
     border-block-end: 1px solid var(--edge);
     font-size: 13px;
     font-weight: 600;
+  }
+
+  .tree-collapse {
+    position: absolute;
+    inset-block-start: 4px;
+    inset-inline-end: 8px;
+    inline-size: 28px;
+    block-size: 28px;
+  }
+
+  .tree-collapse svg {
+    inline-size: 18px;
+    block-size: 18px;
+    fill: none;
+    stroke: currentcolor;
+    stroke-width: 1.5px;
+    stroke-linejoin: round;
   }
 
   .file-filter {
