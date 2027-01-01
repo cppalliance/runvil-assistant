@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { chooseModel, session } from "../desktop.mjs";
@@ -27,6 +28,130 @@ async function drag(page, type, { target = "#prompt", kind = "file", related = n
     return event.defaultPrevented;
   }, { type, kind, related, name });
 }
+
+test("reading protects retained attachment edits while explicit cancellation and retry preserve the draft", {
+  skip: process.platform !== "win32", timeout: 60000,
+}, async t => {
+  const { fixture, launch } = await session(t);
+  const desktop = await launch(), { page } = desktop, commands = [];
+  page.on("websocket", socket => socket.on("framesent", ({ payload }) => commands.push(JSON.parse(String(payload)))));
+  await page.reload();
+  await page.evaluate(async () => {
+    const original = window.fetch;
+    window.attachmentSaveCalls = [];
+    window.fetch = (resource, request) => {
+      const url = new URL(String(resource));
+      if (url.hostname !== "ipc.localhost" || decodeURIComponent(url.pathname) !== "/save_text_copy") return original(resource, request);
+      window.attachmentSaveCalls.push(JSON.parse(request.body));
+      return Promise.resolve(new Response(JSON.stringify({ kind: "noSelection" }), {
+        headers: { "Content-Type": "application/json", "Tauri-Response": "ok" },
+      }));
+    };
+    await window.__TAURI_INTERNALS__.invoke("save_text_copy", { text: null, suggestedName: null });
+    if (window.attachmentSaveCalls.length !== 1 || window.attachmentSaveCalls[0].text !== null) throw Error("Save interception failed");
+    window.attachmentSaveCalls = [];
+  });
+  await chooseModel(page);
+  const prompt = page.locator("#prompt"), source = page.locator("#source"), selected = page.locator("#selected");
+  const files = await page.evaluate(() => ["A", "B", "C"].map((name, index) => {
+    const canvas = document.createElement("canvas"); canvas.width = canvas.height = 2;
+    const context = canvas.getContext("2d"); context.fillStyle = ["red", "green", "blue"][index]; context.fillRect(0, 0, 2, 2);
+    return { name: name + ".png", data: canvas.toDataURL("image/png") };
+  }));
+  const upload = file => ({ name: file.name, mimeType: "image/png", buffer: Buffer.from(file.data.split(",")[1], "base64") });
+  await prompt.fill("Keep draft while adding screenshots");
+  await source.setInputFiles(upload(files[0])); await selected.getByRole("button", { name: "A.png", exact: true }).waitFor();
+  await prompt.evaluate(node => {
+    const clipboardData = new DataTransfer(); clipboardData.setData("text/plain", "Retained pasted text ".repeat(300));
+    node.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+  });
+  await selected.getByRole("button", { name: "Show in text field", exact: true }).waitFor();
+  await prompt.evaluate(node => node.setSelectionRange(5, 10, "backward"));
+  const draft = () => prompt.evaluate(node => [node.value, node.selectionStart, node.selectionEnd, node.selectionDirection]);
+  const before = await draft(), model = await page.locator("#choose").textContent();
+  await page.evaluate(() => {
+    const read = FileReader.prototype.readAsDataURL, decode = Image.prototype.decode;
+    window.completedAttachmentDecodes = [];
+    window.attachmentReadReleases = [];
+    Image.prototype.decode = async function () {
+      await decode.call(this); window.completedAttachmentDecodes.push(this.src);
+    };
+    FileReader.prototype.readAsDataURL = function (file) {
+      if (file.name !== "B.png") return read.call(this, file);
+      window.attachmentReadReleases.push(() => read.call(this, file));
+    };
+    window.restoreAttachmentReads = () => { FileReader.prototype.readAsDataURL = read; Image.prototype.decode = decode; };
+  });
+  const images = () => selected.locator("img").evaluateAll(nodes => nodes.map(image => [image.alt, image.src]));
+  const expectedImages = files.map(file => [file.name, file.data]);
+  const release = async (index, decodes) => {
+    await page.evaluate(index => window.attachmentReadReleases[index](), index);
+    await page.waitForFunction(count => window.completedAttachmentDecodes.length === count, decodes);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+  };
+  await source.setInputFiles(files.slice(1).map(upload));
+  const reading = selected.getByText("Reading files…", { exact: true }); await reading.waitFor();
+  assert.ok(await page.locator("#send").isDisabled());
+  const remove = selected.getByRole("button", { name: "Remove A.png", exact: true });
+  const restore = selected.getByRole("button", { name: "Show in text field", exact: true });
+  const cancel = selected.getByRole("button", { name: "Cancel reading files", exact: true });
+  assert.ok(await remove.isDisabled()); assert.ok(await restore.isDisabled()); assert.ok(await cancel.isEnabled());
+  assert.equal(await cancel.getAttribute("title"), "Cancel reading files");
+  await remove.evaluate(node => node.onclick()); await restore.evaluate(node => node.onclick());
+  assert.ok(await reading.isVisible()); assert.deepEqual(await images(), expectedImages.slice(0, 1));
+  assert.deepEqual(await draft(), before);
+  await selected.getByRole("button", { name: "A.png", exact: true }).click();
+  const preview = page.getByRole("dialog", { name: "Image preview", exact: true }); await preview.waitFor();
+  await preview.getByRole("button", { name: "Close image preview", exact: true }).click();
+  if (process.env.ASSISTANT_ATTACHMENT_CAPTURES) {
+    await mkdir(process.env.ASSISTANT_ATTACHMENT_CAPTURES, { recursive: true });
+    for (const theme of ["light", "dark"]) {
+      await prompt.press("Control+Comma");
+      const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+      await settings.getByRole("button", { name: "Appearance", exact: true }).click();
+      await settings.getByRole("combobox", { name: "Appearance", exact: true }).selectOption(theme);
+      await settings.getByRole("button", { name: "Close settings", exact: true }).click();
+      for (const width of [1121, 390]) {
+        await page.setViewportSize({ width, height: 800 });
+        assert.equal(await page.locator("html").getAttribute("data-theme"), theme);
+        assert.ok(await remove.isDisabled()); assert.ok(await cancel.isEnabled());
+        await cancel.scrollIntoViewIfNeeded();
+        assert.ok(await cancel.evaluate(node => {
+          const control = node.getBoundingClientRect(), pane = node.closest("#selected").getBoundingClientRect();
+          return control.top >= pane.top && control.bottom <= pane.bottom && control.left >= 0 && control.right <= innerWidth;
+        }), "The capture shows the actionable cancellation control inside the attachment scroller");
+        await page.screenshot({ path: join(process.env.ASSISTANT_ATTACHMENT_CAPTURES, `attachment-reading-${theme}-${width}.png`), scale: "css" });
+      }
+    }
+    await page.setViewportSize({ width: 1121, height: 800 });
+  }
+  await release(0, 2);
+  await selected.getByRole("button", { name: "C.png", exact: true }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.completedAttachmentDecodes), files.slice(1).map(file => file.data));
+  assert.deepEqual(await images(), expectedImages); assert.ok(await reading.isHidden());
+  assert.ok(await remove.isEnabled()); assert.ok(await restore.isEnabled());
+  await remove.click(); await page.getByRole("button", { name: "Undo attachment removal", exact: true }).click();
+  assert.deepEqual(await images(), expectedImages); assert.deepEqual(await draft(), before);
+  for (const name of ["B.png", "C.png"]) await selected.getByRole("button", { name: "Remove " + name, exact: true }).click();
+  await source.setInputFiles(files.slice(1).map(upload)); await reading.waitFor();
+  await cancel.evaluate(node => { window.oldAttachmentCancel = node.onclick; });
+  await cancel.click(); assert.ok(await reading.isHidden()); assert.deepEqual(await images(), expectedImages.slice(0, 1));
+  assert.ok(await remove.isEnabled()); assert.ok(await restore.isEnabled());
+  await source.setInputFiles(files.slice(1).map(upload)); await reading.waitFor();
+  await page.evaluate(() => window.oldAttachmentCancel());
+  assert.ok(await reading.isVisible(), "An old cancellation callback cannot cancel the retry");
+  await release(1, 4);
+  assert.ok(await reading.isVisible(), "The cancelled batch completion cannot replace the new read");
+  assert.deepEqual(await images(), expectedImages.slice(0, 1));
+  await release(2, 6); await selected.getByRole("button", { name: "C.png", exact: true }).waitFor();
+  assert.deepEqual(await images(), expectedImages); assert.deepEqual(await draft(), before);
+  assert.equal(await page.locator("#choose").textContent(), model);
+  await page.evaluate(() => window.restoreAttachmentReads());
+  assert.equal(fixture.exchanges.length, 0);
+  assert.deepEqual(commands.filter(command => ["ask", "askQueued", "decide", "stop", "steer", "resume"].includes(command.kind)), []);
+  assert.deepEqual(await page.evaluate(() => window.attachmentSaveCalls), []);
+  await desktop.close(true);
+});
 
 test("file drag feedback follows attachment availability and clears without changing the draft", {
   skip: process.platform !== "win32", timeout: 60000,

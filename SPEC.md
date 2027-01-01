@@ -49,7 +49,7 @@ Live `[ ]` / `[x]` tracker for Codex parity work in `runvil-assistant/`. Keep `T
 
 ### Remaining
 
-- [ ] Copy one static rendered table as complete standalone Markdown, preserving formatting and references, with bounded preparation and explicit whole-copy refusal.
+- [x] Copy one static rendered table as complete standalone Markdown, preserving formatting and references, with bounded preparation and explicit whole-copy refusal (`47187be`).
 - [x] Review and replace all literal matches in a draft, with bounded atomic editing, preserved attachments and stale-review recovery (`576a731`).
 - [x] Search hyperlinks by label or destination within a finished answer, copy addresses, and focus exact links before separate browser activation (`235448a`); this does not supply citation provenance.
 - [x] Navigate Back and Forward through this window's visited chats, preserving drafts and skipping unavailable destinations without retargeting stale actions (`1cbbfcf`).

@@ -19,12 +19,13 @@ source changes or new spec work authorized by this checkpoint.
   preserve inline source and effective references, reject oversized complete
   copies, and guard clipboard preparation, retry and stale controls. Combined
   checks/build, independent semantic review, real clipboard native scenarios and
-  light/dark, narrow, zoom and forced-colors captures pass. Root is delivering it.
+  light/dark, narrow, zoom and forced-colors captures pass. It is delivered.
 - Worktree 2 completed the reproduced attachment loading correction. Named edits
   are disabled and guarded while reading; preview and explicit Cancel reading
   files remain available. Existing batch identity, failed Dismiss and Undo owners
   stay unchanged. Three frozen files pass owning units/checks/build, independent
-  review, native recovery scenarios and corrected theme captures; integrate next.
+  review, native recovery scenarios and corrected theme captures; combined main
+  checks and build also pass, completing the final implementation delivery.
 - Worktree 3 finished independent reviews, unattended Linux Sections coverage and
   the typography test correction. The latter waits for keyboard scrolling to end
   before resizing while retaining exact geometry assertions. No pending edits.
@@ -40,7 +41,7 @@ authorized. Preserve pending bytes during fast-forward synchronization.
 ## Verified state and next actions
 
 Delivered balance: one hundred and one UI outcomes, sixteen agent-loop outcomes. SPEC.md
-retains the original sixty-two outcomes plus five approved additions; forty-seven
+retains the original sixty-two outcomes plus five approved additions; forty-eight
 are completed. Composite features remain open with partial delivery recorded.
 
 Mention layout, project multiselect, collapse-all folders, approval navigation,

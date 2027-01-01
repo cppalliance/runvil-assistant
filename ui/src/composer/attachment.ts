@@ -265,10 +265,10 @@ export function fileList(
 ): (selection?: Selection) => void {
   let displayed: Selection | undefined;
   // Keep preview buttons mounted when a pending deletion locks this draft.
-  const edits: HTMLButtonElement[] = [];
+  const edits: { button: HTMLButtonElement; named: boolean }[] = [];
   const sync = () => {
     const disabled = !canEdit();
-    for (const button of edits) button.disabled = disabled;
+    for (const { button, named } of edits) button.disabled = disabled || (named && displayed?.kind === "reading");
   };
   return selection => {
     if (selection === displayed) {
@@ -281,11 +281,14 @@ export function fileList(
     host.hidden = !selection;
     if (!selection) return;
     const files = selection.files;
-    const editable = () => displayed === selection && canEdit();
+    const current = () => displayed === selection && canEdit();
+    // Reading owns the whole pending batch. Only its explicit cancellation
+    // control may replace that selection before the batch settles.
+    const editable = () => current() && selection.kind !== "reading";
     const item = (label: string, index?: number) => {
       const file = index === undefined ? undefined : files[index];
       const discard = (removed?: Picked) => {
-        if (editable()) update(files.filter((_, i) => index !== i), removed);
+        if (file ? editable() : current()) update(files.filter((_, i) => index !== i), removed);
       };
       const chip = fileChip(file ?? label, () => {
         if (!editable() || !file || file.payload.kind === "image") return;
@@ -297,12 +300,14 @@ export function fileList(
       if (!(remove instanceof HTMLButtonElement)) throw new Error("Missing file remove button");
       const action = file?.pasted ? "Remove pasted text attachment" :
         file?.payload.kind === "image" ? "Remove " + label : "Remove attachment";
-      remove.setAttribute("aria-label", index === undefined ? "Dismiss" : action);
+      const statusAction = selection.kind === "reading" ? "Cancel reading files" : "Dismiss";
+      remove.setAttribute("aria-label", index === undefined ? statusAction : action);
+      if (index === undefined) remove.title = statusAction;
       remove.setAttribute("aria-description", label);
       remove.onclick = () => { discard(file); };
       const restore = chip.querySelector<HTMLButtonElement>(".restore-paste");
-      if (restore) edits.push(restore);
-      edits.push(remove);
+      if (restore) edits.push({ button: restore, named: true });
+      edits.push({ button: remove, named: file !== undefined });
       chip.append(remove);
       host.append(chip);
     };
