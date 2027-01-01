@@ -123,13 +123,13 @@ test("group project drafts and reopen the selected chat", { skip: process.platfo
   const incomplete = second.page.locator("article").last().getByText(/Worked for .*Incomplete/);
   await incomplete.waitFor();
   assert.match(await incomplete.getAttribute("title"), /included in follow-ups/);
-  assert.match(await incomplete.getAttribute("aria-description"), /ask the model to continue/);
+  assert.match(await incomplete.getAttribute("aria-description"), /ask for a smaller continuation/);
   await second.page.locator("#prompt").fill("Continue please");
   await second.page.locator("#prompt").press("Enter");
   await answer.getByText("Hello", { exact: true }).waitFor();
   const followup = fixture.exchanges.at(-1).messages;
   checkWorkspace(followup, false);
-  assert.deepEqual(followup.slice(-3).map(m => m.role), ["user", "assistant", "user"]);
+  assert.deepEqual(followup.slice(-4).map(m => m.role), ["user", "assistant", "user", "user"]);
   assert.equal(followup.filter(m => JSON.stringify(m.content).includes("Continue without a folder")).length, 1);
   assert.equal(followup.filter(m => JSON.stringify(m.content).includes("Hello again")).length, 1);
   assert.match(JSON.stringify(followup.at(-1)), /Continue please/);
@@ -152,9 +152,12 @@ test("group project drafts and reopen the selected chat", { skip: process.platfo
 });
 
 function checkWorkspace(messages, connected) {
-  const history = JSON.stringify(messages);
+  const history = messages.map(message => message.content).join("\n\n");
   assert.equal(history.match(/Workspace for this turn\./g)?.length, 1);
-  const [text] = messages.findLast(m => m.role === "user").content.split("\n\n");
+  const workspace = messages.find(message => message.role === "user"
+    && message.content.startsWith("Workspace for this turn."));
+  assert.ok(workspace, "Workspace context is a separate user message");
+  const [text] = workspace.content.split("\n\n");
   if (connected) {
     assert.match(text, /^Workspace for this turn\. Project files under \/project are read-only\./);
   } else {
@@ -200,11 +203,15 @@ async function checkSidebarOptions(page, folder, editor) {
   const firstFrame = await options.evaluate(button => {
     button.click();
     document.querySelector("#sidebar-menu [aria-haspopup]").click();
-    const first = document.querySelector("#sidebar-menu").getBoundingClientRect();
-    const second = document.querySelector("#sections-menu").getBoundingClientRect();
+    const firstMenu = document.querySelector("#sidebar-menu");
+    const secondMenu = document.querySelector("#sections-menu");
+    const first = firstMenu.getBoundingClientRect();
+    const second = secondMenu.getBoundingClientRect();
     const bottom = button.getBoundingClientRect().bottom;
+    // Entry motion translates the surfaces without changing their anchor positions.
     return first.left >= 0 && second.left >= first.right - 1 && second.right <= innerWidth
-      && Math.abs(first.top - bottom) < 1 && Math.abs(second.top - bottom) < 1;
+      && Math.abs(parseFloat(getComputedStyle(firstMenu).top) - bottom) < 1
+      && Math.abs(parseFloat(getComputedStyle(secondMenu).top) - bottom) < 1;
   });
   assert.ok(firstFrame);
   await page.setViewportSize({ width: 350, height: 720 });
