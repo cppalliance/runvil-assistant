@@ -186,10 +186,10 @@
         <button type="button" class="match-case" aria-label="Match case" title="Match case" aria-pressed="false" hidden>Aa</button>
         <button type="button" class="whole-word" aria-label="Whole word" title="Whole word" aria-pressed="false" hidden>ab</button>
         <output aria-live="polite"></output>
-        <button type="button" class="previous" aria-label="Previous result" title="Previous result (Shift+Enter)">
+        <button type="button" class="previous" aria-label="Previous result" title="Previous result (Shift+Enter)" aria-keyshortcuts="Control+Shift+G Meta+Shift+G Shift+F3">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 12 5-5 5 5"/></svg>
         </button>
-        <button type="button" class="next" aria-label="Next result" title="Next result (Enter)">
+        <button type="button" class="next" aria-label="Next result" title="Next result (Enter)" aria-keyshortcuts="Control+G Meta+G F3">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg>
         </button>
         <button type="button" class="close" aria-label="Close find" title="Close find (Esc)">
@@ -273,7 +273,7 @@
             <button type="button" class="icon"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M6 14l8-8"/></svg></button>
           </template>
           <div class="composer-entry">
-            <button type="button" class="icon" id="attach" aria-label="Attach files" title="Attach files and images">
+            <button type="button" class="icon" id="attach" aria-label="Attach files" title="Attach files and images" aria-keyshortcuts="Control+U Meta+U">
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v14M3 10h14"/></svg>
             </button>
           <label class="sr-only" for="prompt">Message</label>
@@ -303,7 +303,7 @@
             <button type="button" id="plugins" aria-label="Plugins" title="Plugins for this chat" aria-haspopup="dialog" popovertarget="plugin-menu" disabled>Plugins</button>
             <button type="button" id="find-draft" aria-haspopup="dialog" aria-controls="draft-find">Find in draft</button>
             <button type="button" id="mcp" aria-label="MCP servers" title="MCP servers" aria-haspopup="menu" popovertarget="mcp-menu" disabled>MCP</button>
-            <button type="button" id="choose" aria-haspopup="dialog" aria-keyshortcuts="Control+Shift+M" title="Select model">
+            <button type="button" id="choose" aria-haspopup="dialog" aria-keyshortcuts="Control+Shift+M Meta+Shift+M" title="Select model">
               <span id="model-name">Choose model</span>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4"/></svg>
             </button>
@@ -559,10 +559,13 @@
           <dt>Open Folder…</dt><dd><kbd>Ctrl+O</kbd></dd>
           <dt>Search chats</dt><dd><kbd>Ctrl+K</kbd></dd>
           <dt>Find in current view</dt><dd><kbd>Ctrl+F</kbd></dd>
+          <dt>Find next match (Find open)</dt><dd><kbd>Ctrl+G</kbd> / <kbd>Cmd+G</kbd> / <kbd>F3</kbd></dd>
+          <dt>Find previous match (Find open)</dt><dd><kbd>Ctrl+Shift+G</kbd> / <kbd>Cmd+Shift+G</kbd> / <kbd>Shift+F3</kbd></dd>
           <dt>Go to line (file preview)</dt><dd><kbd>Ctrl+L</kbd></dd>
-          <dt>Select model</dt><dd><kbd>Ctrl+Shift+M</kbd></dd>
+          <dt>Select model</dt><dd><kbd>Ctrl+Shift+M</kbd> / <kbd>Cmd+Shift+M</kbd></dd>
           <dt>Recent models</dt><dd><kbd>Alt+M</kbd></dd>
           <dt>Add selection to chat</dt><dd><kbd>Ctrl+1</kbd></dd>
+          <dt>Attach files (Message or outside text controls)</dt><dd><kbd>Ctrl+U</kbd> / <kbd>Cmd+U</kbd></dd>
           <dt>Copy last code block</dt><dd><kbd>Ctrl+Shift+;</kbd></dd>
           <dt>Toggle sidebar</dt><dd><kbd>Ctrl+B</kbd> / <kbd>Ctrl+Shift+S</kbd></dd>
           <dt>Toggle full screen</dt><dd><kbd>F11</kbd></dd>
@@ -589,6 +592,7 @@
           <dt>Rename chat</dt><dd><kbd>Ctrl+Alt+R</kbd></dd>
           <dt>Pin/unpin chat</dt><dd><kbd>Ctrl+Alt+P</kbd></dd>
           <dt>Mark as unread</dt><dd><kbd>Ctrl+Shift+U</kbd></dd>
+          <dt>Archive or restore current chat (when available)</dt><dd><kbd>Ctrl+Shift+A</kbd> / <kbd>Cmd+Shift+A</kbd></dd>
           <dt>Delete chat</dt><dd><kbd>Ctrl+Shift+Del</kbd></dd>
           <dt>Send message</dt><dd><kbd>Enter</kbd> or <kbd>Ctrl+Enter</kbd> (Settings)</dd>
           <dt>Stop a reply</dt><dd><kbd>Esc</kbd></dd>

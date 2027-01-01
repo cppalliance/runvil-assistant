@@ -32,6 +32,14 @@ test("Find Return restores chat and code positions, retains manual disclosures a
   const requests = fixture.exchanges.length;
   await prompt.press("Control+f"); await input.fill("CODE_NEEDLE");
   assert.ok((await offset(code))[0] > nested[0]); assert.ok((await offset(log))[1] > original[1]);
+  await input.fill("Long public paragraph.");
+  const count = bar.locator("output");
+  assert.equal(await count.textContent(), "1 / 55 results");
+  await input.press("Control+g"); assert.equal(await count.textContent(), "2 / 55 results");
+  await input.press("Control+Shift+g"); assert.equal(await count.textContent(), "1 / 55 results");
+  await input.press("Shift+F3"); assert.equal(await count.textContent(), "55 / 55 results");
+  await input.press("F3"); assert.equal(await count.textContent(), "1 / 55 results");
+  assert.equal(await input.evaluate(node => document.activeElement === node), true);
   await input.press("Control+f"); await input.fill("No matching phrase");
   await back.focus(); await back.press("Enter"); await bar.waitFor({ state: "hidden" }); await settle(page);
   assert.deepEqual(await offset(log), original); assert.deepEqual(await offset(code), nested);
@@ -78,6 +86,14 @@ test("Find Return restores Files offsets and starts fresh after tab and preview 
   const original = await scroll(source, 70, 900);
   await source.press("Control+f"); await input.fill("A line 240");
   assert.ok((await offset(source))[1] > original[1]);
+  await input.fill("A line ");
+  const count = bar.locator("output");
+  assert.equal(await count.textContent(), "1 / 300 results");
+  await input.press("Control+g"); assert.equal(await count.textContent(), "2 / 300 results");
+  await input.press("Shift+F3"); assert.equal(await count.textContent(), "1 / 300 results");
+  await input.press("Meta+Shift+g"); assert.equal(await count.textContent(), "300 / 300 results");
+  assert.equal(await input.inputValue(), "A line ");
+
   await back.focus(); await back.press("Space"); await bar.waitFor({ state: "hidden" }); await settle(page);
   assert.deepEqual(await offset(source), original); assert.equal(await source.evaluate(node => document.activeElement === node), true);
   await source.press("Control+f"); await input.fill("A line 270");

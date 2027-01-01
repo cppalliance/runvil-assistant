@@ -6,7 +6,7 @@ import { chooseModel, session } from "../desktop.mjs";
 
 const options = { skip: process.platform !== "win32", timeout: 65000 };
 const consequential = commands => commands.filter(command => ["ask", "askQueued", "decide", "stop", "steer"].includes(command.kind));
-const selection = prompt => prompt.evaluate(node => [node.value, node.selectionStart, node.selectionEnd, document.activeElement === node]);
+const selection = prompt => prompt.evaluate(node => [node.value, node.selectionStart, node.selectionEnd, document.activeElement === node, node.selectionDirection]);
 const labels = help => help.locator("dt:visible").allTextContents();
 
 async function observe(page, commands, approvals = []) {
@@ -41,9 +41,9 @@ test("shortcut help filters existing descriptions and keys without executing, an
   const help = page.getByRole("dialog", { name: "Keyboard Shortcuts", exact: true });
   const query = help.getByLabel("Search shortcuts", { exact: true });
   const done = help.getByRole("button", { name: "Done", exact: true });
-  const draft = ["Keep this unsent draft", 5, 9, true];
+  const draft = ["Keep this unsent draft", 5, 9, true, "backward"];
   await prompt.fill(draft[0]);
-  await prompt.evaluate(node => node.setSelectionRange(5, 9));
+  await prompt.evaluate(node => node.setSelectionRange(5, 9, "backward"));
   await page.keyboard.press("Control+/");
   await help.waitFor();
   assert.ok(await query.evaluate(node => document.activeElement === node));
@@ -52,7 +52,25 @@ test("shortcut help filters existing descriptions and keys without executing, an
   await query.fill("  ZoOm  ");
   assert.deepEqual(await labels(help), ["Window zoom in", "Window zoom out", "Reset window zoom"]);
   assert.equal(await help.locator("dd:visible").count(), 3);
-  await query.fill("ctrl+shift+m");
+  // Assistive hints and visible shortcut search must lead to the same action.
+  for (const [selector, action] of [
+    ["#find .next", "Find next match (Find open)"],
+    ["#find .previous", "Find previous match (Find open)"],
+    ["#attach", "Attach files (Message or outside text controls)"],
+    ["#choose", "Select model"],
+  ]) {
+    const shortcuts = await page.locator(selector).getAttribute("aria-keyshortcuts");
+    assert.ok(shortcuts, action + " exposes its keyboard alternatives");
+    for (const shortcut of shortcuts.split(" ")) {
+      await query.fill(shortcut.replace("Control", "Ctrl").replace("Meta", "Cmd"));
+      assert.ok((await labels(help)).includes(action), shortcut + " finds " + action);
+    }
+  }
+  for (const shortcut of ["Ctrl+Shift+A", "Cmd+Shift+A"]) {
+    await query.fill(shortcut);
+    assert.deepEqual(await labels(help), ["Archive or restore current chat (when available)"]);
+  }
+  await query.fill("cmd+shift+m");
   assert.deepEqual(await labels(help), ["Select model"]);
   await page.keyboard.down("Enter");
   await page.keyboard.down("Enter");
@@ -126,7 +144,7 @@ test("shortcut search dismissal leaves the pending approval, later draft and ori
   const identity = structuredClone(approvals.at(-1));
   const before = consequential(commands).length;
   await prompt.fill("Keep this later draft");
-  await prompt.evaluate(node => node.setSelectionRange(5, 9));
+  await prompt.evaluate(node => node.setSelectionRange(5, 9, "backward"));
   await page.keyboard.press("Control+/");
   const help = page.getByRole("dialog", { name: "Keyboard Shortcuts", exact: true });
   const query = help.getByLabel("Search shortcuts", { exact: true });
@@ -139,7 +157,7 @@ test("shortcut search dismissal leaves the pending approval, later draft and ori
   await page.keyboard.down("Escape");
   await page.keyboard.up("Escape");
   await approval.getByRole("button", { name: "Deny", exact: true }).waitFor();
-  assert.deepEqual(await selection(prompt), ["Keep this later draft", 5, 9, true]);
+  assert.deepEqual(await selection(prompt), ["Keep this later draft", 5, 9, true, "backward"]);
   assert.deepEqual(approvals.at(-1), identity);
   assert.equal(consequential(commands).length, before);
   assert.equal(fixture.exchanges.length, 1);
@@ -169,17 +187,27 @@ test("shortcut search remains readable and dismissible at native 200 percent zoo
     });
     assert.ok(bounds.x >= 0 && bounds.y >= 0 && bounds.right <= bounds.width + 1 && bounds.bottom <= bounds.height + 1, JSON.stringify(bounds));
     assert.ok(bounds.overflow <= 1, "Help has no horizontal clipping");
-    await query.fill("zoom");
-    assert.equal(await help.locator("dt:visible").count(), 3);
+    await query.fill("Find previous match");
+    assert.deepEqual(await labels(help), ["Find previous match (Find open)"]);
+    const keys = help.locator("dd:visible kbd");
+    assert.equal(await keys.count(), 3);
+    for (const key of await keys.all()) {
+      const box = await key.boundingBox();
+      assert.ok(box && box.x >= bounds.x && box.x + box.width <= bounds.right + 1, "Every shortcut remains readable without horizontal scrolling");
+    }
     await help.getByRole("button", { name: "Done", exact: true }).focus();
     const box = await help.getByRole("button", { name: "Done", exact: true }).boundingBox();
     assert.ok(box && box.y >= 0 && box.y + box.height <= bounds.height + 1, "Done scrolls into the viewport");
   };
+  await prompt.focus();
+  await prompt.evaluate(node => node.setSelectionRange(5, 9, "backward"));
   await page.keyboard.press("Control+/");
   await help.waitFor();
   await fits();
   await capture(page, "keyboard-help-native-200");
   await page.keyboard.press("Escape");
+  await help.waitFor({ state: "hidden" });
+  assert.deepEqual(await selection(prompt), ["Keep layout draft", 5, 9, true, "backward"]);
   await page.keyboard.press("Control+0");
   await page.waitForFunction(baseline => Math.abs(devicePixelRatio / baseline - 1) < 0.015, baseline);
   await page.keyboard.press("Control+,");
@@ -188,13 +216,28 @@ test("shortcut search remains readable and dismissible at native 200 percent zoo
   await page.keyboard.press("Escape");
   await settings.waitFor({ state: "hidden" });
   await page.setViewportSize({ width: 390, height: 360 });
+  await prompt.focus();
+  await prompt.evaluate(node => node.setSelectionRange(5, 9, "backward"));
   await page.keyboard.press("Control+/");
   await help.waitFor();
   await fits();
   await capture(page, "keyboard-help-narrow");
   await help.getByRole("button", { name: "Done", exact: true }).click();
   await help.waitFor({ state: "hidden" });
-  assert.equal(await prompt.inputValue(), "Keep layout draft");
+  assert.deepEqual(await selection(prompt), ["Keep layout draft", 5, 9, true, "backward"]);
+  await page.keyboard.press("Control+,");
+  await settings.getByRole("combobox", { name: "Appearance" }).selectOption("dark");
+  await page.keyboard.press("Escape");
+  await settings.waitFor({ state: "hidden" });
+  await prompt.focus();
+  await prompt.evaluate(node => node.setSelectionRange(5, 9, "backward"));
+  await page.keyboard.press("Control+/");
+  await help.waitFor();
+  await fits();
+  await capture(page, "keyboard-help-narrow-dark");
+  await page.keyboard.press("Escape");
+  await help.waitFor({ state: "hidden" });
+  assert.deepEqual(await selection(prompt), ["Keep layout draft", 5, 9, true, "backward"]);
   assert.equal(fixture.exchanges.length, 0);
   await desktop.close(true);
 });

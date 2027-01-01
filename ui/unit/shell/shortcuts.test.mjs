@@ -22,7 +22,7 @@ const { desktopShortcuts } = await import("data:text/javascript;base64," + Buffe
 
 function fixture(t) {
   const calls = [], elements = new Map(), listeners = [], captures = [];
-  class Element { disabled = false; focus() { calls.push("focus"); } closest() { return null; } }
+  class Element { disabled = false; focus() { calls.push("focus"); } closest() { return null; } click() { calls.push("attach"); } }
   class Select extends Element {}
   const state = {
     calls, modal: false, popover: false, quote: false, activity: false, find: false, overlay: false, helpOwners: 0,
@@ -54,7 +54,7 @@ function fixture(t) {
     toggleSidebar: record("sidebar"), openFolder: record("folder"), toggleTheme: record("theme"),
     moveInSidebar(previous) { calls.push(previous ? "previous" : "next"); },
     currentActions: {
-      pinned: () => false, unreadReason: () => null, togglePin: record("pin"), rename: record("rename"),
+      archiveReason: () => null, toggleArchive: record("archive"), pinned: () => false, unreadReason: () => null, togglePin: record("pin"), rename: record("rename"),
       markUnread: record("unread"), remove: record("delete"),
     },
   };
@@ -63,7 +63,7 @@ function fixture(t) {
     duplicateDraft: () => state.duplicate,
     select: chat => { state.selected = chat; calls.push("select"); }, settings: record("settings"),
     turn: () => ({ stop: record("stop"), approval: {} }),
-    find: { open: record("find"), close: record("close-find"), isOpen: () => state.find },
+    find: { open: record("find"), close: record("close-find"), isOpen: () => state.find, move(previous) { calls.push(previous ? "find-previous" : "find-next"); return state.find; } },
     viewer: {
       searchTarget: () => ({}), search: record("files-search"), fullView: record("files-full"),
       reopen: record("files-reopen"), toggle() { calls.push("files"); return true; },
@@ -322,4 +322,48 @@ test("new palette chat actions retain exact chat identity and reuse existing gua
   sidebar.currentActions.unreadReason = () => "Busy";
   assert.equal(state.entries().find(entry => entry.id.startsWith("mark-unread:")).run, undefined);
   assert.equal(state.entries().find(entry => entry.id === "recent-models").group, "Configure");
+});
+
+
+test("Find gestures consume closed/empty searches, repeat, and preserve feature/default modifier guards", t => {
+  const { key, calls, state } = fixture(t);
+  for (const open of [false, true]) {
+    state.find = open;
+    for (const [code, modifiers, expected] of [
+      ["KeyG", {}, "find-next"], ["KeyG", { shiftKey: true }, "find-previous"],
+      ["KeyG", { ctrlKey: false, metaKey: true, repeat: true }, "find-next"],
+      ["F3", { ctrlKey: false }, "find-next"], ["F3", { ctrlKey: false, shiftKey: true, repeat: true }, "find-previous"],
+    ]) {
+      assert.equal(key(code, modifiers).defaultPrevented, true); assert.equal(calls.at(-1), expected);
+    }
+  }
+  for (const modifiers of [{ altKey: true }, { isComposing: true }, { defaultPrevented: true }, { metaKey: true }, { getModifierState: () => true }]) {
+    const before = calls.length; key("KeyG", modifiers); assert.equal(calls.length, before);
+  }
+  state.modal = true; const before = calls.length; key("KeyG"); assert.equal(calls.length, before);
+  state.modal = false; state.popover = true; key("F3", { ctrlKey: false }); assert.equal(calls.length, before);
+});
+
+test("Attach preserves unrelated native editors and respects composer enabled state and repeats", t => {
+  const { key, calls, state } = fixture(t);
+  const prompt = state.element("prompt"), other = state.element("other");
+  other.closest = () => other;
+  assert.equal(key("KeyU", { target: other }).defaultPrevented, false); assert.deepEqual(calls, []);
+  key("KeyU", { target: prompt }); assert.deepEqual(calls, ["attach"]);
+  key("KeyU", { target: prompt, repeat: true }); assert.deepEqual(calls, ["attach"]);
+  state.element("attach").disabled = true; key("KeyU", { target: prompt }); assert.deepEqual(calls, ["attach"]);
+  state.element("attach").disabled = false; key("KeyU", { target: null }); assert.deepEqual(calls, ["attach", "attach"]);
+});
+
+test("Archive and model gestures accept Meta, guard exact active owner and run discrete actions once", t => {
+  const { key, calls, state, sidebar, workspace } = fixture(t);
+  key("KeyM", { ctrlKey: false, metaKey: true, shiftKey: true }); assert.deepEqual(calls, ["model"]);
+  key("KeyM", { ctrlKey: false, metaKey: true, shiftKey: true, repeat: true }); assert.deepEqual(calls, ["model"]);
+  sidebar.currentActions.archiveReason = () => "Reconnect";
+  key("KeyA", { shiftKey: true }); assert.deepEqual(calls, ["model"]);
+  sidebar.currentActions.archiveReason = () => null;
+  key("KeyA", { ctrlKey: false, metaKey: true, shiftKey: true }); assert.deepEqual(calls, ["model", "archive"]);
+  key("KeyA", { shiftKey: true, repeat: true }); assert.deepEqual(calls, ["model", "archive"]);
+  workspace.active = undefined; key("KeyA", { shiftKey: true }); assert.deepEqual(calls, ["model", "archive"]);
+  state.element("choose").disabled = true; key("KeyM", { shiftKey: true }); assert.deepEqual(calls, ["model", "archive"]);
 });

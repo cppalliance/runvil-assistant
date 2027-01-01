@@ -186,3 +186,24 @@ test("Return skips removed nested scroll containers and does not resurrect remov
   assert.equal(a.pre.scrollLeft, 200); assert.equal(f.root.scrollTop, 100);
   assert.deepEqual(f.root.children, []); assert.equal(a.group.open, false);
 });
+
+
+test("move wraps the exact open target, preserves focus/query/origin and is inert when closed or empty", t => {
+  const f = fixture(t), a = f.entry("needle alpha"), b = f.entry("needle beta");
+  assert.equal(f.find.move(false), false);
+  f.root.scrollTop = 140; f.find.open(); f.query("needle");
+  f.editor.value = "Keep draft"; f.editor.selectionStart = 2; f.editor.selectionEnd = 5; f.editor.focus();
+  assert.equal(f.find.move(true), true); assert.equal(f.controls.output.value, "2 / 2 results");
+  assert.deepEqual([a.group.open, b.group.open], [false, true]);
+  assert.equal(f.find.move(false), true); assert.equal(f.controls.output.value, "1 / 2 results");
+  assert.equal(document.activeElement, f.editor); assert.equal(f.controls.input.value, "needle");
+  assert.deepEqual([f.editor.value, f.editor.selectionStart, f.editor.selectionEnd], ["Keep draft", 2, 5]);
+  f.root.scrollTop = 700; f.controls[".return-position"].onclick();
+  assert.equal(f.root.scrollTop, 140); assert.equal(f.find.move(true), false);
+  f.find.open(); f.query("absent"); assert.equal(f.find.move(false), false);
+  const file = new Element(); const item = f.entry("needle file one needle file two", file); item.group.open = true;
+  f.find.open(file); f.query("needle"); file.focus();
+  assert.equal(f.find.move(false), true); assert.equal(f.controls.output.value, "2 / 2 results");
+  assert.equal(document.activeElement, file); assert.equal(CSS.highlights.get("chat-current")[0].startContainer, item.text);
+  f.find.releaseFile(); assert.equal(f.find.move(false), false);
+});

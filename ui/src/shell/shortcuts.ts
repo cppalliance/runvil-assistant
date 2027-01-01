@@ -24,7 +24,7 @@ type Actions = {
   duplicateDraft: () => DuplicateDraftAction | undefined;
   select: (chat?: Chat) => void;
   turn: () => { approval: Chat | undefined; stop: (() => void) | undefined } | undefined;
-  find: Pick<ReturnType<typeof findInView>, "open" | "close" | "isOpen">;
+  find: Pick<ReturnType<typeof findInView>, "open" | "close" | "isOpen" | "move">;
   viewer: Pick<ReturnType<typeof fileViewer>, "searchTarget" | "reopen" | "toggle" | "fullView" | "search">;
   messages: {
     move: (next: boolean) => boolean;
@@ -95,6 +95,7 @@ export function desktopShortcuts(
   }
   const chooseModel = element("choose", HTMLButtonElement);
   const openProject = element("add-project", HTMLButtonElement);
+  const attach = element("attach", HTMLButtonElement);
   const showKeyboardHelp = keyboardHelp(element("keyboard", HTMLDialogElement));
   const commands = commandPalette(
     element("command-palette", HTMLDialogElement),
@@ -309,6 +310,14 @@ export function desktopShortcuts(
       if (!event.repeat) run();
     }
 
+    const findGesture = !event.altKey && (
+      (primary && event.code === "KeyG") || (!primary && event.key === "F3")
+    );
+    if (findGesture) {
+      event.preventDefault();
+      find.move(event.shiftKey);
+      return;
+    }
     if (plainEscape && find.isOpen()) {
       event.preventDefault();
       find.close();
@@ -369,11 +378,16 @@ export function desktopShortcuts(
           once(commands);
           break;
         case "KeyM":
-          if (event.ctrlKey) {
-            once(() => {
-              if (!chooseModel.disabled) actions.models.choose();
-            });
-          }
+          once(() => {
+            if (!chooseModel.disabled) actions.models.choose();
+          });
+          break;
+        case "KeyA":
+          once(() => {
+            if (active && workspace.active === active && !currentActions.archiveReason()) {
+              currentActions.toggleArchive();
+            }
+          });
           break;
         case "Semicolon":
           once(() => {
@@ -397,6 +411,11 @@ export function desktopShortcuts(
     }
     if (event.code === "Comma") {
       once(actions.settings);
+    } else if (event.code === "KeyU") {
+      const editingElsewhere = event.target instanceof Element
+        && event.target !== prompt
+        && event.target.closest("input, textarea, select, [contenteditable]");
+      if (!editingElsewhere) once(() => { if (!attach.disabled) attach.click(); });
     } else if (event.code === "KeyF") {
       once(openFind);
     } else if (event.code === "KeyP") {

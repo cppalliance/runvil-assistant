@@ -178,6 +178,9 @@ export function findInView(
   inFile: () => boolean;
   isOpen: () => boolean;
   hasMatch: () => boolean;
+  // Navigate the open target without moving focus or replacing its return anchor.
+  // False means Find is closed or has no matches; callers decide key handling.
+  move: (previous: boolean) => boolean;
 } {
   const input = bar.querySelector("input");
   const count = bar.querySelector("output");
@@ -248,6 +251,11 @@ export function findInView(
       }
       reveal(range, root);
     }
+  };
+  const move = (previous: boolean) => {
+    if (bar.hidden || !results.length) return false;
+    show(active + (previous ? -1 : 1), true);
+    return true;
   };
   const search = (changed: boolean) => {
     const empty = !results.length;
@@ -330,13 +338,13 @@ export function findInView(
     const fromShortcut = inFile && event.key === "F3";
     if (!fromInput && !fromShortcut) return;
     event.preventDefault();
-    show(active + (event.shiftKey || event.key === "ArrowUp" ? -1 : 1), true);
+    move(event.shiftKey || event.key === "ArrowUp");
   };
   previous.onclick = () => {
-    show(active - 1, true);
+    move(true);
   };
   next.onclick = () => {
-    show(active + 1, true);
+    move(false);
   };
   for (const button of [matchCase, wholeWord]) {
     button.onclick = () => {
@@ -354,6 +362,7 @@ export function findInView(
   };
   return {
     isOpen: () => !bar.hidden,
+    move,
     hasMatch: () => root === transcript && results.length > 0,
     inFile: () => root !== transcript && !bar.hidden,
     close,
