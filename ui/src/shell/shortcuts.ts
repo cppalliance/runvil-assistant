@@ -21,12 +21,14 @@ import type { chatClipboard } from "./clipboard";
 import type { DuplicateDraftAction } from "../chats/duplicate-draft";
 import type { GoToTurnAction } from "../transcript/go-to-turn";
 import type { BookmarkedTurnsAction } from "../transcript/turn-bookmarks";
+import type { approvalNavigator } from "../turns/approval-navigation";
 
 type Actions = {
   toasts: Toasts;
   duplicateDraft: () => DuplicateDraftAction | undefined;
   select: (chat?: Chat) => void;
-  turn: () => { approval: Chat | undefined; stop: (() => void) | undefined } | undefined;
+  approvals: ReturnType<typeof approvalNavigator>;
+  turn: () => { stop: (() => void) | undefined } | undefined;
   find: Pick<ReturnType<typeof findInView>, "open" | "close" | "isOpen" | "move">;
   viewer: Pick<ReturnType<typeof fileViewer>, "searchTarget" | "reopen" | "toggle" | "fullView" | "search">;
   messages: {
@@ -115,6 +117,7 @@ export function desktopShortcuts(
       const duplicate = actions.duplicateDraft();
       const goToTurn = actions.messages.goToTurn();
       const bookmarks = actions.messages.bookmarkedTurns();
+      const approval = actions.approvals.next();
       const chat = workspace.active;
       const chatAction = (run: () => void) => chat ? () => {
         if (workspace.active === chat && workspace.chats.includes(chat)) run();
@@ -136,6 +139,12 @@ export function desktopShortcuts(
           run: back?.run,
         },
         { id: "find", title: "Find in current view", keys: "Ctrl+F", run: openFind },
+        {
+          id: "next-approval:" + (approval?.id ?? "unavailable"),
+          title: approval?.title ?? "Next approval",
+          keys: "Ctrl+Alt+Shift+A",
+          run: approval ? () => { approval.run(); } : undefined,
+        },
         {
           id: "go-to-turn:" + (goToTurn?.id ?? "unavailable"),
           title: "Go to turn…",
@@ -213,7 +222,7 @@ export function desktopShortcuts(
         const id = command.id.split(":")[0];
         let group: PaletteCommand["group"] = "App";
         if (["new", "duplicate", "rename", "pin", "delete", "mark-unread", "copy-last-code", "copy-last-answer", "prompt-recall"].includes(id ?? "")) group = "Chat";
-        else if (["search", "search-return", "find", "go-to-turn", "bookmarked-turns", "unread"].includes(id ?? "")) group = "Navigation";
+        else if (["search", "search-return", "find", "go-to-turn", "bookmarked-turns", "next-approval", "unread"].includes(id ?? "")) group = "Navigation";
         else if (["files", "files-full", "activity", "sidebar", "reopen-file"].includes(id ?? "")) group = "Panels";
         else if (["project", "file-search"].includes(id ?? "")) group = "Project";
         else if (["settings", "model", "recent-models", "theme", "keyboard-help"].includes(id ?? "")) group = "Configure";
@@ -343,6 +352,10 @@ export function desktopShortcuts(
       find.close();
       return;
     }
+    if (primary && event.altKey && event.code === "KeyA") {
+      once(() => { (event.shiftKey ? actions.approvals.next() : actions.approvals.review())?.run(); });
+      return;
+    }
     if (primary && event.altKey && !event.shiftKey) {
       const previous = event.code === "BracketLeft" || event.code === "ArrowLeft";
       const next = event.code === "BracketRight" || event.code === "ArrowRight";
@@ -355,9 +368,6 @@ export function desktopShortcuts(
       } else if (previous || next) {
         event.preventDefault();
         sidebar.moveInSidebar(previous);
-      } else if (event.code === "KeyA") {
-        const chat = actions.turn()?.approval;
-        if (chat) once(() => { select(chat); });
       }
       return;
     }

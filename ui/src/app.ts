@@ -4,6 +4,7 @@
 import { chatList } from "./chats/chat-list";
 import { activityOverview } from "./chats/activity-overview";
 import { approvalMode } from "./turns/approval-mode";
+import { approvalNavigator } from "./turns/approval-navigation";
 import { toastStack } from "./shell/toasts";
 import { startupSurface } from "./shell/startup";
 import { sidebarResize } from "./shell/sidebar-resize";
@@ -315,7 +316,7 @@ function renderSelection(chat?: Chat, project = chat?.project ?? null, view: "ch
   rememberProject(project);
   rememberChat(chat?.id ?? null);
   prompt.setCustomValidity("");
-  prompt.value = chat?.text ?? "";
+  editor.switchDraft(active, chat);
   transcript.replaceChildren(...(chat ? [chat.body] : []));
   if (chat) layout.observe(chat.body);
   transcript.hidden = !chat?.hasTurns;
@@ -467,6 +468,7 @@ desktopShortcuts(workspace, list.shortcuts, {
       && !controller.all.some(turn => turn.chat.id === chat.id),
   }),
   select,
+  approvals: approvalNavigator(workspace, () => controller.all, select),
   find: {
     ...find,
     open(file) {
@@ -491,11 +493,7 @@ desktopShortcuts(workspace, list.shortcuts, {
   models: { recent: models.openRecent, choose: models.open },
   editor: { attachPaste: files.attachPaste, undoQueuedEdit: editor.undoQueuedEdit },
   turn() {
-    const pending = controller.current;
     return {
-      approval: (pending?.view.activity.approval
-        ? pending
-        : controller.all.find(turn => turn.view.activity.approval))?.chat,
       stop: actions().escapeStops ? controller.stopTurn : undefined,
     };
   },

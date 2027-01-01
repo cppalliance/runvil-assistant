@@ -24,6 +24,8 @@ const { outputFiles } = await build({
 const { desktopShortcuts } = await import("data:text/javascript;base64," + Buffer.from(outputFiles[0].contents).toString("base64"));
 
 function fixture(t) {
+  const globals = ["shortcutFixture", "document", "window", "Element", "HTMLElement", "HTMLTextAreaElement", "HTMLDialogElement", "HTMLButtonElement", "HTMLInputElement", "HTMLSelectElement"];
+  const previous = new Map(globals.map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
   const calls = [], elements = new Map(), listeners = [], captures = [];
   class Element { disabled = false; checkVisibility() { return true; } focus() { calls.push("focus"); } closest() { return null; } click() { calls.push("attach"); } }
   class Select extends Element {}
@@ -47,7 +49,10 @@ function fixture(t) {
   };
   globalThis.window = { addEventListener(_name, listener) { captures.push(listener); } };
   t.after(() => {
-    for (const name of ["shortcutFixture", "document", "window", "Element", "HTMLElement", "HTMLTextAreaElement", "HTMLDialogElement", "HTMLButtonElement", "HTMLInputElement", "HTMLSelectElement"]) delete globalThis[name];
+    for (const [name, descriptor] of previous) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else delete globalThis[name];
+    }
   });
   const record = name => () => { calls.push(name); };
   const sidebar = {
@@ -65,7 +70,8 @@ function fixture(t) {
   desktopShortcuts(workspace, sidebar, {
     duplicateDraft: () => state.duplicate,
     select: chat => { state.selected = chat; calls.push("select"); }, settings: record("settings"),
-    turn: () => ({ stop: record("stop"), approval: {} }),
+    turn: () => ({ stop: record("stop") }),
+    approvals: { review: () => ({ run: record("review") }), next: () => state.nextApproval ?? { run: record("next-approval") } },
     find: { open: record("find"), close: record("close-find"), isOpen: () => state.find, move(previous) { calls.push(previous ? "find-previous" : "find-next"); return state.find; } },
     viewer: {
       searchTarget: () => ({}), search: record("files-search"), fullView: record("files-full"),
@@ -142,7 +148,8 @@ test("advertised desktop gestures reach existing actions and discrete commands i
     ["KeyM", { shiftKey: true }, ["model"]], ["Semicolon", { shiftKey: true }, ["copy-code"]],
     ["KeyU", { shiftKey: true }, ["unread"]], ["Delete", { shiftKey: true }, ["delete"]],
     ["KeyR", { altKey: true }, ["rename"]], ["KeyP", { altKey: true }, ["pin"]],
-    ["KeyA", { altKey: true }, ["select"]],
+    ["KeyA", { altKey: true }, ["review"]],
+    ["KeyA", { altKey: true, shiftKey: true }, ["next-approval"]],
     ["KeyU", { altKey: true }, ["activity"]], ["KeyB", { altKey: true }, ["files"]],
     ["KeyM", { ctrlKey: false, altKey: true }, ["recent-models"]],
   ];
@@ -155,6 +162,30 @@ test("advertised desktop gestures reach existing actions and discrete commands i
   key("ArrowLeft", { altKey: true, repeat: true });
   key("ArrowRight", { altKey: true, repeat: true });
   assert.deepEqual(calls, ["previous", "next"]);
+});
+
+test("approval shortcuts preserve modal, composition and modifier guards; palette keeps the captured action", t => {
+  const { state, calls, key } = fixture(t);
+  for (const overrides of [
+    { isComposing: true }, { getModifierState: () => true }, { metaKey: true }, { defaultPrevented: true },
+  ]) {
+    key("KeyA", { altKey: true, shiftKey: true, ...overrides });
+  }
+  for (const property of ["modal", "popover"]) {
+    state[property] = true;
+    key("KeyA", { altKey: true, shiftKey: true });
+    state[property] = false;
+  }
+  assert.deepEqual(calls, []);
+  const original = { id: "review-one", title: "Next approval: One", run: () => calls.push("one") };
+  state.nextApproval = original;
+  const entry = state.entries().find(command => command.id === "next-approval:review-one");
+  assert.equal(entry.title, original.title);
+  assert.equal(entry.keys, "Ctrl+Alt+Shift+A");
+  state.nextApproval = { id: "review-two", title: "Next approval: Two", run: () => calls.push("two") };
+  entry.run();
+  assert.deepEqual(calls, ["one"]);
+  assert.equal(state.entries().some(command => command.id === entry.id), false);
 });
 
 test("palette window actions share native availability and one help owner with menus", t => {

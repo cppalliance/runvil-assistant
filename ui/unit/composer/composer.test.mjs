@@ -20,6 +20,65 @@ function chat(id, text) {
   return { ...draft(id, text), hasTurns: false, queue: { editing: false, paused: "", references: [], messages: [] }, quotes: [] };
 }
 
+function draftHandoff(t, text) {
+  for (const name of ["HTMLButtonElement", "HTMLTemplateElement", "HTMLElement"]) {
+    const before = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { configurable: true, value: class {} });
+    t.after(() => { if (before) Object.defineProperty(globalThis, name, before); else delete globalThis[name]; });
+  }
+  const prompt = {
+    value: text, selectionStart: 1, selectionEnd: 4, selectionDirection: "backward",
+    setSelectionRange(start, end, direction = "none") {
+      this.selectionStart = start; this.selectionEnd = end; this.selectionDirection = direction;
+    },
+  };
+  const ui = composer({}, prompt, {}, {});
+  const range = () => [prompt.selectionStart, prompt.selectionEnd, prompt.selectionDirection];
+  return { prompt, ui, range };
+}
+
+test("draft handoff consumes inactive ranges and captures each later live visit without taking focus", t => {
+  const { prompt, ui, range } = draftHandoff(t, "Same draft");
+  const a = chat("a", prompt.value), b = chat("b", prompt.value);
+  ui.switchDraft(a, a);
+  assert.deepEqual(range(), [1, 4, "backward"]);
+  ui.switchDraft(a, b);
+  assert.deepEqual(range(), [10, 10, "none"], "A new chat with identical text does not inherit the outgoing caret");
+  prompt.setSelectionRange(2, 5, "forward");
+  ui.switchDraft(b, a);
+  assert.deepEqual(range(), [1, 4, "backward"]);
+  prompt.setSelectionRange(6, 8, "forward");
+  ui.switchDraft(a, b);
+  assert.deepEqual(range(), [2, 5, "forward"]);
+  ui.switchDraft(b, a);
+  assert.deepEqual(range(), [6, 8, "forward"], "No previous inactive snapshot can override a later visit");
+  assert.equal(a.text, "Same draft"); assert.equal(b.text, "Same draft");
+});
+
+test("draft ranges use object identity and exact text; background replacement needs no invalidation call", t => {
+  const { prompt, ui, range } = draftHandoff(t, "First draft");
+  const a = chat("a", prompt.value), b = chat("b", "Second draft");
+  ui.switchDraft(a, b);
+  a.text = "First draft";
+  ui.switchDraft(b, a);
+  assert.deepEqual(range(), [1, 4, "backward"], "Same-text background replacement preserves positions");
+  ui.switchDraft(a, b);
+  a.text = "Changed";
+  ui.switchDraft(b, a);
+  assert.equal(prompt.value, "Changed");
+  assert.deepEqual(range(), [7, 7, "none"]);
+  prompt.setSelectionRange(1, 3, "backward");
+  ui.switchDraft(a, b);
+  const replacement = chat(a.id, a.text);
+  ui.switchDraft(b, replacement);
+  assert.deepEqual(range(), [7, 7, "none"], "A replacement object never receives the previous object's range");
+  prompt.setSelectionRange(1, 3, "backward");
+  replacement.text = "Changed elsewhere";
+  ui.switchDraft(replacement, b);
+  ui.switchDraft(b, replacement);
+  assert.deepEqual(range(), [17, 17, "none"], "A mismatched outgoing editor cannot snapshot another draft's text");
+});
+
 test("Send reasons explain the controlling block without changing image-only or Stop eligibility", () => {
   const active = chat("a", ""), workspace = { active, online: true };
   const state = (pending, block, effort = "") => composerActions(workspace, pending, block, "model", effort);

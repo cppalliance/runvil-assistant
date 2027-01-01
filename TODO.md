@@ -18,15 +18,18 @@ TODO.md is short working memory, never a replacement checklist.
   filtering and collapse; Add is atomic and refuses stale or oversized drafts.
   Native Undo, refusal recovery and theme captures pass. The unattended Linux
   smoke passes. The implementation is delivered and the worktree is synchronized.
-  Compare and design Collapse all folders with preserved previews, hidden checks,
-  loaded cache and pending-request safety; implementation awaits interface review.
+  Implement reviewed Collapse all folders with preserved previews, hidden checks,
+  loaded cache and pending-request safety. Failed child folders retain explicit
+  retry-on-reopen behavior; shared roots and composer wiring are outside scope.
 - Worktree 2: F6, unified search and cancellable Regex Find are delivered with
   native recovery and full Rust milestone verification. Rejected-row Retry needs
   authoritative admission evidence; no UI-only resend is safe. Moving started
   chats also needs host assignment authority. Implement reviewed navigation among
   pending approvals and the shared composer draft-selection handoff. Owns app
-  composition, keyboard-help markup and shortcut wiring. Deterministic checks pass;
-  native selection and real-model ordinary/denial checks run after the tree worker.
+  composition, keyboard-help markup and shortcut wiring. Approval cycling and the
+  shared draft-selection handoff are delivered with combined native checks,
+  regressions and real-model ordinary/denial turns. Implement reviewed unattended
+  Linux multiselect verification and reject incomplete container results.
   Never decide or resend through navigation.
 - Worktree 3: diff line navigation is delivered with verified exact addressing,
   cancellation, stale-render cleanup, Find handoff, themes and native zoom.
@@ -41,7 +44,10 @@ TODO.md is short working memory, never a replacement checklist.
   availability, focus and held-Enter guards. Implement the reviewed Activity filter
   for unread typed failed/interrupted outcomes, excluding every live turn. Keep
   global mark-all scope visible and preserve predictable focus as rows disappear;
-  shared markup remains reserved to the approval-navigation worker.
+  shared markup remains reserved to the approval-navigation worker. Native checks
+  found inconsistent fixture read state and an older modal-read expectation;
+  baseline confirmed the latter. Correct fixtures through authoritative read
+  operations while retaining production unread behavior under open dialogs.
   No browser history storage or unadmitted-attempt retention is implemented.
 
 Workers implement and test exclusive paths. Root reviews, integrates, verifies,
@@ -53,7 +59,7 @@ pushes are authorized. Preserve pending bytes during fast-forward synchronizatio
 
 ## Verified state and next actions
 
-Delivered balance: ninety-two UI outcomes, sixteen agent-loop outcomes. SPEC.md
+Delivered balance: ninety-three UI outcomes, sixteen agent-loop outcomes. SPEC.md
 retains all sixty-two outcomes, forty-three completed. Composite features remain open
 with partial delivery recorded. Settings navigation is delivered; accessibility
 toggles remain deferred. Recent model history survives same-origin reloads without
@@ -68,8 +74,8 @@ integrated in native Tauri and WebKitGTK.
 Rust formatting, lint, workspace tests and doctests passed at the integrated
 milestone; reuse those results until relevant source changes justify rerunning.
 
-Finish approval-navigation native and live verification, then verify Activity.
-Synchronize the active approval worktree at its next read-only boundary.
+Finish Activity verification, Collapse all folders and Linux multiselect coverage.
+Synchronize idle worktrees after delivery while preserving pending bytes.
 Effort levels remain categorical host
 order; a numeric strength slider would invent unavailable semantics.
 

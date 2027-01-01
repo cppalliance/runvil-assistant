@@ -50,6 +50,7 @@ export function composer(
 ): {
   sync: (available: ComposerActions) => void;
   collapseEditor: () => void;
+  switchDraft: (from: Chat | undefined, to: Chat | undefined) => void;
   undoQueuedEdit: () => boolean;
   restorePrompt: (turn: Pending) => boolean;
   restorePlainText: (chat: Chat, text: string, focus?: boolean) => boolean;
@@ -60,6 +61,25 @@ export function composer(
   const preference = followUpMode(prompt, queue, sendKey, () => { sync(actions()); });
   let composing = false;
   let compositionListening = false;
+  const inactiveSelections = new WeakMap<Chat, {
+    text: string; start: number; end: number; direction: "forward" | "backward" | "none";
+  }>();
+  // All chat navigation hands off the same native textarea here. A same-text
+  // replacement preserves positions; changed text and new chat objects do not.
+  function switchDraft(from: Chat | undefined, to: Chat | undefined) {
+    if (from === to && prompt.value === (to?.text ?? "")) return;
+    if (from) {
+      inactiveSelections.delete(from);
+      if (prompt.value === from.text) inactiveSelections.set(from, {
+        text: prompt.value, start: prompt.selectionStart, end: prompt.selectionEnd, direction: prompt.selectionDirection,
+      });
+    }
+    const saved = to && inactiveSelections.get(to);
+    if (to) inactiveSelections.delete(to);
+    prompt.value = to?.text ?? "";
+    if (saved && saved.text === prompt.value) prompt.setSelectionRange(saved.start, saved.end, saved.direction);
+    else prompt.setSelectionRange(prompt.value.length, prompt.value.length);
+  }
   const showQueue = queueView(
     element("follow-ups", HTMLElement),
     element("follow-up", HTMLTemplateElement),
@@ -358,6 +378,7 @@ export function composer(
   return {
     sync,
     collapseEditor: expandedEditor.collapse,
+    switchDraft,
     undoQueuedEdit: editControls.undo,
     restorePrompt,
     restorePlainText,
