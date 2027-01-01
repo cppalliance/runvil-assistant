@@ -9,12 +9,12 @@ lands. TODO.md holds short working memory, never a replacement checklist.
 
 ## Exclusive work and pending delivery
 
-- Worktree 1: recent-model persistence and bounded Choose width pass checks,
-  native reload/catalog recovery, theme review and real-model allow/deny turns.
-  The candidate is frozen for delivery; independent tab pinning is in progress.
+- Worktree 1: recent-model persistence and bounded Choose width are delivered
+  after integrated native and real-model allow/deny checks. Tab pinning passes
+  static/unit checks and awaits native verification after synchronization.
 - Worktree 2: implementing a single Actions/Chats modal with preserved query,
   selection, project scope and activation guards. Shared markup and native
-  callers can proceed after synchronization with delivered Settings. Bulk deletion remains blocked by
+  callers are released after Settings delivery. Bulk deletion remains blocked by
   incorrect host recovery receipts after a failed deletion.
 - Worktree 3: Settings navigation and composer containment are delivered after
   combined native verification. Diff syntax highlighting passes static/unit
@@ -28,7 +28,7 @@ Never create branches or merge commits. Rebase is authorized; push to origin/mas
 
 ## Verified state and next actions
 
-Delivered balance: eighty-one UI outcomes, sixteen agent-loop outcomes. SPEC.md
+Delivered balance: eighty-two UI outcomes, sixteen agent-loop outcomes. SPEC.md
 records completed features and remaining work. Notification placement, Actions/Chats
 search handoff and independent live code following passed full integrated UI/Rust
 checks, native scenarios and responsive theme review. Live code positions survive

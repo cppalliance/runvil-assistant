@@ -1,7 +1,7 @@
 @layer chat {
-  #choose {
+  .composer [id="choose"] {
     anchor-name: --model-trigger;
-    max-width: 256px;
+    max-inline-size: min(256px, 100%);
     min-inline-size: 0;
     gap: 2px;
     margin-inline-start: auto;

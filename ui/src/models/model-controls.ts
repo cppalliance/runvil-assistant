@@ -53,7 +53,6 @@ export function modelControls(
   const catalog = modelCatalog(picker, command => transmit(command), popup.select);
   let defaultModel = "";
   let saved: Partial<Record<string, string>> = {};
-  const recent = new Set<string>();
   const available = () => actions().canChoose;
   const limitHost = {
     ensureChat,
@@ -107,7 +106,7 @@ export function modelControls(
       return {
         model: state.active?.model || defaultModel,
         level: state.active?.effort ?? null,
-        alternatives: [...recent].reverse().concat(roles, catalog.selectors()),
+        alternatives: quickModels.selectors().concat(roles, catalog.selectors()),
       };
     },
   );
@@ -121,12 +120,7 @@ export function modelControls(
       active.effort = null;
     }
     active.model = selector;
-    recent.delete(selector);
-    recent.add(selector);
-    if (recent.size > 5) {
-      const oldest = recent.values().next();
-      if (!oldest.done) recent.delete(oldest.value);
-    }
+    quickModels.selected(selector);
     popup.close();
     remember();
     refresh();
@@ -140,7 +134,7 @@ export function modelControls(
     for (const [role, selector] of Object.entries(saved)) {
       if (selector) choices.set(selector, [choices.get(selector), role].filter(Boolean).join(", "));
     }
-    for (const selector of [...recent].reverse()) if (!choices.has(selector)) choices.set(selector, "Recent");
+    for (const selector of quickModels.selectors()) if (!choices.has(selector)) choices.set(selector, "Recent");
     catalog.open(choices);
   }
   choose.onclick = openPicker;

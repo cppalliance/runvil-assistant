@@ -1,13 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { readFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { session } from "../desktop.mjs";
 
-test("Alt+M restores recent model and effort pairs without replacing the draft", {
+test("recent selectors and effort pairs survive same-origin reload without selecting or replacing the draft", {
   skip: process.platform !== "win32", timeout: 45000,
 }, async t => {
-  const { fixture, launch } = await session(t);
+  const { fixture, launch, profile } = await session(t);
   const desktop = await launch();
   const { page } = desktop;
   let discovery = false;
@@ -94,6 +95,43 @@ test("Alt+M restores recent model and effort pairs without replacing the draft",
   assert.equal(fixture.listings.length, 0);
   assert.equal(fixture.exchanges.length, 3);
   await ask("last", "low");
+  // An unsent chat owns its persisted model choice. Completed chats instead
+  // restore the last turn's model when cold history arrives.
+  await prompt.press("Control+n");
+  await switchTo("openrouter/vendor/swift");
+  await prompt.fill(draft);
+  const draftPath = join(profile, "state", "drafts.json");
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if ((await readFile(draftPath, "utf8").catch(() => "")).includes(draft)) break;
+    await delay(30);
+  }
+  assert.ok((await readFile(draftPath, "utf8")).includes(draft));
+  const origin = new URL(page.url()).origin;
+  await page.reload();
+  await page.waitForFunction(() => document.getElementById("connection").textContent === "");
+  assert.equal(new URL(page.url()).origin, origin);
+  assert.equal(await page.locator("#model-name").textContent(), "openrouter/vendor/swift");
+  assert.equal(await prompt.inputValue(), draft);
+  assert.equal(fixture.exchanges.length, 4);
+  // A saved effort pair has no authority until its model is inspected again.
+  await open();
+  assert.deepEqual(await items.allTextContents(), ["1openrouter/vendor/swift", "2" + model]);
+  await page.keyboard.press("Escape");
+  await page.getByTitle("Select model").click();
+  assert.deepEqual(await page.locator("#model-results [role=option]").allTextContents(), [
+    "openrouter/vendor/swiftRecent", model + "Recent",
+  ]);
+  await page.keyboard.press("Escape");
+  await switchTo(model);
+  await levels.waitFor();
+  await prompt.evaluate(node => node.setSelectionRange(6, 10));
+  await open();
+  assert.deepEqual(await items.allTextContents(), ["1" + model + "Low", "2" + model + "High", "3" + model]);
+  await page.keyboard.press("2");
+  await checkDraft();
+  assert.equal(await levels.inputValue(), "high");
+  assert.equal(fixture.exchanges.length, 4);
+  assert.equal(fixture.listings.length, 0);
   // A new provider profile invalidates both previously confirmed overrides.
   discovery = true;
   await switchTo("openrouter/vendor/swift");

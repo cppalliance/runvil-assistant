@@ -71,6 +71,7 @@ Live `[ ]` / `[x]` tracker for Codex parity work in `runvil-assistant/`. Keep `T
 - [ ] Syntax highlighting and `go-to-line` inside diff view.
 - [ ] Unified tabbed search modal (`F6` focus cycle) and regex find toggle.
 - [ ] Two-pane Settings dialog with reduced-motion and high-contrast toggles.
+  - Partial: Responsive General/Appearance navigation, focus restoration and save recovery delivered (`d2e8d8c`); accessibility toggles await persistent client-device preference ownership.
 - [x] About dialog in Help menu and throttled `titlebar.ts` resize listener (`a11ba8b`, `28093d0`).
 
 ## Wave 3 - Needs Tauri shell or server / protocol
