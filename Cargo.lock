@@ -4199,8 +4199,11 @@ name = "runvil-assistant"
 version = "0.1.0"
 dependencies = [
  "assistant-server",
+ "futures-util",
  "rfd",
+ "runvil-context",
  "runvil-host",
+ "runvil-types",
  "serde",
  "serde_json",
  "tauri",
@@ -4208,6 +4211,8 @@ dependencies = [
  "tauri-plugin-opener",
  "tempfile",
  "tokio",
+ "tokio-tungstenite",
+ "uuid",
 ]
 
 [[package]]

@@ -22,6 +22,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod exec;
 mod instance;
 mod project_picker;
 mod text_export;
@@ -126,6 +127,9 @@ fn web_link_capability(origin: &str) -> tauri::ipc::CapabilityBuilder {
 }
 
 fn main() -> ExitCode {
+    if let Some(code) = exec::try_run(std::env::args_os().skip(1)) {
+        return code;
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     let idle_env = std::env::var_os("RUNVIL_ASSISTANT_IDLE_EXIT_SECS");
     let action = match parse_cli(&args, idle_env.as_deref()) {

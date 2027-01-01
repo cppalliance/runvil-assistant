@@ -12,6 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 assistant-server.workspace = true
+futures-util.workspace = true
 tauri = { workspace = true, features = ["tray-icon"] }
 tauri-plugin-opener.workspace = true
 rfd.workspace = true
@@ -19,7 +20,13 @@ runvil-host.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["signal"] }
+tokio-tungstenite.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+runvil-context.workspace = true
+runvil-types.workspace = true
 
 [build-dependencies]
 tauri-build.workspace = true

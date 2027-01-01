@@ -283,13 +283,14 @@ fn parse_positive_secs(raw: &str, name: &str) -> Result<Duration, String> {
 }
 
 pub(crate) fn usage_text() -> &'static str {
-    "Usage: rv-assistant [OPTIONS] | rv-assistant <status|stop>\n\n\
+    "Usage: rv-assistant [OPTIONS] | rv-assistant <exec|status|stop>\n\n\
      Options:\n  \
        --background              Start in the system tray without opening a window\n  \
        --idle-exit-secs <SECS>   Exit automatically after SECS with no open windows or active turns\n  \
        -h, --help                Print help\n  \
        -V, --version             Print version\n\n\
      Subcommands:\n  \
+       exec                      Run a headless non-interactive coding turn (see `rv-assistant exec --help`)\n  \
        status                    Show whether Runvil Assistant is running on this profile\n  \
        stop                      Request a clean shutdown of the running instance"
 }
