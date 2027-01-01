@@ -73,7 +73,7 @@ pushes are authorized. Preserve pending bytes during fast-forward synchronizatio
 ## Verified state and next actions
 
 Delivered balance: ninety-seven UI outcomes, sixteen agent-loop outcomes. SPEC.md
-retains the original sixty-two outcomes plus three approved additions, forty-three completed. Composite features remain open
+retains the original sixty-two outcomes plus three approved additions, forty-four completed. Composite features remain open
 with partial delivery recorded. Settings navigation is delivered; accessibility
 toggles remain deferred. Recent model history survives same-origin reloads without
 selecting a model or trusting cached capabilities. Existing catalog retry is
@@ -87,8 +87,8 @@ WebKitGTK; launcher regressions reject stale, incomplete and malformed results.
 Rust formatting, lint, workspace tests and doctests passed at the integrated
 milestone; reuse those results until relevant source changes justify rerunning.
 
-Deliver the verified hyperlink chooser, then reviewed whole-draft replacement and
-visited-chat traversal on their exclusive paths.
+The hyperlink chooser is delivered. Verify whole-draft replacement and visited-chat
+traversal on their exclusive paths.
 Synchronize idle worktrees after delivery while preserving pending bytes.
 Effort levels remain categorical host
 order; a numeric strength slider would invent unavailable semantics.

@@ -50,7 +50,7 @@ Live `[ ]` / `[x]` tracker for Codex parity work in `runvil-assistant/`. Keep `T
 ### Remaining
 
 - [ ] Review and replace all literal matches in a draft, with bounded atomic editing, preserved attachments and stale-review recovery.
-- [ ] Search hyperlinks by label or destination within a finished answer, copy addresses, and focus exact links before separate browser activation; this does not supply citation provenance.
+- [x] Search hyperlinks by label or destination within a finished answer, copy addresses, and focus exact links before separate browser activation (`235448a`); this does not supply citation provenance.
 - [ ] Navigate Back and Forward through this window's visited chats, preserving drafts and skipping unavailable destinations without retargeting stale actions.
 - [x] Actions/Chats search-session handoff preserving query, caret, focus, and project scope without executing work (`9077a40`).
 - [x] Modal-surface notification presentation keeping notices usable above modal glass (`7ace448`).
