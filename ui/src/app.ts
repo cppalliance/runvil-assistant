@@ -263,6 +263,7 @@ function refresh(): void {
       chat: turn.chat,
       approval: turn.view.activity.approval?.ariaLabel ?? null,
     })),
+    history.error,
   );
   editor.sync(available);
   files.sync(available);

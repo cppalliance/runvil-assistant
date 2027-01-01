@@ -33,6 +33,23 @@
   }
   nav #create { width: 100%; }
 
+  #history-error {
+    flex: none;
+    margin: 0 7px 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    color: var(--secondary);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  .history-error-narrow { display: none; }
+
+  @media (width < 720px) {
+    .history-error-narrow { display: inline; }
+  }
+
   .caption {
     padding: 5px 7px;
     gap: 3px;

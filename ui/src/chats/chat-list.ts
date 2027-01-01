@@ -80,7 +80,7 @@ export function chatList(workspace: Workspace, actions: Actions): {
   add: (draft: Draft) => Chat;
   create: (text: string, model: string) => Chat;
   reveal: () => void;
-  sync: (writable: boolean, activity: { chat: Chat; approval: string | null }[]) => void;
+  sync: (writable: boolean, activity: { chat: Chat; approval: string | null }[], historyError: string | undefined) => void;
   appearance: () => Appearance;
   chatSettings: () => ChatSettings[];
   preferences: ReturnType<typeof windowAppearance>;
@@ -104,6 +104,7 @@ export function chatList(workspace: Workspace, actions: Actions): {
   const shortcuts = element("shortcuts", HTMLElement);
   const brand = element("brand", HTMLElement);
   const primary = element("primary", HTMLElement);
+  const historyNotice = element("history-error", HTMLElement);
   const current = element("current", HTMLButtonElement);
   const currentTitle = element("current-title", HTMLElement);
   const previousChat = element("previous", HTMLButtonElement);
@@ -342,8 +343,9 @@ export function chatList(workspace: Workspace, actions: Actions): {
       dismissSidebar();
       if (!sidebar.hidden) active?.button.scrollIntoView({ block: "nearest" });
     },
-    sync(writable, activity) {
+    sync(writable, activity, historyError) {
       canWrite = writable;
+      historyNotice.hidden = historyError === undefined;
       const { active, chats } = workspace;
       const index = position();
       previousChat.disabled = index >= visibleChats().length - 1;
