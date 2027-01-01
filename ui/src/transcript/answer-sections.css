@@ -1,0 +1,49 @@
+@layer shell {
+  .answer-sections {
+    inline-size: min(600px, calc(100dvw - 32px));
+    max-block-size: calc(100dvh - 32px);
+    overflow: auto;
+  }
+
+  .answer-sections header {
+    position: static;
+    inset: auto;
+    block-size: auto;
+    padding: 0;
+    z-index: auto;
+    color: var(--ink);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .answer-sections h2 { margin: 0; }
+
+  .answer-sections label {
+    display: block;
+    margin-block-start: 16px;
+  }
+  .answer-sections p { overflow-wrap: anywhere; }
+
+  .answer-sections ol {
+    padding-inline-start: 28px;
+    list-style: decimal;
+  }
+
+  .answer-sections li {
+    padding-block: 12px;
+    border-block-start: 1px solid var(--line);
+  }
+
+  .answer-sections small {
+    display: block;
+    overflow-wrap: anywhere;
+  }
+
+  .answer-sections li button {
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+    text-align: start;
+  }
+}

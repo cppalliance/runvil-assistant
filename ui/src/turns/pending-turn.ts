@@ -18,6 +18,7 @@ import type {
 } from "../protocol";
 import { answerActions } from "../shell/clipboard";
 import { answerLinksButton } from "../transcript/answer-links";
+import { answerSectionsButton } from "../transcript/answer-sections";
 import { turnMarkdown } from "../transcript/conversation-copy";
 import { renderMarkdown } from "../transcript/markdown";
 import { duration, turn } from "../transcript/transcript";
@@ -117,6 +118,8 @@ export function showReply(pending: Pending, event: Reply): void {
   const controls = answerActions(event.text, turnMarkdown(view.row), { completed: !event.partial });
   const links = answerLinksButton(view.answer);
   if (links) controls.append(links);
+  const sections = answerSectionsButton(view.answer);
+  if (sections) controls.append(sections);
   view.row.append(controls);
   view.activity.end(
     "Worked for " + duration(event.elapsedMs) + (event.partial ? " · Incomplete" : ""),

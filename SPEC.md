@@ -49,7 +49,7 @@ Live `[ ]` / `[x]` tracker for Codex parity work in `runvil-assistant/`. Keep `T
 
 ### Remaining
 
-- [ ] Review and replace all literal matches in a draft, with bounded atomic editing, preserved attachments and stale-review recovery.
+- [x] Review and replace all literal matches in a draft, with bounded atomic editing, preserved attachments and stale-review recovery (`576a731`).
 - [x] Search hyperlinks by label or destination within a finished answer, copy addresses, and focus exact links before separate browser activation (`235448a`); this does not supply citation provenance.
 - [x] Navigate Back and Forward through this window's visited chats, preserving drafts and skipping unavailable destinations without retargeting stale actions (`1cbbfcf`).
 - [ ] Browse and filter a finished answer's rendered sections, with bounded lists, explicit truncation and exact-heading focus that preserves unfinished drafts.
@@ -57,7 +57,7 @@ Live `[ ]` / `[x]` tracker for Codex parity work in `runvil-assistant/`. Keep `T
 - [x] Modal-surface notification presentation keeping notices usable above modal glass (`7ace448`).
 - [x] Live code-pane following in transcript/streaming areas with independent paused scroll and Resume cue (`3747059`).
 - [x] `Cmd/Ctrl+Shift+Enter` steer/queue invert and window-local default follow-up toggle in composer (`43f5983`).
-- [ ] Per-row rejected queued message `Retry` affordance. `BLOCKED:` current rejection and unused-receipt events cannot prove an exact submission was never admitted; host/protocol evidence is required before enabling resend.
+- [ ] Per-row rejected queued message `Retry` affordance. `BLOCKED:` Assistant needs typed admission outcomes and immutable, route-bound attempt identity. Public Runvil admission already supports exact retry; current string failures and unused receipts lose that guarantee, and turn-admission absence cannot classify steering consumption. Host ownership and failed-deletion recovery must be verified before resend.
 - [ ] Persistent `PromptHistory` across reloads (20 per chat) in client storage.
   - Partial: Existing journal replay restores the last twenty admitted prompts, including steering and lost-delivery recovery (`dcc965b` verification). Client storage and retention of never-admitted attempts are not implemented; a bounded text-only cache cannot safely merge uncertain identities or ordering.
 - [x] Drag-active composer dimming (`[data-composer-drag-active]`) and drop copy polish (`de7cca8`).

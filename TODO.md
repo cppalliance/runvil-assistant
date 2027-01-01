@@ -9,41 +9,24 @@ TODO.md is short working memory, never a replacement checklist.
 
 ## Exclusive work
 
-- Worktree 1 completed reviewed literal Replace all in expanded draft Find.
-  Owns the finder, atomic edit primitive, project-reference and composer-file
-  adapters and their focused tests, including empty-project Add recovery and
-  minimal expanded-composer fixture support. No shared
-  roots. Fresh-reader review clarified exact offsets, refusal recovery and stale
-  offers. Caret and cancellation-observation corrections pass focused review;
-  bound repeated preview snippets before final native verification. Bound UTF-8
-  expansion before building the candidate. Preserve attachments, queue state and
-  newer edits. Atomic editing is portable; native Undo is verified per platform.
-  Native retry-focus correction and empty-project recovery now pass. Product is
-  frozen; combined Windows verification proves the actual newly prepended chat row
-  and single history visit. Integrated checks and Linux atomic refusal/retry pass.
-  Compare per-message actions with Codex for the next earned UI-only slice, read-only.
-  Explicit Add may
-  establish one local draft after validation; later cancellation retains that
-  draft without changing text, selection or file checks, and retry must insert once.
-- Worktree 2 completed session-local Back/Forward through visited chats.
-  Owns the chat leaf, app composition, global shortcuts, keyboard help and focused
-  tests. Preserve sidebar-order navigation. Existing selection owns drafts, caret
-  and scroll. Capture exact traversal identity, skip unavailable chats and never
-  restore archives implicitly. Verify attachments, held keys, pending approval,
-  stale offers and reconnect behavior. Native and integrated checks pass; candidate
-  is delivered and synchronized. Combined Linux selection verification passes.
-  Baseline reproduced an attachment setup race; waiting for real payload readiness
-  fixes it and the combined native run passes. Review related recently exercised
-  fixtures for this same race without broad cleanup or source changes.
-- Worktree 3 implements a reviewed bounded heading chooser for structural reading
-  within an answer. Owns its transcript leaf/styles/tests, pending-turn binding and
-  one root stylesheet import. Preserve exact targets, disclose list/label limits and
-  clean up temporary focus ownership. Native testing found search-input Escape
-  consumption and premature tabindex cleanup; verify the scoped lifecycle fixes.
-  Holds the Windows slot for final section-focus verification.
-  Links in this answer is delivered with copying, exact-anchor handoff,
-  cold history, draft preservation, zoom, forced colors and corrected dialog
-  geometry. No app composition, shortcuts, help or composer edits.
+- Worktree 1 delivered reviewed literal Replace all in expanded draft Find,
+  including bounded atomic editing, native Undo, stale-review refusal and retry.
+  First-project reference Add establishes one local draft after validation;
+  later cancellation retains it without changing text, selection or file checks.
+  It now designs per-table copying against Codex's structured table behavior,
+  with no implementation until the format and bounded-copy contract are reviewed.
+  Prospective ownership is the Markdown renderer/styles and new focused tests.
+- Worktree 2 delivered visited-chat Back/Forward and its verified attachment
+  readiness fixture correction. Its exact two ready-chip waits in Links tests
+  pass native verification and await a separate delivery. It now reviews shared
+  search interactions for a concrete UI-only gap without editing source.
+- Worktree 3 completed the bounded answer-section chooser, including exact heading
+  focus, duplicate labels, explicit limits, cancellation, draft Undo and stale
+  render retirement. Native Windows scenarios and visual captures pass; root's
+  combined checks, unit suite and embedded build pass. Root is delivering its six
+  frozen files. The worker independently reviews the proposed table-copy contract.
+  Model discovery found no earned new UI-only action: existing catalog refresh and
+  provider Retry cover supported recovery; richer effort failures need host data.
 
 Workers implement and test exclusive paths. Root reviews, integrates, verifies,
 commits, pushes and tracks delivery. Report each assignment, completion and commit
@@ -55,8 +38,8 @@ authorized. Preserve pending bytes during fast-forward synchronization.
 
 ## Verified state and next actions
 
-Delivered balance: ninety-nine UI outcomes, sixteen agent-loop outcomes. SPEC.md
-retains the original sixty-two outcomes plus four approved additions; forty-five
+Delivered balance: one hundred UI outcomes, sixteen agent-loop outcomes. SPEC.md
+retains the original sixty-two outcomes plus four approved additions; forty-six
 are completed. Composite features remain open with partial delivery recorded.
 
 Mention layout, project multiselect, collapse-all folders, approval navigation,
@@ -67,14 +50,14 @@ selection and real Save cancellation/replacement pass; launchers reject stale,
 incomplete and malformed results. The last Rust milestone passed formatting,
 lint, workspace tests and doctests; reuse it until relevant changes justify reruns.
 
-Verify and deliver the section chooser next. Review native evidence and synchronize
+Commit the verified section chooser, then mark its SPEC item complete. Synchronize
 idle worktrees after each delivery. Keep distinct
 ownership of shared roots. The file tree bounds mounted rows while preserving
 logical selection; small-tree focus has an accepted modest cost. Existing preview
 Retry and source fallbacks contain demonstrated per-tab failures.
 
 Visited-chat traversal and its proven fixture-readiness fix are delivered. Combined
-replacement checks and Linux selection pass. Retry-receipt research found an
+replacement checks and Linux selection pass; Replace all is delivered. Retry-receipt research found an
 Assistant-owned typed-outcome/lifetime prerequisite, including a separate steering
 identity domain; no missing Runvil admission facility was established. Backend
 implementation remains outside this UI wave.
