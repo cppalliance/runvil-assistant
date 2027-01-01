@@ -11,12 +11,16 @@ function fixture(t) {
       tag, children: [], dataset: {}, attributes: {}, text: "", classList: { remove() {} },
       set textContent(value) { this.text = value; this.children = []; },
       get textContent() { return this.text + this.children.map(child => child.textContent).join(""); },
-      append(...children) { this.children.push(...children); },
-      replaceChildren(...children) { this.text = ""; this.children = children; },
+      append(...children) { for (const child of children) {
+        if (typeof child === "string") { const text = node("text"); text.textContent = child; this.children.push(text); }
+        else if (child.tag === "fragment") this.children.push(...child.children);
+        else this.children.push(child);
+      } },
+      replaceChildren(...children) { this.text = ""; this.children = []; this.append(...children); },
       setAttribute(name, value) { this.attributes[name] = value; },
     };
   }
-  globalThis.document = { createElement: node };
+  globalThis.document = { createElement: node, createDocumentFragment: () => node("fragment") };
   t.after(() => { if (previous === undefined) delete globalThis.document; else globalThis.document = previous; });
   return node("root");
 }
@@ -60,5 +64,28 @@ test("invalid and oversized patches leave the existing view untouched for the ca
     assert.equal(renderDiff(root, source), false);
     assert.equal(root.textContent, "Existing view");
     assert.deepEqual(root.children, []);
+  }
+});
+
+const descendants = node => [node, ...node.children.flatMap(descendants)];
+test("diff syntax preserves rows and separate versions across multiline strings and hunks", t => {
+  const root = fixture(t);
+  const source = ["--- a/code.js", '+++ "b/code.js"', "@@ -1,2 +1,2 @@",
+    "-const text = `old", "+const text = `new", " unchanged`;",
+    "@@ -20 +20 @@", "-let old = 1;", "+let next = 2;", ""].join("\n");
+  assert.equal(renderDiff(root, source), true);
+  const rows = descendants(root).filter(node => node.tag === "p");
+  assert.deepEqual(rows.map(row => row.textContent), ["-const text = `old", "+const text = `new", " unchanged`;", "-let old = 1;", "+let next = 2;"]);
+  for (const row of [rows[0], rows[1], rows[3], rows[4]]) {
+    assert.ok(descendants(row).some(node => node.className === "syntax-2"));
+  }
+  assert.ok(descendants(rows[2]).some(node => node.className === "syntax-3" && node.textContent.includes("unchanged")));
+});
+
+test("unknown or ambiguous filename hints keep a valid diff literal", t => {
+  const root = fixture(t);
+  for (const name of ["b/code.unknown", '"b/code\\t.js"']) {
+    assert.equal(renderDiff(root, patch("a/code", name)), true);
+    assert.equal(descendants(root).filter(node => node.className?.startsWith("syntax-")).length, 0);
   }
 });

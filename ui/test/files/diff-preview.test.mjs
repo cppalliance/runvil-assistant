@@ -53,6 +53,9 @@ test("inspect unified changes from a project or attachment without resolving pat
   const diff = preview.locator(".diff-preview");
   await diff.waitFor();
   assert.equal(await diff.locator("section").count(), 2);
+  assert.ok(await diff.locator(".syntax-2").count() > 0);
+  assert.ok(await diff.locator(".syntax-3").count() > 0);
+  assert.ok(await diff.locator("section").last().locator(".syntax-4").count() > 0);
   assert.equal(await diff.locator("h4").count(), 3);
   assert.equal(await diff.locator("img, script, a").count(), 0);
   assert.equal(await diff.locator('p[data-old="8"] del').textContent(), '-    show("light");');
@@ -77,6 +80,7 @@ test("inspect unified changes from a project or attachment without resolving pat
     for (const theme of ["light", "dark"]) {
       await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
       await page.evaluate(() => Promise.allSettled(document.getAnimations().filter(animation => animation.effect?.getTiming().iterations !== Infinity).map(animation => animation.finished)));
+      assert.ok(new Set(await diff.locator('[class^="syntax-"]').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).color))).size >= 3);
       const bounds = await preview.boundingBox(), stats = await diff.locator(".diff-stats").first().boundingBox();
       assert.ok(stats.x >= bounds.x && stats.x + stats.width <= bounds.x + bounds.width, "Change counts stay in the visible preview");
       await preview.evaluate(node => { node.scrollLeft = node.scrollWidth; });

@@ -64,7 +64,7 @@ Live `[ ]` / `[x]` tracker for Codex parity work in `runvil-assistant/`. Keep `T
 - [x] Code block inner `Scroll to bottom` control, provided by streaming `Resume code scrolling` (`3747059`); observed Codex also limits this control to streaming panes.
 - [x] Distinct 10px `pinnedToBottom` threshold and explicit wheel-cancel (`3db157e`).
 - [x] Auto-link URLs inside approval `Reason` text (`5401713`).
-- [ ] Persist recent models across reloads, cap `#choose` at 256px, and add failed-catalog retry.
+- [x] Persist recent models across same-origin reloads and cap `#choose` at 256px (`14e47ec`); existing failed-catalog Retry verified with preserved drafts.
 - [ ] Effort tick slider and opt-in context meter visibility toggle.
 - [ ] File-tree virtualization, `Ctrl+A`/`Shift` multi-select, tab pin/close-all confirm, and per-tab error boundary.
   - Partial: Close all tabs confirmation delivered (`51b0c56`); other parts remain unfinished.

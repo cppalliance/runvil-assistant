@@ -5,19 +5,7 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmTableFromMarkdown } from "mdast-util-gfm-table";
 import { gfmTable } from "micromark-extension-gfm-table";
 import type { Code, ListItem, RootContent, Table } from "mdast";
-import { createLowlight } from "lowlight";
-import type { RootContent as SyntaxNode } from "hast";
-import xml from "highlight.js/lib/languages/xml";
-import css from "highlight.js/lib/languages/css";
-import javascript from "highlight.js/lib/languages/javascript";
-import typescript from "highlight.js/lib/languages/typescript";
-import json from "highlight.js/lib/languages/json";
-import bash from "highlight.js/lib/languages/bash";
-import python from "highlight.js/lib/languages/python";
-import rust from "highlight.js/lib/languages/rust";
-import sql from "highlight.js/lib/languages/sql";
-import yaml from "highlight.js/lib/languages/yaml";
-import powershell from "highlight.js/lib/languages/powershell";
+import { codeContent, codeLanguage } from "./code-highlight";
 import { openFileButton } from "../files/file-snapshot";
 import { copyButton } from "../shell/clipboard";
 import { webLink } from "../shell/web-links";
@@ -25,62 +13,6 @@ import { saveTextButton } from "../shell/text-save-actions";
 import { codeReading, finishCodeReading, recordCodePane, type CodeOrigin, type StreamingMarkdown } from "./code-reading";
 
 type Context = { source: string; live: boolean; links: boolean; codeViews: boolean; codeSaves: boolean; codeActions: boolean; definitions: Map<string, string> };
-
-const highlighter = createLowlight({ xml, css, javascript, typescript, json, bash, python, rust, sql, yaml, powershell });
-const languageGroups: [string[], string, string, string][] = [
-  [["html"], "xml", "HTML", "html"], [["xml", "markup"], "xml", "XML", "xml"],
-  [["svg"], "xml", "SVG", "svg"], [["css"], "css", "CSS", "css"],
-  [["js", "javascript"], "javascript", "JavaScript", "js"],
-  [["ts", "typescript"], "typescript", "TypeScript", "ts"],
-  [["json"], "json", "JSON", "json"], [["sh", "shell", "bash"], "bash", "Shell", "sh"],
-  [["py", "python"], "python", "Python", "py"], [["rs", "rust"], "rust", "Rust", "rs"],
-  [["sql"], "sql", "SQL", "sql"], [["yml", "yaml"], "yaml", "YAML", "yaml"],
-  [["ps1", "powershell"], "powershell", "PowerShell", "ps1"],
-];
-const languages = new Map(languageGroups.flatMap(([aliases, syntax, label, extension]) =>
-  aliases.map(alias => [alias, { syntax, label, extension }] as const)));
-const syntaxClasses = new Map([
-  ["hljs-built_in", "syntax-1"], ["hljs-title", "syntax-1"],
-  ["hljs-keyword", "syntax-2"], ["hljs-symbol", "syntax-2"], ["hljs-deletion", "syntax-2"],
-  ["hljs-string", "syntax-3"], ["hljs-regexp", "syntax-3"], ["hljs-addition", "syntax-3"],
-  ["hljs-property", "syntax-4"], ["hljs-variable", "syntax-4"], ["hljs-attr", "syntax-4"],
-  ["hljs-attribute", "syntax-4"], ["hljs-selector-tag", "syntax-4"], ["hljs-selector-class", "syntax-4"],
-  ["hljs-selector-id", "syntax-4"], ["hljs-tag", "syntax-4"], ["hljs-name", "syntax-4"], ["hljs-type", "syntax-4"],
-  ["hljs-link", "syntax-5"], ["hljs-literal", "syntax-5"], ["hljs-number", "syntax-5"],
-  ["hljs-comment", "syntax-muted"], ["hljs-meta", "syntax-muted"],
-]);
-
-function syntaxNodes(parent: HTMLElement | DocumentFragment, nodes: SyntaxNode[]) {
-  for (const node of nodes) {
-    if (node.type === "text") parent.append(node.value);
-    else if (node.type === "element") {
-      // Never use tokenizer-supplied tags, attributes, URLs or HTML.
-      const span = document.createElement("span");
-      const classes = node.properties.className;
-      const style = Array.isArray(classes) ? classes.map(name => syntaxClasses.get(name)).find(Boolean) : undefined;
-      if (style) span.className = style;
-      syntaxNodes(span, node.children);
-      parent.append(span);
-    } else throw new Error("Unsupported syntax node");
-  }
-}
-
-function codeContent(code: HTMLElement, value: string, label?: string | null) {
-  code.textContent = value;
-  const language = languages.get(label?.toLowerCase() ?? "");
-  // These are UTF-16 input budgets, not execution-time guarantees. Large code
-  // stays selectable and all actions continue to use the original source.
-  if (!language || value.length > 10_000) return;
-  const lines = value.split("\n");
-  if (lines.length > 500 || lines.some(line => line.length > 1_000)) return;
-  try {
-    const content = document.createDocumentFragment();
-    syntaxNodes(content, highlighter.highlight(language.syntax, value).children);
-    if (content.textContent === value) code.replaceChildren(content);
-  } catch {
-    // Invalid or excessively nested syntax is still readable as literal code.
-  }
-}
 
 function describe(button: HTMLButtonElement, label: string) {
   button.setAttribute("aria-label", label);
@@ -107,7 +39,7 @@ function snippet(value: string, language?: string | null, options: { viewInFiles
   const toolbar = document.createElement("div");
   toolbar.className = "snippet-bar";
   const name = document.createElement("span");
-  const format = languages.get(language?.toLowerCase() ?? "");
+  const format = codeLanguage(language);
   name.textContent = format?.label ?? language ?? "";
   const pre = document.createElement("pre");
   pre.tabIndex = 0;

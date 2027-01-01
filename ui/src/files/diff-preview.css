@@ -18,6 +18,13 @@
     background: var(--diff-surface);
   }
 
+  .diff-preview .syntax-1 { color: var(--codeblock-syntax-1); }
+  .diff-preview .syntax-2 { color: var(--codeblock-syntax-2); }
+  .diff-preview .syntax-3 { color: var(--codeblock-syntax-3); }
+  .diff-preview .syntax-4 { color: var(--codeblock-syntax-4); }
+  .diff-preview .syntax-5 { color: var(--codeblock-syntax-5); }
+  .diff-preview .syntax-muted { color: var(--secondary); }
+
   .diff-preview section {
     display: grid;
     grid-template-columns: minmax(4ch, max-content) minmax(4ch, max-content) 1fr;

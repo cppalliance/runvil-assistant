@@ -1,6 +1,8 @@
 // Scope: Unified-diff patch parsing and collapsible diff-preview DOM rendering.
 // Excludes: Viewer menu toggling, source fallback, and Markdown rendering (file-options.ts, transcript/markdown.ts).
 
+import { codeLines } from "../transcript/code-highlight";
+
 type DiffLine = {
   text: string;
   oldNumber: number | null;
@@ -98,6 +100,28 @@ function parseDiff(source: string): DiffFile[] | undefined {
   return files.length ? files : undefined;
 }
 
+// Headers remain display text; this hint never becomes a filesystem path.
+function languageHint(name: string): string | undefined {
+  const path = name.split("\t", 1)[0] ?? "";
+  const unquoted = path.startsWith('"') && path.endsWith('"') ? path.slice(1, -1) : path;
+  if (unquoted.includes('"') || unquoted.includes("\\")) return;
+  return /\.([a-z0-9]+)$/iu.exec(unquoted)?.[1];
+}
+
+function hunkTokens(hunk: DiffHunk, language: string | undefined) {
+  const tokens = new Map<DiffLine, DocumentFragment>();
+  // Separate versions keep a removed string/comment delimiter from coloring additions.
+  for (const side of ["oldNumber", "newNumber"] as const) {
+    const rows = hunk.lines.filter(line => line[side] !== null);
+    const contents = codeLines(rows.map(line => line.text.slice(1)), language);
+    for (const [index, content] of contents.entries()) {
+      const line = rows[index];
+      if (line) tokens.set(line, content); // Context takes the After version.
+    }
+  }
+  return tokens;
+}
+
 // The viewer keeps the source for Copy and for patches we cannot display.
 export function renderDiff(root: HTMLElement, source: string): boolean {
   const files = parseDiff(source);
@@ -132,6 +156,7 @@ export function renderDiff(root: HTMLElement, source: string): boolean {
     const section = document.createElement("section");
     details.append(toggle, section);
     for (const hunk of file.hunks) {
+      const tokens = hunkTokens(hunk, languageHint(file.name));
       const heading = document.createElement("h4");
       heading.textContent = hunk.header;
       section.append(heading);
@@ -142,6 +167,8 @@ export function renderDiff(root: HTMLElement, source: string): boolean {
         const tag = line.text[0] === "+" ? "ins" : line.text[0] === "-" ? "del" : "span";
         const text = document.createElement(tag);
         text.textContent = line.text;
+        const content = tokens.get(line);
+        if (content) text.replaceChildren(line.text.slice(0, 1), content);
         row.append(text);
         section.append(row);
       }
