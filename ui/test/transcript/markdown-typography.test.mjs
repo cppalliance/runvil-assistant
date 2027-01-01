@@ -7,6 +7,22 @@ test("Markdown hierarchy, read-only tasks, and bounded tables remain readable in
   skip: process.platform !== "win32", timeout: 65000,
 }, async t => {
   const { fixture, launch } = await session(t), desktop = await launch(), { page } = desktop;
+  await page.evaluate(async () => {
+    const original = window.fetch;
+    let saves = 0;
+    window.fetch = (resource, request) => {
+      const url = new URL(String(resource));
+      if (url.hostname === "ipc.localhost" && decodeURIComponent(url.pathname) === "/save_text_copy") {
+        saves++;
+        return Promise.resolve(new Response(JSON.stringify({ kind: "noSelection" }), {
+          headers: { "Content-Type": "application/json", "Tauri-Response": "ok" },
+        }));
+      }
+      return original(resource, request);
+    };
+    await window.__TAURI_INTERNALS__.invoke("save_text_copy", { text: null, suggestedName: null });
+    if (saves !== 1) throw Error("Save interception failed");
+  });
   await chooseModel(page);
   const prompt = "Review the deployment checklist and this long identifier: " + "unbroken_identifier_".repeat(8);
   await page.locator("#prompt").fill(prompt);
@@ -64,8 +80,19 @@ test("Markdown hierarchy, read-only tasks, and bounded tables remain readable in
       assert.ok(Math.abs(geometry.headerTop - geometry.readerTop) <= 1, "Column headers stay visible inside the table reader");
       if (width === 390) assert.ok(geometry.fullWidth > geometry.width);
       await reader.focus();
+      await reader.evaluate(node => {
+        window.typographyScrollEnded = false;
+        const ended = () => {
+          if (node.scrollTop <= 160) return;
+          window.typographyScrollEnded = true;
+          node.removeEventListener("scrollend", ended);
+        };
+        node.addEventListener("scrollend", ended);
+      });
       await reader.press("ArrowDown");
       await page.waitForFunction(() => document.querySelector(".table-scroll").scrollTop > 160);
+      // Finish the native keyboard scroll before the next viewport changes its layout.
+      await page.waitForFunction(() => window.typographyScrollEnded, undefined, { timeout: 3000 });
       await screenshot(`markdown-typography-table-${theme}-${width}`);
     }
   }

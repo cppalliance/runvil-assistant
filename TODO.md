@@ -19,15 +19,24 @@ TODO.md is short working memory, never a replacement checklist.
   and effective reference definitions; exclude surrounding containers. Refuse
   oversized complete output before allocation instead of truncating. Stale controls
   silently do nothing, explicit refusal never writes, and denial permits retry.
+  Unit, type/style checks and embedded build pass. Existing copy/Find native
+  scenarios and real clipboard write/readback pass. The owning fixture uses
+  bounded operating-system readback and one genuine typed edit for native Undo.
+  Final visual and recovery verification remain pending. No unverified product
+  is committed.
 - Worktree 2 delivered visited-chat Back/Forward and its verified attachment
   readiness fixture correction. Its exact two ready-chip waits in Links tests
   pass native verification and are delivered. It now reproduces held Enter from
   Find Return/Close with Ctrl+Enter sending; both changed selected draft text on
   native baseline. The verified correction owns the dismissal gesture until
   release/window blur, preserving selection, fresh Enter and reopen behavior.
-  Its three paths are delivered and synchronized. The worker now independently
-  verifies copied tables preserve Markdown meaning across container extraction,
-  inline escapes, reference definitions, titles and rectangular padding.
+  Its three paths are delivered and synchronized. Independent table round trips
+  found a normalized-label expansion defect; the corrected source-label handling
+  passes all bounded cases. Native baseline proved named removal silently drops
+  another loading batch. It now disables and guards retained-file edits while
+  reading, preserving previews and explicit Cancel reading files. Owns only the
+  attachment reader/list leaf, a focused list unit suite and the file-drop native
+  fixture. Existing batch identity and Undo owners stay unchanged.
 - Worktree 3 completed the bounded answer-section chooser, including exact heading
   focus, duplicate labels, explicit limits, cancellation, draft Undo and stale
   render retirement. Native Windows scenarios and visual captures pass; root's
@@ -35,9 +44,14 @@ TODO.md is short working memory, never a replacement checklist.
   and synchronized. Independent reviews of table copying and Find dismissal are
   complete. Its unattended Linux Sections suite passes exact targets, draft
   preservation, stale retirement and proven suite-local Save interception; both
-  launcher regressions pass. Root is delivering five frozen harness files. The
+  launcher regressions pass. Five harness files are delivered and synchronized. The
   Docker gate is free. The worker now reviews table-copy controls, feedback,
   stale callbacks and existing clipboard callers independently of serialization.
+  The new table batch exposed an identical typography scroll-position failure on
+  unchanged master: an unfinished keyboard-scroll animation crossed a viewport
+  change. Its verified fixture waits for native scroll completion with a bounded
+  timeout; exact scroll, sticky-header, keyboard and theme checks stay intact.
+  Root is delivering the fixture, then the worker finishes table visual review.
   Model discovery found no earned new UI-only action: existing catalog refresh and
   provider Retry cover supported recovery; richer effort failures need host data.
 
@@ -63,7 +77,7 @@ selection and real Save cancellation/replacement pass; launchers reject stale,
 incomplete and malformed results. The last Rust milestone passed formatting,
 lint, workspace tests and doctests; reuse it until relevant changes justify reruns.
 
-Complete bounded table copying and deliver verified Linux coverage. Synchronize
+Complete bounded table copying and reproduce the attachment-removal candidate. Synchronize
 idle worktrees after each delivery. Keep distinct
 ownership of shared roots. The file tree bounds mounted rows while preserving
 logical selection; small-tree focus has an accepted modest cost. Existing preview
