@@ -12,8 +12,8 @@ lands. TODO.md holds short working memory, never a replacement checklist.
 - Worktree 1: Ctrl+N/P mention/model navigation is delivered; digits remain filename
   text. Frozen implementation copies await synchronization. Read-only milestone
   review now covers MCP after chat review completed.
-- Worktree 2: verified ten-pixel transcript pinning and explicit latest-jump
-  cancellation are frozen for delivery, including two app call sites. Read-only
+- Worktree 2: ten-pixel transcript pinning and explicit latest-jump cancellation
+  are delivered; frozen implementation copies await synchronization. Read-only
   milestone review now covers plugins after inference review completed.
 - Worktree 3: verified About dialog and narrow native version capability are frozen
   for delivery. Read-only milestone review now covers journals after input review.
@@ -26,7 +26,7 @@ Never create branches or merge commits. Rebase is authorized; push to origin/mas
 
 ## Verified state and next actions
 
-Delivered balance: seventy-five UI outcomes, sixteen agent-loop outcomes. SPEC.md
+Delivered balance: seventy-six UI outcomes, sixteen agent-loop outcomes. SPEC.md
 records completed features and remaining work. Notification placement, Actions/Chats
 search handoff and independent live code following passed full integrated UI/Rust
 checks, native scenarios and responsive theme review. Live code positions survive
@@ -45,7 +45,7 @@ scrolling already satisfies Codex's streaming-only inner Scroll to bottom behavi
 recorded its delivered evidence without adding a redundant control or outcome count.
 Combined UI/Rust checks, all current units and focused native scenarios pass;
 About's screenshot directory omission was corrected in the invocation and its
-rerun passes. Updated Linux container smoke passes. Deliver pinning and About next.
+rerun passes. Updated Linux container smoke passes. Deliver About next.
 Milestone VibeLight generated twelve outlines. Three reviews are complete and three
 are verifying; continue one independent caller/implementation review per outline,
 then reconcile architecture and challenge substantial findings before any changes.
