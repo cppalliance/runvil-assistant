@@ -2,65 +2,48 @@
 
 ## Active: Codex parity Wave 1
 
-The user explicitly resumed Wave 1. The goal and thirty-minute instruction
-refresh are active. Keep three workers, one per existing detached worktree.
-Workers implement and test; the coordinator owns TODO, review, integration,
-combined verification and Git. Re-read changed root, family and area AGENTS.md
-files at startup, handoff and scheduled refresh. Do not carry forward the old
-line-count rule: declared module responsibility and local boundaries now govern.
-
-The first user outcome is opening Assistant in the chosen appearance without a
-wrong-theme flash, then reading streamed replies and identifying chats needing
-attention. Deliver each independently verified outcome in a focused commit.
-Wave 1 is UI-only; missing server/protocol support stays unchecked and BLOCKED.
-Wave 2 is a later proposal, not authorization to expand this run.
+Goal and thirty-minute instruction refresh are active. Current outcome: readable
+streaming replies and reversible chat organization. Wave 1 is UI-only; preserve
+missing backend guarantees as blockers. Only the coordinator reads/edits TODO,
+reviews, integrates, verifies and commits. Workers implement in existing detached
+worktrees. Instructions changed: reread root/family/area AGENTS at handoff and
+refresh; module responsibilities replace the old file-size cap.
 
 ## Exclusive assignments
 
-- Worktree 1: unified toast stack and shell adapters/tests; exclusive app.css,
-  index.html and app.ts ownership. Also owns notice adapters in Files options/tree
-  and Composer image copy, with focused tests. Coordinate archive injection with
-  Worktree 3; no changes to chats state.
-- Worktree 2: Markdown typography and user bubbles in transcript/turns and mirrored
-  tests. Streaming is frozen for integrated verification. Preserve exact copies,
-  selection and recovery. Approval/activity redesign is not assigned yet.
-- Worktree 3: optimistic archive Undo and menu delete shortcut in chats and mirrored
-  tests. Own provisional visibility, exact operation identities and explicit retry;
-  use Worktree 1's toast service. Confirmed membership stays distinct from pending
-  hiding. No opposite commands overlap or reconnect resends automatically.
-- Protocol, transport and shared test harnesses remain unassigned. Hidden native
-  runs are serialized; root owns the next integrated streaming/live checks.
+- Worktree 1: unified toast stack, shell adapters/tests and app.ts/app.css/index.html;
+  exact Files options/tree and Composer image-copy adapters plus affected tests.
+  Own shared toast contract and dialog primitives; no chats state changes.
+- Worktree 2: typography snapshot frozen; implement code framing/highlighting in
+  transcript/turns and tests. Package manifests reserved only for its justified
+  highlighter dependency; shared color tokens remain Worktree 1's responsibility.
+- Worktree 3: archive Undo snapshot frozen; implement local inline rename and delete
+  focus recovery in chats/tests. No individual save-confirmation promise. Sidebar
+  resize remains shell-owned and unassigned.
+- Protocol/transport/shared harnesses remain unassigned. Coordinator owns dependency
+  snapshots and serializes hidden native runs; never invoke blocking host pickers.
 
 ## Verified state and next action
 
-Repository and three worktrees started clean at the same head after the user's
-reorganization and daemon/headless changes. Current baseline UI and repository architecture checks pass;
-previous verification records are historical, not proof of this new baseline.
-Sidebar attention and quick actions pass integrated lint, units, Rust milestone
-checks, hidden keyboard/window scenarios and light/dark screenshot review.
-Shell tokens, neutral startup, motion and scrollbars pass integrated checks,
-recovery/window scenarios and light/dark screenshots. Streaming worker checks pass;
-corrected Stop/restart tests preserve exact interrupted data exclusions and account
-for transient workspace context. Integrated rendering and real-model turns remain.
-Fresh readers have predicted the initial theme, streaming and sidebar flows.
-Workers must compare those predictions with implementation and resolve material
-surprises before delivery. Acceptance includes focused failures/recovery,
-keyboard behavior and light/dark screenshots at normal and narrow widths.
+Delivered: sidebar attention/actions and shell tokens, neutral startup, motion and
+scrollbars pass integrated checks and light/dark screenshots; commits are pushed,
+CI results pending. Balance: forty-one UI, sixteen agent-loop outcomes.
 
-Delivered feature balance: forty UI, sixteen agent-loop.
-Recent delivered features include window-local Bookmarked turns and durable chat
-instructions with immutable per-turn captures. Preserve those contracts.
+Streaming passes integrated lint, units, Rust, native recovery and ordinary/denied
+local CheapSeek turns. Verification used the matching existing Runvil binary with
+disposable routing; the temporary daemon stopped and normal settings stayed intact.
+Archive Undo and typography pass worker checks/window screenshots; coordinator
+integration remains. Toast native retry is underway; next integrate its shared
+service with archive Undo. The periodic API review checkpoint is due on delivery.
 
-Use current read-only task specs and sibling Codex evidence. GAPS.md entries need
-revalidation against the current Runvil pin before being relied on. Exclude
-Engine/Harness throughout the dependency graph. Never create branches or merge
-commits; the user authorized rebase for this resumed run. Keep verified pushes
-and worktree synchronization current while preserving in-flight changes.
+Fresh-reader feedback requires deterministic toast action-removal/modal focus
+recovery. Keep exact chat/turn identities, uncertain-outcome locks and explicit
+retry; reconnect never resends or restores grants. Shared Storage status cannot
+acknowledge one rename. Preserve queued drafts and exact interrupted-answer copies.
 
-Hidden tests establish browser focus, not physical foreground focus. Use fixture
-attachments and IPC interception; never reopen the stalled host Save dialog.
-Shared saving status is not an individual change receipt. No automatic resends,
-approvals or restoration of grants. Preserve exact identities and writer leases.
+Use read-only task specs and sibling Codex; revalidate GAPS against the consumed
+Runvil pin. No Engine/Harness dependencies, new branches or merge commits; user
+allows rebase. Preserve in-flight edits while fast-forwarding delivered work.
 
 ## Codex parity Wave 1 (UI-only, active)
 
@@ -83,7 +66,7 @@ Status: authorized and in progress. Check items only after integrated verificati
 
 ### Batch 2 - Transcript, code blocks, activity rows, and approvals (`04-transcript-turns-approvals.md`)
 
-- [ ] Render throttled Markdown during `preview` streaming in `ui/src/turns/turn-controller.ts` instead of raw plain text.
+- [x] Frame-batched streaming Markdown preserves selection, scroll, exact copies and recovery; integrated fixtures and ordinary/denied local turns pass.
 - [ ] Tighten code block frame (`var(--radius-md)`, `56.25cqw` max-height cap) and add syntax highlighting using `--codeblock-syntax-1` to `5`.
 - [ ] Align Markdown typography (`h3`-`h6` hierarchy, `--markdown-space` rhythm, sticky `thead`, task lists, `0.92em` inline code pills).
 - [ ] Align user bubble geometry (70% max-width, 22px radius, translucent `--alpha-05`/`--alpha-08` fill).
@@ -94,7 +77,7 @@ Status: authorized and in progress. Check items only after integrated verificati
 
 - [x] Sidebar "Needs approval"/"Failed" labels, collapsing Pin/More/Archive actions, unread dots and glass menus; verified keyboard targets, reload outcomes and light/dark layouts.
 - [ ] Switch chat archiving to optimistic archive with an Undo toast using `setArchive` `false`, and fix the dead `Control+Shift+Delete` branch inside `menuFor`.
-- [ ] Polish dialogs (16px/24px glass radii, autofocus `Delete` + `returnFocusTo` fallback, `renameDialog` pending/error state), add double-click inline rename on thread titles, and add resize-handle keyboard stepping (10px, Home/End) plus double-click reset.
+- [ ] Polish dialogs (16px/24px glass radii, Delete autofocus/fallback), inline title rename and sidebar resize keys/reset. BLOCKED in part: per-rename pending/save-error needs a correlated receipt; shared Storage status cannot confirm one title change.
 
 ### Batch 4 - Composer, model picker, right panel, file tree, and command palette (`03-composer.md`, `05-files-and-models.md`, `01-shell-and-design.md`)
 

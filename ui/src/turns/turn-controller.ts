@@ -7,6 +7,7 @@ import { samePlugins, type Outgoing, type QueuedMessage, type StartResult, type 
 import { confirmsSubmittedInput, type idleDrafts } from "../composer/idle-drafts";
 import type { QueuedDrafts } from "../composer/queued-drafts";
 import { reportedUsage, type Usage } from "../models/context";
+import { renderMarkdown } from "../transcript/markdown";
 import {
   MAX_RECOVERED_CHATS,
   type Command,
@@ -22,6 +23,7 @@ import {
 import { finishInterruptedAnswer, showInterruptedAnswer } from "./interrupted-answer";
 import { displayTurn, rebuildTurn, showReply, type Pending } from "./pending-turn";
 import { forgetStop, forgetTurn, interruptedTurns, rememberStop, rememberTurn } from "./turn-recovery";
+import { streamingAnswer } from "./streaming-answer";
 
 type Resumed = Extract<ServerEvent, { kind: "resumed" }>;
 type Incoming = TurnNotification | Extract<ServerEvent, { kind: "steerRejected" }>;
@@ -65,6 +67,7 @@ export type TurnController = {
 export function turnController(workspace: Workspace, host: Host): TurnController {
   const { transmit, refresh, transcript, prompt } = host;
   const turns = new Map<string, Pending>();
+  const previews = new WeakMap<Pending, ReturnType<typeof streamingAnswer>>();
   const recovering = new Map<string, Recovery>();
   const recoveryDrafts = new Map<string, string>();
   const selected = () => workspace.active && turns.get(workspace.active.id);
@@ -152,6 +155,7 @@ export function turnController(workspace: Workspace, host: Host): TurnController
     host.retractRetryDraft(pending);
     // Replayed previews replace only this turn's provisional answer. Preserve
     // completed activity nodes and their disclosure state across reconnection.
+    previews.get(pending)?.reset();
     view.answer.replaceChildren();
     pending.replay = resume;
     view.activity.resume(resume, pending.seen === resume.through);
@@ -229,12 +233,18 @@ export function turnController(workspace: Workspace, host: Host): TurnController
 
   function attach(current: Pending) {
     turns.set(current.key.thread, current);
+    previews.set(current, streamingAnswer(current.view.answer, source => {
+      const follow = current.chat === workspace.active && host.shouldFollow();
+      renderMarkdown(current.view.answer, source, { codeActions: false });
+      if (follow) transcript.scrollTop = transcript.scrollHeight;
+    }));
     if (current.chat !== workspace.active) return;
     transcript.hidden = false;
     host.messages.append(current.view.row);
   }
 
   function releaseTurn(pending: Pending) {
+    previews.get(pending)?.reset();
     pending.chat.queue.endTurn();
     turns.delete(pending.key.thread);
     forgetTurn(pending.key);
@@ -243,6 +253,7 @@ export function turnController(workspace: Workspace, host: Host): TurnController
 
   function interrupt(pending: Pending, label: string, restore = true, outcome: Chat["lastOutcome"] = "Interrupted") {
     const { view, chat } = pending;
+    previews.get(pending)?.flush();
     chat.lastOutcome = outcome;
     chat.queue.pause(pending.stopping !== undefined || label === "Stopped");
     view.activity.end(label);
@@ -313,15 +324,17 @@ export function turnController(workspace: Workspace, host: Host): TurnController
         view.activity.blocked(event.reason);
         break;
       case "update":
+        previews.get(pending)?.reset();
         view.answer.replaceChildren();
         view.activity.update(event.text);
         pending.usage = reportedUsage(pending.model, event);
         if (pending.chat === workspace.active) host.showContext(pending.usage);
         break;
       case "preview":
-        view.answer.append(event.text);
+        previews.get(pending)?.append(event.text);
         break;
       case "interruptedAnswer":
+        previews.get(pending)?.reset();
         showInterruptedAnswer(view, event);
         break;
       case "answer": {

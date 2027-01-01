@@ -37,6 +37,16 @@ beforeEach(t => {
 });
 const nodes = root => [root, ...root.children.flatMap(nodes)];
 
+test("provisional incomplete code stays literal and selectable without mutable actions", () => {
+  const root = new Node("main"), code = "<script>literal</script>  \n\tconst snow = '雪';";
+  assert.equal(renderMarkdown(root, "```ts\n" + code, { codeActions: false }), true);
+  assert.equal(nodes(root).find(node => node.tag === "code").textContent, code);
+  assert.equal(nodes(root).find(node => node.tag === "pre").tabIndex, 0);
+  assert.equal(nodes(root).filter(node => node.tag === "button").length, 0);
+  assert.equal(nodes(root).some(node => ["script", "img", "iframe"].includes(node.tag)), false);
+  assert.deepEqual(codeSnapshots, []);
+});
+
 test("only explicit code-reader rendering creates literal snapshots with the original language label", () => {
   const root = new Node("main");
   const text = "const 雪 = '<script>literal</script>';  \n\tkeepSpaces();";

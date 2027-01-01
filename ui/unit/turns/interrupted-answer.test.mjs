@@ -9,6 +9,8 @@ const { message } = await loadSource("transport/socket-events.ts");
 
 class Node {
   children = []; attributes = new Map(); textContent = "";
+  classes = new Set(["formatted"]);
+  classList = { remove: name => this.classes.delete(name) };
   setAttribute(key, value) { this.attributes.set(key, value); }
   append(node) { this.children.push(node); node.parent = this; }
   remove() { this.parent?.children.splice(this.parent.children.indexOf(this), 1); }
@@ -26,6 +28,7 @@ test("retained text stays literal and copy sources include the final failure wit
   const target = view(), text = "  <img src=x> **unfinished\n```rust\nÎ±";
   showInterruptedAnswer(target, { kind: "interruptedAnswer", id: "turn", text, truncated: false });
   assert.equal(target.answer.textContent, text);
+  assert.equal(target.answer.classes.has("formatted"), false, "Retained source keeps literal whitespace after a formatted preview");
   assert.equal(target.row.children[0].attributes.get("role"), "note");
   assert.match(target.row.children[0].textContent, /Saved for reference/);
   assert.doesNotMatch(target.row.children[0].textContent, /not included in follow-ups/);

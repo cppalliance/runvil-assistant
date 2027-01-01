@@ -34,12 +34,14 @@ test("Stop retains received answer text for copying and reopening while keeping 
   await page.locator(".answer").last().getByText("Hello", { exact: true }).waitFor();
   fixture.finish(" baseline");
   await page.locator(".answer").last().getByText("Hello baseline", { exact: true }).waitFor();
+  await page.locator("article").last().locator(".answer-actions").waitFor();
   await page.locator("#prompt").fill("Stop after enough text");
-  await page.locator("#send").click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   await page.locator(".answer").last().getByText("Hello", { exact: true }).waitFor();
   fixture.preview(" **enough α\n```unfinished");
   const text = "Hello **enough α\n```unfinished";
-  await page.locator(".answer").last().getByText(text, { exact: true }).waitFor();
+  await page.locator(".answer.formatted").last().getByText("Hello **enough α", { exact: true }).waitFor();
+  await page.locator(".answer .snippet").last().waitFor();
   await page.locator("#prompt").fill("Keep this queued");
   await page.locator("#prompt").press("Control+Enter");
   await page.getByRole("region", { name: "Queued messages" }).getByText("Keep this queued", { exact: true }).waitFor();
@@ -84,7 +86,12 @@ test("Stop retains received answer text for copying and reopening while keeping 
   await page.locator(".answer").last().getByText("Hello", { exact: true }).waitFor();
   assert.equal(fixture.exchanges.length, 3);
   const messages = fixture.exchanges.at(-1).messages;
-  assert.deepEqual(messages.map(message => message.role), ["user", "assistant", "user"]);
+  assert.deepEqual(messages.map(({ role, content }) => [role, content]), [
+    ["user", "Keep the completed baseline"],
+    ["assistant", "Hello baseline"],
+    ["user", "Workspace for this turn. No project is connected. Temporary files start empty. Temporary files from earlier turns have expired. Plugins may request permission for their operations."],
+    ["user", "Manual follow-up"],
+  ]);
   assert.match(JSON.stringify(messages), /Hello baseline/);
   assert.match(JSON.stringify(messages), /Manual follow-up/);
   assert.doesNotMatch(JSON.stringify(messages), /enough α|Stop after enough text|Keep this queued|Keep my separate draft/);

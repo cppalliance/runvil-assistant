@@ -26,7 +26,9 @@ for (const [reason, recorded, guidance] of [
     await page.locator("#source").setInputFiles({ name: "draft.txt", mimeType: "text/plain", buffer: Buffer.from("Draft attachment") });
     await page.locator("#selected").getByRole("button", { name: "Open file draft.txt", exact: true }).waitFor();
     await page.locator("#prompt").evaluate(node => node.setSelectionRange(2, 7, "backward"));
-    fixture.finish(" retained incomplete text", undefined, reason);
+    // The neutral gateway encodes provider-specific labels as Unknown(String).
+    const ending = recorded === null ? { unknown: reason } : reason;
+    fixture.finish(" retained incomplete text", undefined, ending);
     await page.locator(`[aria-description=${JSON.stringify(guidance)}]`).waitFor();
     assert.deepEqual(await page.locator("#prompt").evaluate(node => [node.value, node.selectionStart, node.selectionEnd, node.selectionDirection]),
       ["Keep my separate draft", 2, 7, "backward"]);
@@ -101,8 +103,9 @@ test("interrupted public answer can be copied after reload and restart without e
   await page.locator("article .answer").last().getByText("Hello", { exact: true }).waitFor();
   fixture.finish(" baseline");
   await page.locator("article .answer").last().getByText("Hello baseline", { exact: true }).waitFor();
+  await page.locator("article").last().locator(".answer-actions").waitFor();
   await page.locator("#prompt").fill("Interrupted request");
-  await page.locator("#send").click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   await page.locator("article .answer").last().getByText("Hello", { exact: true }).waitFor();
   fixture.preview(" **unfinished α");
   await page.locator("article .answer").last().getByText("Hello **unfinished α", { exact: true }).waitFor();
@@ -149,7 +152,12 @@ test("interrupted public answer can be copied after reload and restart without e
   await page.locator("article .answer").last().getByText("Hello", { exact: true }).waitFor();
   assert.equal(fixture.exchanges.length, 3);
   const messages = fixture.exchanges.at(-1).messages;
-  assert.deepEqual(messages.map(message => message.role), ["user", "assistant", "user"]);
+  assert.deepEqual(messages.map(({ role, content }) => [role, content]), [
+    ["user", "Keep the completed exchange"],
+    ["assistant", "Hello baseline"],
+    ["user", "Workspace for this turn. No project is connected. Temporary files start empty. Temporary files from earlier turns have expired. Plugins may request permission for their operations."],
+    ["user", "Retry explicitly"],
+  ]);
   assert.match(JSON.stringify(messages), /Hello baseline/);
   assert.match(JSON.stringify(messages), /Retry explicitly/);
   assert.doesNotMatch(JSON.stringify(messages), /unfinished|Interrupted request|PRIVATE-REASONING|PRIVATE-ARGUMENT/);
@@ -173,6 +181,7 @@ test("recover from provider failures with the same attachment and earlier histor
   await article.getByText("Hello", { exact: true }).waitFor();
   fixture.finish(" original");
   await article.getByText("Hello original", { exact: true }).waitFor();
+  await article.locator(".answer-actions").waitFor();
 
   await page.locator("#source").setInputFiles({
     name: "data.txt", mimeType: "text/plain", buffer: Buffer.from("saved selection"),
@@ -205,14 +214,12 @@ test("recover from provider failures with the same attachment and earlier histor
   await article.getByText("Hello", { exact: true }).waitFor({ timeout: 70000 });
   assert.equal(fixture.exchanges.length, exchangesBeforeRecovery + 1);
   const messages = fixture.exchanges.at(-1).messages;
-  assert.deepEqual(messages.map(m => m.role), ["user", "assistant", "user"]);
-  assert.match(JSON.stringify(messages[0]), /Keep this earlier exchange/);
-  assert.match(JSON.stringify(messages[1]), /Hello original/);
-  assert.doesNotMatch(messages[0].content, /Workspace for this turn/);
-  const [workspace] = messages[2].content.split("\n\n");
-  assert.match(workspace, /^Workspace for this turn.*copies of this turn's attachments/);
-  assert.doesNotMatch(workspace, /data\.txt|saved selection/);
-  assert.match(JSON.stringify(messages[2]), /Shorter.*saved selection/);
+  assert.deepEqual(messages.map(({ role, content }) => [role, content]), [
+    ["user", "Keep this earlier exchange"],
+    ["assistant", "Hello original"],
+    ["user", "Workspace for this turn. No project is connected. Temporary files contain copies of this turn's attachments. Temporary files from earlier turns have expired. Plugins may request permission for their operations."],
+    ["user", "Shorter\n\n\nAttached file: data.txt\nTemporary path for this turn: /data.txt\nsaved selection"],
+  ]);
   assert.doesNotMatch(JSON.stringify(messages), /My long request/);
   fixture.finish(" recovered");
   await article.getByText("Hello recovered", { exact: true }).waitFor();

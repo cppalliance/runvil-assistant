@@ -16,6 +16,7 @@ export function showInterruptedAnswer(view: View, event: Interrupted): void {
   const previous = retained.get(view);
   previous?.notice.remove();
   previous?.controls?.remove();
+  view.answer.classList.remove("formatted");
   view.answer.textContent = event.text;
   const notice = document.createElement("p");
   notice.setAttribute("role", "note");

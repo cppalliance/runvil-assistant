@@ -3,17 +3,32 @@ import { beforeEach, test } from "node:test";
 import { loadSource } from "../load-source.mjs";
 
 const { turnController } = await loadSource("turns/turn-controller.ts", {
-  "./transcript": "./plain-turn.mjs",
+  "./transcript": "./turns/streaming-answer-stub.mjs",
   "./attachment": "./plain-turn.mjs",
+  "./markdown": "./turns/streaming-answer-stub.mjs",
 });
 const { FollowUps } = await loadSource("composer/follow-ups.ts");
 const key = { thread: crypto.randomUUID(), id: crypto.randomUUID() };
 const stop = { kind: "stop", key };
 const save = { kind: "rememberFollowUp", key, text: "", queue: [] };
+let paintFrame;
 function receive(controller, event, turnKey = key) { controller.receive({ kind: "turn", key: { ...turnKey, id: event.id }, event }); }
 const resume = through => ({ id: key.id, approval: null, approvalsForTurn: false, steering: null, through });
 
 beforeEach(t => {
+  const frameNames = ["requestAnimationFrame", "cancelAnimationFrame"];
+  const frameGlobals = new Map(frameNames.map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
+  let id = 0;
+  const frames = new Map();
+  globalThis.requestAnimationFrame = callback => { frames.set(++id, callback); return id; };
+  globalThis.cancelAnimationFrame = frame => frames.delete(frame);
+  paintFrame = () => {
+    const callbacks = [...frames.values()]; frames.clear();
+    for (const callback of callbacks) callback();
+  };
+  t.after(() => { for (const [name, descriptor] of frameGlobals) {
+    if (descriptor) Object.defineProperty(globalThis, name, descriptor); else delete globalThis[name];
+  } });
   const previous = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
   const values = new Map();
   const storage = {
@@ -26,6 +41,32 @@ beforeEach(t => {
     if (previous) Object.defineProperty(globalThis, "sessionStorage", previous);
     else delete globalThis.sessionStorage;
   });
+});
+
+test("preview batching resets at replay and flushes the newest source before failure", () => {
+  const { controller } = open();
+  const answer = controller.current.view.answer;
+  receive(controller, { kind: "preview", id: key.id, text: "stale **prefix**" });
+  assert.equal(answer.source, undefined);
+  controller.disconnected();
+  controller.resumed({ key, resume: resume(0) });
+  receive(controller, { kind: "preview", id: key.id, text: "# Replayed\n" });
+  receive(controller, { kind: "preview", id: key.id, text: "- complete source" });
+  receive(controller, { kind: "failed", id: key.id, message: "Connection failed" });
+  assert.equal(answer.source, "# Replayed\n- complete source");
+  assert.equal(controller.current, undefined);
+});
+
+test("a deferred preview belongs to its original chat after the selected chat changes", () => {
+  const { controller, workspace } = open();
+  const pending = controller.current;
+  receive(controller, { kind: "preview", id: key.id, text: "Background answer" });
+  workspace.active = { id: "another-chat" };
+  paintFrame();
+  assert.equal(pending.view.answer.source, "Background answer");
+  assert.equal(controller.current, undefined);
+  receive(controller, { kind: "stopped", id: key.id });
+  assert.equal(controller.all.length, 0);
 });
 
 // Start each window at Ready, just before the restored chat is selected.

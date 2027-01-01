@@ -9,7 +9,7 @@ import { openFileButton } from "../files/file-snapshot";
 import { copyButton } from "../shell/clipboard";
 import { webLink } from "../shell/web-links";
 
-type Context = { links: boolean; codeViews: boolean; definitions: Map<string, string> };
+type Context = { links: boolean; codeViews: boolean; codeActions: boolean; definitions: Map<string, string> };
 
 function describe(button: HTMLButtonElement, label: string) {
   button.setAttribute("aria-label", label);
@@ -30,7 +30,7 @@ function action(label: string, path: string, button = document.createElement("bu
   return button;
 }
 
-function snippet(value: string, language?: string | null, options: { viewInFiles?: boolean } = {}): HTMLElement {
+function snippet(value: string, language?: string | null, options: { viewInFiles?: boolean; actions: boolean } = { actions: true }): HTMLElement {
   const box = document.createElement("div");
   box.className = "snippet";
   const toolbar = document.createElement("div");
@@ -42,6 +42,9 @@ function snippet(value: string, language?: string | null, options: { viewInFiles
   const code = document.createElement("code");
   code.textContent = value;
   pre.append(code);
+  toolbar.append(name);
+  box.append(toolbar, pre);
+  if (!options.actions) return box;
 
   const wrap = action("Enable word wrap", "M3 5h14M3 10h11a3 3 0 0 1 0 6h-4m2-2-2 2 2 2M3 15h3");
   wrap.setAttribute("aria-pressed", "false");
@@ -51,13 +54,11 @@ function snippet(value: string, language?: string | null, options: { viewInFiles
     describe(wrap, enabled ? "Disable word wrap" : "Enable word wrap");
   };
 
-  toolbar.append(name);
   if (options.viewInFiles && value) {
     const file = { name: language ? "Code (" + language + ")" : "Code block", text: value };
     toolbar.append(action("View code in Files", "M8 3H3v5m9-5h5v5M3 12v5h5m9-5v5h-5", openFileButton(file)));
   }
   toolbar.append(wrap, copyButton(value, "Copy code"));
-  box.append(toolbar, pre);
   return box;
 }
 
@@ -102,7 +103,7 @@ function children(container: HTMLElement | DocumentFragment, nodes: RootContent[
         break;
       }
       case "code":
-        container.append(snippet(node.value, node.lang, { viewInFiles: context.codeViews }));
+        container.append(snippet(node.value, node.lang, { viewInFiles: context.codeViews, actions: context.codeActions }));
         break;
       case "table":
         container.append(table(node, context));
@@ -179,7 +180,7 @@ function definitions(nodes: RootContent[], result = new Map<string, string>()) {
 export function renderMarkdown(
   element: HTMLElement,
   source: string,
-  options: { links?: boolean; codeViews?: boolean } = {},
+  options: { links?: boolean; codeViews?: boolean; codeActions?: boolean } = {},
 ): boolean {
   try {
     const tree = fromMarkdown(source, {
@@ -190,6 +191,7 @@ export function renderMarkdown(
     children(content, tree.children, {
       links: options.links ?? false,
       codeViews: options.codeViews ?? false,
+      codeActions: options.codeActions ?? true,
       definitions: definitions(tree.children),
     });
     element.replaceChildren(content);
