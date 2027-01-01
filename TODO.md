@@ -12,17 +12,23 @@ in the existing detached worktrees. Refresh root/family/area AGENTS at each hand
 - Worktree 1: Actions/Chats search-session implementation preserves query, caret,
   original focus and project scope across handoffs without executing work.
   Fresh-reader review established shared session ownership and stale-row retirement.
+  Search is frozen while its worker implements a separate notification prerequisite:
+  modal glass traps fixed notices over controls, with or without scope buttons.
+  Modal-only manual presentation must preserve focus, timers, dismissal and command
+  guards; ordinary body notices must not become open popovers.
   Container screenshot preparation is delivered; smoke and native Save pass with
   actual saved-state image inspection and bounded capture preparation.
-- Worktree 2: queued-image previews and owning regression corrections are delivered.
-  Investigate one independent UI outcome in files, models or composer, checking
-  current implementation and Codex evidence before proposing exclusive ownership.
-  Do not overlap search or live code-pane work or resume deferred backend work.
+- Worktree 2: Files-tab reordering is delivered. Investigate one remaining UI
+  outcome in Files/project tree or models against the current gap audit and app.
+  Keep search, notifications and transcript/turns ownership separate; propose a
+  concrete user flow and minimal scope before implementation.
 - Worktree 3: live code-pane following in transcript and streaming-answer areas.
   Preserve independent paused reading positions; offer Resume only after new growth.
   Keep selected text and focused code stable, retire old controls on replay, and
   preserve matching geometry at terminal rendering with authoritative action text.
   Caller review established one answer-owned lifecycle and cleanup on paint errors.
+  Verify actual parser origins and background terminal rendering before claiming
+  retained geometry; detached browser layout may clamp direct scroll assignments.
 - Root app composition, markup, styles and protocol remain unassigned.
   Existing rail scaling stays.
   Native Windows runs require the coordinator's serialized gate, hidden windows,
@@ -35,7 +41,7 @@ A changed query removes old matches immediately. Retyping retries failed search.
 
 ## Verified state and next action
 
-Delivered feature balance: sixty-three UI, sixteen agent-loop outcomes.
+Delivered feature balance: sixty-four UI, sixteen agent-loop outcomes.
 Wave 1 verification covers neutral surfaces, motion, notices, streaming Markdown,
 code highlighting and typography, activity outcomes/durations, approval cards,
 sidebar actions and resizing, local rename/Delete focus, archive Undo, composer
@@ -88,8 +94,14 @@ unit, full Rust, hidden desktop and both-theme responsive visual checks pass.
 Host Save dialogs were intercepted before gestures. Native Linux Save remains
 verified separately through the isolated container.
 
-Next: verify search-session scope controls and existing preview behavior after
-moving controls above results; review live code-pane following when ready.
+Files tabs now move left/right through their context menu without reloading the
+active preview, changing draft selection or adding close history. Same-name
+snapshots remain distinct; cycling and Close-right follow the new visible order.
+Stale offers cannot adopt newer menus. Full integrated checks and native menu,
+cycling and zoom regressions pass on matching source, with narrow visuals reviewed.
+
+Next: verify notification placement, then thaw the pending search project-option
+correction and deliver search; review live code-pane following when ready.
 Ranked alternatives:
 live code-pane following, transcript navigation rail, remaining searchable scope
 handoffs. Re-rank against the gap audit after each delivery.

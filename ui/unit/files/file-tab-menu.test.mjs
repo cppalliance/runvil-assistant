@@ -6,6 +6,10 @@ const { fileTabs } = await loadSource("files/file-tabs.ts");
 class Node {
   children = []; style = {}; hidden = false; offsetWidth = 180; offsetHeight = 100;
   append(...items) { for (const item of items) { this.children.push(item); item.parent = this; } }
+  insertBefore(item, before) {
+    item.remove();
+    this.children.splice(this.children.indexOf(before), 0, item); item.parent = this;
+  }
   after(item) { this.menu = item; }
   remove() { this.parent.children = this.parent.children.filter(item => item !== this); this.parent = null; }
   replaceChildren() { for (const item of this.children) item.parent = null; this.children = []; }
@@ -93,4 +97,63 @@ test("Shift+F10 owns only its tab, respects IME/repeats and offers keyboard menu
   assert.equal(document.activeElement, f.menu.children[1]);
   f.menu.hidePopover(); f.action(1);
   assert.equal(f.root.children.length, 2);
+});
+
+test("moving exact entries preserves the active preview and makes cycling and close-right follow visible order", t => {
+  const f = fixture(t), [a, b, c] = ["a", "b", "c"].map(project);
+  for (const tab of [a, b, c, b]) f.tabs.open(tab);
+  const [rowA, rowB, rowC] = f.root.children;
+  const reads = f.activated.length;
+  f.root.scrollLeft = 40;
+  f.show(0);
+  assert.equal(f.menu.children[3].disabled, true);
+  f.action(3); assert.deepEqual(f.root.children, [rowA, rowB, rowC]);
+  f.action(4);
+  assert.deepEqual(f.root.children, [rowB, rowA, rowC]);
+  assert.equal(f.tabs.current(), b); assert.equal(f.activated.length, reads);
+  assert.equal(f.root.scrollLeft, 40);
+  assert.equal(document.activeElement, rowA.children[0]);
+  assert.equal(rowA.children[0].ariaSelected, "false"); assert.equal(rowA.children[0].tabIndex, -1);
+  assert.equal(rowB.children[0].ariaSelected, "true"); assert.equal(rowB.children[0].tabIndex, 0);
+  f.show(0); f.action(4);
+  assert.deepEqual(f.root.children, [rowA, rowB, rowC]);
+  assert.equal(document.activeElement, rowB.children[0]);
+  assert.equal(f.tabs.current(), b); assert.equal(f.activated.length, reads);
+  assert.deepEqual(f.closed, []); assert.equal(f.empty(), 0);
+  f.show(2); assert.equal(f.menu.children[4].disabled, true); f.action(4); f.action(3);
+  assert.deepEqual(f.root.children, [rowA, rowC, rowB]);
+  f.tabs.selectAdjacent("previous"); assert.equal(f.tabs.current(), c);
+  rowC.children[0].onkeydown({ key: "ArrowRight", preventDefault() {} });
+  assert.equal(f.tabs.current(), b);
+  f.show(0); f.action(2);
+  assert.deepEqual(f.closed, [c, b]); assert.equal(f.tabs.current(), a);
+});
+
+test("reorder keeps same-name snapshots separate and stale offers cannot adopt or dismiss a newer menu", t => {
+  const f = fixture(t);
+  const a = { kind: "snapshot", file: { name: "same.txt", text: "one" }, owner: {} };
+  const b = { kind: "snapshot", file: { name: "same.txt", text: "two" }, owner: {} };
+  f.tabs.open(a); f.tabs.open(b);
+  const [rowA, rowB] = f.root.children;
+  f.show(0);
+  const oldMove = f.menu.children[4].onclick, oldClose = f.menu.children[0].onclick;
+  f.show(1);
+  const focus = document.activeElement;
+  oldMove(); oldClose();
+  assert.equal(f.menu.open, true); assert.equal(document.activeElement, focus);
+  assert.deepEqual(f.root.children, [rowA, rowB]); assert.deepEqual(f.closed, []);
+  f.action(3);
+  assert.deepEqual(f.root.children, [rowB, rowA]); assert.equal(f.tabs.current(), b);
+  assert.equal(f.activated.length, 2);
+  f.show(0); f.root.hidden = true; f.action(4);
+  assert.deepEqual(f.root.children, [rowB, rowA]);
+  f.root.hidden = false;
+  f.show(0); const removed = f.menu.children[4].onclick;
+  f.tabs.retain(tab => tab === a); f.tabs.open(b); f.show(0);
+  removed(); assert.equal(f.menu.open, true); assert.deepEqual(f.closed, []);
+  assert.equal(f.root.children[0], rowA); assert.notEqual(f.root.children[1], rowB);
+  const cleared = f.menu.children[4].onclick;
+  f.tabs.clear(); f.tabs.open(project("new")); f.show(0); cleared();
+  assert.equal(f.menu.open, true); assert.equal(f.root.children.length, 1);
+  assert.equal(f.menu.children[3].disabled, true); assert.equal(f.menu.children[4].disabled, true);
 });

@@ -1,4 +1,4 @@
-// Scope: #file-tabs strip DOM, snapshot and project tab deduplication, roving keyboard navigation, adjacent tab cycling, and tab close context menu.
+// Scope: #file-tabs strip DOM, snapshot and project tab deduplication, roving keyboard navigation, adjacent tab cycling, and tab reorder and close actions.
 // Excludes: Closed-tab reopen history and panel visibility coordination (file-viewer.ts) and generic menu positioning (shell/menus.ts).
 import { menuNavigation, showContextMenu } from "../shell/menus";
 import type { Snapshot } from "./file-snapshot";
@@ -7,8 +7,12 @@ export type FileTab =
   | { kind: "project"; project: string; path: string }
   | { kind: "snapshot"; file: Snapshot; owner: HTMLButtonElement };
 
-type TabClose = "one" | "others" | "right";
-type MenuContext = { valid: () => boolean; close: (which: TabClose) => void };
+type TabAction = "one" | "others" | "right" | "move-left" | "move-right";
+type MenuContext = {
+  valid: () => boolean;
+  enabled: (which: TabAction) => boolean;
+  run: (which: TabAction) => void;
+};
 
 const same = (a: FileTab, b: FileTab) =>
   a.kind === "project"
@@ -22,7 +26,7 @@ function fileTabMenu(root: HTMLElement): {
   show: (
     event: MouseEvent | KeyboardEvent,
     button: HTMLButtonElement,
-    context: MenuContext & { others: boolean; right: boolean },
+    context: MenuContext,
   ) => void;
   dismiss: () => void;
 } {
@@ -32,10 +36,12 @@ function fileTabMenu(root: HTMLElement): {
   menu.ariaLabel = "Tab actions";
   menu.popover = "auto";
   let shown: MenuContext | undefined;
-  const labels: [TabClose, string][] = [
+  const labels: [TabAction, string][] = [
     ["one", "Close tab"],
     ["others", "Close other tabs"],
     ["right", "Close tabs to right"],
+    ["move-left", "Move tab left"],
+    ["move-right", "Move tab right"],
   ];
   const buttons = labels.map(([which, label]) => {
     const action = document.createElement("button");
@@ -43,12 +49,6 @@ function fileTabMenu(root: HTMLElement): {
     action.role = "menuitem";
     action.textContent = label;
     action.autofocus = which === "one";
-    action.onclick = () => {
-      if (!menu.matches(":popover-open") || action.disabled) return;
-      const context = shown;
-      dismiss();
-      if (context?.valid()) context.close(which);
-    };
     menu.append(action);
     return { which, action };
   });
@@ -71,7 +71,13 @@ function fileTabMenu(root: HTMLElement): {
       dismiss();
       shown = context;
       for (const { which, action } of buttons) {
-        action.disabled = which !== "one" && !context[which];
+        action.disabled = !context.enabled(which);
+        action.onclick = () => {
+          if (shown !== context || !menu.matches(":popover-open") || action.disabled
+            || !context.valid() || !context.enabled(which)) return;
+          dismiss();
+          context.run(which);
+        };
       }
       // A pointer menu owns focus just like Shift+F10, without selecting a tab.
       button.focus({ preventScroll: true });
@@ -184,13 +190,29 @@ export function fileTabs(
         if (entries.includes(entry)) remove([entry], true);
       };
       const showMenu = (event: MouseEvent | KeyboardEvent) => {
-        const index = entries.indexOf(entry);
         menu.show(event, button, {
           valid: () => entries.includes(entry) && root.contains(row) && button.checkVisibility(),
-          others: entries.length > 1,
-          right: index >= 0 && index < entries.length - 1,
-          close(which) {
+          enabled(which) {
+            const index = entries.indexOf(entry);
+            if (index < 0) return false;
+            if (which === "others") return entries.length > 1;
+            if (which === "right" || which === "move-right") return index < entries.length - 1;
+            if (which === "move-left") return index > 0;
+            return true;
+          },
+          run(which) {
             const currentIndex = entries.indexOf(entry);
+            if (which === "move-left" || which === "move-right") {
+              const nextIndex = currentIndex + (which === "move-left" ? -1 : 1);
+              const neighbor = entries[nextIndex];
+              if (!neighbor) return;
+              entries[currentIndex] = neighbor;
+              entries[nextIndex] = entry;
+              root.insertBefore(which === "move-left" ? row : neighbor.row,
+                which === "move-left" ? neighbor.row : row);
+              button.focus({ preventScroll: true });
+              return;
+            }
             const selected = entries.filter((candidate, position) =>
               which === "one"
                 ? candidate === entry
