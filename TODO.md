@@ -25,18 +25,12 @@ in the existing detached worktrees. Refresh root/family/area AGENTS at each hand
   its unit/native menu suites. Capture exact entries, preserve draft and focus,
   retire stale offers, and keep existing bounded reopen policy. Fresh-reader
   questions clarified the external reopen command and project-scoped history.
-- Worktree 3: live code-pane following in transcript and streaming-answer areas.
-  Preserve independent paused reading positions; offer Resume only after new growth.
-  Keep selected text and focused code stable, retire old controls on replay, and
-  preserve matching geometry at terminal rendering with authoritative action text.
-  Caller review established one answer-owned lifecycle and cleanup on paint errors.
-  Real parser origins are covered. Direct assignments and retained scrollport DOM
-  both fail hidden terminal restoration. A window layout owner now applies weak
-  exact-pane offsets once measurable; native paused/following, hidden completion,
-  Files and composer reveal now pass. Responsive theme screenshots are captured.
-- Root app composition is reserved to worktree three for the code-reading layout
-  hook; root markup, styles and protocol remain unassigned.
-  Existing rail scaling stays.
+- Worktree 3: larger navigation targets and clearer preview-card styling, preserving
+  Codex's existing tick scaling. Visible-rail fixtures need a wider viewport under
+  the existing margin guard. An unrelated folder-count assertion prevents the full
+  projects scenario; verify its navigation section separately without weakening it.
+- App composition and root markup are reserved to worktree one for sidebar history
+  feedback after synchronization. Root styles and protocol remain unassigned.
   Native Windows runs require the coordinator's serialized gate, hidden windows,
   disposable profiles and intercepted host dialogs. No native Save dialog on host.
 
@@ -47,7 +41,7 @@ A changed query removes old matches immediately. Retyping retries failed search.
 
 ## Verified state and next action
 
-Delivered feature balance: sixty-five UI, sixteen agent-loop outcomes.
+Delivered feature balance: sixty-six UI, sixteen agent-loop outcomes.
 Wave 1 verification covers neutral surfaces, motion, notices, streaming Markdown,
 code highlighting and typography, activity outcomes/durations, approval cards,
 sidebar actions and resizing, local rename/Delete focus, archive Undo, composer
@@ -112,9 +106,14 @@ the offer and identity changes retire it. No automatic retry or indefinitely
 pending-read recovery is promised. Full integrated checks and owning native
 regressions pass on matching source; narrow error/action layout is reviewed.
 
-Next: integrate verified search and live code-pane following separately, then mark
-their SPEC items complete after their commits land. Search project-option refresh
-passes its focused native check. Notification checks and responsive visuals pass.
+Live code-pane following is delivered. Independent paused positions survive live
+growth, background completion and Files/composer reveal. Resume preserves focus;
+terminal rendering retires live resources and retains authoritative action text.
+Full integrated checks, owning native scenarios and responsive theme review pass.
+
+Next: integrate verified search, then mark its SPEC item complete after its commit
+lands. Search project-option refresh passes its focused native check. Notification
+checks and responsive visuals pass. Sidebar error and Close all remain in progress.
 Ranked alternatives:
 live code-pane following, transcript navigation rail, remaining searchable scope
 handoffs. Re-rank against the gap audit after each delivery.
