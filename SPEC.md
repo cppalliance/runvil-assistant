@@ -55,7 +55,7 @@ Live `[ ]` / `[x]` tracker for Codex parity work in `runvil-assistant/`. Keep `T
 - [ ] Persistent `PromptHistory` across reloads (20 per chat) in client storage.
 - [ ] Drag-active composer dimming (`[data-composer-drag-active]`) and drop copy polish.
 - [ ] `@` mention popup quick-select (`1`-`3`), `Ctrl+N`/`Ctrl+P`, and popup layout polish.
-- [ ] Add `Rename project` to `projectMenu` (already in `protocol.ts`).
+- [x] Add `Rename project` to `projectMenu` (`309a8e5`).
 - [ ] Bulk delete loop with partial-failure retry.
 - [x] Visible `historyError` state in sidebar (`2281472`).
 - [ ] Align 768px docked sidebar breakpoint and `inert` collapsed state.
