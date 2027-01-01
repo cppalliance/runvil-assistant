@@ -46,6 +46,48 @@ async fn launch_serve_and_close() {
 }
 
 #[tokio::test]
+async fn csp_connect_src_allows_windows_and_unix_tauri_ipc_origins() {
+    let server = Server::bind().await.unwrap();
+    let origin = server.origin();
+    let address = origin.strip_prefix("http://").unwrap();
+    let (stop, stopped) = oneshot::channel();
+    let task = tokio::spawn(server.serve(async move {
+        let _ = stopped.await;
+    }));
+
+    let response = get(address, "/", address, "").await;
+    assert!(response.starts_with("HTTP/1.1 200"));
+    let (head, _) = response.split_once("\r\n\r\n").expect("HTTP response head");
+    let csp = head
+        .lines()
+        .skip(1)
+        .find_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            name.trim()
+                .eq_ignore_ascii_case("content-security-policy")
+                .then(|| value.trim())
+        })
+        .expect("Content-Security-Policy header must be present");
+    let connect_src = csp
+        .split(';')
+        .map(str::trim)
+        .find(|directive| directive.starts_with("connect-src "))
+        .expect("CSP must include a connect-src directive");
+    let sources: Vec<&str> = connect_src.split_whitespace().skip(1).collect();
+    assert!(
+        sources.contains(&"http://ipc.localhost"),
+        "connect-src must allow http://ipc.localhost, got: {connect_src}"
+    );
+    assert!(
+        sources.contains(&"ipc://localhost"),
+        "connect-src must allow ipc://localhost, got: {connect_src}"
+    );
+
+    let _ = stop.send(());
+    task.await.unwrap().unwrap();
+}
+
+#[tokio::test]
 async fn close_with_a_partly_loaded_window() {
     let dir = tempfile::tempdir().unwrap();
     let server = Server::open(dir.path()).await.unwrap();

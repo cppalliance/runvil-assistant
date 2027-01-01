@@ -205,7 +205,7 @@ impl Server {
                     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
                     headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
                     headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(
-                        "default-src 'self'; connect-src 'self' http://ipc.localhost; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+                        "default-src 'self'; connect-src 'self' http://ipc.localhost ipc://localhost; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
                     ));
                     Ok(res)
                 }
