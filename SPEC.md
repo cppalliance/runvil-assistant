@@ -71,6 +71,7 @@ Live `[ ]` / `[x]` tracker for Codex parity work in `runvil-assistant/`. Keep `T
 - [ ] Unified tabbed search modal (`F6` focus cycle) and regex find toggle.
 - [ ] Two-pane Settings dialog with reduced-motion and high-contrast toggles.
 - [ ] About dialog in Help menu and throttled `titlebar.ts` resize listener.
+  - Partial: Titlebar resize coalescing delivered (`28093d0`); About remains unfinished.
 
 ## Wave 3 - Needs Tauri shell or server / protocol
 

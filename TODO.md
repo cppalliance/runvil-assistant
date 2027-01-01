@@ -9,17 +9,16 @@ lands. TODO.md holds short working memory, never a replacement checklist.
 
 ## Exclusive work and pending delivery
 
-- Worktree 1: sidebar history-error feedback is delivered with recovery and
-  responsive theme verification. Composer drag feedback implementation passed local
-  checks; finish its static drop copy after synchronization, then native verification.
-  App and markup remain reserved. Independently reviewing approval Reason links.
+- Worktree 1: drag feedback and canonical-content paste correction passed native
+  checks and responsive theme review, frozen for integration. Implementing Ctrl+N/P
+  navigation in the existing composer popup with file/model coverage; digits remain
+  filename text as observed in Codex. Owns markup and composer-files, not app.
 - Worktree 2: Close all, project rename and approval Reason links are delivered,
   including native and configured-model Allow/Deny verification. Implementing a
   distinct ten-pixel transcript pinned threshold and explicit latest-jump cancellation;
   owns latest-message and its tests plus exactly two app composition call sites.
-- Worktree 3: rail target/card polish is delivered, preserving observed Codex tick
-  scaling. Titlebar throttling passed local and focused native checks plus independent
-  review. Projects fixture corrections cover layout anchors, canonical workspace
+- Worktree 3: rail polish and titlebar throttling are delivered. Projects fixture
+  corrections cover layout anchors, canonical workspace
   content and current continuation guidance passed the full native scenario and are
   delivered. Implementing About in shell with narrow native version capability.
 
@@ -31,7 +30,7 @@ Never create branches or merge commits. Rebase is authorized; push to origin/mas
 
 ## Verified state and next actions
 
-Delivered balance: seventy-two UI outcomes, sixteen agent-loop outcomes. SPEC.md
+Delivered balance: seventy-three UI outcomes, sixteen agent-loop outcomes. SPEC.md
 records completed features and remaining work. Notification placement, Actions/Chats
 search handoff and independent live code following passed full integrated UI/Rust
 checks, native scenarios and responsive theme review. Live code positions survive
@@ -48,7 +47,7 @@ Integrated checks and full UI/Rust suites pass; Linux native container smoke pas
 Windows project and approval scenarios now pass with smoke. Existing Resume code
 scrolling already satisfies Codex's streaming-only inner Scroll to bottom behavior;
 recorded its delivered evidence without adding a redundant control or outcome count.
-Next: integrate titlebar throttling and verified drag feedback in distinct commits.
+Next: integrate verified drag feedback and its paste fixture prerequisite.
 Mark only completed SPEC outcomes; composite items stay unchecked
 with partial progress recorded. Existing rail scaling is intentional in Codex CSS.
 
