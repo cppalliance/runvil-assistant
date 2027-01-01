@@ -82,6 +82,7 @@ async fn rejected_tool_limit_reserves_no_journal_or_identity_before_corrected_re
 #[tokio::test]
 async fn default_and_exact_tool_limits_survive_restart_and_keyed_recovery() {
     time::timeout(Duration::from_secs(20), async {
+        let discovery = EmptyCatalog::start().await;
         let profile = tempfile::tempdir().unwrap();
         let cases: Vec<_> = [
             None,
@@ -94,7 +95,7 @@ async fn default_and_exact_tool_limits_survive_restart_and_keyed_recovery() {
         .map(|limit| (uuid::Uuid::new_v4().to_string(), limit))
         .collect();
         for launch in 0..2 {
-            let server = Server::open(profile.path()).await.unwrap();
+            let server = discovery.open_server(profile.path()).await;
             let token = server.window_token();
             let origin = server.origin();
             let address = origin.strip_prefix("http://").unwrap();

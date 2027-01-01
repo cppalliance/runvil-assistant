@@ -9,11 +9,12 @@ existing detached worktrees. Refresh root/family/area AGENTS at each handoff.
 
 ## Exclusive assignments
 
-- Worktree 1: model picker verified for delivery; context-meter follow-up is
-  read-only until the remaining Wave 1 outcomes land.
+- Worktree 1: model picker delivered; deterministic recovery test discovery
+  verified for delivery. Context-meter follow-up remains read-only.
 - Worktree 2: guarded Find/Attach/Archive/model shortcuts and owning tests;
   grouped palette passed integrated verification. Help owns shared markup after
-  model delivery and worktree sync; queue-clear design is read-only.
+  model delivery and worktree sync. Candidate is verified and frozen; independent
+  persistence test fixture verified. Queue-clear design is read-only.
 - Worktree 3: panel geometry and canceled-drag focus recovery verified and frozen.
   Tree type-to-search design has a fresh read-only review.
 - Other shared roots, protocol and transport remain unassigned. Native Windows
@@ -22,7 +23,8 @@ existing detached worktrees. Refresh root/family/area AGENTS at each handoff.
 
 ## Verified state and next action
 
-Delivered changes are pushed; CI results remain pending. Balance: fifty-five UI,
+Delivered changes are pushed; remote CI is blocked by the fork's missing matching
+self-hosted runner. An exact-commit manual run is queued. Balance: fifty-five UI,
 sixteen agent-loop outcomes. Integrated checks/screenshots cover sidebar actions,
 resize, local rename/Delete focus, archive Undo, shared notices, appearance,
 motion, streaming Markdown, typography, highlighting and activity durations.
@@ -35,14 +37,19 @@ Refresh copied source timestamps before embedded builds; finish root builds befo
 root native runs to avoid executable locks. Worktrees are synchronized with edits
 preserved.
 
-Next: finish panel integration and guarded shortcut help.
+Next: deliver the verified test prerequisite, panel sizing and shortcut help.
+Repeated ambient model discovery caused recovery-test timeouts. A shared local
+empty-catalog fixture preserves every assertion and deadline; normal parallel
+workspace tests, formatting, Clippy and application build now pass.
+Panel UI checks, units, native scenarios and visuals passed; shortcut integration
+follows the panel commit with its worker verification already complete.
 Model checks/build, native interactions, full window recovery, screenshots and
 ordinary/denied local-model turns passed. Cached provider failures retain retry;
 reconnect clears catalog lists and exact keyboard identities remain stable.
 Panel width memory covers same-origin reloads only; observer layout preserves
 usable titlebar focus and cancels both pending drags when panel mode changes.
-Shortcut behavior and attachment teardown passed native scenarios; final help/ARIA
-markup awaits exclusive index ownership. Inactive-list ArrowUp recovery is fixed;
+Shortcut behavior, help/ARIA and attachment teardown passed native scenarios;
+help remains readable at narrow width and native zoom. ArrowUp recovery is fixed;
 full-window fixtures isolate catalog invalidation from effort-cache reuse.
 Approval cards passed integrated checks, native recovery scenarios and real
 ordinary/denied turns. Broader choices use a menu; Escape restores its trigger.

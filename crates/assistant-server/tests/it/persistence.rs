@@ -53,6 +53,7 @@ async fn answer_reasons_survive_listener_restart_and_keyed_replay() {
     use assistant_protocol::{TurnEvent, TurnInput};
 
     time::timeout(Duration::from_secs(15), async {
+        let discovery = EmptyCatalog::start().await;
         let profile = tempfile::tempdir().unwrap();
         let mut expected = std::collections::BTreeMap::new();
         for (id, partial, reason) in [("complete", false, Value::Null), ("limit", true, json!("tokenLimit")), ("filter", true, json!("contentFilter")), ("unspecified", true, Value::Null)] {
@@ -69,7 +70,7 @@ async fn answer_reasons_survive_listener_restart_and_keyed_replay() {
             expected.insert(thread, event);
         }
         for _ in 0..2 {
-            let server = Server::open(profile.path()).await.unwrap();
+            let server = discovery.open_server(profile.path()).await;
             let origin = server.origin();
             let address = origin.strip_prefix("http://").unwrap();
             let token = server.window_token();

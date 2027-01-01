@@ -29,6 +29,50 @@ use tokio::sync::oneshot;
 use tokio::time;
 use tokio_tungstenite::tungstenite::{Error, Message, client::IntoClientRequest as _};
 
+// Persistence/replay tests need Ready without consulting the developer's daemon.
+// Each listener gets a fresh catalog; the guard also cleans up after test failure.
+struct EmptyCatalog {
+    url: String,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl EmptyCatalog {
+    async fn start() -> Self {
+        let app = axum::Router::new().route(
+            runvil_host::client::ROUTE_MODELS,
+            axum::routing::get(|| async {
+                let models = runvil_types::ModelCatalog::new([]).unwrap();
+                axum::Json(runvil_host::client::ModelsListResponse::from_catalog(
+                    &models,
+                ))
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        Self { url, task }
+    }
+
+    fn catalog(&self) -> assistant_inference::Catalog {
+        assistant_inference::Catalog::with_gateway(
+            runvil_host::client::GatewayConfig::from_url(&self.url).unwrap(),
+        )
+    }
+
+    async fn open_server(&self, path: &std::path::Path) -> Server {
+        Server::open(path)
+            .await
+            .unwrap()
+            .with_catalog(self.catalog())
+    }
+}
+
+impl Drop for EmptyCatalog {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
 async fn get(address: &str, path: &str, host: &str, extra: &str) -> String {
     let mut tcp = TcpStream::connect(address).await.unwrap();
     let req = format!("GET {path} HTTP/1.1\r\nHost: {host}\r\n{extra}Connection: close\r\n\r\n");
@@ -464,7 +508,11 @@ async fn exercise_project_panel(socket: &mut Socket, project: &str) {
 #[tokio::test]
 async fn reconnect_only_returns_the_matching_turn_and_forget_removes_it() {
     time::timeout(Duration::from_secs(12), async {
-        let server = Server::bind().await.unwrap();
+        let discovery = EmptyCatalog::start().await;
+        let server = Server::bind()
+            .await
+            .unwrap()
+            .with_catalog(discovery.catalog());
         let origin = server.origin();
         let token = server.window_token();
         let (stop, stopped) = oneshot::channel();
@@ -764,6 +812,7 @@ async fn delete_survives_lost_ack_restart_and_other_draft_edits() {
         assert_eq!(round_trip(socket, fence).await["kind"], "folder");
     }
     time::timeout(Duration::from_secs(12), async {
+        let discovery = EmptyCatalog::start().await;
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("drafts.json");
         let rows: Vec<_> = (0..3).map(|_| json!({
@@ -772,7 +821,7 @@ async fn delete_survives_lost_ack_restart_and_other_draft_edits() {
         })).collect();
         let original = json!({"items":rows,"selected":2,"appearance":assistant_protocol::Appearance::default()});
         std::fs::write(&path, original.to_string()).unwrap();
-        let server = Server::open(dir.path()).await.unwrap();
+        let server = discovery.open_server(dir.path()).await;
         let origin = server.origin();
         let address = origin.strip_prefix("http://").unwrap();
         let hello = json!({"token":server.window_token()});
@@ -819,7 +868,7 @@ async fn delete_survives_lost_ack_restart_and_other_draft_edits() {
         let file: assistant_protocol::Drafts =
             serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
         assert_eq!(serde_json::to_value(file).unwrap(), *saved);
-        let server = Server::open(dir.path()).await.unwrap();
+        let server = discovery.open_server(dir.path()).await;
         let origin = server.origin();
         let address = origin.strip_prefix("http://").unwrap();
         let hello = json!({"token":server.window_token()});
