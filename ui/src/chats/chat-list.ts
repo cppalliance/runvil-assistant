@@ -116,7 +116,7 @@ export function chatList(workspace: Workspace, actions: Actions): {
   const pinnedRows = element("pinned-chats", HTMLUListElement);
   const rename = chatTitleEditor(element("rename", HTMLDialogElement), prompt);
   const showSectionActivity = sectionActivity();
-  const narrow = matchMedia("(width < 720px)");
+  const narrow = matchMedia("(width < 768px)");
   let running: { button: HTMLButtonElement; approval: string | null }[] = [];
 
   chatNumbers(sidebar);
@@ -136,12 +136,18 @@ export function chatList(workspace: Workspace, actions: Actions): {
   );
 
   function setSidebar(open: boolean) {
+    const focused = document.activeElement;
     if (!open) optionsMenu.hidePopover();
     sidebar.hidden = !open;
     if (open) {
       primary.append(create);
       brand.append(search);
     } else shortcuts.append(create, search);
+    if (focused instanceof HTMLElement && (focused === create || focused === search)) {
+      // Moving a control loses focus. An opening sidebar stays inert until
+      // the Files layout observer has recomputed overlay availability.
+      (open ? toggle : focused).focus({ preventScroll: true });
+    } else if (!open && sidebar.contains(focused)) toggle.focus({ preventScroll: true });
     toggle.setAttribute("aria-expanded", String(open));
     toggle.title = open ? "Hide sidebar" : "Show sidebar";
     toggle.setAttribute("aria-label", toggle.title);

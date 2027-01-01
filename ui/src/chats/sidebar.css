@@ -46,7 +46,7 @@
 
   .history-error-narrow { display: none; }
 
-  @media (width < 720px) {
+  @media (width < 768px) {
     .history-error-narrow { display: inline; }
   }
 

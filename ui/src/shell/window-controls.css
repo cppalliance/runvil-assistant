@@ -56,11 +56,11 @@
     vertical-align: middle;
   }
 
-  @media (width >= 720px) {
+  @media (width >= 768px) {
     nav:not([hidden]) ~ main { margin-inline-start: var(--sidebar); }
   }
 
-  @media (width < 720px) {
+  @media (width < 768px) {
     :where(#sidebar):not([hidden]) {
       background: var(--surface);
       box-shadow: 18px 14px 36px #0003;

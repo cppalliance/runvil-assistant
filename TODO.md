@@ -9,16 +9,16 @@ lands. TODO.md holds short working memory, never a replacement checklist.
 
 ## Exclusive work and pending delivery
 
-- Worktree 1: designing recent-model persistence, bounded Choose width and catalog
-  retry after delivering Queue/Steer controls. No new implementation authorized yet.
-- Worktree 2: implementing the sidebar breakpoint and collapsed inert behavior in
-  nine exclusive files. Static checks pass; native boundary verification remains.
-- Worktree 3: implementing Settings navigation only: existing General/Appearance
-  controls, private remembered section, hidden inactive panel, responsive layout.
-  Owns Settings source and markup plus the enumerated native navigation callers.
-  Fixing evidenced native selection preservation and fixture failures before
-  delivery. No new preference storage or accessibility overrides in this slice.
-
+- Worktree 1: recent-model persistence and bounded Choose width pass static/unit
+  checks; native reload, catalog recovery and live turns await synchronized Settings.
+  Existing catalog Retry already supplies the requested recovery. Effort controls
+  are under read-only investigation while this candidate remains frozen.
+- Worktree 2: sidebar breakpoint, collapsed inert state and startup handoff are
+  verified for delivery. Bulk-delete design is under host receipt review; no batch
+  implementation is authorized while a failed deletion can lose recovery truth.
+- Worktree 3: Settings navigation passes its owning scenarios and responsive theme
+  review. Combined shell resizing exposed horizontal overflow after closing Settings;
+  diagnose that failure before delivery. Diff highlighting design remains read-only.
 Workers implement and test exclusive files; root owns tracking, review, integration,
 verification and Git. Every assignment, completion and commit gets one main-chat
 sentence of at most thirty tokens. Native Windows runs use a serialized gate,
@@ -27,7 +27,7 @@ Never create branches or merge commits. Rebase is authorized; push to origin/mas
 
 ## Verified state and next actions
 
-Delivered balance: seventy-eight UI outcomes, sixteen agent-loop outcomes. SPEC.md
+Delivered balance: seventy-nine UI outcomes, sixteen agent-loop outcomes. SPEC.md
 records completed features and remaining work. Notification placement, Actions/Chats
 search handoff and independent live code following passed full integrated UI/Rust
 checks, native scenarios and responsive theme review. Live code positions survive

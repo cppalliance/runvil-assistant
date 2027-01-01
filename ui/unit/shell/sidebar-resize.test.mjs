@@ -61,9 +61,16 @@ test("keyboard grows right, shrinks left, reaches bounds and resets with Enter w
 
 test("temporary viewport limits retain preferred width and hidden handles return focus to toggle", t => {
   const f = fixture(t, "500");
-  f.root.clientWidth = 720; f.sync();
-  assert.equal(f.width(), 400);
-  assert.equal(f.handle.attributes.get("aria-valuemax"), "400");
+  f.root.clientWidth = 768; f.sync();
+  assert.equal(f.width(), 448);
+  assert.equal(f.handle.attributes.get("aria-valuemax"), "448");
+  assert.equal(f.handle.hidden, false);
+  f.root.clientWidth = 769; f.sync();
+  assert.equal(f.width(), 449);
+  assert.equal(f.handle.hidden, false);
+  f.root.clientWidth = 767; f.sync();
+  assert.equal(f.handle.hidden, true);
+  assert.equal(f.handle.inert, true);
   f.root.clientWidth = 1100; f.sync(); assert.equal(f.width(), 500);
   f.handle.focus(); f.handle.onfocus(); f.sidebar.hidden = true;
   f.handle.onblur(); document.activeElement = null; f.sync();
@@ -76,10 +83,10 @@ test("temporary viewport limits retain preferred width and hidden handles return
 
 test("Escape and pointer cancellation restore preferred width even when drag began viewport-clamped", t => {
   const f = fixture(t, "500");
-  f.root.clientWidth = 720; f.sync();
-  f.pointer("down", 400); f.pointer("move", 300);
+  f.root.clientWidth = 768; f.sync();
+  f.pointer("down", 448); f.pointer("move", 300);
   assert.equal(f.width(), 300);
-  f.key("Escape"); assert.equal(f.width(), 400);
+  f.key("Escape"); assert.equal(f.width(), 448);
   assert.equal(f.saved(), "500"); assert.equal(document.activeElement, f.prompt);
   f.root.clientWidth = 1100; f.sync(); assert.equal(f.width(), 500);
   f.pointer("down", 500); f.pointer("move", 280); f.pointer("cancel", 280);
@@ -87,6 +94,22 @@ test("Escape and pointer cancellation restore preferred width even when drag beg
   f.pointer("down", 500); f.pointer("move", 300); f.pointer("up", 300);
   assert.equal(f.saved(), "300"); assert.equal(f.handle.dataset.resizing, undefined);
   f.handle.ondblclick({ preventDefault() {} }); assert.equal(f.width(), 260);
+});
+
+test("crossing below the docked boundary cancels a drag without replacing the preferred width", t => {
+  const f = fixture(t, "500");
+  f.root.clientWidth = 768; f.sync();
+  f.pointer("down", 448); f.pointer("move", 300);
+  f.root.clientWidth = 767; f.sync();
+  assert.equal(f.handle.hidden, true);
+  assert.equal(f.handle.inert, true);
+  assert.equal(f.handle.pointer, undefined);
+  assert.equal(f.handle.dataset.resizing, undefined);
+  assert.equal(f.saved(), "500");
+  assert.equal(document.activeElement, f.toggle);
+  f.pointer("up", 300);
+  f.root.clientWidth = 1100; f.sync();
+  assert.equal(f.width(), 500);
 });
 
 test("storage failures and malformed saved widths cannot prevent resizing", t => {

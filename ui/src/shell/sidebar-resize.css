@@ -22,7 +22,7 @@
 
   #sidebar-resize:is(:hover, :focus-visible, [data-resizing])::after { background: var(--focus); }
 
-  @media (width < 720px) {
+  @media (width < 768px) {
     #sidebar-resize { display: none; }
   }
 }

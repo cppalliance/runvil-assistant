@@ -17,7 +17,7 @@ export function sidebarResize(sidebar: HTMLElement, handle: HTMLElement, toggle:
   let focused = false;
   const maximum = () => Math.max(minimum, Math.min(520, root.clientWidth - 320));
   const width = () => Math.round(Math.min(maximum(), Math.max(minimum, preferred)));
-  const available = () => !sidebar.hidden && root.clientWidth >= 720;
+  const available = () => !sidebar.hidden && root.clientWidth >= 768;
   handle.onfocus = () => { focused = true; };
   handle.onblur = () => { if (available()) focused = false; };
   const persist = () => {

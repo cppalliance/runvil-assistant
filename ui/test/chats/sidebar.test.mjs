@@ -5,7 +5,7 @@ import { join, toNamespacedPath } from "node:path";
 import { chooseModel, session, savedState } from "../desktop.mjs";
 
 test("a collapsed section shows work and requests for approval in its chats", {
-  skip: process.platform !== "win32", timeout: 45000,
+  skip: process.platform !== "win32", timeout: 60000,
 }, async t => {
   const { profile, fixture, launch } = await session(t);
   const project = { name: "Runvil", id: "local", path: toNamespacedPath(join(profile, "Runvil")) };
@@ -65,6 +65,31 @@ test("a collapsed section shows work and requests for approval in its chats", {
   fixture.requestCommands({ path: "/probe.txt" });
   await editor.press("Enter");
   await page.getByRole("button", { name: "Allow once" }).waitFor();
+  await editor.fill("Keep this follow-up draft");
+  for (const width of [767, 768, 769]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.waitForFunction(width => {
+      const sidebar = document.getElementById("sidebar");
+      return sidebar.hidden === (width < 768) && sidebar.inert === (width < 768);
+    }, width);
+    assert.equal(await editor.inputValue(), "Keep this follow-up draft");
+    assert.equal(await page.getByRole("button", { name: "Allow once" }).count(), 1);
+  }
+  await page.setViewportSize({ width: 767, height: 800 });
+  await sidebar.waitFor({ state: "hidden" });
+  await page.locator("#toggle").click();
+  await page.waitForFunction(() => !document.getElementById("sidebar").inert);
+  await page.locator("#recents").focus();
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => document.getElementById("sidebar").inert
+    && document.activeElement === document.getElementById("prompt"));
+  await page.keyboard.press("Alt+1");
+  assert.equal(await editor.inputValue(), "Keep this follow-up draft");
+  assert.equal(await page.getByRole("button", { name: "Allow once" }).count(), 1);
+  await page.keyboard.press("Control+Alt+a");
+  assert.equal(await page.getByRole("button", { name: "Allow once" }).count(), 1);
+  await page.setViewportSize({ width: 1121, height: 758 });
+  await page.waitForFunction(() => !document.getElementById("sidebar").inert);
   await folder.getByRole("button", { name: "Collapse folder Runvil" }).click();
   await editor.click();
   await waiting.waitFor();

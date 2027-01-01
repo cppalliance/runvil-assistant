@@ -136,6 +136,7 @@ export function fileViewer(
   const closed = new WeakMap<ViewerChat, ClosedTab[]>();
 
   const layout = () => {
+    const starting = document.body.hasAttribute("data-starting");
     const active = document.activeElement;
     const width = document.documentElement.clientWidth;
     const sidebarWidth = sidebar.getBoundingClientRect().width;
@@ -146,17 +147,27 @@ export function fileViewer(
     // Canceling a divider drag can restore its original focus before the
     // new mode makes that destination inert.
     const resizedActive = document.activeElement;
-    main.inert = !panel.hidden && (overlay || panel.dataset.fullView !== undefined);
-    sidebar.inert = overlay && !panel.hidden;
+    main.inert = starting || (!panel.hidden && (overlay || panel.dataset.fullView !== undefined));
+    sidebar.inert = starting || !!sidebar.hidden || (overlay && !panel.hidden);
     const unavailable = (node: Element | null) => (main.inert && main.contains(node))
       || (sidebar.inert && sidebar.contains(node))
       || (!panel.hidden && node instanceof HTMLElement && panel.contains(node) && !!node.closest("[hidden], [inert]"));
-    if (unavailable(active) || unavailable(resizedActive)) focusFile();
+    if (!starting && !panel.hidden && (unavailable(active) || unavailable(resizedActive))) focusFile();
     visibilityChanged();
   };
   const layoutObserver = new ResizeObserver(layout);
   layoutObserver.observe(document.documentElement);
   layoutObserver.observe(sidebar);
+  if (document.body.hasAttribute("data-starting")) {
+    // Startup releases its isolation once. Reapply the current pane policy
+    // even when the handoff changes no observed layout dimensions.
+    const startupObserver = new MutationObserver(() => {
+      if (document.body.hasAttribute("data-starting")) return;
+      startupObserver.disconnect();
+      layout();
+    });
+    startupObserver.observe(document.body, { attributes: true, attributeFilter: ["data-starting"] });
+  }
 
   const display = (visible: boolean) => {
     panel.hidden = !visible;
