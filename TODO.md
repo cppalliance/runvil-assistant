@@ -9,13 +9,13 @@ in the existing detached worktrees. Refresh root/family/area AGENTS at each hand
 
 ## Exclusive assignments and acceptance
 
-- Worktree 1: context-meter polish and the Linux picker fix are delivered.
-  The replacement worker completed bounded
-  container screenshot preparation; smoke and Save pass with the actual saved-state
-  image inspection. That runner candidate is frozen. A fresh reviewer now checks
-  Actions/Chats query/caret handoff and original-focus lifetime before implementation.
+- Worktree 1: Actions/Chats search-session implementation preserves query, caret,
+  original focus and project scope across handoffs without executing work.
+  Fresh-reader review established shared session ownership and stale-row retirement.
+  Container screenshot preparation is delivered; smoke and native Save pass with
+  actual saved-state image inspection and bounded capture preparation.
 - Worktree 2: queued-image previews in queue-view, composer styling, image-preview
-  and owning native tests, including an existing image-send label assertion. Reuse captured image
+  and owning native tests, including image-send labels and image-order fixture blocks. Reuse captured image
   data and existing preview controls; navigate only the selected row's images.
   Retire exact detached row groups without disturbing draft/question previews.
   Narrow menu/text selectors so thumbnail controls cannot displace row actions.
@@ -25,6 +25,8 @@ in the existing detached worktrees. Refresh root/family/area AGENTS at each hand
   code controller reuses existing save-notice isolation; no saver API extension.
   Clear on selection and composer expansion; sync on refresh and Files visibility.
   Exact snapshots, single flight and retired retries survive late native results.
+  The export candidate is frozen for integration; the worker is defining a separate
+  live code-pane following contract without editing its overlapping files.
 - Root app composition is reserved exclusively to worktree three for that wiring;
   root markup, styles and protocol remain unassigned. Existing rail scaling stays.
   Native Windows runs require the coordinator's serialized gate, hidden windows,
@@ -85,11 +87,11 @@ already-admitted work; uncertain references must remain locked. Queued-image
 preview design now has a caller and lifetime review; no new protocol is required
 for rich rows already held in memory.
 
-Next: finish integrated verification and deliver each frozen outcome while worker
-three resolves code export's lifetime contract.
+Next: verify and deliver code export; complete queued-image lifetime checks and
+diagnose queue-menu narrow geometry without weakening assertions.
 Ranked alternatives:
-queued-message delete Undo/retry, transcript navigation rail, code download and
-friendly language names. Re-rank against the gap audit after each delivery.
+live code-pane following, transcript navigation rail, remaining searchable scope
+handoffs. Re-rank against the gap audit after each delivery.
 
 ## Deferred boundaries and CI
 

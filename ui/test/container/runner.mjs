@@ -68,6 +68,31 @@ const text = selector => script("return document.querySelector(arguments[0])?.te
 async function screenshot(name) {
   execFileSync("import", ["-window", "root", join(output, name + ".png")], { timeout: 10000 });
 }
+async function webviewScreenshot(name, bestEffort = false) {
+  const readiness = `({ ready: document.readyState, visibility: document.visibilityState,
+    connected: document.querySelector('#connection')?.textContent === '',
+    startupHidden: document.querySelector('#startup')?.hidden ?? null,
+    saveComplete: document.querySelector('.toast p')?.textContent === 'Copy saved.' })`;
+  let state, failure;
+  try {
+    state = await script(`const opportunity = { ready: false };
+      window.__testRenderOpportunity = opportunity;
+      requestAnimationFrame(() => requestAnimationFrame(() => opportunity.ready = true));
+      return ${readiness}`);
+    state = await until("rendering opportunity before " + name,
+      () => script(`return window.__testRenderOpportunity?.ready ? ${readiness} : null`), 3000);
+  } catch (error) {
+    failure = error;
+  }
+  // Frame callbacks offer rendering time; they do not acknowledge OS presentation.
+  // Keep the raw display capture even when a failed webview cannot prepare it.
+  try {
+    await log("capture-preparation", { name, renderingOpportunity: !failure, state: state ?? null });
+  } finally {
+    await screenshot(name);
+  }
+  if (failure && !bestEffort) throw failure;
+}
 function xdo(...args) { return execFileSync("xdotool", args, { encoding: "utf8", timeout: 10000 }).trim(); }
 async function dialog() {
   return until("native Save dialog", () => xdo("search", "--onlyvisible", "--name", "^Save a text copy$").split("\n")[0]);
@@ -113,7 +138,7 @@ async function saveSuite() {
   await until("saved result", async () => await text(".toast p") === "Copy saved.");
   assert.equal(await script("return document.querySelector('#prompt').value"), "Keep container draft");
   assert.equal(fixture.exchanges.length, 1);
-  await screenshot("save-complete");
+  await webviewScreenshot("save-complete");
   await writeFile(join(output, "saved-copy.md"), await readFile(destination));
   await log("save-copy-passed", { bytes: Buffer.byteLength(expected), destination });
 }
@@ -146,14 +171,12 @@ try {
     windows: xdo("search", "--onlyvisible", "--name", "Runvil Assistant"),
     state: await script("return { visible: document.visibilityState, answer: document.querySelector('.answer')?.textContent, draft: document.querySelector('#prompt').value }"),
   });
-  await script("window.__testPainted = false; requestAnimationFrame(() => requestAnimationFrame(() => window.__testPainted = true))");
-  await until("native paint frames", () => script("return window.__testPainted"));
-  await screenshot("native-smoke");
+  await webviewScreenshot("native-smoke");
   await log("smoke-passed", { engine: "native Tauri + WebKit2GTK", requests: fixture.exchanges.length });
   if (suite === "save-copy") await saveSuite();
   await writeFile(join(output, "result.json"), JSON.stringify({ passed: true, suite, native: true }, null, 2));
 } catch (error) {
-  await screenshot("failure").catch(() => {});
+  await webviewScreenshot("failure", true).catch(() => {});
   await log("failed", { message: error.stack });
   await writeFile(join(output, "result.json"), JSON.stringify({ passed: false, suite, message: error.message }, null, 2));
   process.exitCode = 1;
