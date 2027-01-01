@@ -49,21 +49,34 @@ async function imageData(file: File): Promise<string> {
 export function fileTransfers(
   editor: HTMLTextAreaElement,
   overlay: HTMLElement,
-  add: (files: File[]) => void,
-  paste: (text: string) => boolean,
-): void {
+  { canAttach, add, paste }: {
+    canAttach: () => boolean;
+    add: (files: File[]) => void;
+    paste: (text: string) => boolean;
+  },
+): { sync: () => void } {
+  const composer = editor.closest(".composer");
+  if (!(composer instanceof HTMLElement)) throw new Error("Missing composer surface");
+  const available = () => canAttach() && !editor.closest("[inert]") && !document.querySelector("dialog[open]");
   const accepts = (target: EventTarget | null) =>
-    target instanceof Element && !!target.closest("main") && !document.querySelector("dialog[open]");
+    available() && target instanceof Element && !!target.closest("main") && !target.closest("[inert]");
 
   let expiry: number | undefined;
+  const active = (value: boolean) => {
+    overlay.hidden = !value;
+    composer.toggleAttribute("data-composer-drag-active", value);
+  };
   const clear = () => {
     clearTimeout(expiry);
-    overlay.hidden = true;
+    active(false);
   };
   const drag = (event: DragEvent) => {
-    if (!event.dataTransfer?.types.includes("Files")) return;
+    if (!event.dataTransfer?.types.includes("Files")) {
+      clear();
+      return;
+    }
     event.preventDefault();
-    overlay.hidden = !accepts(event.target);
+    active(accepts(event.target));
     event.dataTransfer.dropEffect = overlay.hidden ? "none" : "copy";
     // An external source can cancel without sending dragend to WebView2.
     // Dragover continues to fire while a drag is still over the window.
@@ -93,6 +106,7 @@ export function fileTransfers(
       if (paste(text)) event.preventDefault();
     }
   });
+  return { sync() { if (!available()) clear(); } };
 }
 
 function checkBatch(files: Picked[], batch: Pick<File, "name" | "type" | "size">[]): string | undefined {

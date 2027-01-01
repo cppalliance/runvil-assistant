@@ -16,6 +16,10 @@
 
   .composer[data-layout="single"] .composer-body { border-radius: 999px; }
 
+  .composer[data-composer-drag-active] .composer-body {
+    background: color-mix(in srgb, var(--surface-elevated) 50%, transparent);
+  }
+
   .composer-entry {
     display: grid;
     grid-template-columns: 28px minmax(0, 1fr) auto;

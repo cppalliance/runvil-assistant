@@ -136,7 +136,11 @@ export function composerFiles(
     fileInput.value = "";
     addFiles(files);
   };
-  fileTransfers(prompt, element("drop-target", HTMLElement), addFiles, attachPaste);
+  const transfers = fileTransfers(prompt, element("drop-target", HTMLElement), {
+    canAttach: () => actions().canAttach,
+    add: addFiles,
+    paste: attachPaste,
+  });
 
   function attachPaste(text: string) {
     if (!actions().writable) return false;
@@ -175,6 +179,7 @@ export function composerFiles(
     clearAttachmentUndo: removedAttachment.clear,
     dismissMentions: mentions.dismiss,
     sync(available) {
+      transfers.sync();
       const { active } = state;
       if (!available.writable) clearSelection();
       showQuotes(active?.quotes);
