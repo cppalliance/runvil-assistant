@@ -2,6 +2,7 @@ name: CI
 
 on:
   push:
+    branches: [master, main]
   pull_request:
   workflow_dispatch:
   schedule:
@@ -11,33 +12,216 @@ permissions:
   contents: read
 
 concurrency:
-  # A new push must not cancel the preceding commit's checks.
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.sha }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
-  desktop:
+  fmt:
+    runs-on: [self-hosted, Linux, X64, runvil]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Format
+        run: cargo fmt --all --check
+
+  clippy:
     runs-on: [self-hosted, Windows, X64, runvil]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+
+      - name: Cache cargo
+        if: runner.environment == 'github-hosted'
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          cache-on-failure: false
+
+      - name: Clippy (Windows)
+        env:
+          CARGO_BUILD_WARNINGS: deny
+        run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+
+  clippy-linux:
+    runs-on: [self-hosted, Linux, X64, runvil]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Cache cargo
+        if: runner.environment == 'github-hosted'
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          cache-on-failure: false
+
+      - name: Install Tauri system packages
+        timeout-minutes: 20
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libssl-dev librsvg2-dev
+
+      - name: Clippy (Linux)
+        env:
+          CARGO_BUILD_WARNINGS: deny
+        run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+
+  test:
+    runs-on: [self-hosted, Windows, X64, runvil]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Install cargo-nextest
+        uses: cppalliance/.github/.github/actions/runvil-ensure-cargo-tool@3064effb2bc886b0ba8d4421274ab35d2ebfd573
+        with:
+          binary: cargo-nextest
+          tool: cargo-nextest
+
+      - name: Cache cargo
+        if: runner.environment == 'github-hosted'
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          cache-on-failure: false
+
+      - name: Test (Windows)
+        run: cargo nextest run --locked --workspace --all-features
+
+      - name: Build bins and examples
+        run: cargo build --locked --quiet --bins --examples
+
+      - name: Clean tree
+        shell: bash
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "the build dirtied the repository:"
+            git status --porcelain
+            exit 1
+          fi
+
+  test-linux:
+    runs-on: [self-hosted, Linux, X64, runvil]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Install cargo-nextest
+        uses: cppalliance/.github/.github/actions/runvil-ensure-cargo-tool@3064effb2bc886b0ba8d4421274ab35d2ebfd573
+        with:
+          binary: cargo-nextest
+          tool: cargo-nextest
+
+      - name: Cache cargo
+        if: runner.environment == 'github-hosted'
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          cache-on-failure: false
+
+      - name: Install Tauri system packages
+        timeout-minutes: 20
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libssl-dev librsvg2-dev
+
+      - name: Test (Linux)
+        run: cargo nextest run --locked --workspace --all-features
+
+      - name: Clean tree
+        shell: bash
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "the build dirtied the repository:"
+            git status --porcelain
+            exit 1
+          fi
+
+  docs:
+    runs-on: [self-hosted, Linux, X64, runvil]
+    timeout-minutes: 30
+    env:
+      RUSTDOCFLAGS: -D warnings
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Cache cargo
+        if: runner.environment == 'github-hosted'
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          cache-on-failure: false
+
+      - name: Install Tauri system packages
+        timeout-minutes: 20
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libssl-dev librsvg2-dev
+
+      - name: Docs
+        run: cargo doc --locked --workspace --no-deps --all-features
+
+  ui:
+    runs-on: [self-hosted, Linux, X64, runvil]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 24
-          cache: npm
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
           cache-dependency-path: ui/package-lock.json
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
-        with:
-          cache-on-failure: false
-          save-if: ${{ runner.environment == 'github-hosted' }}
-      - run: npm ci --prefix ui --ignore-scripts
-      - run: npm run check --prefix ui
-      - run: npm run test:unit --prefix ui
-      - run: rustup component add rustfmt clippy
-      - run: cargo fmt --all --check
-      - run: cargo test --locked -p build-xtask
-      - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
-      - run: cargo test --locked --workspace --all-features
-      - run: cargo build --locked --quiet --bins --examples
+
+      - name: Install UI dependencies
+        working-directory: ui
+        run: npm ci --ignore-scripts
+
+      - name: Check
+        working-directory: ui
+        run: npm run check
+
+      - name: Unit tests
+        working-directory: ui
+        run: npm run test:unit
+
+  supply-chain:
+    uses: cppalliance/.github/.github/workflows/runvil-supply-chain.yml@3064effb2bc886b0ba8d4421274ab35d2ebfd573
+    with:
+      runs-on: '["self-hosted","Linux","X64","runvil"]'
+      check-single-rustls: true
+
+  # Single required status check for branch protection: it fails when any
+  # job fails or is cancelled, so a cancelled job cannot read as green.
+  # needs: is a static list, so every newly added job must be added to it
+  # or that job bypasses this gate.
+  ci-green:
+    runs-on: [self-hosted, Linux, X64, runvil]
+    timeout-minutes: 5
+    needs: [fmt, clippy, clippy-linux, test, test-linux, docs, ui, supply-chain]
+    if: always()
+    steps:
+      - name: Verify every job succeeded
+        shell: bash
+        run: |
+          status=0
+          for result in ${{ join(needs.*.result, ' ') }}; do
+            if [ "$result" != "success" ]; then
+              echo "a required job did not succeed: $result"
+              status=1
+            fi
+          done
+          exit $status
