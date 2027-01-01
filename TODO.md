@@ -18,10 +18,10 @@ TODO.md is short working memory, never a replacement checklist.
   composer-files wiring seam; preserve draft and selection on refusal and verify
   native Undo plus stale-offer protection.
 - Worktree 2: F6, unified search and cancellable Regex Find are delivered with
-  native recovery and full Rust milestone verification. Investigate per-row Retry
-  for rejected queued messages read-only, distinguishing definite rejection from
-  uncertain admission and using existing receipt authority. No protocol or
-  backend changes, automatic resend or local tombstone workaround is authorized.
+  native recovery and full Rust milestone verification. Rejected-row Retry needs
+  authoritative admission evidence; no UI-only resend is safe. Moving started
+  chats also needs host assignment authority. Design navigation among pending
+  approvals, preserving drafts and focusing exact live reviews without deciding.
 - Worktree 3: diff line navigation is delivered with verified exact addressing,
   cancellation, stale-render cleanup, Find handoff, themes and native zoom.
   Existing categorical effort controls satisfy the available host contract.
@@ -29,9 +29,10 @@ TODO.md is short working memory, never a replacement checklist.
   meter, live-update, Settings recovery and full-window scenarios pass. Existing
   per-tab Retry and source fallbacks contain demonstrated preview failures, so no
   new boundary is justified. Unattended Linux verification passed. Host replay
-  appears to restore the latest admitted prompts already; add only a reload
-  regression proving ordering, the bounded ring, steering and uncertain-delivery
-  recovery without resending. No browser history storage is implemented.
+  restores the latest admitted prompts; the reload regression verifies ordering,
+  the bounded ring, steering and uncertain-delivery recovery without resending.
+  Investigate a concrete missing recall interaction read-only against Codex.
+  No browser history storage or unadmitted-attempt retention is implemented.
 
 Workers implement and test exclusive paths. Root reviews, integrates, verifies,
 commits, pushes and tracks delivery. Report every assignment, completion and commit
