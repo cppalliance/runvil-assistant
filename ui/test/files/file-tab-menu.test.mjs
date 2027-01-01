@@ -4,6 +4,115 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
 import { session, savedState } from "../desktop.mjs";
 
+test("Close all confirms exact previews, preserves cancellation and reopens snapshots after Files closes", {
+  skip: process.platform !== "win32", timeout: 60000,
+}, async t => {
+  const { profile, fixture, launch } = await session(t);
+  const root = join(profile, "Project"); await mkdir(root); await mkdir(join(profile, "state"));
+  await writeFile(join(root, "same.txt"), "Project original");
+  await writeFile(join(root, "late.txt"), "Late response");
+  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify(savedState({
+    items: [{ project: "project", text: "Keep this draft", model: "" }], selected: 0,
+    projects: [{ id: "project", name: "Project", path: toNamespacedPath(root) }],
+  })));
+  const desktop = await launch(), { page } = desktop, commands = [];
+  const held = Promise.withResolvers();
+  await page.routeWebSocket("**/socket", client => {
+    const server = client.connectToServer(); let delayed;
+    client.onMessage(frame => {
+      const command = JSON.parse(frame); commands.push(command);
+      if (command.kind === "previewFile" && command.path === "/project/late.txt") delayed = command.id;
+      server.send(frame);
+    });
+    server.onMessage(frame => {
+      const event = JSON.parse(frame);
+      if (event.kind === "filePreview" && event.id === delayed) held.resolve(() => client.send(frame));
+      else client.send(frame);
+    });
+  });
+  await page.reload(); await page.setViewportSize({ width: 1121, height: 758 });
+  await page.waitForFunction(() => document.querySelector("#prompt")?.value === "Keep this draft"
+    && document.querySelector("#connection")?.textContent === "");
+  const prompt = page.locator("#prompt"), panel = page.locator("#file-viewer"), source = panel.locator("#file-source");
+  const tabs = panel.getByRole("tab"), menu = page.getByRole("menu", { name: "Tab actions", exact: true });
+  const dialog = page.getByRole("dialog", { name: /^Close \d+ tabs\?$/ });
+  const reads = () => commands.filter(command => command.kind === "previewFile").length;
+  await prompt.evaluate(node => node.setSelectionRange(3, 8));
+  await page.locator("#toggle-panel").click();
+  await panel.getByRole("treeitem", { name: "same.txt", exact: true }).click();
+  await source.getByText("Project original", { exact: true }).waitFor();
+  await page.locator("#source").setInputFiles({ name: "same.txt", mimeType: "text/plain", buffer: Buffer.from("Immutable snapshot") });
+  const owner = page.locator("#selected").getByRole("button", { name: "Open file same.txt", exact: true });
+  await owner.click(); await source.getByText("Immutable snapshot", { exact: true }).waitFor();
+  const count = reads();
+  for (const escape of [false, true]) {
+    if (escape) await tabs.first().press("Shift+F10"); else await tabs.first().click({ button: "right" });
+    const closeAll = menu.getByRole("menuitem", { name: "Close all tabs…", exact: true });
+    if (!escape) {
+      await closeAll.focus();
+      await page.keyboard.down("Enter");
+      await dialog.waitFor();
+      await page.keyboard.down("Enter");
+      assert.equal(await dialog.isVisible(), true, "first lazy dialog cannot consume a held opening key");
+      assert.equal(await tabs.count(), 2);
+      await page.keyboard.up("Enter");
+    } else await closeAll.click();
+    await dialog.waitFor();
+    assert.ok(await dialog.getByRole("button", { name: "Cancel", exact: true }).evaluate(node => node === document.activeElement));
+    assert.match(await dialog.textContent(), /Closes previews without changing your files or draft/);
+    assert.equal(await tabs.count(), 2); assert.equal(reads(), count);
+    if (escape) await page.keyboard.press("Escape"); else await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await dialog.waitFor({ state: "hidden" });
+    assert.ok(await tabs.first().evaluate(node => node === document.activeElement));
+    assert.equal(await source.textContent(), "Immutable snapshot");
+  }
+  await page.getByRole("button", { name: "Enter full view", exact: true }).click();
+  await tabs.first().press("Shift+F10");
+  await menu.getByRole("menuitem", { name: "Close all tabs…", exact: true }).click();
+  const originalTheme = await page.evaluate(() => document.documentElement.dataset.theme);
+  for (const width of [1121, 390]) {
+    await page.setViewportSize({ width, height: 758 });
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
+      const bounds = await dialog.boundingBox();
+      assert.ok(bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= width + 1
+        && bounds.y + bounds.height <= 759, JSON.stringify(bounds));
+      assert.ok(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+      if (process.env.ASSISTANT_SCREENSHOT) await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, `close-all-${theme}-${width}.png`), scale: "css" });
+    }
+  }
+  await page.evaluate(theme => {
+    if (theme === undefined) delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = theme;
+  }, originalTheme);
+  await page.setViewportSize({ width: 1121, height: 758 });
+  await dialog.getByRole("button", { name: "Close all tabs", exact: true }).focus();
+  await page.keyboard.down("Enter"); await panel.waitFor({ state: "hidden" });
+  await page.keyboard.down("Enter"); await page.keyboard.up("Enter");
+  assert.equal(await tabs.count(), 0); assert.equal(reads(), count);
+  assert.ok(await owner.evaluate(node => node === document.activeElement));
+  assert.equal(await page.locator("main").evaluate(node => node.inert), false);
+  assert.deepEqual(await prompt.evaluate(node => [node.value, node.selectionStart, node.selectionEnd]), ["Keep this draft", 3, 8]);
+  await page.keyboard.press("Control+Shift+t"); await source.getByText("Immutable snapshot", { exact: true }).waitFor();
+  assert.equal(reads(), count, "same-name snapshot reopen never reads a project path");
+  await writeFile(join(root, "same.txt"), "Project changed");
+  await page.keyboard.press("Control+Shift+t"); await source.getByText("Project changed", { exact: true }).waitFor();
+  assert.equal(reads(), count + 1);
+
+  await panel.getByRole("treeitem", { name: "late.txt", exact: true }).click();
+  const release = await held.promise, pendingReads = reads();
+  await tabs.last().click({ button: "right" });
+  await menu.getByRole("menuitem", { name: "Close all tabs…", exact: true }).click();
+  await dialog.getByRole("button", { name: "Close all tabs", exact: true }).click();
+  await panel.waitFor({ state: "hidden" }); release();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await panel.isVisible(), false); assert.equal(await tabs.count(), 0); assert.equal(reads(), pendingReads);
+  assert.equal(await source.textContent(), "");
+  assert.equal(commands.some(command => ["ask", "askQueued", "decide", "stop", "steer"].includes(command.kind)), false);
+  assert.equal(fixture.exchanges.length, 0);
+  await desktop.close(true);
+});
+
 test("tab actions close only their chosen previews and reopen exact files and snapshots", {
   skip: process.platform !== "win32", timeout: 45000,
 }, async t => {

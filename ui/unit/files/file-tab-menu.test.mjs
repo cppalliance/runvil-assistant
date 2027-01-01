@@ -15,6 +15,12 @@ class Node {
   replaceChildren() { for (const item of this.children) item.parent = null; this.children = []; }
   contains(node) { return this === node || this.children.some(item => item.contains(node)); }
   checkVisibility() { return !this.hidden && (!this.parent || this.parent.checkVisibility()); }
+  get isConnected() { return true; }
+  closest() { return null; }
+  setAttribute(name, value) { this[name] = value; }
+  addEventListener(type, listener) { this[type] = listener; }
+  showModal() { this.open = true; }
+  close() { this.open = false; this.onclose?.(); }
   focus() { document.activeElement = this; }
   scrollIntoView() {}
   getBoundingClientRect() { return { left: 20, bottom: 50 }; }
@@ -29,7 +35,9 @@ class MouseEvent {
 function fixture(t) {
   const saved = new Map(["document", "MouseEvent", "innerWidth", "innerHeight"]
     .map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
-  Object.assign(globalThis, { document: { createElement: () => new Node() }, MouseEvent, innerWidth: 800, innerHeight: 600 });
+  const listeners = new Map(), body = new Node();
+  Object.assign(globalThis, { document: { body, createElement: () => new Node(),
+    addEventListener: (type, listener) => listeners.set(type, listener) }, MouseEvent, innerWidth: 800, innerHeight: 600 });
   t.after(() => {
     for (const [name, value] of saved) {
       if (value) Object.defineProperty(globalThis, name, value); else delete globalThis[name];
@@ -41,7 +49,9 @@ function fixture(t) {
   const menu = root.menu;
   const show = index => root.children[index].oncontextmenu(new MouseEvent());
   const action = index => menu.children[index].onclick();
-  return { root, menu, tabs, activated, closed, show, action, empty: () => empty };
+  return { root, menu, tabs, activated, closed, show, action, listeners, empty: () => empty,
+    review() { show(0); action(5); const dialog = body.children[0], form = dialog.children[0];
+      return { dialog, form, cancel: form.children[2].children[0], confirm: form.children[2].children[1] }; } };
 }
 const project = name => ({ kind: "project", project: "one", path: "/project/" + name });
 
@@ -66,6 +76,66 @@ test("menu inspection keeps active preview; bulk close preserves survivors and r
   f.action(1); f.action(2);
   assert.equal(f.root.children.length, 1);
   f.action(0); assert.equal(f.empty(), 1);
+});
+
+const keyEvent = (key = "Enter", fields = {}) => ({ key, preventDefault() { this.prevented = true; },
+  stopImmediatePropagation() { this.stopped = true; }, ...fields });
+
+test("close-all confirmation cancels without changes and closes exact reordered identities once", t => {
+  const f = fixture(t), a = project("same.txt"), b = { kind: "snapshot", file: { name: "same.txt", text: "snapshot" }, owner: {} };
+  f.tabs.open(a); f.tabs.open(b); f.tabs.open(project("last"));
+  f.show(2); f.action(3);
+  const order = [...f.root.children], reads = f.activated.length;
+  for (const escape of [false, true]) {
+    const r = f.review(); assert.equal(document.activeElement, r.cancel);
+    assert.equal(r.form.children[0].textContent, "Close 3 tabs?");
+    if (escape) r.dialog.oncancel(keyEvent("Escape")); else r.cancel.onclick();
+    assert.deepEqual(f.root.children, order); assert.deepEqual(f.closed, []);
+    assert.equal(document.activeElement, order[0].children[0]);
+  }
+  const r = f.review(), submit = r.form.onsubmit;
+  submit(keyEvent()); submit(keyEvent());
+  assert.equal(f.empty(), 1); assert.equal(f.activated.length, reads);
+  assert.deepEqual(f.closed, [a, project("last"), b]);
+  assert.equal(f.root.children.length, 0); assert.equal(r.dialog.open, false);
+});
+
+for (const mutation of ["replace", "reorder", "remove", "activate", "project", "hidden"]) {
+  test("close-all retires captured confirmation after " + mutation, t => {
+    const f = fixture(t); f.tabs.open(project("a")); f.tabs.open(project("b"));
+    const r = f.review(), stale = r.form.onsubmit;
+    f.tabs.retain(() => true); assert.equal(r.dialog.open, true, "ordinary sync preserves review");
+    if (mutation === "replace" || mutation === "project") {
+      f.tabs.clear(); f.tabs.open({ ...project("a"), project: "other" }); f.tabs.open(project("new"));
+    } else if (mutation === "reorder") { f.show(0); f.action(4); }
+    else if (mutation === "remove") f.tabs.retain(tab => tab.path.endsWith("b"));
+    else if (mutation === "activate") f.tabs.open(project("a"));
+    else f.root.hidden = true;
+    const rows = [...f.root.children], closed = [...f.closed];
+    stale(keyEvent());
+    assert.equal(r.dialog.open, false); assert.deepEqual(f.root.children, rows); assert.deepEqual(f.closed, closed);
+    f.root.hidden = false;
+    f.tabs.open(project("extra")); const newer = f.review();
+    stale(keyEvent()); assert.equal(newer.dialog.open, true, "old callback cannot dismiss newer review");
+  });
+}
+
+test("close-all holds activation keys through dismissal and rejects composition", t => {
+  const f = fixture(t); f.tabs.open(project("a")); f.tabs.open(project("b"));
+  for (const key of ["Enter", " "]) {
+    const r = f.review();
+    r.dialog.compositionstart(); r.form.onsubmit(keyEvent(key));
+    assert.equal(f.root.children.length, 2); r.dialog.compositionend();
+    const fresh = keyEvent(key); f.listeners.get("keydown")(fresh); assert.equal(fresh.prevented, undefined);
+    r.cancel.onclick();
+    const repeat = keyEvent(key, { repeat: true }); f.listeners.get("keydown")(repeat);
+    assert.equal(repeat.prevented, true); assert.equal(repeat.stopped, true);
+    f.listeners.get("keyup")(keyEvent(key));
+  }
+  const r = f.review(); f.listeners.get("keydown")(keyEvent()); r.form.onsubmit(keyEvent());
+  assert.equal(f.empty(), 1, "a fresh Enter can confirm");
+  const repeat = keyEvent("Enter", { repeat: true }); f.listeners.get("keydown")(repeat);
+  assert.equal(repeat.prevented, true);
 });
 
 test("same-name snapshots remain distinct and removed, hidden or replaced contexts cannot close a later tab", t => {

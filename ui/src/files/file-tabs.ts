@@ -2,12 +2,13 @@
 // Excludes: Closed-tab reopen history and panel visibility coordination (file-viewer.ts) and generic menu positioning (shell/menus.ts).
 import { menuNavigation, showContextMenu } from "../shell/menus";
 import type { Snapshot } from "./file-snapshot";
+import { fileTabCloseReview } from "./file-tab-close-review";
 
 export type FileTab =
   | { kind: "project"; project: string; path: string }
   | { kind: "snapshot"; file: Snapshot; owner: HTMLButtonElement };
 
-type TabAction = "one" | "others" | "right" | "move-left" | "move-right";
+type TabAction = "one" | "others" | "right" | "move-left" | "move-right" | "all";
 type MenuContext = {
   valid: () => boolean;
   enabled: (which: TabAction) => boolean;
@@ -42,6 +43,7 @@ function fileTabMenu(root: HTMLElement): {
     ["right", "Close tabs to right"],
     ["move-left", "Move tab left"],
     ["move-right", "Move tab right"],
+    ["all", "Close all tabs…"],
   ];
   const buttons = labels.map(([which, label]) => {
     const action = document.createElement("button");
@@ -107,6 +109,15 @@ export function fileTabs(
   let entries: Entry[] = [];
   let active: Entry | undefined;
   const menu = fileTabMenu(root);
+  let confirmation: ReturnType<typeof fileTabCloseReview> | undefined;
+  const dismissReview = () => { confirmation?.dismiss(); };
+  function reviewAll(opener: HTMLButtonElement) {
+    const captured = [...entries];
+    (confirmation ??= fileTabCloseReview()).open(opener, captured.length, () => {
+      if (entries.length !== captured.length || entries.some((entry, index) => entry !== captured[index])) return;
+      remove(captured, true);
+    });
+  }
 
   function sync() {
     root.hidden = !entries.length;
@@ -117,6 +128,7 @@ export function fileTabs(
   }
 
   function activate(entry: Entry) {
+    dismissReview();
     menu.dismiss();
     active = entry;
     sync();
@@ -127,6 +139,7 @@ export function fileTabs(
   function remove(candidates: Entry[], remember: boolean) {
     const removed = entries.filter(entry => candidates.includes(entry));
     if (!removed.length) return;
+    dismissReview();
     menu.dismiss();
     const focused = removed.some(entry => entry.row.contains(document.activeElement));
     const index = active ? entries.indexOf(active) : 0;
@@ -195,14 +208,16 @@ export function fileTabs(
           enabled(which) {
             const index = entries.indexOf(entry);
             if (index < 0) return false;
-            if (which === "others") return entries.length > 1;
+            if (which === "others" || which === "all") return entries.length > 1;
             if (which === "right" || which === "move-right") return index < entries.length - 1;
             if (which === "move-left") return index > 0;
             return true;
           },
           run(which) {
+            if (which === "all") { reviewAll(button); return; }
             const currentIndex = entries.indexOf(entry);
             if (which === "move-left" || which === "move-right") {
+              dismissReview();
               const nextIndex = currentIndex + (which === "move-left" ? -1 : 1);
               const neighbor = entries[nextIndex];
               if (!neighbor) return;
@@ -265,6 +280,7 @@ export function fileTabs(
       else host.empty();
     },
     clear() {
+      dismissReview();
       menu.dismiss();
       entries = [];
       active = undefined;
