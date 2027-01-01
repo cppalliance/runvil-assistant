@@ -43,6 +43,7 @@ Live `[ ]` / `[x]` tracker for Codex parity work in `runvil-assistant/`. Keep `T
 - [x] Completed code export with safe filenames and guarded save feedback (`fdf56af`).
 - [x] Files tab reordering without reloading previews (`f5446f5`).
 - [x] Explicit retry for failed project file previews (`378b223`).
+- [x] Paginated project chats respect hidden rows, with exact project-aware search selection (`2d31544`).
 
 ### Remaining
 
