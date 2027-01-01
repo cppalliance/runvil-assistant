@@ -26,7 +26,7 @@ function validate(options: ToastOptions) {
   return duration;
 }
 
-/** One stack per document. Showing never takes focus; updates only recover focus already inside that notice. */
+/** One viewport stack per document, including inside native modals. Showing never takes focus; updates only recover focus already inside that notice. */
 export function toastStack(document: Document): Toasts {
   const existing = stacks.get(document);
   if (existing) return existing;
@@ -50,21 +50,40 @@ export function toastStack(document: Document): Toasts {
     if (event.key === "Enter") enterDown = handoffEnter = false;
   }, true);
 
+  function retirePresentation() {
+    if (stack.popover !== "manual") return;
+    if (stack.matches(":popover-open")) stack.hidePopover();
+    stack.removeAttribute("popover");
+  }
   function place() {
     const open = Array.from(document.querySelectorAll<HTMLDialogElement>("dialog:modal"));
     modals = modals.filter(dialog => open.includes(dialog));
     for (const dialog of open) if (!modals.includes(dialog)) modals.push(dialog);
     const host = modals.at(-1) ?? document.body;
-    if (stack.parentElement === host) return;
     const focused = document.activeElement;
     const retain = focused instanceof HTMLElement && stack.contains(focused);
-    host.append(stack);
-    if (retain) focused.focus({ preventScroll: true });
+    if (stack.parentElement !== host) {
+      retirePresentation();
+      host.append(stack);
+    }
+    if (host instanceof HTMLDialogElement && !stack.hidden) {
+      // Modal ancestry preserves interactivity. Its own top-layer box keeps
+      // fixed positioning relative to the viewport despite modal glass/motion.
+      stack.popover = "manual";
+      if (!stack.matches(":popover-open")) stack.showPopover();
+    } else retirePresentation();
+    if (retain && document.activeElement === document.body) focused.focus({ preventScroll: true });
   }
   document.addEventListener("beforetoggle", event => {
-    if (!(event.target instanceof HTMLDialogElement) || !("newState" in event) || event.newState !== "open") return;
-    modals = modals.filter(dialog => dialog !== event.target);
-    modals.push(event.target);
+    if (!(event.target instanceof HTMLDialogElement) || !("newState" in event)) return;
+    if (event.newState === "open") {
+      modals = modals.filter(dialog => dialog !== event.target);
+      modals.push(event.target);
+    } else if (stack.parentElement === event.target) {
+      // A selected command may run as soon as close finishes. Retire now so
+      // its ordinary popover guards cannot mistake a notice for a picker.
+      retirePresentation();
+    }
     queueMicrotask(place);
   }, true);
   // Dialogs live in the browser's top layer; a large z-index cannot cross it.
@@ -115,6 +134,7 @@ export function toastStack(document: Document): Toasts {
         const neighbor = peers[index + 1] ?? peers[index - 1];
         row.remove();
         stack.hidden = stack.childElementCount === 0;
+        if (stack.hidden) retirePresentation();
         if (restore) {
           const host = stack.parentElement ?? document.body;
           const availableOrigin = origin?.isConnected && origin.checkVisibility()
@@ -177,6 +197,7 @@ export function toastStack(document: Document): Toasts {
       row.addEventListener("focusout", () => { queueMicrotask(startClock); });
       close.onclick = () => { handoffEnter = enterDown; dismiss(); };
       update(options);
+      place();
       return { update, dismiss };
     },
   };

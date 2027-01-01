@@ -10,7 +10,7 @@ function fixture(t) {
     .map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
   class Element {
     children = []; parentElement = null; dataset = {}; listeners = new Map(); attributes = new Map();
-    hidden = false;
+    hidden = false; popover = null; showing = false; shows = 0; hides = 0;
     get childElementCount() { return this.children.length; }
     get isConnected() { return this === document.body || !!this.parentElement?.isConnected; }
     append(...nodes) {
@@ -28,6 +28,10 @@ function fixture(t) {
     contains(node) { return this === node || this.children.some(child => child.contains(node)); }
     focus() { document.activeElement = this; }
     setAttribute(name, value) { this.attributes.set(name, value); }
+    removeAttribute(name) { this.attributes.delete(name); if (name === "popover") this.popover = null; }
+    matches(selector) { return selector === ":popover-open" && this.showing; }
+    showPopover() { assert.equal(this.popover, "manual"); this.showing = true; this.shows++; }
+    hidePopover() { this.showing = false; this.hides++; }
     checkVisibility() { return !this.hidden; }
     closest() { return null; }
     querySelector() { return this.children.find(node => node.type === "button") ?? this.children.map(node => node.querySelector()).find(Boolean) ?? null; }
@@ -55,7 +59,8 @@ function fixture(t) {
   return { document, toasts, stack, advance, timers, events, changed: () => changed(),
     dialog() { const dialog = new Dialog(); dialogs.push(dialog); document.body.append(dialog); return dialog; },
     open(dialog) { events.get("beforetoggle")({ target: dialog, newState: "open" }); dialog.open = true; changed(); },
-    close(dialog) { dialog.open = false; changed(); },
+    beginClose(dialog) { events.get("beforetoggle")({ target: dialog, newState: "closed" }); },
+    close(dialog) { events.get("beforetoggle")({ target: dialog, newState: "closed" }); dialog.open = false; changed(); },
   };
 }
 
@@ -160,4 +165,48 @@ test("the stack follows modal opening order rather than DOM order and retains it
   f.close(later); assert.equal(f.stack.parentElement, f.document.body);
   await Promise.resolve();
   assert.equal(f.document.activeElement, retry);
+});
+
+
+test("only nonempty modal notices use manual presentation and close retires it before command callbacks", async t => {
+  const f = fixture(t), modal = f.dialog();
+  const note = f.toasts.show({ message: "Keep available", duration: 0 });
+  assert.equal(f.stack.popover, null); assert.equal(f.stack.showing, false);
+  f.open(modal);
+  assert.equal(f.stack.popover, "manual"); assert.equal(f.stack.showing, true);
+  const shows = f.stack.shows; f.changed(); f.changed();
+  assert.equal(f.stack.shows, shows, "ordinary mutations do not reopen or promote the stack");
+  f.beginClose(modal);
+  assert.equal(f.stack.showing, false, "close retires before even the dialog open attribute changes");
+  assert.equal(f.stack.popover, null);
+  modal.open = false; f.changed();
+  assert.equal(f.stack.parentElement, f.document.body); assert.equal(f.stack.popover, null);
+  f.open(modal); note.dismiss();
+  assert.equal(f.stack.hidden, true); assert.equal(f.stack.showing, false); assert.equal(f.stack.popover, null);
+  note.update({ message: "Late success" }); assert.equal(f.stack.showing, false);
+  await Promise.resolve(); assert.equal(f.stack.showing, false);
+});
+
+test("modal handoffs preserve current focus and remaining lifetime without reclaiming focus from a newer dialog", async t => {
+  const f = fixture(t), first = f.dialog(), second = f.dialog();
+  f.toasts.show({ message: "Expires once", duration: 100 });
+  f.advance(40); f.open(first); f.advance(20);
+  const focused = new first.constructor(); second.append(focused); focused.focus();
+  f.open(second);
+  assert.equal(f.document.activeElement, focused); assert.equal(f.stack.parentElement, second);
+  f.close(second); assert.equal(f.stack.parentElement, first);
+  assert.equal(f.document.activeElement, focused, "placement does not take another control's focus");
+  f.advance(39); assert.equal(f.stack.children.length, 1);
+  f.advance(1); assert.equal(f.stack.children.length, 0); assert.equal(f.stack.showing, false);
+  await Promise.resolve(); assert.equal(f.stack.showing, false);
+});
+
+test("focused notice controls survive reparenting but last dismissal retires presentation before focus recovery", t => {
+  const f = fixture(t), modal = f.dialog();
+  const notice = f.toasts.show({ message: "Action", duration: 0, actions: [{ label: "Retry", run() {} }] });
+  const retry = f.stack.children[0].children[1].children[0]; retry.focus();
+  f.open(modal); assert.equal(f.document.activeElement, retry);
+  f.close(modal); assert.equal(f.document.activeElement, retry); assert.equal(f.stack.popover, null);
+  notice.dismiss(); assert.equal(f.document.activeElement, f.document.body);
+  assert.equal(f.stack.showing, false);
 });

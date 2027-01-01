@@ -12,7 +12,23 @@
     pointer-events: none;
   }
 
-  .toast-stack[hidden] { display: none; }
+  .toast-stack[popover] {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+  }
+
+  .toast-stack:popover-open { animation: none; }
+
+  .toast-stack::backdrop {
+    background: transparent;
+    pointer-events: none;
+  }
+
+  .toast-stack[hidden],
+  .toast-stack[popover]:not(:popover-open) { display: none; }
 
   .toast {
     flex: none;
