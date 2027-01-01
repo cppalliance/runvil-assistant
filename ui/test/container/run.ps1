@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('smoke', 'save-copy', 'project-selection')][string]$Suite = 'smoke',
+    [ValidateSet('smoke', 'save-copy', 'project-selection', 'answer-sections')][string]$Suite = 'smoke',
     [string]$Source = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path,
     [string]$Docker = ''
 )

@@ -10,12 +10,14 @@ Run the Windows launcher from PowerShell 7 (`pwsh`):
 ./ui/test/container/run.ps1 -Suite smoke
 ./ui/test/container/run.ps1 -Suite save-copy
 ./ui/test/container/run.ps1 -Suite project-selection
+./ui/test/container/run.ps1 -Suite answer-sections
 ```
 
 ```sh
 bash ui/test/container/run.sh smoke
 bash ui/test/container/run.sh save-copy
 bash ui/test/container/run.sh project-selection
+bash ui/test/container/run.sh answer-sections
 ```
 
 `smoke` works on the baseline application: choose a model, submit a message,
@@ -34,6 +36,16 @@ surrounding draft text. It verifies no additional model requests, previews or
 source-file changes. It does not promise native Undo on WebKitGTK. This suite
 intercepts only Save IPC and proves the interception before tree gestures;
 unexpected Save calls fail the test without opening a chooser.
+
+`answer-sections` receives a completed multi-heading answer from the fixture.
+It filters duplicate headings, cancels without changing the selected draft,
+and focuses the exact second duplicate with temporary focus attributes cleaned
+up on departure. It verifies stale choosers retire after chat selection and
+answer replacement, with no additional model work or Save calls. Save IPC is
+intercepted and probed within this suite before its gestures. The screenshots
+`answer-sections-open.png` and `answer-sections-target.png` record the chooser
+and focused heading. This checks Linux focus and draft selection; it makes no
+native Undo guarantee. The separate `save-copy` suite retains its real dialogs.
 
 Use `-Source <checkout>` or the shell launcher's second argument to test another
 checkout with the same image. The PowerShell launcher finds Docker on PATH or

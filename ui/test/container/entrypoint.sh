@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 suite="${1:-smoke}"
-case "$suite" in smoke|save-copy|project-selection) ;; *) echo 'Choose smoke, save-copy or project-selection' >&2; exit 2;; esac
+case "$suite" in smoke|save-copy|project-selection|answer-sections) ;; *) echo 'Choose smoke, save-copy, project-selection or answer-sections' >&2; exit 2;; esac
 mkdir -p /work/source /outputs
 # These exact files belong to this runner; never present an older attempt's
 # screenshot/export as evidence for a new attempt, even if its build fails.
@@ -10,7 +10,8 @@ rm -f -- /outputs/native-smoke.png /outputs/save-cancel-dialog.png \
   /outputs/save-complete.png /outputs/failure.png /outputs/failed-copy.md \
   /outputs/saved-copy.md /outputs/driver.log /outputs/window-manager.log \
   /outputs/portal-gtk.log /outputs/portal.log /outputs/build.log /outputs/npm.log \
-  /outputs/project-selection-refused.png /outputs/project-selection-added.png
+  /outputs/project-selection-refused.png /outputs/project-selection-added.png \
+  /outputs/answer-sections-open.png /outputs/answer-sections-target.png
 printf '{"passed":false,"suite":"%s","phase":"building"}\n' "$suite" > /outputs/result.json
 : > /outputs/events.jsonl
 # Copy only build/test inputs. No host git state, profiles, credentials, binaries,

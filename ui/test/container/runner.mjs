@@ -8,7 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { provider, savedState } from "../desktop.mjs";
 
 const suite = process.argv[2] ?? "smoke";
-assert.ok(["smoke", "save-copy", "project-selection"].includes(suite));
+assert.ok(["smoke", "save-copy", "project-selection", "answer-sections"].includes(suite));
 const output = "/outputs", cleanup = [];
 await mkdir(output, { recursive: true });
 const profile = await mkdtemp("/work/profile-");
@@ -242,6 +242,80 @@ async function projectSelectionSuite() {
   await log("project-selection-passed", { logicalSelection: 100, added: paths.length, extraModelRequests: 0, previews: 0 });
 }
 
+async function answerSectionsSuite() {
+  // This suite alone intercepts Save; save-copy continues using real GTK dialogs.
+  await script(`const native = window.__TAURI_INTERNALS__, original = window.fetch;
+    const destination = native.convertFileSrc('save_text_copy', 'ipc');
+    window.sectionSaves = []; window.sectionCommands = []; window.sectionSaveProbe = false;
+    window.fetch = (resource, request) => {
+      if (String(resource) !== destination) return original(resource, request);
+      window.sectionSaves.push(JSON.parse(request.body));
+      return Promise.resolve(new Response(JSON.stringify({ kind: 'noSelection' }), {
+        headers: { 'Content-Type': 'application/json', 'Tauri-Response': 'ok' }
+      }));
+    };
+    native.invoke('save_text_copy', { text: null, suggestedName: null }).then(result => {
+      window.sectionSaveProbe = result.kind === 'noSelection' && window.sectionSaves.length === 1
+        && window.sectionSaves[0].text === null;
+      window.sectionSaves = [];
+    });
+    const send = WebSocket.prototype.send;
+    WebSocket.prototype.send = function(frame) {
+      window.sectionCommands.push(JSON.parse(frame).kind); return send.call(this, frame);
+    };`);
+  await until("Sections Save interception", () => script("return window.sectionSaveProbe"));
+  const draft = "Keep selected Linux draft";
+  await type("#prompt", draft);
+  await script("document.querySelector('#prompt').setSelectionRange(5, 13, 'backward')");
+  const snapshot = () => script("const p = document.querySelector('#prompt'); return [p.value, p.selectionStart, p.selectionEnd, p.selectionDirection]");
+  const initial = await snapshot();
+  const panel = ".answer-sections[open]";
+  const open = async () => {
+    await textButton("Sections in this answer", ".answer-actions button");
+    await until("Sections modal", () => script("return !!document.querySelector(arguments[0])", panel));
+  };
+  const closed = () => until("Sections dismissed", () => script("return !document.querySelector('.answer-sections[open]')"));
+  const escape = async () => {
+    try { await command("POST", "/actions", { actions: [{ type: "key", id: "sections-keys", actions: [
+      { type: "keyDown", value: "\uE00C" }, { type: "keyUp", value: "\uE00C" },
+    ] }] }); } finally { await command("DELETE", "/actions"); }
+  };
+  await open();
+  assert.equal(await script("return document.activeElement === document.querySelector('.answer-sections input')"), true);
+  assert.deepEqual(await script("return [...document.querySelectorAll('.answer-sections li button')].map(b => b.textContent)"), ["Overview", "Recovery", "Details", "Recovery"]);
+  await type(panel + " input", "recovery");
+  assert.deepEqual(await script("return [...document.querySelectorAll('.answer-sections li')].map(row => row.value)"), [2, 4]);
+  await webviewScreenshot("answer-sections-open");
+  await escape(); await closed(); assert.deepEqual(await snapshot(), initial);
+  assert.equal(await script("return document.activeElement?.textContent === 'Sections in this answer'"), true);
+  await open(); await type(panel + " input", "missing");
+  assert.equal(await text(panel + ' [role="status"]'), "No sections match this search.");
+  await type(panel + " input", "recovery"); await click(panel + " li:last-child button"); await closed();
+  assert.equal(await script("return document.activeElement === document.querySelectorAll('.answer h3')[1]"), true);
+  assert.equal(await script("return document.querySelectorAll('.answer h3')[1].getAttribute('tabindex')"), "-1");
+  assert.deepEqual(await snapshot(), initial);
+  await webviewScreenshot("answer-sections-target");
+  await open(); assert.equal(await script("return document.querySelectorAll('.answer h3')[1].getAttribute('tabindex')"), null);
+  await textButton("Close", panel + " button"); await closed(); assert.deepEqual(await snapshot(), initial);
+  await click("#create"); await type("#prompt", "Another Linux draft");
+  await textButton("Container native test", "nav .chat"); await open();
+  // Exercise the application's real selection owner while the modal is open.
+  await script("[...document.querySelectorAll('nav .chat')].find(n => n.textContent === 'Another Linux draft').click()");
+  await closed(); assert.equal((await snapshot())[0], "Another Linux draft");
+  assert.equal(await script("return document.activeElement?.textContent === 'Sections in this answer'"), false);
+  await textButton("Container native test", "nav .chat"); assert.equal((await snapshot())[0], draft);
+  await open();
+  // Exact-render invalidation: never retarget a chooser to replacement headings.
+  await script("document.querySelector('.answer').replaceChildren(document.createTextNode('Replacement answer'))");
+  await closed(); assert.equal((await snapshot())[0], draft);
+  await textButton("Sections in this answer", ".answer-actions button");
+  assert.equal(await script("return !!document.querySelector('.answer-sections[open]')"), false);
+  assert.deepEqual(await script("return window.sectionSaves"), []);
+  assert.deepEqual((await script("return window.sectionCommands")).filter(kind => ["ask", "askQueued", "steer", "stop", "decide"].includes(kind)), []);
+  assert.equal(fixture.exchanges.length, 1);
+  await log("answer-sections-passed", { headings: 4, duplicateTarget: 4, extraModelRequests: 0, saves: 0, draftSelectionPreserved: true });
+}
+
 try {
   await until("tauri-driver", () => {
     if (driverFailure) throw driverFailure;
@@ -262,7 +336,10 @@ try {
   await click("#send");
   await until("real fixture model request", () => fixture.exchanges.length === 1);
   await until("streamed native answer", async () => (await text(".answer"))?.includes("Hello"));
-  fixture.finish("\n\nNative exact 雪 text.");
+  fixture.finish(suite === "answer-sections"
+    ? "\n\n# Overview\n\n" + "Public paragraph.\n\n".repeat(25) + "## Recovery\n\nFirst recovery.\n\n# Details\n\n"
+      + "More details.\n\n".repeat(25) + "## Recovery\n\nSecond recovery."
+    : "\n\nNative exact 雪 text.");
   await until("terminal answer actions", () => script("return !!document.querySelector('.answer-actions')"));
   await type("#prompt", "Keep container draft");
   await log("native-window", {
@@ -274,6 +351,7 @@ try {
   await log("smoke-passed", { engine: "native Tauri + WebKit2GTK", requests: fixture.exchanges.length });
   if (suite === "save-copy") await saveSuite();
   if (suite === "project-selection") await projectSelectionSuite();
+  if (suite === "answer-sections") await answerSectionsSuite();
   await writeFile(join(output, "result.json"), JSON.stringify({ passed: true, suite, native: true }, null, 2));
 } catch (error) {
   await webviewScreenshot("failure", true).catch(() => {});

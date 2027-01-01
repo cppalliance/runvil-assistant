@@ -3,7 +3,7 @@ set -euo pipefail
 here="$(cd -- "$(dirname -- "$0")" && pwd)"
 export GUI_TEST_SOURCE="$(realpath "${2:-$here/../../..}")"
 export GUI_TEST_SUITE="${1:-smoke}"
-case "$GUI_TEST_SUITE" in smoke|save-copy|project-selection) ;; *) echo 'Choose smoke, save-copy or project-selection' >&2; exit 2;; esac
+case "$GUI_TEST_SUITE" in smoke|save-copy|project-selection|answer-sections) ;; *) echo 'Choose smoke, save-copy, project-selection or answer-sections' >&2; exit 2;; esac
 export GUI_TEST_OUTPUT="$GUI_TEST_SOURCE/target/gui-test/$GUI_TEST_SUITE"
 mkdir -p "$GUI_TEST_OUTPUT"
 printf '{"passed":false,"suite":"%s","phase":"starting"}\n' "$GUI_TEST_SUITE" > "$GUI_TEST_OUTPUT/result.json"

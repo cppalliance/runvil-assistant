@@ -79,6 +79,7 @@ Live `[ ]` / `[x]` tracker for Codex parity work in `runvil-assistant/`. Keep `T
   - Delivered: Close all tabs confirmation (`51b0c56`), tab pinning (`0a6492f`), bounded tree rendering (`0d97d34`), explicit file multiselect with atomic reference insertion (`fc7b696`) and Collapse all folders (`bf71bb7`). Logical ranges, hidden checks, refusal recovery, native Undo, cached folders and theme layouts are verified. Existing preview Retry and source fallbacks contain demonstrated per-tab failures; no additional boundary is justified without a reproducible gap.
 - [x] Syntax highlighting and `go-to-line` inside diff view (`53f8fb4`, `cf3a4bd`); exact file/side addressing, cancellation and stale-render cleanup verified.
 - [x] Unified tabbed search modal (`F6` focus cycle) and regex find toggle (`c39743e`, `2ec252a`, `e594c0b`); cancellable bounded worker execution, stale-result rejection, explicit retry and literal-mode recovery verified.
+  - Follow-up: Held Enter on Find Return or Close preserves selected draft text through dismissal and reopening, with fresh Enter restored after release (`ee65158`).
 - [ ] Two-pane Settings dialog with reduced-motion and high-contrast toggles.
   - Partial: Responsive General/Appearance navigation, focus restoration and save recovery delivered (`d2e8d8c`); accessibility toggles await persistent client-device preference ownership.
 - [x] About dialog in Help menu and throttled `titlebar.ts` resize listener (`a11ba8b`, `28093d0`).

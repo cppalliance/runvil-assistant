@@ -25,7 +25,7 @@ TODO.md is short working memory, never a replacement checklist.
   Find Return/Close with Ctrl+Enter sending; both changed selected draft text on
   native baseline. The verified correction owns the dismissal gesture until
   release/window blur, preserving selection, fresh Enter and reopen behavior.
-  Its three paths are integrated for delivery. The worker now independently
+  Its three paths are delivered and synchronized. The worker now independently
   verifies copied tables preserve Markdown meaning across container extraction,
   inline escapes, reference definitions, titles and rectangular padding.
 - Worktree 3 completed the bounded answer-section chooser, including exact heading
@@ -33,10 +33,11 @@ TODO.md is short working memory, never a replacement checklist.
   render retirement. Native Windows scenarios and visual captures pass; root's
   combined checks, unit suite and embedded build pass. Its six files are delivered
   and synchronized. Independent reviews of table copying and Find dismissal are
-  complete. The worker now adds an unattended Linux Sections suite within the
-  existing container harness, with exact targets, draft preservation, stale
-  retirement and proven suite-local Save interception. It owns only container
-  runner/launcher documentation and checks, and holds the separate Docker gate.
+  complete. Its unattended Linux Sections suite passes exact targets, draft
+  preservation, stale retirement and proven suite-local Save interception; both
+  launcher regressions pass. Root is delivering five frozen harness files. The
+  Docker gate is free. The worker now reviews table-copy controls, feedback,
+  stale callbacks and existing clipboard callers independently of serialization.
   Model discovery found no earned new UI-only action: existing catalog refresh and
   provider Retry cover supported recovery; richer effort failures need host data.
 
@@ -62,7 +63,7 @@ selection and real Save cancellation/replacement pass; launchers reject stale,
 incomplete and malformed results. The last Rust milestone passed formatting,
 lint, workspace tests and doctests; reuse it until relevant changes justify reruns.
 
-Deliver the verified Find correction and complete bounded table copying. Synchronize
+Complete bounded table copying and deliver verified Linux coverage. Synchronize
 idle worktrees after each delivery. Keep distinct
 ownership of shared roots. The file tree bounds mounted rows while preserving
 logical selection; small-tree focus has an accepted modest cost. Existing preview
