@@ -51,6 +51,7 @@ use crate::tray::{
 
 const WINDOW_CAPABILITY: &str = "assistant-window";
 const WINDOW_PERMISSIONS: &[&str] = &[
+    "core:app:allow-version",
     "core:webview:allow-set-webview-zoom",
     "core:window:allow-is-fullscreen",
     "core:window:allow-set-fullscreen",
@@ -458,6 +459,7 @@ mod tests {
         assert_eq!(
             WINDOW_PERMISSIONS,
             [
+                "core:app:allow-version",
                 "core:webview:allow-set-webview-zoom",
                 "core:window:allow-is-fullscreen",
                 "core:window:allow-set-fullscreen",

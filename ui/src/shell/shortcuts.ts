@@ -12,6 +12,7 @@ import { chatSearch } from "../chats/chat-search";
 import { commandPalette, type PaletteCommand } from "./command-palette";
 import { searchSession } from "./search-session";
 import { keyboardHelp } from "./keyboard-help";
+import { aboutDialog } from "./about";
 import { nextUnreadCommand } from "../chats/unread-navigation";
 import type { WindowFullscreen } from "./window-fullscreen";
 import type { WindowZoom } from "./window-zoom";
@@ -98,6 +99,7 @@ export function desktopShortcuts(
   const openProject = element("add-project", HTMLButtonElement);
   const attach = element("attach", HTMLButtonElement);
   const showKeyboardHelp = keyboardHelp(element("keyboard", HTMLDialogElement));
+  const showAbout = aboutDialog();
   const actionSearch = commandPalette(
     element("command-palette", HTMLDialogElement),
     () => {
@@ -237,6 +239,7 @@ export function desktopShortcuts(
       sidebar: sidebar.toggleSidebar,
       toggleTheme: sidebar.toggleTheme,
       settings: actions.settings,
+      about: showAbout,
       commands,
       zoom: actions.zoom,
       fullscreen: actions.fullscreen,

@@ -10,6 +10,7 @@ const fixtures = {
   "./command-palette": "export const commandPalette = (_dialog, entries) => { globalThis.shortcutFixture.entries = entries; return {}; };",
   "./search-session": "export const searchSession = () => ({ open: scope => { const state = globalThis.shortcutFixture; state.scopeRequests.push(scope); if (!state.modal || state.searchOwned) state.calls.push(scope === 'actions' ? 'commands' : 'search'); } });",
   "./keyboard-help": "export const keyboardHelp = () => { globalThis.shortcutFixture.helpOwners++; return () => globalThis.shortcutFixture.calls.push('help'); };",
+  "./about": "export const aboutDialog = () => { globalThis.shortcutFixture.aboutOwners++; return () => globalThis.shortcutFixture.calls.push('about'); };",
 };
 const { outputFiles } = await build({
   entryPoints: [fileURLToPath(new URL("../../src/shell/shortcuts.ts", import.meta.url))],
@@ -26,7 +27,7 @@ function fixture(t) {
   class Element { disabled = false; focus() { calls.push("focus"); } closest() { return null; } click() { calls.push("attach"); } }
   class Select extends Element {}
   const state = {
-    calls, scopeRequests: [], searchOwned: false, modal: false, popover: false, quote: false, activity: false, find: false, overlay: false, helpOwners: 0,
+    calls, scopeRequests: [], searchOwned: false, modal: false, popover: false, quote: false, activity: false, find: false, overlay: false, helpOwners: 0, aboutOwners: 0,
     element(id) { if (!elements.has(id)) elements.set(id, new Element()); return elements.get(id); },
   };
   const popup = { hidePopover() { state.popover = false; calls.push("hide-menu"); } };
@@ -172,6 +173,13 @@ test("palette window actions share native availability and one help owner with m
   state.menu.zoom.canIncrease = true; state.menu.fullscreen.available = true;
   assert.equal(typeof entry("Zoom in").run, "function");
   assert.equal(typeof entry("Toggle full screen").run, "function");
+});
+
+test("menus receive one About owner without changing the caller's actions", t => {
+  const { state, calls } = fixture(t);
+  assert.equal(state.aboutOwners, 1);
+  state.menu.about(); state.menu.about();
+  assert.deepEqual(calls, ["about", "about"]);
 });
 
 test("palette Return delegates the available search origin and disappears when unavailable", t => {

@@ -73,6 +73,7 @@ function fixture(t) {
     chatId: () => "chat", attachPaste: () => false, undoQueuedEdit: () => false,
     canOpenFolder: () => folderAvailable, openFolder: () => calls.push("folder"),
     settings: () => calls.push({ focus: document.activeElement, open: host.next.open }),
+    about: () => calls.push({ about: true, focus: document.activeElement, open: host.next.open }),
     toggleTheme: () => calls.push("theme"), create: noop, search: noop, searchFiles: noop,
     find: noop, sidebar: noop, files: noop, fullView: noop, activity: noop, commands: noop, zoom,
     fullscreen: { active: false, available: true, toggle: noop, onChange: noop },
@@ -141,6 +142,12 @@ test("Help menu and Ctrl slash share the supplied help opener", t => {
   assert.equal(f.popup.open, false);
   f.key(key("/", { code: "Slash", ctrlKey: true }));
   assert.deepEqual(f.calls, ["help", "help"]);
+});
+
+test("Help About dismisses the menu and restores its origin before opening the dialog", t => {
+  const f = fixture(t);
+  f.open("Help"); f.item("About Runvil Assistant").click();
+  assert.deepEqual(f.calls, [{ about: true, focus: f.origin, open: false }]);
 });
 
 test("dispatch restores origin before a modal owner and held Enter cannot reach that owner", t => {

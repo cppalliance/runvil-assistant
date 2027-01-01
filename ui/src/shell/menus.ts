@@ -202,6 +202,7 @@ export function desktopMenus(
     sidebar: () => void;
     toggleTheme: () => void;
     settings: () => void;
+    about: () => void;
     commands: () => void;
     zoom: WindowZoom;
     fullscreen: WindowFullscreen;
@@ -303,6 +304,7 @@ export function desktopMenus(
       label: "Help",
       items: () => [
         { label: "Keyboard Shortcuts", keys: "Ctrl+/", run: showKeyboardHelp },
+        { label: "About Runvil Assistant", run: actions.about },
       ],
     },
   ];
