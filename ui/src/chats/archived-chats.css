@@ -3,16 +3,8 @@
   .archive-notice button { display: inline-flex; }
 
   .archived-chats {
-    inline-size: min(440px, calc(100vw - 32px));
     max-block-size: calc(100dvh - 64px);
-    padding: 20px;
-    color: var(--ink);
-    background: var(--paper);
-    border: 1px solid var(--line);
-    border-radius: 14px;
   }
-
-  .archived-chats::backdrop { background: #0005; }
 
   .archived-chats-heading {
     display: flex;

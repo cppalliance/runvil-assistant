@@ -1,4 +1,10 @@
 @layer chat {
+  dialog#switcher {
+    width: min(520px, 92vw);
+    padding: 6px;
+    border-radius: 24px;
+  }
+
   .chat-search-project:not([hidden]) {
     display: flex;
     align-items: center;

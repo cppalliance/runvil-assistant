@@ -12,16 +12,8 @@
   }
 
   #activity-overview {
-    inline-size: min(420px, calc(100vw - 32px));
     max-block-size: calc(100dvh - 64px);
-    padding: 20px;
-    color: var(--ink);
-    background: var(--paper);
-    border: 1px solid var(--line);
-    border-radius: 14px;
   }
-
-  #activity-overview::backdrop { background: #0005; }
 
   .activity-heading {
     display: flex;

@@ -13,4 +13,35 @@
     background: var(--modal-backdrop);
     backdrop-filter: blur(3px);
   }
+
+  dialog:is(#rename, #delete-chat, #remove-project, .archived-chats, #activity-overview, #switcher) {
+    max-width: 92vw;
+    max-height: calc(100dvh - 32px);
+    background: color-mix(in oklab, var(--surface-elevated) 90%, transparent);
+    backdrop-filter: blur(20px);
+    box-shadow: var(--shadow-lg);
+  }
+
+  dialog:is(#rename, #delete-chat, #remove-project, .archived-chats, #activity-overview) {
+    width: min(420px, 92vw);
+    padding: 20px;
+    border-radius: var(--radius-2xl);
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    dialog:is(#rename, #delete-chat, #remove-project, .archived-chats, #activity-overview, #switcher) {
+      background: var(--surface-elevated);
+      backdrop-filter: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    dialog:is(#rename, #delete-chat, #remove-project, .archived-chats, #activity-overview, #switcher) {
+      background: Canvas;
+      color: CanvasText;
+      border: 1px solid CanvasText;
+      backdrop-filter: none;
+      box-shadow: none;
+    }
+  }
 }
