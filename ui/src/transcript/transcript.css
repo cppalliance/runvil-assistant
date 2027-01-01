@@ -39,8 +39,8 @@
 
   #message-nav .marker {
     position: relative;
-    width: 34px;
-    height: 9.5px;
+    width: 36px;
+    height: 10px;
     min-block-size: 0;
     padding: 0;
     background: transparent;
@@ -104,11 +104,11 @@
     width: 20rem;
     padding: 8px;
     border-radius: 12px;
-    border: 1px solid var(--line);
-    box-shadow: 0 12px 36px #0003;
-    background: var(--panel);
-    font-size: 13px;
-    line-height: 19px;
+    border: 0.5px solid var(--line);
+    box-shadow: var(--shadow-xl);
+    background: var(--surface-menu);
+    font-size: 14px;
+    line-height: 20px;
     overflow: hidden;
   }
 
