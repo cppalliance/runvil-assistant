@@ -57,9 +57,9 @@ Live `[ ]` / `[x]` tracker for Codex parity work in `runvil-assistant/`. Keep `T
 - [ ] `@` mention popup quick-select (`1`-`3`), `Ctrl+N`/`Ctrl+P`, and popup layout polish.
   - Partial: `Ctrl+N`/`Ctrl+P` navigation delivered (`a605abb`). Inspected Codex file mentions keep digits literal; its numeric quick-select belongs to a recent-model submenu. Preserve filename digits pending a distinct numeric-selection gesture.
 - [x] Add `Rename project` to `projectMenu` (`309a8e5`).
-- [ ] Bulk delete loop with partial-failure retry.
+- [ ] Bulk delete loop with partial-failure retry. `BLOCKED:` failed host deletion can report unresolved submission receipts as unused; fix and verify host recovery truth before adding batch retry.
 - [x] Visible `historyError` state in sidebar (`2281472`).
-- [ ] Align 768px docked sidebar breakpoint and `inert` collapsed state.
+- [x] Align 768px docked sidebar breakpoint and `inert` collapsed state (`3536985`).
 - [x] Nav rail visual parity (36px rail and elevated preview card; observed Codex uses a 26px base with scaled tick widths, preserved here) (`523e3d0`).
 - [x] Code block inner `Scroll to bottom` control, provided by streaming `Resume code scrolling` (`3747059`); observed Codex also limits this control to streaming panes.
 - [x] Distinct 10px `pinnedToBottom` threshold and explicit wheel-cancel (`3db157e`).
