@@ -18,7 +18,29 @@ test("command palette preserves drafts, IME, focus and existing picker handoffs 
   const select = async name => { await query.fill(name); await query.press("Enter"); await palette.waitFor({ state: "hidden" }); };
   await prompt.fill("Keep this draft"); await prompt.evaluate(node => node.setSelectionRange(5, 9));
   await open();
-  if (process.env.ASSISTANT_SCREENSHOT) await page.screenshot({ path: process.env.ASSISTANT_SCREENSHOT + "/command-palette-dark.png", scale: "css" });
+  const results = palette.getByRole("listbox", { name: "Commands", exact: true });
+  assert.ok(await results.getByRole("group", { name: "Chat", exact: true }).count());
+  await query.press("Tab");
+  assert.equal(await results.evaluate(node => document.activeElement === node), true);
+  await results.press("End");
+  assert.equal(await results.getByRole("option").last().getAttribute("aria-selected"), "true");
+  await results.press("Home");
+  assert.equal(await results.getByRole("option").first().getAttribute("aria-selected"), "true");
+  await results.press("Shift+Tab");
+  await query.fill("model");
+  assert.ok(await results.locator("strong").count());
+  await query.press("Home");
+  assert.equal(await query.evaluate(node => node.selectionStart), 0);
+  await query.fill("");
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
+    for (const width of [1121, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      assert.equal(await palette.evaluate(node => node.scrollWidth <= node.clientWidth), true);
+      if (process.env.ASSISTANT_SCREENSHOT) await page.screenshot({ path: process.env.ASSISTANT_SCREENSHOT + `/command-palette-${theme}-${width}.png`, scale: "css" });
+    }
+  }
+  await page.setViewportSize({ width: 1121, height: 900 });
   await query.fill("Settings");
   await query.evaluate(node => {
     node.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));

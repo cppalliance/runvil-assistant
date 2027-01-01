@@ -76,7 +76,7 @@ test("palette zoom changes native scale, omits bounded directions and keeps rese
   };
   await palette.open();
   await palette.query.fill("  ZoOm  ");
-  assert.deepEqual(await palette.dialog.getByRole("option").evaluateAll(rows => rows.map(row => row.firstChild.textContent)),
+  assert.deepEqual(await palette.dialog.getByRole("option").evaluateAll(rows => rows.map(row => row.querySelector(".command-title").textContent)),
     ["Zoom in", "Zoom out", "Reset zoom"]);
   await palette.select("Zoom in"); await scale(110);
   await palette.run("Zoom out"); await scale(100);

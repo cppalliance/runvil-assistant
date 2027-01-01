@@ -54,7 +54,7 @@ function fixture(t) {
     toggleSidebar: record("sidebar"), openFolder: record("folder"), toggleTheme: record("theme"),
     moveInSidebar(previous) { calls.push(previous ? "previous" : "next"); },
     currentActions: {
-      togglePin: record("pin"), rename: record("rename"),
+      pinned: () => false, unreadReason: () => null, togglePin: record("pin"), rename: record("rename"),
       markUnread: record("unread"), remove: record("delete"),
     },
   };
@@ -308,4 +308,18 @@ test("disabled controls and menu entries share action availability", t => {
   assert.equal(state.menu.canOpenFolder(), true);
   state.menu.files(); state.menu.fullView(); state.menu.activity();
   assert.deepEqual(calls, ["files", "files-full", "activity"]);
+});
+
+
+test("new palette chat actions retain exact chat identity and reuse existing guarded actions", t => {
+  const { state, calls, workspace, sidebar } = fixture(t);
+  const chat = { id: "original", button: { classList: { contains: () => false } } };
+  workspace.chats = [chat]; workspace.active = chat;
+  const rename = state.entries().find(entry => entry.id === "rename:original");
+  assert.equal(rename.group, "Chat"); rename.run(); assert.deepEqual(calls, ["rename"]);
+  workspace.active = { id: "replacement" }; rename.run(); assert.deepEqual(calls, ["rename"]);
+  assert.equal(state.entries().some(entry => entry.id === rename.id), false);
+  sidebar.currentActions.unreadReason = () => "Busy";
+  assert.equal(state.entries().find(entry => entry.id.startsWith("mark-unread:")).run, undefined);
+  assert.equal(state.entries().find(entry => entry.id === "recent-models").group, "Configure");
 });

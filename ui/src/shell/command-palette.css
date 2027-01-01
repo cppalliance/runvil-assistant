@@ -2,14 +2,38 @@
   [id="command-results"] [role="option"] {
     display: flex;
     align-items: center;
-    gap: 16px;
-    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    min-height: 36px;
+    border: 0;
+    text-align: start;
+    font-weight: 400;
   }
 
-  [id="command-results"] small {
+  [id="command-results"] .command-title {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  [id="command-results"] svg {
     flex: none;
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentcolor;
+    stroke-width: 1.5;
+  }
+
+  [id="command-results"] kbd {
+    flex: none;
+    font-size: var(--text-sm);
+  }
+
+  .command-group-title {
+    padding: 10px 10px 4px;
     color: var(--secondary);
-    font-size: 12px;
+    font-size: var(--text-sm);
   }
 
   [id="command-empty"] {

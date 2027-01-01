@@ -3,7 +3,7 @@
 ## Active: Codex parity Wave 1
 
 Goal and thirty-minute instruction refresh are active. Wave 1 is UI-only.
-Next outcomes: readable approval cards, model search, grouped commands and diffs.
+Next outcomes: model search, grouped commands, guarded shortcuts and panel sizing.
 Coordinator owns TODO, review, integration and delivery; workers implement in
 existing detached worktrees. Refresh root/family/area AGENTS at each handoff.
 
@@ -12,19 +12,19 @@ existing detached worktrees. Refresh root/family/area AGENTS at each handoff.
 - Worktree 1: model-picker implementation in models, with picker-only markup and
   exact-key preservation in shell search reserved exclusively;
   composer presentation passed integrated checks and native verification.
-- Worktree 2: command-palette groups/actions and focused shell tests; shared
-  search, model markup and new global shortcuts remain excluded. Approval
-  source/tests passed integrated verification and real-model permission turns.
+- Worktree 2: guarded Find/Attach/Archive/model shortcuts and owning tests;
+  grouped palette passed integrated verification. Shared search and model markup
+  remain excluded. New shortcut help follows exclusive markup release.
 - Worktree 3: panel width memory, responsive geometry and focused Files tests;
   diff summaries/counts and viewer typography passed integrated verification.
 - Other shared roots, protocol and transport remain unassigned. Native Windows
-  runs are serialized; command-palette verification owns the current gate,
+  runs are serialized; panel-geometry verification owns the current gate,
   followed by model-picker affected-suite checks. Use hidden
   windows, disposable profiles and intercepted host dialogs.
 
 ## Verified state and next action
 
-Delivered changes are pushed; CI results remain pending. Balance: fifty-three UI,
+Delivered changes are pushed; CI results remain pending. Balance: fifty-four UI,
 sixteen agent-loop outcomes. Integrated checks/screenshots cover sidebar actions,
 resize, local rename/Delete focus, archive Undo, shared notices, appearance,
 motion, streaming Markdown, typography, highlighting and activity durations.
@@ -37,7 +37,7 @@ Refresh copied source timestamps before embedded builds; finish root builds befo
 root native runs to avoid executable locks. Worktrees are synchronized with edits
 preserved.
 
-Next: finish model-picker and grouped-command verification, then panel geometry.
+Next: finish model-picker/panel verification and guarded shortcut implementation.
 Approval cards passed integrated checks, native recovery scenarios and real
 ordinary/denied turns. Broader choices use a menu; Escape restores its trigger.
 A false send means not queued; a true send does not promise server acceptance.
@@ -45,6 +45,8 @@ Approval-menu bounds and Stop interactions passed worker verification.
 Root tree checks cover retry, sticky boundaries, exact identities and navigation.
 Diff counts stay visible while scrolling and outside copied/searchable source;
 raw fallback, exact snapshot copy and collapsed-file Find remain intact.
+Grouped commands retain New chat first, exact action identities and draft/Files
+focus recovery; list Home/End leaves query editing native.
 
 Independent API reviews/challenge are complete; backend retry, cache, persistence
 and checker findings remain deferred. Open decisions: profile fallback, journal
@@ -107,5 +109,5 @@ items and promote Wave 2 from ../chat-gpt/spec/assistant-vs-codex-gaps.md.
 - [ ] Right-panel width memory/chrome/breakpoints; implementation active.
 - [x] File icons, sticky context, guides and loading status; root retry and stale
   callback protection verified alongside existing navigation and exact paths.
-- [ ] Command palette groups/icons/matches/Home-End/hints/actions and missing
-  existing shortcuts (shell audit supplies exact gestures).
+- [x] Command palette groups/icons/matches/Home-End/hints and existing actions.
+- [ ] Missing guarded Find/Attach/Archive/model shortcuts and help hints.

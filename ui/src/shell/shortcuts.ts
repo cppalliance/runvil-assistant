@@ -9,7 +9,7 @@ import type { fileViewer } from "../files/file-viewer";
 import type { findInView } from "../transcript/find";
 import { desktopMenus } from "./menus";
 import { chatSearch } from "../chats/chat-search";
-import { commandPalette } from "./command-palette";
+import { commandPalette, type PaletteCommand } from "./command-palette";
 import { keyboardHelp } from "./keyboard-help";
 import { nextUnreadCommand } from "../chats/unread-navigation";
 import type { WindowFullscreen } from "./window-fullscreen";
@@ -105,7 +105,11 @@ export function desktopShortcuts(
       const duplicate = actions.duplicateDraft();
       const goToTurn = actions.messages.goToTurn();
       const bookmarks = actions.messages.bookmarkedTurns();
-      return [
+      const chat = workspace.active;
+      const chatAction = (run: () => void) => chat ? () => {
+        if (workspace.active === chat && workspace.chats.includes(chat)) run();
+      } : undefined;
+      const inventory: PaletteCommand[] = [
         { id: "new", title: "New chat", keys: "Ctrl+N", run: create },
         ...(duplicate
           ? [{ id: "duplicate:" + duplicate.id, title: "Duplicate unsent draft", run: duplicate.run }]
@@ -174,6 +178,13 @@ export function desktopShortcuts(
         { id: "sidebar", title: "Toggle sidebar", keys: "Ctrl+B", run: sidebar.toggleSidebar },
         { id: "theme", title: "Toggle theme", run: sidebar.toggleTheme },
         { id: "keyboard-help", title: "Keyboard Shortcuts", keys: "Ctrl+/", run: showKeyboardHelp },
+        { id: "recent-models", title: "Recent models", keys: "Alt+M", run: chooseModel.disabled ? undefined : actions.models.recent },
+        { id: "reopen-file", title: "Reopen closed tab", keys: "Ctrl+Shift+T", run: viewer.reopen },
+        { id: "copy-last-code:" + (chat?.id ?? "none"), title: "Copy last code block", keys: "Ctrl+Shift+;", run: chatAction(() => { void actions.copyLastCode(); }) },
+        { id: "rename:" + (chat?.id ?? "none"), title: "Rename chat", keys: "Ctrl+Alt+R", run: chatAction(currentActions.rename) },
+        { id: "pin:" + (chat?.id ?? "none"), title: currentActions.pinned() ? "Unpin chat" : "Pin chat", keys: "Ctrl+Alt+P", run: chatAction(currentActions.togglePin) },
+        { id: "delete:" + (chat?.id ?? "none"), title: "Delete chat", keys: "Ctrl+Shift+Delete", run: chatAction(currentActions.remove) },
+        { id: "mark-unread:" + (chat?.id ?? "none"), title: "Mark as unread", keys: "Ctrl+Shift+U", run: currentActions.unreadReason() ? undefined : chatAction(currentActions.markUnread) },
         ...(canQuitAssistant()
           ? [{
               id: "quit",
@@ -183,6 +194,16 @@ export function desktopShortcuts(
             }]
           : []),
       ];
+      return inventory.map(command => {
+        const id = command.id.split(":")[0];
+        let group: PaletteCommand["group"] = "App";
+        if (["new", "duplicate", "rename", "pin", "delete", "mark-unread", "copy-last-code", "copy-last-answer"].includes(id ?? "")) group = "Chat";
+        else if (["search", "search-return", "find", "go-to-turn", "bookmarked-turns", "unread"].includes(id ?? "")) group = "Navigation";
+        else if (["files", "files-full", "activity", "sidebar", "reopen-file"].includes(id ?? "")) group = "Panels";
+        else if (["project", "file-search"].includes(id ?? "")) group = "Project";
+        else if (["settings", "model", "recent-models", "theme", "keyboard-help"].includes(id ?? "")) group = "Configure";
+        return { ...command, group };
+      });
     },
     prompt,
   );
