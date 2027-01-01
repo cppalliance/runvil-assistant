@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadSource } from "../load-source.mjs";
 
-const { renderDiff } = await loadSource("files/diff-preview.ts");
+const { renderDiff, diffLocations } = await loadSource("files/diff-preview.ts");
 
 function fixture(t) {
   const previous = globalThis.document;
   function node(tag) {
     return {
-      tag, children: [], dataset: {}, attributes: {}, text: "", classList: { remove() {} },
+      tag, children: [], get firstElementChild() { return this.children[0]; }, dataset: {}, attributes: {}, text: "", classList: { remove() {} },
       set textContent(value) { this.text = value; this.children = []; },
       get textContent() { return this.text + this.children.map(child => child.textContent).join(""); },
       append(...children) { for (const child of children) {
@@ -88,4 +88,23 @@ test("unknown or ambiguous filename hints keep a valid diff literal", t => {
     assert.equal(renderDiff(root, patch("a/code", name)), true);
     assert.equal(descendants(root).filter(node => node.className?.startsWith("syntax-")).length, 0);
   }
+});
+
+test("location snapshots retain real addresses, duplicate names and overlapping hunks with render identity", t => {
+  const root = fixture(t);
+  const source = patch("a/same", "same") + "--- same\n+++ /dev/null\n@@ -40 +0,0 @@\n-old\n@@ -40 +0,0 @@\n-again\n\\ No newline at end of file\n";
+  assert.equal(diffLocations(root), undefined);
+  assert.equal(renderDiff(root, source), true);
+  const snapshot = diffLocations(root);
+  assert.equal(diffLocations(root), snapshot);
+  assert.deepEqual(snapshot.files.map(file => file.name), ["same", "same"]);
+  assert.deepEqual(snapshot.files[0].lines.map(({ before, after }) => [before, after]), [[1, null], [null, 1]]);
+  assert.deepEqual(snapshot.files[1].lines.map(({ before, after }) => [before, after]), [[40, null], [40, null]]);
+  assert.deepEqual(snapshot.files[1].lines.map(({ row }) => row.textContent), ["-old", "-again"]);
+  assert.equal(renderDiff(root, "unsupported"), false);
+  assert.equal(diffLocations(root), snapshot);
+  assert.equal(renderDiff(root, source), true);
+  assert.notEqual(diffLocations(root), snapshot);
+  root.replaceChildren();
+  assert.equal(diffLocations(root), undefined);
 });

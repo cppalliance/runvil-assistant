@@ -14,15 +14,14 @@ TODO.md is short working memory, never a replacement checklist.
   mostly smooth. Implement the reviewed bounded viewport with logical navigation,
   variable-height notices, sticky ancestry and preserved selection. The host
   rejects oversized individual folders. No shared markup ownership.
-- Worktree 2: single Actions/Chats Search has passed integrated checks, recovery
-  scenarios, keyboard handoffs, themes, narrow layout and native zoom. Its source
-  is frozen for delivery. Next design F6 focus cycling across available regions;
-  preserve selections, skip hidden surfaces and respect modals. No regex work.
-- Worktree 3: diff syntax highlighting is delivered. Diff line navigation has
-  passed checks and units; it needs labelled File/Side markup after Search releases
-  index.html. Diff Enter now clears its transient highlight while preserving
-  existing raw-source behavior. Next verify addressing, cancellation, stale render
-  identity, Find handoff, themes, narrow layout and native zoom.
+- Worktree 2: single Actions/Chats Search is delivered with verified recovery,
+  keyboard handoffs, themes, narrow layout and native zoom. Implement reviewed F6
+  cycling across available regions; preserve selections, skip hidden surfaces and
+  consume blocked gestures within modals. No regex work or shared markup ownership.
+- Worktree 3: diff line navigation passed integrated checks, exact addressing,
+  cancellation, stale-render cleanup, Find handoff, themes and native zoom.
+  Its frozen candidate is ready for delivery. Next design categorical effort
+  controls and opt-in context visibility; no implementation or shared roots yet.
 
 Workers implement and test exclusive paths. Root reviews, integrates, verifies,
 commits, pushes and tracks delivery. Report every assignment, completion and commit
@@ -33,7 +32,7 @@ pushes are authorized. Preserve pending bytes during fast-forward synchronizatio
 
 ## Verified state and next actions
 
-Delivered balance: eighty-five UI outcomes, sixteen agent-loop outcomes. SPEC.md
+Delivered balance: eighty-six UI outcomes, sixteen agent-loop outcomes. SPEC.md
 retains all sixty-two outcomes, forty completed. Composite features remain open
 with partial delivery recorded. Settings navigation is delivered; accessibility
 toggles remain deferred. Recent model history survives same-origin reloads without
@@ -43,11 +42,12 @@ protect targeted bulk closes while explicit closing and confirmed Close all work
 
 Combined UI checks and units pass. Owning native scenarios, theme captures and
 real-model ordinary/denied turns pass for delivered model integration. The latest
-unattended Linux GUI container smoke passes with native Tauri and WebKitGTK.
+unattended Linux GUI container smoke passes with Search integrated in native Tauri
+and WebKitGTK.
 Rust formatting, lint, workspace tests and doctests passed at the integrated
 milestone; reuse those results until relevant source changes justify rerunning.
 
-Deliver Search and release shared markup for diff navigation. Verify bounded tree
+Deliver diff navigation, then reserve keyboard-help markup for F6. Verify bounded tree
 rendering against measured latency, retained DOM and existing focus guarantees.
 Effort ticks/context visibility have a caller-first design but no implementation
 assignment; effort levels are categorical host order,

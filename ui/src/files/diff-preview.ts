@@ -3,6 +3,21 @@
 
 import { codeLines } from "../transcript/code-highlight";
 
+export type DiffLineLocation = Readonly<{ row: HTMLElement; before: number; after: number | null }>
+  | Readonly<{ row: HTMLElement; before: null; after: number }>;
+export type DiffFileLocations = Readonly<{
+  name: string;
+  disclosure: HTMLDetailsElement;
+  lines: readonly DiffLineLocation[];
+}>;
+export type DiffLocations = Readonly<{ files: readonly DiffFileLocations[] }>;
+const locations = new WeakMap<Element, DiffLocations>();
+
+// Identity belongs to the rendered child, never to filenames or source equality.
+export function diffLocations(root: HTMLElement): DiffLocations | undefined {
+  return root.firstElementChild ? locations.get(root.firstElementChild) : undefined;
+}
+
 type DiffLine = {
   text: string;
   oldNumber: number | null;
@@ -129,9 +144,12 @@ export function renderDiff(root: HTMLElement, source: string): boolean {
 
   const preview = document.createElement("div");
   preview.className = "diff-preview";
+  const fileLocations: DiffFileLocations[] = [];
   for (const file of files) {
     const details = document.createElement("details");
     details.open = true;
+    const lines: DiffLineLocation[] = [];
+    fileLocations.push({ name: file.name, disclosure: details, lines });
     const toggle = document.createElement("summary");
     const title = document.createElement("h3");
     title.textContent = file.name;
@@ -171,10 +189,13 @@ export function renderDiff(root: HTMLElement, source: string): boolean {
         if (content) text.replaceChildren(line.text.slice(0, 1), content);
         row.append(text);
         section.append(row);
+        if (line.oldNumber !== null) lines.push({ row, before: line.oldNumber, after: line.newNumber });
+        else if (line.newNumber !== null) lines.push({ row, before: null, after: line.newNumber });
       }
     }
     preview.append(details);
   }
+  locations.set(preview, { files: fileLocations });
   root.classList.remove("formatted");
   root.replaceChildren(preview);
   return true;

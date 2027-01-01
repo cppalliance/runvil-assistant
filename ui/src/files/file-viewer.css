@@ -93,6 +93,7 @@
     position: absolute;
     inset: 60px 28px auto auto;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
     padding: 4px;
@@ -105,7 +106,21 @@
     box-shadow: 0 6px 18px #0002;
   }
 
-  :where(#go-to-line) input {
+  [id="line-diff-controls"]:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    flex-basis: 100%;
+    min-inline-size: 0;
+  }
+
+  [id="line-diff-controls"] > div { min-inline-size: 0; }
+  [id="line-diff-controls"] select { max-inline-size: 100%; }
+  [id="line-file-label"] { flex: 1 1 140px; }
+  [id="line-file"] { inline-size: 100%; }
+  [id="line-error"]:not(.sr-only) { flex-basis: 100%; }
+
+  :where(#go-to-line) :is(input, select) {
     min-width: 0;
     width: 200px;
     height: 28px;

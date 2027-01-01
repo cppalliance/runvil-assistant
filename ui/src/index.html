@@ -393,10 +393,17 @@
         <div id="project-image" class="project-image" aria-labelledby="file-title" tabindex="0" hidden></div>
         <pre id="file-source" class="file-source" aria-labelledby="file-title" aria-keyshortcuts="Control+L" tabindex="0"></pre>
         <div id="go-to-line" hidden>
+          <div id="line-diff-controls" hidden>
+            <div id="line-file-label"><label for="line-file">File</label> <select id="line-file"></select></div>
+            <div><label for="line-side">Side</label> <select id="line-side">
+              <option value="after">After</option>
+              <option value="before">Before</option>
+            </select></div>
+          </div>
           <input type="text" inputmode="numeric" autocomplete="off" placeholder="Line" aria-label="Go to line"
             aria-controls="file-source" aria-describedby="line-count" aria-errormessage="line-error">
           <span id="line-count"></span>
-          <span id="line-error" class="sr-only">Enter a valid whole line number</span>
+          <span id="line-error" class="sr-only" aria-live="polite">Enter a valid whole line number</span>
           <button class="line-dismiss" type="button" aria-label="Close go to line" title="Close go to line">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8m0-8-8 8"/></svg>
           </button>
