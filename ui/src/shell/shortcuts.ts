@@ -100,6 +100,10 @@ export function desktopShortcuts(
   const chooseModel = element("choose", HTMLButtonElement);
   const openProject = element("add-project", HTMLButtonElement);
   const attach = element("attach", HTMLButtonElement);
+  const recallPrompt = element("recall-prompt", HTMLButtonElement);
+  const canRecall = (chat: Chat | undefined) => !!chat && workspace.active === chat
+    && workspace.chats.includes(chat) && !recallPrompt.disabled
+    && prompt.checkVisibility() && !prompt.closest("[inert]");
   const showKeyboardHelp = keyboardHelp(element("keyboard", HTMLDialogElement));
   const showAbout = aboutDialog();
   const actionSearch = commandPalette(
@@ -121,6 +125,11 @@ export function desktopShortcuts(
           ? [{ id: "duplicate:" + duplicate.id, title: "Duplicate unsent draft", run: duplicate.run }]
           : []),
         { id: "search", title: "Search chats", keys: "Ctrl+K", run: search },
+        {
+          id: "prompt-recall:" + (chat?.id ?? "unavailable"),
+          title: "Search sent prompts",
+          run: canRecall(chat) ? () => { if (canRecall(chat)) recallPrompt.click(); } : undefined,
+        },
         {
           id: "search-return",
           title: "Return to search origin" + (back ? ": " + back.title : ""),
@@ -203,7 +212,7 @@ export function desktopShortcuts(
       return inventory.map(command => {
         const id = command.id.split(":")[0];
         let group: PaletteCommand["group"] = "App";
-        if (["new", "duplicate", "rename", "pin", "delete", "mark-unread", "copy-last-code", "copy-last-answer"].includes(id ?? "")) group = "Chat";
+        if (["new", "duplicate", "rename", "pin", "delete", "mark-unread", "copy-last-code", "copy-last-answer", "prompt-recall"].includes(id ?? "")) group = "Chat";
         else if (["search", "search-return", "find", "go-to-turn", "bookmarked-turns", "unread"].includes(id ?? "")) group = "Navigation";
         else if (["files", "files-full", "activity", "sidebar", "reopen-file"].includes(id ?? "")) group = "Panels";
         else if (["project", "file-search"].includes(id ?? "")) group = "Project";

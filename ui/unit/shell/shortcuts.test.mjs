@@ -25,7 +25,7 @@ const { desktopShortcuts } = await import("data:text/javascript;base64," + Buffe
 
 function fixture(t) {
   const calls = [], elements = new Map(), listeners = [], captures = [];
-  class Element { disabled = false; focus() { calls.push("focus"); } closest() { return null; } click() { calls.push("attach"); } }
+  class Element { disabled = false; checkVisibility() { return true; } focus() { calls.push("focus"); } closest() { return null; } click() { calls.push("attach"); } }
   class Select extends Element {}
   const state = {
     calls, scopeRequests: [], searchOwned: false, modal: false, popover: false, quote: false, activity: false, find: false, overlay: false, helpOwners: 0, aboutOwners: 0,
@@ -334,6 +334,29 @@ test("new palette chat actions retain exact chat identity and reuse existing gua
   assert.equal(state.entries().find(entry => entry.id === "recent-models").group, "Configure");
 });
 
+
+test("prompt recall palette offers and callbacks share exact chat and composer availability", t => {
+  const { state, calls, workspace } = fixture(t);
+  const chat = { id: "recall", button: { classList: { contains: () => false } } };
+  workspace.chats = [chat]; workspace.active = chat;
+  const prompt = state.element("prompt"), opener = state.element("recall-prompt");
+  opener.click = () => { calls.push("recall"); };
+  const entry = () => state.entries().find(item => item.id === "prompt-recall:recall");
+  const offered = entry(); assert.equal(offered.group, "Chat"); offered.run();
+  assert.deepEqual(calls, ["recall"]);
+  for (const block of [
+    () => { opener.disabled = true; },
+    () => { prompt.checkVisibility = () => false; },
+    () => { prompt.closest = () => prompt; },
+    () => { workspace.chats = []; },
+  ]) {
+    block(); assert.equal(entry().run, undefined); offered.run();
+    assert.deepEqual(calls, ["recall"]);
+    opener.disabled = false; prompt.checkVisibility = () => true; prompt.closest = () => null; workspace.chats = [chat];
+  }
+  workspace.active = { id: "other" }; offered.run();
+  assert.equal(entry(), undefined); assert.deepEqual(calls, ["recall"]);
+});
 
 test("Find gestures consume closed/empty searches, repeat, and preserve feature/default modifier guards", t => {
   const { key, calls, state } = fixture(t);

@@ -20,8 +20,10 @@ TODO.md is short working memory, never a replacement checklist.
 - Worktree 2: F6, unified search and cancellable Regex Find are delivered with
   native recovery and full Rust milestone verification. Rejected-row Retry needs
   authoritative admission evidence; no UI-only resend is safe. Moving started
-  chats also needs host assignment authority. Design navigation among pending
-  approvals, preserving drafts and focusing exact live reviews without deciding.
+  chats also needs host assignment authority. Implement reviewed navigation among
+  pending approvals and the shared composer draft-selection handoff. Owns app
+  composition and the keyboard-help markup; shortcut wiring transfers after the
+  recall palette delivery. Never decide or resend through navigation.
 - Worktree 3: diff line navigation is delivered with verified exact addressing,
   cancellation, stale-render cleanup, Find handoff, themes and native zoom.
   Existing categorical effort controls satisfy the available host contract.
@@ -31,7 +33,10 @@ TODO.md is short working memory, never a replacement checklist.
   new boundary is justified. Unattended Linux verification passed. Host replay
   restores the latest admitted prompts; the reload regression verifies ordering,
   the bounded ring, steering and uncertain-delivery recovery without resending.
-  Investigate a concrete missing recall interaction read-only against Codex.
+  The Search sent prompts palette action is verified with stale-chat,
+  availability, focus and held-Enter guards. Design an Activity filter for typed
+  failed/interrupted outcomes without retry semantics; shared markup remains
+  reserved to the approval-navigation worker.
   No browser history storage or unadmitted-attempt retention is implemented.
 
 Workers implement and test exclusive paths. Root reviews, integrates, verifies,
@@ -43,7 +48,7 @@ pushes are authorized. Preserve pending bytes during fast-forward synchronizatio
 
 ## Verified state and next actions
 
-Delivered balance: ninety UI outcomes, sixteen agent-loop outcomes. SPEC.md
+Delivered balance: ninety-one UI outcomes, sixteen agent-loop outcomes. SPEC.md
 retains all sixty-two outcomes, forty-two completed. Composite features remain open
 with partial delivery recorded. Settings navigation is delivered; accessibility
 toggles remain deferred. Recent model history survives same-origin reloads without

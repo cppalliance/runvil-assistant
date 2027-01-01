@@ -53,6 +53,7 @@ Live `[ ]` / `[x]` tracker for Codex parity work in `runvil-assistant/`. Keep `T
 - [x] `Cmd/Ctrl+Shift+Enter` steer/queue invert and window-local default follow-up toggle in composer (`43f5983`).
 - [ ] Per-row rejected queued message `Retry` affordance. `BLOCKED:` current rejection and unused-receipt events cannot prove an exact submission was never admitted; host/protocol evidence is required before enabling resend.
 - [ ] Persistent `PromptHistory` across reloads (20 per chat) in client storage.
+  - Partial: Existing journal replay restores the last twenty admitted prompts, including steering and lost-delivery recovery (`dcc965b` verification). Client storage and retention of never-admitted attempts are not implemented; a bounded text-only cache cannot safely merge uncertain identities or ordering.
 - [x] Drag-active composer dimming (`[data-composer-drag-active]`) and drop copy polish (`de7cca8`).
 - [ ] `@` mention popup quick-select (`1`-`3`), `Ctrl+N`/`Ctrl+P`, and popup layout polish.
   - Partial: `Ctrl+N`/`Ctrl+P` navigation delivered (`a605abb`). Inspected Codex file mentions keep digits literal; its numeric quick-select belongs to a recent-model submenu. Preserve filename digits pending a distinct numeric-selection gesture.
