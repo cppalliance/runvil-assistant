@@ -26,7 +26,7 @@ export XDG_RUNTIME_DIR=/work/runtime
 mkdir -p "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"
 timeout --signal=TERM --kill-after=30s 10m npm ci --prefix ui --no-audit --no-fund 2>&1 | tee /outputs/npm.log
-timeout --signal=TERM --kill-after=30s 45m cargo build --locked --bin runvil-assistant 2>&1 | tee /outputs/build.log
+timeout --signal=TERM --kill-after=30s 45m cargo build --locked --bin rv-assistant 2>&1 | tee /outputs/build.log
 exec timeout --signal=TERM --kill-after=10s 5m \
   xvfb-run --auto-servernum --server-args='-screen 0 1280x900x24 -nolisten tcp' \
   dbus-run-session -- \

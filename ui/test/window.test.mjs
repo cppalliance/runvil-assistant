@@ -776,7 +776,7 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   const answer = page.locator(".answer").last();
   const activity = page.locator(".activity").last();
   await answer.getByText("Hello", { exact: true }).waitFor();
-  assert.equal(fixture.exchanges[0].path, "/v1/chat/completions");
+  assert.equal(fixture.exchanges[0].path, "/runvil/v1/infer");
   assert.equal(fixture.exchanges[0].model, "vendor/fixture");
   assert.equal(await page.locator("#current-title").textContent(), "Hello there");
   await page.getByRole("button", { name: "Current chat options" }).click();

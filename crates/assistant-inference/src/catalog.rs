@@ -1,28 +1,30 @@
-//! Discovery uses only the endpoints Runvil considers ready. The window
-//! receives identifiers and context limits, never credentials or raw errors.
+//! Model discovery and per-turn settings backed by the shared Runvil daemon.
+//! The window receives identifiers and context limits, never credentials or raw errors.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use crate::session::ModelSession;
-use runvil_host::client::{BrokerConfig, BrokerPool, Endpoint, Model};
-use runvil_host::keys::{KeyStore, ModelSourceState};
+use runvil_host::client::{
+    BrokerConfig, Dialect, GatewayBroker, GatewayConfig, ModelsListResponse, provider_by_name,
+};
+use runvil_host::daemon::DaemonConfig;
+use runvil_host::providers::apply_profile;
 use runvil_types::{
-    InferenceOptions, ModelControlSupport, ModelDescriptor, ModelWorkload, ThinkingRequest,
-    ThinkingSupport,
+    Error, ErrorCode, ErrorFact, InferenceOptions, ModelControlSupport, ModelDescriptor, ModelId,
+    ModelWorkload, ThinkingRequest, ThinkingSupport,
 };
 
-/// Saved role names and model selectors. Reading the settings does not
-/// contact providers or load their API keys. Empty settings leave manual
-/// selection available.
-pub async fn saved_models() -> BTreeMap<String, String> {
-    tokio::task::spawn_blocking(|| KeyStore::open_default().roles())
-        .await
-        .ok()
-        .and_then(Result::ok)
-        .unwrap_or_default()
+use crate::gateway::{GatewaySlot, is_stale_daemon_error};
+use crate::session::ModelSession;
+
+const MODELS_UNAVAILABLE: &str = "Models unavailable";
+const INVALID_MODEL_OR_CREDS: &str = "Check the model name and provider credentials in Runvil.";
+
+enum FetchError {
+    Daemon(&'static str),
+    Gateway(Error),
 }
 
 /// The user's model choice for one turn, including its tool follow-ups.
@@ -31,9 +33,7 @@ pub struct ModelSettings {
     effort: Option<String>,
     max_tokens: Option<NonZeroU32>,
     profile: Option<ModelDescriptor>,
-    pool: BrokerPool,
-    #[cfg(test)]
-    endpoints: Option<Vec<Endpoint>>,
+    gateway: Arc<GatewaySlot>,
 }
 
 /// A single completed Runvil discovery. Canceled lookups are discarded.
@@ -44,17 +44,113 @@ pub struct ProviderModels {
 
 /// Deployment snapshots requested in one app session. Clone this handle for
 /// each connection so reconnecting preserves the last completed discoveries.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct Catalog {
     entries: Arc<Mutex<BTreeMap<String, ModelDescriptor>>>,
-    pool: BrokerPool,
-    #[cfg(test)]
-    endpoints: Option<Vec<Endpoint>>,
+    gateway: Arc<GatewaySlot>,
+}
+
+impl Default for Catalog {
+    fn default() -> Self {
+        Self {
+            entries: Arc::new(Mutex::new(BTreeMap::new())),
+            gateway: Arc::new(GatewaySlot::new_default()),
+        }
+    }
 }
 
 impl Catalog {
+    /// Creates a catalog backed by a local Runvil daemon with an explicit
+    /// [`DaemonConfig`].
+    #[must_use]
+    pub fn with_daemon(config: DaemonConfig) -> Self {
+        Self {
+            entries: Arc::new(Mutex::new(BTreeMap::new())),
+            gateway: Arc::new(GatewaySlot::with_daemon(config)),
+        }
+    }
+
+    /// Creates a catalog connected directly to an explicit Runvil Gateway
+    /// without invoking local daemon auto-start.
+    #[must_use]
+    pub fn with_gateway(config: GatewayConfig) -> Self {
+        Self {
+            entries: Arc::new(Mutex::new(BTreeMap::new())),
+            gateway: Arc::new(GatewaySlot::with_gateway(config)),
+        }
+    }
+
     fn entries(&self) -> MutexGuard<'_, BTreeMap<String, ModelDescriptor>> {
         self.entries.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn cached_descriptor(&self, selector: &str) -> Option<ModelDescriptor> {
+        let trimmed = selector.trim();
+        let entries = self.entries();
+        if let Some(info) = entries.get(trimmed) {
+            return Some(info.clone());
+        }
+        let (server, name) = BrokerConfig::selector_parts(trimmed)?;
+        let canonical = format!("{server}/{name}");
+        entries.get(&canonical).cloned()
+    }
+
+    /// Saved role names and model selectors reported by the Runvil daemon.
+    /// Does not contact upstream providers or read raw provider API keys.
+    /// Empty settings leave manual selection available.
+    pub async fn saved_models(&self) -> BTreeMap<String, String> {
+        let Ok((_, _, list)) = fetch_models_retrying(&self.gateway, None, Some(false)).await else {
+            return BTreeMap::new();
+        };
+        let Some(selection) = list.selection else {
+            return BTreeMap::new();
+        };
+        let mut roles = BTreeMap::new();
+        for (role, id) in selection.role_models {
+            roles.insert(
+                role.as_str().to_owned(),
+                format!("{}/{}", id.server(), id.name()),
+            );
+        }
+        if let Some(id) = selection.selected_model {
+            roles
+                .entry("default".to_owned())
+                .or_insert_with(|| format!("{}/{}", id.server(), id.name()));
+        }
+        roles
+    }
+
+    /// Configured providers that can list models through the Runvil daemon.
+    pub async fn providers(&self) -> Vec<String> {
+        let list = match fetch_models_retrying(&self.gateway, None, Some(true)).await {
+            Ok((_, _, list)) => list,
+            Err(_) => match fetch_models_retrying(&self.gateway, None, Some(false)).await {
+                Ok((_, _, list)) => list,
+                Err(_) => return Vec::new(),
+            },
+        };
+        let mut ids: Vec<String> = list
+            .data
+            .iter()
+            .filter(|entry| {
+                entry
+                    .runvil
+                    .kind
+                    .is_none_or(|kind| kind == ModelWorkload::Chat)
+            })
+            .map(|entry| entry.runvil.id().server().to_owned())
+            .collect();
+        if let Some(selection) = &list.selection {
+            if let Some(id) = &selection.selected_model {
+                ids.push(id.server().to_owned());
+            }
+            for id in selection.role_models.values() {
+                ids.push(id.server().to_owned());
+            }
+        }
+        ids.sort_unstable();
+        ids.dedup();
+        ids
     }
 
     /// Replace just this provider's results and return the selectors and
@@ -65,7 +161,7 @@ impl Catalog {
         let windows = loaded
             .entries
             .iter()
-            .map(|(name, info)| (name.clone(), info.context.map(std::num::NonZeroU32::get)))
+            .map(|(name, info)| (name.clone(), info.context.map(NonZeroU32::get)))
             .collect();
         let mut entries = self.entries();
         entries.retain(|_, info| info.id().server() != loaded.provider);
@@ -74,68 +170,79 @@ impl Catalog {
     }
 
     /// Freeze one model choice for the whole turn. Unknown selectors still
-    /// use local Runvil settings, without a network lookup.
+    /// resolve through the daemon without an upstream discovery lookup.
     #[must_use]
     pub fn settings(&self, selector: String, effort: Option<String>) -> ModelSettings {
         ModelSettings {
-            profile: self.entries().get(selector.trim()).cloned(),
+            profile: self.cached_descriptor(&selector),
             selector,
             effort,
             max_tokens: None,
-            pool: self.pool.clone(),
-            #[cfg(test)]
-            endpoints: self.endpoints.clone(),
+            gateway: Arc::clone(&self.gateway),
         }
     }
 
     /// Levels usable alongside tool calls for this verified deployment.
     /// Missing or unrecognized models offer no override.
     pub async fn effort_levels(&self, selector: String) -> Vec<String> {
-        let profile = self.entries().get(selector.trim()).cloned();
-        resolve(
-            selector,
-            profile,
-            self.pool.clone(),
-            #[cfg(test)]
-            self.endpoints.clone(),
-        )
-        .await
-        .map(|model| available(model.model_info()))
-        .unwrap_or_default()
+        if let Some(profile) = self.cached_descriptor(&selector) {
+            return available(&profile);
+        }
+        let Ok(id) = parse_selector(&selector) else {
+            return Vec::new();
+        };
+        let Ok((_, _, list)) =
+            fetch_models_retrying(&self.gateway, Some(id.server()), Some(false)).await
+        else {
+            return Vec::new();
+        };
+        let info = list
+            .data
+            .into_iter()
+            .map(|entry| entry.runvil)
+            .find(|descriptor| descriptor.id() == &id)
+            .unwrap_or_else(|| local_descriptor(&id));
+        available(&info)
     }
 
     /// Request a single configured endpoint's chat models after user selection.
     /// Pass a completed listing to [`Self::update`] if it is still wanted.
     ///
     /// # Errors
-    /// Fails if the endpoint is unavailable or its catalog cannot be loaded.
-    /// A manual selector can still be used independently.
+    /// Fails if the Runvil daemon cannot be started or reached, or if the
+    /// provider's catalog cannot be loaded. A manual selector can still be
+    /// used independently.
     pub async fn list_models(&self, provider: String) -> Result<ProviderModels, &'static str> {
-        const UNAVAILABLE: &str = "Models unavailable";
-        let pool = self.pool.clone();
+        let trimmed = provider.trim();
+        if trimmed.is_empty() || trimmed.chars().any(char::is_control) {
+            return Err(MODELS_UNAVAILABLE);
+        }
+        let provider = trimmed.to_owned();
+        let gateway = Arc::clone(&self.gateway);
         let request = async {
-            let (provider, client) = tokio::task::spawn_blocking(move || {
-                let endpoint = ready_endpoints().find(|route| route.id() == provider)?;
-                Some((provider, pool.client(endpoint).ok()?))
-            })
-            .await
-            .ok()
-            .flatten()
-            .ok_or(UNAVAILABLE)?;
-            let entries = client.fetch_models().await.map_err(|_| UNAVAILABLE)?;
+            let (_, _, list) = fetch_models_retrying(&gateway, Some(&provider), Some(true))
+                .await
+                .map_err(|err| match err {
+                    FetchError::Daemon(msg) => msg,
+                    FetchError::Gateway(_) => MODELS_UNAVAILABLE,
+                })?;
             let mut models = BTreeMap::new();
-            for entry in entries {
-                if entry.kind.is_some_and(|kind| kind != ModelWorkload::Chat) {
+            for entry in list.data {
+                let descriptor = entry.runvil;
+                if descriptor
+                    .kind
+                    .is_some_and(|kind| kind != ModelWorkload::Chat)
+                {
                     continue;
                 }
-                let id = entry.id();
+                let id = descriptor.id();
                 let selector = format!("{}/{}", id.server(), id.name());
                 if id.server() == provider && selector.len() <= 256 {
-                    models.insert(selector, entry);
+                    models.insert(selector, descriptor);
                 }
             }
             if models.len() > 4096 {
-                return Err(UNAVAILABLE);
+                return Err(MODELS_UNAVAILABLE);
             }
             Ok(ProviderModels {
                 provider,
@@ -144,8 +251,95 @@ impl Catalog {
         };
         tokio::time::timeout(Duration::from_secs(12), request)
             .await
-            .map_err(|_| UNAVAILABLE)?
+            .map_err(|_| MODELS_UNAVAILABLE)?
     }
+}
+
+async fn fetch_models_retrying(
+    gateway: &GatewaySlot,
+    provider: Option<&str>,
+    discover: Option<bool>,
+) -> Result<(u64, GatewayBroker, ModelsListResponse), FetchError> {
+    let (generation, broker) = gateway.broker().await.map_err(FetchError::Daemon)?;
+    match broker.fetch_models(provider, discover).await {
+        Ok(list) => Ok((generation, broker, list)),
+        Err(err) if is_stale_daemon_error(&err) => {
+            let Some((fresh_gen, fresh_broker)) = gateway
+                .refresh_if_restarted(generation)
+                .await
+                .map_err(FetchError::Daemon)?
+            else {
+                return Err(FetchError::Gateway(err));
+            };
+            let list = fresh_broker
+                .fetch_models(provider, discover)
+                .await
+                .map_err(FetchError::Gateway)?;
+            Ok((fresh_gen, fresh_broker, list))
+        }
+        Err(err) => Err(FetchError::Gateway(err)),
+    }
+}
+
+fn parse_selector(selector: &str) -> Result<ModelId, &'static str> {
+    let trimmed = selector.trim();
+    if trimmed.is_empty() {
+        return Err("Choose a model first.");
+    }
+    let Some((server, name)) = BrokerConfig::selector_parts(trimmed) else {
+        return Err(INVALID_MODEL_OR_CREDS);
+    };
+    ModelId::new(server, name).map_err(|_| INVALID_MODEL_OR_CREDS)
+}
+
+fn local_descriptor(id: &ModelId) -> ModelDescriptor {
+    let responses = id
+        .server()
+        .eq_ignore_ascii_case(Dialect::OpenAiResponses.as_str());
+    let provider_lookup = if responses { "openai" } else { id.server() };
+    if let Some(spec) = provider_by_name(provider_lookup) {
+        let dialect = if responses {
+            Dialect::OpenAiResponses
+        } else {
+            spec.dialect
+        };
+        let desc = format!("Direct {} model `{}`", spec.display_name, id.name());
+        let mut info = ModelDescriptor::new(id.clone(), desc, None, None)
+            .with_kind(ModelWorkload::Chat)
+            .with_provider(&spec.name);
+        apply_profile(&spec.name, dialect, &mut info);
+        info
+    } else {
+        let desc = format!("Gateway model `{}/{}`", id.server(), id.name());
+        ModelDescriptor::new(id.clone(), desc, None, None).with_kind(ModelWorkload::Chat)
+    }
+}
+
+fn resolve_dialect(info: &ModelDescriptor) -> Dialect {
+    if info
+        .id()
+        .server()
+        .eq_ignore_ascii_case(Dialect::OpenAiResponses.as_str())
+    {
+        return Dialect::OpenAiResponses;
+    }
+    info.provider()
+        .and_then(provider_by_name)
+        .or_else(|| provider_by_name(info.id().server()))
+        .map_or(Dialect::OpenAi, |spec| spec.dialect)
+}
+
+fn is_provider_setup_error(error: &Error) -> bool {
+    matches!(
+        error.code,
+        ErrorCode::NotFound | ErrorCode::InvalidValue | ErrorCode::Unavailable
+    ) || matches!(
+        error
+            .facts
+            .get(&ErrorFact::Reason)
+            .and_then(serde_json::Value::as_str),
+        Some("provider_auth" | "provider_config" | "invalid_config")
+    )
 }
 
 fn available(info: &ModelDescriptor) -> Vec<String> {
@@ -193,46 +387,6 @@ fn inference_options(
     Ok(options)
 }
 
-async fn resolve(
-    selector: String,
-    profile: Option<ModelDescriptor>,
-    pool: BrokerPool,
-    #[cfg(test)] override_endpoints: Option<Vec<Endpoint>>,
-) -> Result<Model, &'static str> {
-    if selector.trim().is_empty() {
-        return Err("Choose a model first.");
-    }
-    tokio::task::spawn_blocking(move || {
-        #[cfg(test)]
-        let endpoints = match override_endpoints {
-            Some(endpoints) => endpoints,
-            None => KeyStore::open_default()
-                .endpoints()
-                .map_err(|_| "Could not read Runvil settings.")?,
-        };
-        #[cfg(not(test))]
-        let endpoints = KeyStore::open_default()
-            .endpoints()
-            .map_err(|_| "Could not read Runvil settings.")?;
-        let (endpoint, id) = BrokerConfig::new(endpoints)
-            .resolve_model(selector.trim())
-            .map_err(|_| "Check the model name and provider credentials in Runvil.")?;
-        let model = pool
-            .client(endpoint)
-            .and_then(|client| client.model(id.name()))
-            .map_err(|_| "Check the model name and provider credentials in Runvil.")?;
-        if let Some(info) = profile {
-            model
-                .with_model_info(info)
-                .map_err(|_| "Reload the model list or choose another model.")
-        } else {
-            Ok(model)
-        }
-    })
-    .await
-    .map_err(|_| "Could not load Runvil settings.")?
-}
-
 impl ModelSettings {
     /// Limit generated tokens in each request of this turn, including reasoning
     /// where the model counts it. None keeps model defaults. Tool follow-ups use
@@ -255,49 +409,70 @@ impl ModelSettings {
     /// Prepare the frozen model and validate tool compatibility.
     /// Pass `has_tools = true` when tools may be offered or already occur in
     /// conversation history during this turn, including its follow-up requests.
-    /// Every request is revalidated by Core; incompatible later offers fail
-    /// rather than changing the frozen options.
+    /// Every request is revalidated; incompatible later offers fail rather than
+    /// changing the frozen options.
     ///
     /// # Errors
-    /// Returns safe configuration or capability guidance without provider diagnostics.
+    /// Returns safe configuration, daemon bootstrap, or capability guidance
+    /// without provider diagnostics or credentials.
     pub async fn open(self, has_tools: bool) -> Result<ModelSession, &'static str> {
-        let model = resolve(
-            self.selector,
-            self.profile,
-            self.pool,
-            #[cfg(test)]
-            self.endpoints,
-        )
-        .await?;
-        let options =
-            inference_options(model.model_info(), self.effort, self.max_tokens, has_tools)?;
-        Ok(ModelSession { model, options })
+        Box::pin(self.open_inner(has_tools)).await
     }
-}
 
-fn ready_endpoints() -> impl Iterator<Item = Endpoint> {
-    KeyStore::open_default()
-        .model_sources()
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|source| match source.state {
-            ModelSourceState::Ready(endpoint) => Some(endpoint),
-            _ => None,
+    async fn open_inner(self, has_tools: bool) -> Result<ModelSession, &'static str> {
+        let id = parse_selector(&self.selector)?;
+        let (generation, broker, info) = if let Some(info) = self.profile {
+            if info.id() != &id || info.kind.is_some_and(|kind| kind != ModelWorkload::Chat) {
+                return Err("Reload the model list or choose another model.");
+            }
+            let (generation, broker) = self.gateway.broker().await?;
+            (generation, broker, info)
+        } else {
+            let (generation, broker, list) =
+                fetch_models_retrying(&self.gateway, Some(id.server()), Some(false))
+                    .await
+                    .map_err(|err| match err {
+                        FetchError::Daemon(msg) => msg,
+                        FetchError::Gateway(gateway_err)
+                            if is_provider_setup_error(&gateway_err) =>
+                        {
+                            INVALID_MODEL_OR_CREDS
+                        }
+                        FetchError::Gateway(_) => INVALID_MODEL_OR_CREDS,
+                    })?;
+            let info = match list
+                .data
+                .into_iter()
+                .map(|entry| entry.runvil)
+                .find(|descriptor| descriptor.id() == &id)
+            {
+                Some(descriptor) => {
+                    if descriptor
+                        .kind
+                        .is_some_and(|kind| kind != ModelWorkload::Chat)
+                    {
+                        return Err("Reload the model list or choose another model.");
+                    }
+                    descriptor
+                }
+                None => local_descriptor(&id),
+            };
+            (generation, broker, info)
+        };
+
+        let options = inference_options(&info, self.effort, self.max_tokens, has_tools)?;
+        let dialect = resolve_dialect(&info);
+        let endpoint_url = broker.base_url().url().to_owned();
+        Ok(ModelSession {
+            gateway: self.gateway,
+            generation,
+            broker,
+            endpoint_url,
+            info,
+            dialect,
+            options,
         })
-}
-
-/// Configured providers that can list models. Reads local settings only.
-pub async fn providers() -> Vec<String> {
-    tokio::task::spawn_blocking(|| {
-        let mut ids: Vec<_> = ready_endpoints()
-            .map(|route| route.id().to_owned())
-            .collect();
-        ids.sort_unstable();
-        ids.dedup();
-        ids
-    })
-    .await
-    .unwrap_or_default()
+    }
 }
 
 #[cfg(test)]
@@ -418,18 +593,8 @@ mod tests {
 
     #[tokio::test]
     async fn effort_levels_reflects_catalog_updates_without_changing_frozen_settings() {
-        let provider = runvil_host::client::provider_by_name("openai").unwrap();
-        let endpoint = Endpoint::new(
-            "example",
-            provider,
-            runvil_host::client::BaseUrl::new("http://127.0.0.1:11434/v1").unwrap(),
-            None,
-        )
-        .unwrap();
-        let catalog = Catalog {
-            endpoints: Some(vec![endpoint]),
-            ..Catalog::default()
-        };
+        let gateway = GatewayConfig::from_url("http://127.0.0.1:18190").unwrap();
+        let catalog = Catalog::with_gateway(gateway);
         let load = |levels: &[&str]| {
             let id = ModelId::new("example", "chat").unwrap();
             let mut info = ModelDescriptor::new(
@@ -478,6 +643,25 @@ mod tests {
                 .await
                 .is_err()
         );
+    }
+
+    #[test]
+    fn resolve_dialect_maps_known_providers_and_openai_responses() {
+        let cases = [
+            ("anthropic", Some("anthropic"), Dialect::Anthropic),
+            ("gemini", Some("gemini"), Dialect::Gemini),
+            ("openai", Some("openai"), Dialect::OpenAi),
+            ("openai-responses", Some("openai"), Dialect::OpenAiResponses),
+            ("custom-vllm", None, Dialect::OpenAi),
+        ];
+        for (server, provider, expected) in cases {
+            let id = ModelId::new(server, "model").unwrap();
+            let mut info = ModelDescriptor::new(id, "Example", None, None);
+            if let Some(name) = provider {
+                info = info.with_provider(name);
+            }
+            assert_eq!(resolve_dialect(&info), expected);
+        }
     }
 }
 

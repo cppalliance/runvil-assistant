@@ -1,11 +1,29 @@
-use runvil_context::{InferenceResponse, Projection, TokenBudget};
-use runvil_host::client::Model;
-use runvil_types::{Error, ErrorCode, InferenceOptions, ModelId, StreamDelta, ToolOffer};
+//! Frozen per-turn model session backed by [`GatewayBroker`].
+
 use std::sync::Arc;
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+use runvil_context::{
+    InferenceBroker as _, InferenceRequest, InferenceResponse, Projection, TokenBudget,
+    chat_has_tools,
+};
+use runvil_host::client::{Dialect, GatewayBroker};
+use runvil_types::{
+    Error, ErrorCode, InferenceOptions, ModelDescriptor, ModelId, StreamDelta, StreamEventSink,
+    ToolOffer,
+};
+
+use crate::gateway::{GatewaySlot, is_stale_daemon_error};
+
 /// A model and validated options frozen for one turn and all its follow-ups.
 pub struct ModelSession {
-    pub(crate) model: Model,
+    pub(crate) gateway: Arc<GatewaySlot>,
+    pub(crate) generation: u64,
+    pub(crate) broker: GatewayBroker,
+    pub(crate) endpoint_url: String,
+    pub(crate) info: ModelDescriptor,
+    pub(crate) dialect: Dialect,
     pub(crate) options: InferenceOptions,
 }
 
@@ -13,42 +31,43 @@ impl ModelSession {
     /// Resolved model descriptor used to prepare plugin offers. Manual selectors
     /// may use local metadata without a fetched deployment catalog.
     #[must_use]
-    pub fn model_info(&self) -> &runvil_types::ModelDescriptor {
-        self.model.model_info()
+    pub fn model_info(&self) -> &ModelDescriptor {
+        &self.info
     }
-    /// Canonical endpoint identity for private history binding, without credentials.
+
+    /// Canonical gateway endpoint identity for private history binding, without
+    /// credentials.
     #[must_use]
     pub fn endpoint_url(&self) -> &str {
-        self.model.endpoint().base_url().url()
+        &self.endpoint_url
     }
+
     /// Wire dialect used to bind private replay history.
     #[must_use]
-    pub fn dialect(&self) -> runvil_host::client::Dialect {
-        self.model.dialect()
+    pub fn dialect(&self) -> Dialect {
+        self.dialect
     }
 
     /// Frozen model identity.
     #[must_use]
     pub fn model_id(&self) -> &ModelId {
-        self.model.model_id()
+        self.info.id()
     }
 
     /// Input allowance after the output reserve.
     #[must_use]
     pub fn budget(&self) -> TokenBudget {
-        TokenBudget::new(self.model.model_info(), self.options.max_tokens)
+        TokenBudget::new(&self.info, self.options.max_tokens)
     }
 
     /// Deployment context window.
     #[must_use]
     pub fn window(&self) -> Option<u32> {
-        self.model
-            .model_info()
-            .context
-            .map(std::num::NonZeroU32::get)
+        self.info.context.map(std::num::NonZeroU32::get)
     }
 
-    /// Request one response, forwarding incremental public text chunks only.
+    /// Request one response through the Runvil daemon (`POST /runvil/v1/infer`),
+    /// forwarding incremental public text chunks only.
     /// Safe display applies to preview chunks and fixed error messages. The Core
     /// response can contain private replay blocks: never display it wholesale.
     /// Conversation history, tool loops and replay policy belong to the caller.
@@ -56,35 +75,99 @@ impl ModelSession {
     /// the returned response is authoritative and supersedes them.
     /// Dropping the future cancels local waiting, not provider effects. Runvil may
     /// retry eligible HTTP failures before a response stream is accepted. This
-    /// wrapper adds no retry, and accepted streams are not replayed.
+    /// wrapper reconnects at most once if the local daemon restarted before any
+    /// stream event was received, and accepted streams are never replayed.
     ///
     /// # Errors
-    /// Returns fixed safe guidance on provider failure or the five-minute deadline.
+    /// Returns fixed safe guidance on provider failure, daemon failure, or the
+    /// five-minute deadline.
     pub async fn request(
         &self,
         messages: &Projection,
         offers: &[ToolOffer],
         preview: Arc<dyn Fn(String) + Send + Sync>,
     ) -> Result<InferenceResponse, &'static str> {
-        let request = self
-            .model
-            .infer(messages)
-            .options(self.options.clone())
-            .tools(offers)
-            .on_event(Arc::new(move |event| {
-                if let Some(StreamDelta::Text(text)) = event.into_delta()
-                    && !text.is_empty()
-                {
-                    preview(text);
+        Box::pin(self.request_inner(messages, offers, preview)).await
+    }
+
+    async fn request_inner(
+        &self,
+        messages: &Projection,
+        offers: &[ToolOffer],
+        preview: Arc<dyn Fn(String) + Send + Sync>,
+    ) -> Result<InferenceResponse, &'static str> {
+        let has_tools = chat_has_tools(messages, offers);
+        self.options.resolve_for(&self.info, has_tools).map_err(|_| {
+            if has_tools {
+                "These model settings cannot be used with tools. Choose another model or reasoning level."
+            } else {
+                "These model settings are unavailable. Choose another model or reasoning level."
+            }
+        })?;
+        let wire_request = InferenceRequest::new(
+            self.info.id().clone(),
+            messages.clone(),
+            offers.to_vec(),
+            self.options.clone(),
+        )
+        .map_err(|error| request_failure(&error))?;
+
+        let deadline = Instant::now() + REQUEST_DEADLINE;
+        let saw_event = Arc::new(AtomicBool::new(false));
+        let sink = build_preview_sink(Arc::clone(&preview), Arc::clone(&saw_event));
+
+        let first = tokio::time::timeout_at(
+            tokio::time::Instant::from_std(deadline),
+            self.broker.infer(wire_request.clone(), Some(sink)),
+        )
+        .await
+        .map_err(|_| TIMEOUT)?;
+
+        match first {
+            Ok(response) => Ok(response),
+            Err(error) if !saw_event.load(Ordering::Relaxed) && is_stale_daemon_error(&error) => {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    return Err(TIMEOUT);
                 }
-            }));
-        tokio::time::timeout(Duration::from_secs(300), request)
-            .await
-            .map_err(|_| TIMEOUT)?
-            .map_err(|error| request_failure(&error))
+                let refreshed = tokio::time::timeout(
+                    remaining,
+                    self.gateway.refresh_if_restarted(self.generation),
+                )
+                .await
+                .map_err(|_| TIMEOUT)??;
+                let Some((_, fresh_broker)) = refreshed else {
+                    return Err(request_failure(&error));
+                };
+                let retry_sink = build_preview_sink(preview, Arc::new(AtomicBool::new(false)));
+                tokio::time::timeout_at(
+                    tokio::time::Instant::from_std(deadline),
+                    fresh_broker.infer(wire_request, Some(retry_sink)),
+                )
+                .await
+                .map_err(|_| TIMEOUT)?
+                .map_err(|retry_err| request_failure(&retry_err))
+            }
+            Err(error) => Err(request_failure(&error)),
+        }
     }
 }
 
+fn build_preview_sink(
+    preview: Arc<dyn Fn(String) + Send + Sync>,
+    saw_event: Arc<AtomicBool>,
+) -> StreamEventSink {
+    Arc::new(move |event| {
+        saw_event.store(true, Ordering::Relaxed);
+        if let Some(StreamDelta::Text(text)) = event.into_delta()
+            && !text.is_empty()
+        {
+            preview(text);
+        }
+    })
+}
+
+const REQUEST_DEADLINE: Duration = Duration::from_secs(300);
 const TIMEOUT: &str = "The model timed out. The provider may have processed the request.";
 
 // Only fixed messages cross the socket. Runvil's diagnostic can include

@@ -4,6 +4,7 @@ mod approval_mode;
 mod archiving;
 mod chat_instructions;
 mod chat_settings;
+mod gateway;
 mod idle_drafts;
 mod images;
 mod independent;

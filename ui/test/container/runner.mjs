@@ -17,8 +17,8 @@ const driverLog = createWriteStream(join(output, "driver.log"));
 const driver = spawn("tauri-driver", ["--port", "4444", "--native-port", "4445"], {
   env: { ...process.env, RUNVIL_ASSISTANT_DATA_DIR: join(profile, "state"),
     RUNVIL_CREDENTIALS_DIR: join(profile, "credentials"), XDG_CONFIG_HOME: join(profile, "config"),
-    XDG_DATA_HOME: join(profile, "data"), OPENROUTER_BASE_URL: fixture.url,
-    OPENROUTER_API_KEY: "sk-or-test-only", NO_PROXY: "127.0.0.1,localhost" },
+    XDG_DATA_HOME: join(profile, "data"), RUNVIL_GATEWAY_URL: fixture.url,
+    RUNVIL_GATEWAY_TOKEN: fixture.token, NO_PROXY: "127.0.0.1,localhost" },
   stdio: ["ignore", "pipe", "pipe"],
 });
 driver.stdout.pipe(driverLog); driver.stderr.pipe(driverLog);
@@ -124,7 +124,7 @@ try {
     return request("GET", "/status");
   });
   const started = await request("POST", "/session", {
-    capabilities: { alwaysMatch: { "tauri:options": { application: "/work/target/debug/runvil-assistant" } } },
+    capabilities: { alwaysMatch: { "tauri:options": { application: "/work/target/debug/rv-assistant" } } },
   });
   session = started.sessionId;
   assert.ok(session, "Real native WebDriver session");

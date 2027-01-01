@@ -10,7 +10,7 @@
     "test:unit": "node --test \"unit/**/*.test.mjs\"",
     "pretest": "cargo build --locked --quiet --bins --examples",
     "test": "node test/run.mjs",
-    "pretest:live": "cargo build --locked --quiet --bin runvil-assistant",
+    "pretest:live": "cargo build --locked --quiet --bin rv-assistant",
     "test:live": "node test/live/live.mjs"
   },
   "devDependencies": {

@@ -141,18 +141,43 @@ async fn slow_receipt_save_does_not_block_stop_or_replay_after_disconnect() {
             .unwrap();
         return;
     }
-    let isolated = tempfile::tempdir().unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    // Hold a genuine accepted inference stream open until Stop cancels it.
+    // Hold a genuine accepted gateway inference stream open until Stop cancels it.
     let gateway = tokio::spawn(async move {
-        let app = axum::Router::new().route("/v1/chat/completions", axum::routing::post(|| async {
-            axum::response::Sse::new(futures_util::stream::once(async {
-                Ok::<_, std::convert::Infallible>(axum::response::sse::Event::default().data(
-                    r#"{"choices":[{"index":0,"delta":{"content":"pending fixture"},"finish_reason":null}]}"#
-                ))
-            }).chain(futures_util::stream::pending()))
-        }));
+        use runvil_host::client::{InferWireEvent, ModelsListResponse, ROUTE_INFER, ROUTE_MODELS};
+        use runvil_types::{ModelCatalog, StreamBlockPosition, StreamDelta, StreamEvent};
+
+        let app = axum::Router::new()
+            .route(
+                ROUTE_MODELS,
+                axum::routing::get(|| async {
+                    axum::Json(ModelsListResponse::from_catalog(&ModelCatalog::empty()))
+                }),
+            )
+            .route(
+                ROUTE_INFER,
+                axum::routing::post(|| async {
+                    let event = InferWireEvent::Event(StreamEvent::BlockDelta {
+                        at: StreamBlockPosition {
+                            message: 0,
+                            block: 0,
+                        },
+                        piece: StreamDelta::Text("pending fixture".into()),
+                    });
+                    let data = serde_json::to_string(&event).unwrap();
+                    axum::response::Sse::new(
+                        futures_util::stream::once(async move {
+                            Ok::<_, std::convert::Infallible>(
+                                axum::response::sse::Event::default()
+                                    .event(event.event_name())
+                                    .data(data),
+                            )
+                        })
+                        .chain(futures_util::stream::pending()),
+                    )
+                }),
+            );
         axum::serve(listener, app).await.unwrap();
     });
     let mut child = Command::new(std::env::current_exe().unwrap())
@@ -162,10 +187,10 @@ async fn slow_receipt_save_does_not_block_stop_or_replay_after_disconnect() {
             "--nocapture",
         ])
         .env(MARKER, "stop-during-save")
-        .env("RUNVIL_CREDENTIALS_DIR", isolated.path().join("vault"))
-        .env("OPENROUTER_BASE_URL", format!("http://{address}/v1"))
-        .env("OPENROUTER_API_KEY", "sk-or-test-only")
+        .env("RUNVIL_GATEWAY_URL", format!("http://{address}"))
+        .env("RUNVIL_GATEWAY_TOKEN", "test-gateway-token")
         .env("NO_PROXY", "127.0.0.1,localhost")
+        .env_remove("RUNVIL_RUN_DIR")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .creation_flags(0x0800_0000)

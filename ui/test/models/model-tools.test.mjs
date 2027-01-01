@@ -6,14 +6,7 @@ test("Default turns thinking off for tools only when the model needs that overri
   skip: process.platform !== "win32", timeout: 45000,
 }, async t => {
   const { fixture, launch } = await session(t);
-  const previousEnv = process.env;
-  let desktop;
-  try {
-    process.env = { ...previousEnv, OPENAI_BASE_URL: fixture.url, OPENAI_API_KEY: "sk-test-only" };
-    desktop = await launch();
-  } finally {
-    process.env = previousEnv;
-  }
+  const desktop = await launch();
   const { page } = desktop;
   const prompt = page.getByRole("textbox", { name: "Message" });
   const answer = page.locator(".answer").last();
@@ -35,7 +28,7 @@ test("Default turns thinking off for tools only when the model needs that overri
   await answer.getByText("Hello", { exact: true }).waitFor();
   assert.equal(fixture.exchanges.length, 2);
   for (const request of fixture.exchanges) {
-    assert.equal(request.path, "/v1/chat/completions");
+    assert.equal(request.path, "/runvil/v1/infer");
     assert.equal(request.model, "gpt-5.5");
     assert.equal(request.reasoning_effort, "none");
     assert.equal(request.tools.filter(tool => tool.function.name === "ListDir").length, 1);
@@ -66,14 +59,7 @@ test("Plugins None preserves Default on clean history and retains compatibility 
   skip: process.platform !== "win32", timeout: 65000,
 }, async t => {
   const { fixture, launch } = await session(t);
-  const previousEnv = process.env;
-  let desktop;
-  try {
-    process.env = { ...previousEnv, OPENAI_BASE_URL: fixture.url, OPENAI_API_KEY: "sk-test-only" };
-    desktop = await launch();
-  } finally {
-    process.env = previousEnv;
-  }
+  const desktop = await launch();
   const { page } = desktop, commands = [];
   await page.routeWebSocket("**/socket", client => {
     const server = client.connectToServer();
@@ -105,7 +91,7 @@ test("Plugins None preserves Default on clean history and retains compatibility 
   await turn(0).locator(".answer").getByText("Hello", { exact: true }).waitFor();
   assert.equal(fixture.exchanges.length, 1);
   const clean = fixture.exchanges[0];
-  assert.equal(clean.path, "/v1/chat/completions");
+  assert.equal(clean.path, "/runvil/v1/infer");
   assert.equal(clean.model, "gpt-5.5");
   assert.equal(clean.tools?.length ?? 0, 0);
   assert.equal(clean.reasoning_effort, undefined);

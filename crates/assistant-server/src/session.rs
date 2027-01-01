@@ -82,18 +82,17 @@ fn valid_recovery(hello: &Hello) -> bool {
 async fn ready(
     socket: &mut WebSocket,
     chats: &Histories,
+    catalog: &Catalog,
     updates: &mut Updates,
     approvals_disabled: &mut watch::Receiver<bool>,
     active: Vec<TurnKey>,
 ) -> Option<()> {
-    let (models, providers) = time::timeout(Duration::from_secs(3), async {
-        tokio::join!(
-            assistant_inference::saved_models(),
-            assistant_inference::providers()
-        )
-    })
-    .await
-    .unwrap_or_default();
+    let models = time::timeout(Duration::from_secs(2), catalog.saved_models())
+        .await
+        .unwrap_or_default();
+    let providers = time::timeout(Duration::from_secs(3), catalog.providers())
+        .await
+        .unwrap_or_default();
     let plugins = tokio::task::spawn_blocking(assistant_plugins::installed_plugins)
         .await
         .ok()?
@@ -294,6 +293,7 @@ async fn restore_turns(
 async fn restore_session(
     socket: &mut WebSocket,
     chats: &Histories,
+    catalog: &Catalog,
     updates: &mut Updates,
     mut hello: Hello,
 ) -> Option<(VecDeque<Joined>, watch::Receiver<bool>)> {
@@ -334,7 +334,15 @@ async fn restore_session(
         let approvals_disabled = threads.approvals_disabled();
         (active, recovered, history, approvals_disabled)
     };
-    ready(socket, chats, updates, &mut approvals_disabled, active).await?;
+    ready(
+        socket,
+        chats,
+        catalog,
+        updates,
+        &mut approvals_disabled,
+        active,
+    )
+    .await?;
     if load_history {
         loop {
             match history.next().await {
@@ -493,7 +501,7 @@ async fn session(
 ) -> Option<()> {
     let hello = authenticate(socket, &token).await?;
     let (mut joined, mut approvals_disabled) =
-        restore_session(socket, &chats, &mut updates, hello).await?;
+        restore_session(socket, &chats, &catalog, &mut updates, hello).await?;
     let mut inbox = Inbox::new(updates, catalog);
     loop {
         match next_command(socket, &mut inbox, &mut joined, &mut approvals_disabled).await? {

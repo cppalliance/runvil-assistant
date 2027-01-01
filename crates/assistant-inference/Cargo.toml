@@ -10,7 +10,12 @@ publish = false
 runvil-context.workspace = true
 runvil-host.workspace = true
 runvil-types.workspace = true
+serde_json.workspace = true
 tokio.workspace = true
+
+[dev-dependencies]
+serde.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

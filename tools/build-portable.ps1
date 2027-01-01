@@ -8,7 +8,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Desktop fixture build failed' }
     cargo build --locked --release -p runvil-assistant
     if ($LASTEXITCODE -ne 0) { throw 'Release build failed' }
-    $binary = Join-Path $root 'target/release/runvil-assistant.exe'
+    $binary = Join-Path $root 'target/release/rv-assistant.exe'
     $archive = Join-Path $root 'target/runvil-assistant-windows.zip'
     Compress-Archive -LiteralPath $binary -DestinationPath $archive -Force
 

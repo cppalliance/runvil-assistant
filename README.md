@@ -1,7 +1,7 @@
 # Runvil Assistant
 
 On Windows, extract `runvil-assistant-windows.zip` to a folder and
-double-click **runvil-assistant.exe**. The app uses the system WebView2
+double-click **rv-assistant.exe**. The app uses the system WebView2
 runtime. Keep the executable anywhere you like. Drafts live in the app's
 local data directory.
 
@@ -1403,7 +1403,7 @@ cargo run --locked
 
 Cargo builds and embeds the TypeScript UI. The executable starts its own
 loopback server and opens a Tauri window. Run `cargo build --locked --release`
-to produce `target/release/runvil-assistant.exe`. Node.js is only needed to build.
+to produce `target/release/rv-assistant.exe`. Node.js is only needed to build.
 
 For a local portable build, run `.\tools\build-portable.ps1` after installing
 the UI dependencies. It creates `target/runvil-assistant-windows.zip`,
@@ -1414,9 +1414,9 @@ after the script reports that verification passed.
 ## Rust responsibilities
 
 `assistant-inference` owns model discovery and selection, validates a turn's
-settings, and requests responses through Runvil's shared broker pool. Its
-`ModelSession` provides public text previews, a bounded request deadline and
-safe errors. `assistant-chat` owns conversation history and the repeated
+settings, and requests responses through the local Runvil daemon's gateway
+broker without reading raw provider API keys. Its `ModelSession` provides
+public text previews, a bounded request deadline and safe errors. `assistant-chat` owns conversation history and the repeated
 model/tool loop using Core context and tool primitives.
 
 `assistant-plugins` owns turn workspaces and generic tool dispatch.

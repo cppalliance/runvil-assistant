@@ -25,6 +25,9 @@ tempfile.workspace = true
 
 [dev-dependencies]
 assistant-journal.workspace = true
+runvil-context.workspace = true
+runvil-host.workspace = true
+runvil-types.workspace = true
 tokio-tungstenite.workspace = true
 
 [lints]

@@ -25,6 +25,7 @@ pub struct Server {
     profile: drafts::Profile,
     threads: assistant_threads::Threads,
     pick: drafts::Picker,
+    catalog: assistant_inference::Catalog,
 }
 
 impl Server {
@@ -41,6 +42,7 @@ impl Server {
             profile,
             threads,
             pick: Arc::new(|| None),
+            catalog: assistant_inference::Catalog::default(),
         })
     }
 
@@ -80,6 +82,13 @@ impl Server {
         pick: impl Fn() -> Option<PathBuf> + Send + Sync + 'static,
     ) -> Self {
         self.pick = Arc::new(pick);
+        self
+    }
+
+    /// Override the model catalog and gateway connection used by this server.
+    #[must_use]
+    pub fn with_catalog(mut self, catalog: assistant_inference::Catalog) -> Self {
+        self.catalog = catalog;
         self
     }
 
@@ -123,7 +132,7 @@ impl Server {
         let chats = Arc::clone(&threads);
         // Axum clones the handler per request. Completed discoveries are
         // shared across sockets, while pending requests stay in each Inbox.
-        let catalog = assistant_inference::Catalog::default();
+        let catalog = self.catalog;
         let app = assets::routes()
             .route(SOCKET_PATH, routing::get(move |ws: WebSocketUpgrade| async move {
                 ws.max_message_size(MAX_COMMAND).max_frame_size(MAX_COMMAND)

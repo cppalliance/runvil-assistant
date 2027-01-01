@@ -6,6 +6,10 @@ rust-version.workspace = true
 repository.workspace = true
 publish = false
 
+[[bin]]
+name = "rv-assistant"
+path = "src/main.rs"
+
 [dependencies]
 assistant-server.workspace = true
 tauri.workspace = true
