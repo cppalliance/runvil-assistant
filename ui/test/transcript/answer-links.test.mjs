@@ -54,6 +54,7 @@ test("answer links inspect destinations, preserve drafts, and require a fresh br
     + ")\n\n[Unsafe](javascript:alert)\n\n`https://code.example/`\n");
   await opener.waitFor(); await prompt.fill("Keep this unsent draft");
   await page.locator("#source").setInputFiles({ name: "keep.txt", mimeType: "text/plain", buffer: Buffer.from("Keep attachment") });
+  await page.locator("#selected").getByRole("button", { name: "Open file keep.txt", exact: true }).waitFor();
   await opener.click(); await query.waitFor(); assert.ok(await query.evaluate(node => node === document.activeElement));
   assert.equal(await dialog.locator("li").count(), 3);
   await query.fill("manual?q=one"); assert.equal(await dialog.locator("li").count(), 2);
@@ -143,6 +144,7 @@ test("answer links inspect destinations, preserve drafts, and require a fresh br
   // fresh draft before checking the restored answer's chooser lifetime.
   await prompt.fill("Keep this unsent draft");
   await page.locator("#source").setInputFiles({ name: "keep.txt", mimeType: "text/plain", buffer: Buffer.from("Keep attachment") });
+  await page.locator("#selected").getByRole("button", { name: "Open file keep.txt", exact: true }).waitFor();
   await opener.click();
   assert.equal(await dialog.locator("li").count(), 3, "Cold history restores the same answer links");
   await page.evaluate(() => document.querySelector(".answer").replaceChildren(document.createTextNode("Replaced answer")));

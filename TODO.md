@@ -18,13 +18,14 @@ TODO.md is short working memory, never a replacement checklist.
   Prospective ownership is the Markdown renderer/styles and new focused tests.
 - Worktree 2 delivered visited-chat Back/Forward and its verified attachment
   readiness fixture correction. Its exact two ready-chip waits in Links tests
-  pass native verification and await a separate delivery. It now reviews shared
-  search interactions for a concrete UI-only gap without editing source.
+  pass native verification and are delivered. It now reproduces held Enter from
+  Find Return/Close with Ctrl+Enter sending; a dismissal must not change the draft.
+  Owns only Find and its focused unit/Return tests if the defect is confirmed.
 - Worktree 3 completed the bounded answer-section chooser, including exact heading
   focus, duplicate labels, explicit limits, cancellation, draft Undo and stale
   render retirement. Native Windows scenarios and visual captures pass; root's
-  combined checks, unit suite and embedded build pass. Root is delivering its six
-  frozen files. The worker independently reviews the proposed table-copy contract.
+  combined checks, unit suite and embedded build pass. Its six files are delivered
+  and synchronized. The worker independently reviews the table-copy contract.
   Model discovery found no earned new UI-only action: existing catalog refresh and
   provider Retry cover supported recovery; richer effort failures need host data.
 
@@ -39,7 +40,7 @@ authorized. Preserve pending bytes during fast-forward synchronization.
 ## Verified state and next actions
 
 Delivered balance: one hundred UI outcomes, sixteen agent-loop outcomes. SPEC.md
-retains the original sixty-two outcomes plus four approved additions; forty-six
+retains the original sixty-two outcomes plus four approved additions; forty-seven
 are completed. Composite features remain open with partial delivery recorded.
 
 Mention layout, project multiselect, collapse-all folders, approval navigation,
@@ -50,7 +51,7 @@ selection and real Save cancellation/replacement pass; launchers reject stale,
 incomplete and malformed results. The last Rust milestone passed formatting,
 lint, workspace tests and doctests; reuse it until relevant changes justify reruns.
 
-Commit the verified section chooser, then mark its SPEC item complete. Synchronize
+Review the per-table copy contract before authorizing implementation. Synchronize
 idle worktrees after each delivery. Keep distinct
 ownership of shared roots. The file tree bounds mounted rows while preserving
 logical selection; small-tree focus has an accepted modest cost. Existing preview
