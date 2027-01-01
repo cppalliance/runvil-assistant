@@ -5,13 +5,24 @@ import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/pro
 import { createWriteStream } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { provider } from "../desktop.mjs";
+import { provider, savedState } from "../desktop.mjs";
 
 const suite = process.argv[2] ?? "smoke";
-assert.ok(["smoke", "save-copy"].includes(suite));
+assert.ok(["smoke", "save-copy", "project-selection"].includes(suite));
 const output = "/outputs", cleanup = [];
 await mkdir(output, { recursive: true });
 const profile = await mkdtemp("/work/profile-");
+if (suite === "project-selection") {
+  const project = join(profile, "Selection");
+  await mkdir(join(project, "docs"), { recursive: true });
+  await Promise.all(Array.from({ length: 100 }, (_, index) => writeFile(join(project, `file-${String(index).padStart(3, "0")}.txt`), `Fixture ${index}`)));
+  await writeFile(join(project, "docs", "note.txt"), "Nested fixture");
+  await mkdir(join(profile, "state"));
+  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify(savedState({ selected: 0,
+    items: [{ text: "Container draft", project: "selection", model: "" }],
+    projects: [{ id: "selection", name: "Selection", path: project }],
+  })));
+}
 const fixture = await provider({ after: action => cleanup.push(action) });
 const driverLog = createWriteStream(join(output, "driver.log"));
 const driver = spawn("tauri-driver", ["--port", "4444", "--native-port", "4445"], {
@@ -143,6 +154,94 @@ async function saveSuite() {
   await log("save-copy-passed", { bytes: Buffer.byteLength(expected), destination });
 }
 
+async function projectSelectionSuite() {
+  // Only this suite bypasses Save. The actual save-copy suite stays native.
+  await script(`const native = window.__TAURI_INTERNALS__, original = window.fetch;
+    const destination = native.convertFileSrc('save_text_copy', 'ipc');
+    window.selectionSaves = []; window.selectionCommands = []; window.selectionSaveProbe = false;
+    const guarded = (resource, request) => {
+      if (String(resource) !== destination) return original(resource, request);
+      window.selectionSaves.push(JSON.parse(request.body));
+      return Promise.resolve(new Response(JSON.stringify({ kind: 'noSelection' }), {
+        headers: { 'Content-Type': 'application/json', 'Tauri-Response': 'ok' }
+      }));
+    };
+    window.fetch = guarded;
+    if (window.fetch !== guarded) throw Error('Save interception unavailable');
+    native.invoke('save_text_copy', { text: null, suggestedName: null }).then(result => {
+      window.selectionSaveProbe = result.kind === 'noSelection' && window.selectionSaves.length === 1
+        && window.selectionSaves[0].text === null;
+      window.selectionSaves = [];
+    });
+    const send = WebSocket.prototype.send;
+    WebSocket.prototype.send = function(frame) {
+      const value = JSON.parse(frame);
+      window.selectionCommands.push({ kind: value.kind, path: value.path });
+      return send.call(this, frame);
+    };`);
+  await until("proven Save interception", () => script("return window.selectionSaveProbe"));
+  const draft = "Review this please";
+  await type("#prompt", draft);
+  await script("document.querySelector('#prompt').setSelectionRange(7, 11, 'backward')");
+  const snapshot = () => script("const p = document.querySelector('#prompt'); return [p.value, p.selectionStart, p.selectionEnd, p.selectionDirection]");
+  const initial = await snapshot();
+  await click("#toggle-panel");
+  const row = path => `.project-tree [data-path="${path}"]`;
+  await until("real project tree", () => script("return !!document.querySelector(arguments[0])", row("/project/file-000.txt")));
+  const bar = ".tree-selection";
+  const summary = () => text(bar + ' [role="status"]');
+  async function key(value, modifier) {
+    const actions = [...(modifier ? [{ type: "keyDown", value: modifier }] : []),
+      { type: "keyDown", value }, { type: "keyUp", value },
+      ...(modifier ? [{ type: "keyUp", value: modifier }] : [])];
+    try { await command("POST", "/actions", { actions: [{ type: "key", id: "selection-keys", actions }] }); }
+    finally { await command("DELETE", "/actions"); }
+  }
+  await textButton("Select files", bar + " button");
+  await click(row("/project/file-000.txt"));
+  await key("a", "\uE009");
+  assert.equal(await summary(), "100 files selected");
+  assert.ok(await script("return document.querySelectorAll('.project-tree [role=treeitem]').length < 100"));
+  await key("\uE00C");
+  assert.deepEqual(await snapshot(), initial);
+  await textButton("Select files", bar + " button");
+  await click(row("/project/file-001.txt"));
+  await click(row("/project/file-000.txt"));
+  await click(row("/project/docs"));
+  await until("nested project file", () => script("return !!document.querySelector(arguments[0])", row("/project/docs/note.txt")));
+  await click(row("/project/docs/note.txt"));
+  await click(row("/project/docs"));
+  assert.equal(await summary(), "3 files selected · 1 outside this view");
+  // Large input is fixture setup; all selection and Add actions use real controls.
+  await script(`const p = document.querySelector('#prompt'); p.value = 'é'.repeat(32760);
+    p.dispatchEvent(new Event('input', { bubbles: true })); p.setSelectionRange(p.value.length - 1, p.value.length, 'backward');`);
+  const large = await snapshot();
+  await textButton("Add 3 references to chat", bar + " button");
+  await until("atomic size refusal", async () => (await text(bar + ' [role="alert"]'))?.includes("64 KB"));
+  assert.deepEqual(await snapshot(), large);
+  assert.equal(await summary(), "3 files selected · 1 outside this view");
+  await webviewScreenshot("project-selection-refused");
+  await type("#prompt", draft);
+  await script("document.querySelector('#prompt').setSelectionRange(7, 11, 'backward')");
+  await textButton("Add 3 references to chat", bar + " button");
+  const paths = ["/project/file-001.txt", "/project/file-000.txt", "/project/docs/note.txt"];
+  const expected = "Review " + paths.map(path => `[${path.split('/').at(-1)}](${path})`).join(" ") + " please";
+  assert.equal((await snapshot())[0], expected);
+  assert.ok(await script("return document.activeElement === document.querySelector('#prompt')"));
+  assert.ok(await script("return Array.from(document.querySelectorAll('.tree-selection button')).some(b => b.textContent === 'Select files' && !b.hidden)"));
+  assert.deepEqual(await script("return window.selectionSaves"), []);
+  const commands = await script("return window.selectionCommands");
+  assert.deepEqual(commands.filter(item => ["ask", "askQueued", "decide", "stop", "steer", "previewFile"].includes(item.kind)), []);
+  assert.deepEqual(commands.filter(item => item.kind === "listFolder").map(item => item.path), ["/project", "/project/docs"]);
+  assert.equal(fixture.exchanges.length, 1);
+  for (let index = 0; index < 100; index++) {
+    assert.equal(await readFile(join(profile, "Selection", `file-${String(index).padStart(3, "0")}.txt`), "utf8"), `Fixture ${index}`);
+  }
+  assert.equal(await readFile(join(profile, "Selection", "docs", "note.txt"), "utf8"), "Nested fixture");
+  await webviewScreenshot("project-selection-added");
+  await log("project-selection-passed", { logicalSelection: 100, added: paths.length, extraModelRequests: 0, previews: 0 });
+}
+
 try {
   await until("tauri-driver", () => {
     if (driverFailure) throw driverFailure;
@@ -174,6 +273,7 @@ try {
   await webviewScreenshot("native-smoke");
   await log("smoke-passed", { engine: "native Tauri + WebKit2GTK", requests: fixture.exchanges.length });
   if (suite === "save-copy") await saveSuite();
+  if (suite === "project-selection") await projectSelectionSuite();
   await writeFile(join(output, "result.json"), JSON.stringify({ passed: true, suite, native: true }, null, 2));
 } catch (error) {
   await webviewScreenshot("failure", true).catch(() => {});

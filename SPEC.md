@@ -58,7 +58,7 @@ Live `[ ]` / `[x]` tracker for Codex parity work in `runvil-assistant/`. Keep `T
   - Partial: Existing journal replay restores the last twenty admitted prompts, including steering and lost-delivery recovery (`dcc965b` verification). Client storage and retention of never-admitted attempts are not implemented; a bounded text-only cache cannot safely merge uncertain identities or ordering.
 - [x] Drag-active composer dimming (`[data-composer-drag-active]`) and drop copy polish (`de7cca8`).
 - [ ] `@` mention popup quick-select (`1`-`3`), `Ctrl+N`/`Ctrl+P`, and popup layout polish.
-  - Partial: `Ctrl+N`/`Ctrl+P` navigation delivered (`a605abb`). Inspected Codex file mentions keep digits literal; its numeric quick-select belongs to a recent-model submenu. Preserve filename digits pending a distinct numeric-selection gesture.
+  - Partial: `Ctrl+N`/`Ctrl+P` navigation delivered (`a605abb`); wrapping filenames and parent paths, bounded popup geometry and exact accessible paths delivered (`cd7a1b9`). Inspected Codex file mentions keep digits literal; its numeric quick-select belongs to a recent-model submenu. Preserve filename digits pending a distinct numeric-selection gesture.
 - [x] Add `Rename project` to `projectMenu` (`309a8e5`).
 - [ ] Bulk delete loop with partial-failure retry. `BLOCKED:` failed host deletion can report unresolved submission receipts as unused; fix and verify host recovery truth before adding batch retry.
 - [x] Visible `historyError` state in sidebar (`2281472`).
@@ -71,7 +71,7 @@ Live `[ ]` / `[x]` tracker for Codex parity work in `runvil-assistant/`. Keep `T
 - [ ] Effort tick slider and opt-in context meter visibility toggle.
   - Partial: Opt-in context visibility with same-origin preference storage delivered (`c933e60`). Effort retains host-defined categorical choices; a numeric slider would invent unavailable strength semantics.
 - [x] File-tree virtualization, `Ctrl+A`/`Shift` multi-select, tab pin/close-all confirm, and per-tab error boundary.
-  - Delivered: Close all tabs confirmation (`51b0c56`), tab pinning (`0a6492f`), bounded tree rendering (`0d97d34`) and explicit file multiselect with atomic reference insertion (`fc7b696`). Logical ranges, hidden checks, refusal recovery, native Undo and theme layouts are verified. Existing preview Retry and source fallbacks contain demonstrated per-tab failures; no additional boundary is justified without a reproducible gap.
+  - Delivered: Close all tabs confirmation (`51b0c56`), tab pinning (`0a6492f`), bounded tree rendering (`0d97d34`), explicit file multiselect with atomic reference insertion (`fc7b696`) and Collapse all folders (`bf71bb7`). Logical ranges, hidden checks, refusal recovery, native Undo, cached folders and theme layouts are verified. Existing preview Retry and source fallbacks contain demonstrated per-tab failures; no additional boundary is justified without a reproducible gap.
 - [x] Syntax highlighting and `go-to-line` inside diff view (`53f8fb4`, `cf3a4bd`); exact file/side addressing, cancellation and stale-render cleanup verified.
 - [x] Unified tabbed search modal (`F6` focus cycle) and regex find toggle (`c39743e`, `2ec252a`, `e594c0b`); cancellable bounded worker execution, stale-result rejection, explicit retry and literal-mode recovery verified.
 - [ ] Two-pane Settings dialog with reduced-motion and high-contrast toggles.
@@ -91,3 +91,4 @@ Live `[ ]` / `[x]` tracker for Codex parity work in `runvil-assistant/`. Keep `T
 - [ ] P1: Richer `@` mention sources (chats, agents, skills, plugins, MCP) and backend slash commands (`/compact`, `/fork`, `/side`, `/status`).
 - [ ] P1: Folder trust dialog and config-error recovery classification.
 - [ ] P2: Collapsible reasoning viewport, edit/fork turn flows, plan card, MCP progress/logos, Sources panel, subagent cards, editable `text-editor:*`, LSP nav, speed tiers, custom sidebar sections, `glob`/`fuzzy` search contract, and updater banner.
+  - `BLOCKED:` Sources needs an Assistant-owned citation projection through final answers, public wire events and durable history. Pinned Runvil already exposes public text-block citations; Assistant currently reduces final output to visible text. Ordinary hyperlinks, search results and private checkpoints cannot substitute for cited-source provenance.

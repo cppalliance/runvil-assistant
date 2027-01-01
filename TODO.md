@@ -29,8 +29,10 @@ TODO.md is short working memory, never a replacement checklist.
   authoritative admission evidence; no UI-only resend is safe. Moving started
   chats also needs host assignment authority. Approval cycling and the
   shared draft-selection handoff are delivered with combined native checks,
-  regressions and real-model ordinary/denial turns. Implement reviewed unattended
-  Linux multiselect verification and reject incomplete container results.
+  regressions and real-model ordinary/denial turns. Unattended Linux multiselect
+  verification and incomplete-result rejection are verified. Real Save cancellation,
+  destination selection, replacement and exact UTF-8 output pass. Independently
+  review link chooser cancellation and stale-target behavior.
   Never decide or resend through navigation.
 - Worktree 3: diff line navigation is delivered with verified exact addressing,
   cancellation, stale-render cleanup, Find handoff, themes and native zoom.
@@ -51,7 +53,8 @@ TODO.md is short working memory, never a replacement checklist.
   Sources is blocked by Assistant's missing public citation projection; public
   Runvil metadata already exists. Verify a separate Links in this answer chooser
   to search hidden destinations and focus exact anchors before explicit opening.
-  Its stylesheet import waits for the mention worker's shared-root handoff.
+  Owns its single stylesheet import after the completed mention handoff and holds
+  the serialized native test slot for chooser and transcript regressions.
   No browser history storage or unadmitted-attempt retention is implemented.
 
 Workers implement and test exclusive paths. Root reviews, integrates, verifies,
@@ -73,12 +76,13 @@ protect targeted bulk closes while explicit closing and confirmed Close all work
 
 Combined UI checks and units pass. Owning native scenarios, theme captures and
 real-model ordinary/denied turns pass for delivered model integration. The latest
-unattended Linux GUI container smoke passes with bounded tree and context visibility
-integrated in native Tauri and WebKitGTK.
+unattended Linux GUI selection and real Save suites pass in native Tauri and
+WebKitGTK; launcher regressions reject stale, incomplete and malformed results.
 Rust formatting, lint, workspace tests and doctests passed at the integrated
 milestone; reuse those results until relevant source changes justify rerunning.
 
-Deliver Linux multiselect coverage and mention layout; review the hyperlink chooser.
+Deliver the verified container checks, then verify and deliver the hyperlink chooser.
+Review the proposed whole-draft replacement interaction before implementation.
 Synchronize idle worktrees after delivery while preserving pending bytes.
 Effort levels remain categorical host
 order; a numeric strength slider would invent unavailable semantics.
