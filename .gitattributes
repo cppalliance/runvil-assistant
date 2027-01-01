@@ -1,0 +1,10 @@
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.png binary
+*.ico binary
+*.icns binary
+*.bin binary
+# Keep UI sources LF across Windows and Linux so esbuild outputs stay consistent.
+ui/** text eol=lf
+ui/**/*.png binary
