@@ -17,11 +17,6 @@
     min-height: 26px;
   }
 
-  .copy:has([role="status"]:not(:empty)) {
-    width: auto;
-    padding-inline: 4px;
-  }
-
   .copy [role="status"]:empty { display: none; }
 
   @media (hover: hover) {
@@ -126,6 +121,32 @@
     overflow: auto;
     overscroll-behavior: contain;
     outline-offset: -2px;
+  }
+
+  .table-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-block-end: var(--markdown-space);
+    color: var(--secondary);
+    font-size: 12px;
+  }
+
+  .table-actions .copy {
+    inline-size: auto;
+    max-inline-size: 100%;
+    min-block-size: 28px;
+    padding-inline: 6px;
+    gap: 6px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .table-actions .copy svg { flex-shrink: 0; }
+  .table-actions .copy.feedback .table-copy-label { display: none; }
+
+  .copy:has([role="status"]:not(:empty)) {
+    width: auto;
+    padding-inline: 4px;
   }
 
   .formatted table {

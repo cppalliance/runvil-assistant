@@ -4,6 +4,13 @@ export class Node {
   classList = {
     add: value => { this.className = [this.className, value].filter(Boolean).join(" "); },
     remove: value => { this.className = this.className.split(" ").filter(name => name !== value).join(" "); },
+    toggle: (value, force) => {
+      const present = this.className.split(" ").includes(value);
+      const enabled = force ?? !present;
+      if (enabled && !present) this.classList.add(value);
+      if (!enabled && present) this.classList.remove(value);
+      return enabled;
+    },
   };
   get textContent() { return this.value + this.children.map(child => child.textContent).join(""); }
   set textContent(value) { this.value = value; this.children = []; }

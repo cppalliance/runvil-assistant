@@ -2,58 +2,32 @@
 
 ## Active: Codex parity Wave 2
 
-Goal and thirty-minute instruction refresh are active. Continue UI-only work.
+Finish only the verified work already in progress, then stop. No new specs.
 Only the coordinator reads or edits SPEC.md. Preserve every checklist item and
 mark completion only after verification and its implementation commit lands.
 TODO.md is short working memory, never a replacement checklist.
 
-## Exclusive work
+## Finish current work, then stop
 
-- Worktree 1 delivered reviewed literal Replace all in expanded draft Find,
-  including bounded atomic editing, native Undo, stale-review refusal and retry.
-  First-project reference Add establishes one local draft after validation;
-  later cancellation retains it without changing text, selection or file checks.
-  It now implements reviewed per-table Markdown copying. Owns the Markdown
-  renderer/styles, a lazy text-preparation seam in the clipboard owner, focused
-  table/copy tests and minimal typography DOM-fake support. Preserve inline source
-  and effective reference definitions; exclude surrounding containers. Refuse
-  oversized complete output before allocation instead of truncating. Stale controls
-  silently do nothing, explicit refusal never writes, and denial permits retry.
-  Unit, type/style checks and embedded build pass. Existing copy/Find native
-  scenarios and real clipboard write/readback pass. The owning fixture uses
-  bounded operating-system readback and one genuine typed edit for native Undo.
-  Final visual and recovery verification remain pending. No unverified product
-  is committed.
-- Worktree 2 delivered visited-chat Back/Forward and its verified attachment
-  readiness fixture correction. Its exact two ready-chip waits in Links tests
-  pass native verification and are delivered. It now reproduces held Enter from
-  Find Return/Close with Ctrl+Enter sending; both changed selected draft text on
-  native baseline. The verified correction owns the dismissal gesture until
-  release/window blur, preserving selection, fresh Enter and reopen behavior.
-  Its three paths are delivered and synchronized. Independent table round trips
-  found a normalized-label expansion defect; the corrected source-label handling
-  passes all bounded cases. Native baseline proved named removal silently drops
-  another loading batch. It now disables and guards retained-file edits while
-  reading, preserving previews and explicit Cancel reading files. Owns only the
-  attachment reader/list leaf, a focused list unit suite and the file-drop native
-  fixture. Existing batch identity and Undo owners stay unchanged.
-- Worktree 3 completed the bounded answer-section chooser, including exact heading
-  focus, duplicate labels, explicit limits, cancellation, draft Undo and stale
-  render retirement. Native Windows scenarios and visual captures pass; root's
-  combined checks, unit suite and embedded build pass. Its six files are delivered
-  and synchronized. Independent reviews of table copying and Find dismissal are
-  complete. Its unattended Linux Sections suite passes exact targets, draft
-  preservation, stale retirement and proven suite-local Save interception; both
-  launcher regressions pass. Five harness files are delivered and synchronized. The
-  Docker gate is free. The worker now reviews table-copy controls, feedback,
-  stale callbacks and existing clipboard callers independently of serialization.
-  The new table batch exposed an identical typography scroll-position failure on
-  unchanged master: an unfinished keyboard-scroll animation crossed a viewport
-  change. Its verified fixture waits for native scroll completion with a bounded
-  timeout; exact scroll, sticky-header, keyboard and theme checks stay intact.
-  Root is delivering the fixture, then the worker finishes table visual review.
-  Model discovery found no earned new UI-only action: existing catalog refresh and
-  provider Retry cover supported recovery; richer effort failures need host data.
+The user stopped taking on new specs. Finish the two verified implementations,
+commit and push them, synchronize all worktrees, then pause the goal and reminder.
+Do not assign more work or add checklist items. Remaining blocked SPEC entries
+stay open. Appearance-bootstrap and rename-receipt research is halted, with no
+source changes or new spec work authorized by this checkpoint.
+
+- Worktree 1 completed standalone table Markdown copying. Seven frozen files
+  preserve inline source and effective references, reject oversized complete
+  copies, and guard clipboard preparation, retry and stale controls. Combined
+  checks/build, independent semantic review, real clipboard native scenarios and
+  light/dark, narrow, zoom and forced-colors captures pass. Root is delivering it.
+- Worktree 2 completed the reproduced attachment loading correction. Named edits
+  are disabled and guarded while reading; preview and explicit Cancel reading
+  files remain available. Existing batch identity, failed Dismiss and Undo owners
+  stay unchanged. Three frozen files pass owning units/checks/build, independent
+  review, native recovery scenarios and corrected theme captures; integrate next.
+- Worktree 3 finished independent reviews, unattended Linux Sections coverage and
+  the typography test correction. The latter waits for keyboard scrolling to end
+  before resizing while retaining exact geometry assertions. No pending edits.
 
 Workers implement and test exclusive paths. Root reviews, integrates, verifies,
 commits, pushes and tracks delivery. Report each assignment, completion and commit
@@ -65,7 +39,7 @@ authorized. Preserve pending bytes during fast-forward synchronization.
 
 ## Verified state and next actions
 
-Delivered balance: one hundred UI outcomes, sixteen agent-loop outcomes. SPEC.md
+Delivered balance: one hundred and one UI outcomes, sixteen agent-loop outcomes. SPEC.md
 retains the original sixty-two outcomes plus five approved additions; forty-seven
 are completed. Composite features remain open with partial delivery recorded.
 
@@ -77,7 +51,7 @@ selection and real Save cancellation/replacement pass; launchers reject stale,
 incomplete and malformed results. The last Rust milestone passed formatting,
 lint, workspace tests and doctests; reuse it until relevant changes justify reruns.
 
-Complete bounded table copying and reproduce the attachment-removal candidate. Synchronize
+Finish table and attachment delivery, then pause and synchronize
 idle worktrees after each delivery. Keep distinct
 ownership of shared roots. The file tree bounds mounted rows while preserving
 logical selection; small-tree focus has an accepted modest cost. Existing preview

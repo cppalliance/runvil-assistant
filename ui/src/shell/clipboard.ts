@@ -102,7 +102,11 @@ export function copyIcon(): { svg: SVGSVGElement; icon: SVGPathElement } {
   return { svg, icon };
 }
 
-export function copyButton(value: string, label: string): HTMLButtonElement {
+// Preparation is synchronous so the clipboard write retains user activation.
+// Undefined silently cancels; an unavailable result explains a whole-copy refusal.
+export type CopyText = string | { unavailable: string } | undefined;
+
+export function copyButton(value: string | (() => CopyText), label: string): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "icon copy";
@@ -113,23 +117,34 @@ export function copyButton(value: string, label: string): HTMLButtonElement {
   let writing = false;
   let timer: number | undefined;
 
-  function display(state: "Copied" | "Copy failed" | "") {
+  function display(state: string) {
     button.title = state || label;
     button.setAttribute("aria-label", button.title);
     button.classList.toggle("feedback", !!state);
-    feedback.textContent = state === "Copy failed" ? state : "";
+    feedback.textContent = state && state !== "Copied" ? state : "";
     icon.setAttribute("d", state === "Copied" ? check : squares);
   }
 
   async function copy() {
     if (writing) return;
     writing = true;
-    clearTimeout(timer);
-    display(await write(value) ? "Copied" : "Copy failed");
-    writing = false;
-    timer = window.setTimeout(() => {
-      display("");
-    }, 2000);
+    try {
+      const prepared = typeof value === "string" ? value : value();
+      // A stale offer must not cancel an earlier feedback reset either.
+      if (prepared === undefined) return;
+      clearTimeout(timer);
+      if (typeof prepared !== "string") {
+        display(prepared.unavailable);
+        return;
+      }
+      display(await write(prepared) ? "Copied" : "Copy failed");
+    } catch {
+      clearTimeout(timer);
+      display("Copy failed");
+    } finally {
+      writing = false;
+    }
+    timer = window.setTimeout(() => { display(""); }, 2000);
   }
   button.onclick = () => {
     void copy();

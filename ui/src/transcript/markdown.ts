@@ -4,15 +4,101 @@
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmTableFromMarkdown } from "mdast-util-gfm-table";
 import { gfmTable } from "micromark-extension-gfm-table";
-import type { Code, ListItem, RootContent, Table } from "mdast";
+import type { Code, Definition, ListItem, RootContent, Table } from "mdast";
 import { codeContent, codeLanguage } from "./code-highlight";
 import { openFileButton } from "../files/file-snapshot";
-import { copyButton } from "../shell/clipboard";
+import { copyButton, type CopyText } from "../shell/clipboard";
 import { webLink } from "../shell/web-links";
 import { saveTextButton } from "../shell/text-save-actions";
 import { codeReading, finishCodeReading, recordCodePane, type CodeOrigin, type StreamingMarkdown } from "./code-reading";
 
-type Context = { source: string; live: boolean; links: boolean; codeViews: boolean; codeSaves: boolean; codeActions: boolean; definitions: Map<string, string> };
+type Context = { source: string; live: boolean; links: boolean; codeViews: boolean; codeSaves: boolean; codeActions: boolean; definitions: Map<string, Definition> };
+
+// Bound the padded output, not just input cells: one wide row can otherwise
+// multiply thousands of short rows. Serialization happens only on activation.
+function tableMarkdown(node: Table, context: Context): CopyText {
+  const limit = 1024 * 1024;
+  const tooLarge = { unavailable: "Table not copied: exceeds 1 MiB of Markdown." };
+  const tooMany = { unavailable: "Table not copied: exceeds 10,000 cells after padding." };
+  if (node.children.length > 10_000) return tooMany;
+  let columns = 0;
+  for (const row of node.children) columns = Math.max(columns, row.children.length);
+  if (node.children.length * columns > 10_000) return tooMany;
+  const parts: string[] = [];
+  const references = new Map<string, string>();
+  let bytes = 0;
+  const entities: Record<string, string> = { "&": "&#38;", "<": "&#60;", ">": "&#62;", '"': "&#34;", "\\": "&#92;", "\r": "&#13;", "\n": "&#10;" };
+  function put(value: string, escape = false) {
+    if (value.length > limit - bytes) return false;
+    let size = 0;
+    for (const character of value) {
+      const point = character.codePointAt(0) ?? 0;
+      size += escape && entities[character] ? entities[character].length
+        : point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
+      if (size > limit - bytes) return false;
+    }
+    bytes += size;
+    parts.push(escape ? value.replace(/[&<>"\\\r\n]/gu, character => entities[character] ?? character) : value);
+    return true;
+  }
+  for (const [index, row] of node.children.entries()) {
+    if (index && !put("\n")) return tooLarge;
+    for (let column = 0; column < columns; column++) {
+      if (!put("| ")) return tooLarge;
+      const cell = row.children[column];
+      const first = cell?.children[0]?.position?.start.offset;
+      const last = cell?.children.at(-1)?.position?.end.offset;
+      if (cell && first !== undefined && last !== undefined) {
+        // Check before slicing or walking a potentially huge inline subtree.
+        if (last - first > limit - bytes || !put(context.source.slice(first, last))) return tooLarge;
+        const pending: RootContent[] = [...cell.children];
+        while (pending.length) {
+          const child = pending.pop();
+          if (!child) break;
+          if (child.type === "linkReference" || child.type === "imageReference") {
+            const id = child.identifier.toLowerCase();
+            if (!references.has(id)) {
+              const start = child.position?.start.offset, end = child.position?.end.offset;
+              if (start === undefined || end === undefined) return { unavailable: "Table not copied: original reference source is unavailable." };
+              const raw = context.source.slice(start, end);
+              let opening = child.type === "imageReference" ? 1 : 0;
+              if (child.referenceType === "full") {
+                for (let offset = 0; offset < raw.length; offset++) {
+                  if (raw[offset] === "\\") offset++;
+                  else if (raw[offset] === "[") opening = offset;
+                }
+              }
+              const closing = raw.length - (child.referenceType === "collapsed" ? 3 : 1);
+              // Keep source spelling: normalized identifiers can grow beyond
+              // Markdown's label limit, and decoded labels lose escapes.
+              references.set(id, raw.slice(opening + 1, closing));
+            }
+          }
+          if ("children" in child) for (const descendant of child.children) pending.push(descendant);
+        }
+      }
+      if (!put(" ")) return tooLarge;
+    }
+    if (!put("|")) return tooLarge;
+    if (index === 0) {
+      if (!put("\n")) return tooLarge;
+      for (let column = 0; column < columns; column++) {
+        const align = node.align?.[column];
+        if (!put(align === "left" ? "| :--- " : align === "right" ? "| ---: " : align === "center" ? "| :---: " : "| --- ")) return tooLarge;
+      }
+      if (!put("|")) return tooLarge;
+    }
+  }
+  for (const [id, label] of references) {
+    const definition = context.definitions.get(id);
+    if (!definition) continue;
+    if (!put("\n\n[") || !put(label) || !put("]: <") || !put(definition.url, true) || !put(">")) return tooLarge;
+    if (definition.title !== null && definition.title !== undefined) {
+      if (!put(' "') || !put(definition.title, true) || !put('"')) return tooLarge;
+    }
+  }
+  return parts.join("");
+}
 
 function describe(button: HTMLButtonElement, label: string) {
   button.setAttribute("aria-label", label);
@@ -94,7 +180,22 @@ function table(node: Table, context: Context) {
     }
   }
   wrapper.append(result);
-  return wrapper;
+  if (context.live) return wrapper;
+  const box = document.createElement("div");
+  box.className = "markdown-table";
+  const toolbar = document.createElement("div");
+  toolbar.className = "table-actions";
+  const copy = copyButton(() => {
+    if (!copy.isConnected || copy.closest("[hidden], [inert]") || !copy.checkVisibility({ checkVisibilityCSS: true })) return;
+    return tableMarkdown(node, context);
+  }, "Copy table as Markdown");
+  const label = document.createElement("span");
+  label.className = "table-copy-label";
+  label.textContent = "Copy table as Markdown";
+  copy.append(label);
+  toolbar.append(copy);
+  box.append(toolbar, wrapper);
+  return box;
 }
 
 function listItem(node: ListItem, context: Context) {
@@ -207,7 +308,7 @@ function children(container: HTMLElement | DocumentFragment, nodes: RootContent[
         break;
       case "link":
       case "linkReference": {
-        const url = node.type === "link" ? node.url : context.definitions.get(node.identifier.toLowerCase());
+        const url = node.type === "link" ? node.url : context.definitions.get(node.identifier.toLowerCase())?.url;
         const button = context.links && url ? webLink(url) : undefined;
         children(button ?? container, node.children, context);
         if (button) container.append(button);
@@ -243,11 +344,11 @@ function children(container: HTMLElement | DocumentFragment, nodes: RootContent[
   }
 }
 
-function definitions(nodes: RootContent[], result = new Map<string, string>()) {
+function definitions(nodes: RootContent[], result = new Map<string, Definition>()) {
   for (const node of nodes) {
     if (node.type === "definition") {
       const id = node.identifier.toLowerCase();
-      if (!result.has(id)) result.set(id, node.url);
+      if (!result.has(id)) result.set(id, node);
     } else if ("children" in node) {
       definitions(node.children, result);
     }
