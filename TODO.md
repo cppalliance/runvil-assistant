@@ -3,26 +3,27 @@
 ## Active: Codex parity Wave 1
 
 Goal and thirty-minute instruction refresh are active. Wave 1 is UI-only.
-Next outcomes: readable approval cards, compact composer and consistent dialogs.
+Next outcomes: readable approval cards, compact composer and clearer file trees.
 Coordinator owns TODO, review, integration and delivery; workers implement in
 existing detached worktrees. Refresh root/family/area AGENTS at each handoff.
 
 ## Exclusive assignments
 
-- Worktree 1: composer source/tests and composer markup in index.html only;
-  responsive input, disabled-send explanations, keyboard and draft preservation.
+- Worktree 1: model-picker design in models, with picker-only markup reserved;
+  composer presentation passed integrated checks and native verification.
 - Worktree 2: approval-card source/tests in turns; concurrent-chat/live tests may
   adopt the new options menu. Preserve exact decision authority and reconnect
   locks. Activity styling is delivered.
 - Worktree 3: file-tree icons, sticky context and loading presentation in files;
   design review precedes changes to keyboard/reveal structure. Dialogs delivered.
 - Other shared roots, protocol and transport remain unassigned. Native Windows
-  runs are serialized; composer verification owns the current gate. Use hidden
+  runs are serialized; file-tree verification owns the current gate,
+  followed by corrected approval scenarios. Use hidden
   windows, disposable profiles and intercepted host dialogs.
 
 ## Verified state and next action
 
-Delivered changes are pushed; CI results remain pending. Balance: forty-nine UI,
+Delivered changes are pushed; CI results remain pending. Balance: fifty UI,
 sixteen agent-loop outcomes. Integrated checks/screenshots cover sidebar actions,
 resize, local rename/Delete focus, archive Undo, shared notices, appearance,
 motion, streaming Markdown, typography, highlighting and activity durations.
@@ -35,8 +36,9 @@ Refresh copied source timestamps before embedded builds; finish root builds befo
 root native runs to avoid executable locks. Worktrees are synchronized with edits
 preserved.
 
-Next: verify composer and approvals independently, then file-tree presentation. Approval changes require ordinary/denied real
-model turns. Broader approval choices move into a menu; Escape restores its trigger.
+Next: finish file-tree and approval verification, then model-picker implementation.
+Approval changes require ordinary/denied real model turns. Broader approval
+choices move into a menu; Escape restores its trigger.
 A false send means not queued; a true send does not promise server acceptance.
 
 Independent API reviews/challenge are complete; backend retry, cache, persistence
@@ -93,8 +95,8 @@ items and promote Wave 2 from ../chat-gpt/spec/assistant-vs-codex-gaps.md.
 
 ### Composer/files/models (`03-composer.md`, `05-files-and-models.md`)
 
-- [ ] Composer elevation/focus, pill-to-multiline, 28px Send, disabled reason,
-  640px compact layout; implementation active.
+- [x] Composer elevation/focus, pill-to-multiline, Send reasons and responsive
+  controls; keyboard, exact images, attachment Undo and queue behavior verified.
 - [ ] Anchored model popover with bounded unified auto-loaded search.
 - [ ] Right-panel width memory/chrome/breakpoints and code/diff presentation.
 - [ ] File extension icons, sticky parents, guide transitions and folder spinner.

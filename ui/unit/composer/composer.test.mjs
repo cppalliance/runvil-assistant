@@ -5,6 +5,7 @@ import { loadSource } from "../load-source.mjs";
 const { composerActions } = await loadSource("composer/composer-actions.ts");
 const { draftSnapshot } = await loadSource("chats/draft-storage.ts");
 const { FollowUps } = await loadSource("composer/follow-ups.ts");
+const { composerPresentation } = await loadSource("composer/composer-presentation.ts");
 const { composer } = await loadSource("composer/composer.ts", {
   "./element": "./plain-composer.mjs", "./queue-view": "./plain-composer.mjs", "./prompt-recall": "./plain-composer.mjs",
   "./composer-expand": "./plain-composer.mjs",
@@ -18,6 +19,72 @@ function draft(id, text) {
 function chat(id, text) {
   return { ...draft(id, text), hasTurns: false, queue: { editing: false, paused: "", references: [] }, quotes: [] };
 }
+
+test("Send reasons explain the controlling block without changing image-only or Stop eligibility", () => {
+  const active = chat("a", ""), workspace = { active, online: true };
+  const state = (pending, block, effort = "") => composerActions(workspace, pending, block, "model", effort);
+  assert.equal(state().sendReason, "Write a message or attach an image.");
+  active.selection = { kind: "reading", files: [] };
+  assert.equal(state().sendReason, "Wait for files to finish reading.");
+  workspace.online = false;
+  assert.equal(state().sendReason, "Reconnect to send this message.");
+  assert.match(state(undefined, { kind: "deletion" }).sendReason, /Deletion is unconfirmed/);
+  workspace.online = true;
+  active.selection = { kind: "failed", files: [], message: "File too large." };
+  assert.equal(state().sendReason, "File too large. Dismiss the error and attach the file again.");
+  active.selection = { kind: "ready", files: [{ payload: { kind: "image" } }] };
+  assert.equal(state().send, "send"); assert.equal(state().sendReason, "");
+  assert.equal(state(undefined, undefined, "Choose supported effort.").sendReason, "Choose supported effort.");
+  const pending = { chat: active, view: { activity: {} } };
+  assert.equal(state(pending).send, "stop"); assert.equal(state(pending).sendReason, "");
+  pending.stopping = true;
+  assert.equal(state(pending).sendReason, "Stopping response…");
+  workspace.online = false;
+  assert.equal(state(pending).sendReason, "Reconnect to stop this response.");
+  active.queue.editing = true;
+  assert.equal(state().send, "hidden"); assert.equal(state().sendReason, "");
+});
+
+test("disabled Send transfers only existing focus and resolution never activates the newly enabled button", t => {
+  class Node {
+    hidden = false; dataset = {}; value = ""; placeholder = ""; textContent = "";
+    style = {}; clientWidth = 500; children = []; attributes = new Map();
+    classList = { contains: () => false, toggle() {} };
+    setAttribute(key, value) { this.attributes.set(key, value); }
+    removeAttribute(key) { this.attributes.delete(key); }
+    append(node) { this.children.push(node); }
+    contains(node) { return this === node || this.children.includes(node); }
+    focus() { document.activeElement = this; }
+    addEventListener() {}
+    getBoundingClientRect() { return { width: 28, height: 20 }; }
+  }
+  const nodes = Object.fromEntries(["send", "queue", "send-description", "send-reason", "effort-notice", "attach", "composer-submit", "view"].map(id => [id, new Node()]));
+  const host = new Node(), entry = new Node(), prompt = new Node(), other = new Node();
+  prompt.closest = selector => selector === ".composer" ? host : entry;
+  nodes["send-description"].children.push(nodes.send);
+  const globals = {
+    document: { activeElement: other, getElementById: id => nodes[id], createElement: () => new Node() },
+    HTMLElement: Node, HTMLButtonElement: Node,
+    getComputedStyle: () => ({ paddingLeft: "12", paddingRight: "12", columnGap: "5", lineHeight: "20" }),
+    ResizeObserver: class { observe() {} }, MutationObserver: class { observe() {} },
+  };
+  for (const [key, value] of Object.entries(globals)) {
+    const before = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { configurable: true, value });
+    t.after(() => { if (before) Object.defineProperty(globalThis, key, before); else delete globalThis[key]; });
+  }
+  const sync = composerPresentation(prompt, () => "enter");
+  const disabled = { running: false, escapeStops: false, problem: "", sendReason: "Wait for files to finish reading.", send: "disabled", queue: "hidden" };
+  sync(disabled); assert.equal(document.activeElement, other);
+  nodes.send.focus(); sync(disabled);
+  assert.equal(document.activeElement, nodes["send-description"]);
+  sync({ ...disabled, send: "send", sendReason: "" });
+  assert.equal(document.activeElement, nodes["send-description"]);
+  assert.equal(nodes["send-description"].tabIndex, -1);
+  assert.equal(nodes.send.disabled, false);
+  sync({ ...disabled, send: "hidden", sendReason: "" });
+  assert.equal(document.activeElement, prompt);
+});
 
 test("retry restoration preserves newer plugin choices and retracts only its own complete draft", t => {
   for (const name of ["HTMLButtonElement", "HTMLTemplateElement", "HTMLElement"]) {

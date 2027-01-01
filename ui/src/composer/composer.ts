@@ -11,6 +11,7 @@ import type { SendKey } from "../protocol";
 import { queuedReferenceActions, type SavedQueueActions } from "./queued-references";
 import { promptRecall } from "./prompt-recall";
 import { composerExpand } from "./composer-expand";
+import { composerPresentation } from "./composer-presentation";
 import { queuedEdit } from "./queued-edit";
 import { chatInstructions } from "./chat-instructions";
 
@@ -27,33 +28,6 @@ type Host = {
   canRestoreText: (chat: Chat) => boolean;
   queued: SavedQueueActions;
 };
-
-// Render the shared Send/Queue policy without dispatching either action.
-function composerControls(
-  send: HTMLButtonElement,
-  queue: HTMLButtonElement,
-  sendKey: () => SendKey,
-): (available: ComposerActions) => void {
-  const notice = element("effort-notice", HTMLElement);
-  return ({ running, escapeStops: shortcut, problem, send: sendAction, queue: queueAction }) => {
-    const action = running ? "Stop" : "Send";
-    const gesture = sendKey() === "ctrlEnter" ? "Ctrl+Enter" : "Enter";
-    send.title = shortcut ? "Stop (Esc)" : running ? action : `Send (${gesture})`;
-    send.setAttribute("aria-label", action);
-    if (shortcut) send.setAttribute("aria-keyshortcuts", "Escape");
-    else if (!running) send.setAttribute("aria-keyshortcuts", gesture === "Enter" ? "Enter" : "Control+Enter");
-    else send.removeAttribute("aria-keyshortcuts");
-    send.classList.toggle("stop", running);
-    send.hidden = sendAction === "hidden";
-    send.disabled = sendAction === "hidden" || sendAction === "disabled";
-    queue.hidden = queueAction === "hidden";
-    queue.disabled = queueAction === "disabled";
-    if (notice.textContent !== problem) {
-      notice.textContent = problem;
-      notice.hidden = !problem;
-    }
-  };
-}
 
 export function composer(
   workspace: Workspace,
@@ -107,7 +81,7 @@ export function composer(
       }),
     },
   );
-  const showControls = composerControls(send, queue, sendKey);
+  let showControls: ((available: ComposerActions) => void) | undefined;
   const recallPrompts = promptRecall(prompt, () => workspace.active, () => actions().writable);
   const expandedEditor = composerExpand(prompt, {
     current: () => workspace.active,
@@ -134,6 +108,7 @@ export function composer(
 
   function sync(available: ComposerActions) {
     prompt.readOnly = !available.writable;
+    showControls ??= composerPresentation(prompt, sendKey);
     showControls(available);
     showQueue(workspace.active?.queue, available.canResume, available.canSteer);
     recallPrompts.sync();

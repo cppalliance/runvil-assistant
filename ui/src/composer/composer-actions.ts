@@ -26,6 +26,7 @@ export type ComposerActions = {
   canChoose: boolean;
   escapeStops: boolean;
   problem: string;
+  sendReason: string;
 };
 
 export type ComposerBlock = { kind: "deletion" } | { kind: "archive"; reason: string };
@@ -53,13 +54,21 @@ export function composerActions(
   const canStop = online && running && !stopping;
   const canSend = online && !running && !locked && !blocked && !problem && !blank;
   const showQueue = editing || (running && !stopping && !blank && !active.queue.paused);
+  const send = canStop ? "stop" : editing && !running ? "hidden" : !canSend ? "disabled"
+    : active.model || defaultModel ? "send" : "choose";
+  const sendReason = send !== "disabled" ? "" : running
+    ? !online ? "Reconnect to stop this response." : "Stopping response…"
+    : locked ? problem : !online ? "Reconnect to send this message."
+    : selection?.kind === "reading" ? "Wait for files to finish reading."
+    : selection?.kind === "failed" ? `${selection.message} Dismiss the error and attach the file again.`
+    : problem || "Write a message or attach an image.";
 
   return {
     writable: !locked,
     running,
     problem,
-    send: canStop ? "stop" : editing && !running ? "hidden" : !canSend ? "disabled"
-      : active.model || defaultModel ? "send" : "choose",
+    send,
+    sendReason,
     queue: !showQueue ? "hidden" : blocked || blank || locked || (!online && !editing) ? "disabled"
       : editing ? "save" : "add",
     canEdit: !!active && !locked && !editing && !blocked,

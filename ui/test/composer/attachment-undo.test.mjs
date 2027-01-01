@@ -52,8 +52,9 @@ test("Undo restores the exact removed image or file without changing text Undo o
   assert.ok(await undo.isHidden());
   await editor.press("Enter");
   await page.locator(".answer").last().getByText("Hello", { exact: true }).waitFor();
-  const sent = fixture.exchanges[0].messages.at(-1).content;
-  assert.deepEqual(sent.filter(block => block.type === "image_url").map(block => block.image_url.url), [data]);
+  const sent = fixture.exchanges[0].messages.findLast(message => message.role === "user")?.blocks;
+  assert.ok(sent, "The submitted user message retains its image blocks");
+  assert.deepEqual(sent.filter(block => block.type === "image").map(block => block.url), [data]);
   assert.ok(!JSON.stringify(sent).includes("Snapshot of"));
   fixture.finish(" reviewed");
   await page.getByText("Hello reviewed", { exact: true }).waitFor();

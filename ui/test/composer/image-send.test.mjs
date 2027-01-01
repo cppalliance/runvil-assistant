@@ -46,7 +46,11 @@ test("send images without text, retry unchanged, queue an image and restore its 
   assert.equal(fixture.exchanges.length, 1);
   assert.equal(commands[0].prompt, "");
   assert.deepEqual(commands[0].files.map(file => file.data), urls);
-  const images = exchange => exchange.messages.at(-1).content.filter(block => block.type === "image_url").map(block => block.image_url.url);
+  const images = exchange => {
+    const message = exchange.messages.findLast(message => message.role === "user");
+    assert.ok(message, "The submitted user message retains its image blocks");
+    return message.blocks.filter(block => block.type === "image").map(block => block.url);
+  };
   assert.deepEqual(images(fixture.exchanges[0]), urls);
 
   await send.click();

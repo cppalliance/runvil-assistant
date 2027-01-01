@@ -202,6 +202,7 @@
         <div id="transcript" class="transcript" aria-label="Conversation" role="log" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" hidden></div>
         <h1>What should we work on?</h1>
         <div class="composer">
+          <div class="composer-body">
           <button type="button" class="icon latest" id="latest" aria-controls="transcript" aria-label="Scroll to bottom" aria-hidden="true" tabindex="-1">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.5v13M4.5 11l5.5 5.5 5.5-5.5"/></svg>
           </button>
@@ -271,14 +272,28 @@
           <template id="remove-file">
             <button type="button" class="icon"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M6 14l8-8"/></svg></button>
           </template>
-          <label class="sr-only" for="prompt">Message</label>
-          <textarea id="prompt" rows="2" placeholder="Work with Runvil" aria-keyshortcuts="Alt+M Control+R Control+Shift+E" autofocus></textarea>
-          <p role="status" id="approval-mode" class="approval-mode" hidden>Approvals disabled until restart</p>
-          <div class="actions">
-            <input type="file" id="source" multiple hidden aria-label="Files and images">
+          <div class="composer-entry">
             <button type="button" class="icon" id="attach" aria-label="Attach files" title="Attach files and images">
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v14M3 10h14"/></svg>
             </button>
+          <label class="sr-only" for="prompt">Message</label>
+          <textarea id="prompt" rows="1" placeholder="Work with Runvil" aria-keyshortcuts="Alt+M Control+R Control+Shift+E" autofocus></textarea>
+            <div id="composer-submit">
+            <button type="button" id="queue" aria-label="Queue" class="send icon" title="Queue (Ctrl+Enter)" aria-keyshortcuts="Control+Enter" hidden>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4M4.5 9.5 10 4l5.5 5.5"/></svg>
+            </button>
+              <span id="send-description" role="group" aria-label="Send unavailable" aria-describedby="send-reason" tabindex="0">
+            <button type="button" id="send" aria-label="Send" class="send icon" title="Send" disabled>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4M4.5 9.5 10 4l5.5 5.5"/></svg>
+            </button>
+                <span id="send-reason" role="tooltip"></span>
+              </span>
+            </div>
+          </div>
+          <p role="status" id="approval-mode" class="approval-mode" hidden>Approvals disabled until restart</p>
+          </div>
+          <div class="actions">
+            <input type="file" id="source" multiple hidden aria-label="Files and images">
             <button type="button" class="icon prompt-recall-opener" id="recall-prompt" aria-label="Search sent prompts" title="Search sent prompts (Ctrl+R)" aria-haspopup="dialog" aria-keyshortcuts="Control+R">
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8a7 7 0 1 1 1 7M3 3v5h5m2-3v5l3 2"/></svg>
             </button>
@@ -311,12 +326,6 @@
             </span>
             <p role="status" id="connection">Connecting…</p>
             <button type="button" id="retry" hidden>Reconnect</button>
-            <button type="button" id="queue" aria-label="Queue" class="send icon" title="Queue (Ctrl+Enter)" aria-keyshortcuts="Control+Enter" hidden>
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4M4.5 9.5 10 4l5.5 5.5"/></svg>
-            </button>
-            <button type="button" id="send" aria-label="Send" class="send icon" title="Send" disabled>
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4M4.5 9.5 10 4l5.5 5.5"/></svg>
-            </button>
           </div>
         </div>
       </section>

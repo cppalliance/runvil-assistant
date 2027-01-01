@@ -100,8 +100,8 @@
   .actions {
     display: flex;
     align-items: center;
-    gap: 2px;
-    margin-block-start: 3px;
+    gap: 4px;
+    margin-block-start: 8px;
     color: var(--secondary);
     font-size: 13px;
   }
@@ -116,9 +116,9 @@
   .send {
     flex: none;
     border-radius: 50%;
-    inline-size: 27px;
-    min-block-size: 27px;
-    height: 27px;
+    inline-size: 28px;
+    min-block-size: 28px;
+    height: 28px;
     color: white;
     background: light-dark(#b4b4b4, #626262);
   }
