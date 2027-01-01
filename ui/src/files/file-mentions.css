@@ -1,0 +1,53 @@
+@layer chat {
+  #file-mentions {
+    position-anchor: --composer;
+    left: anchor(left);
+    top: calc(var(--titlebar) + 8px);
+    margin-block-start: auto;
+    height: auto;
+    bottom: min(calc(anchor(top) + 8px), 100dvh - var(--titlebar) - 152px);
+    max-height: max-content;
+    width: anchor-size(width);
+    border-radius: 16px;
+  }
+
+  #file-mentions p {
+    display: flex;
+    justify-content: space-between;
+    padding: 5px 9px;
+    color: var(--secondary);
+    font-size: 13px;
+  }
+
+  #file-mentions button {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr);
+    gap: 2px 9px;
+    padding-block: 7px;
+    text-align: start;
+  }
+
+  #file-mentions button:is(:focus, [aria-selected="true"]) { background: var(--hover); }
+
+  #file-mentions svg {
+    width: 16px;
+    height: 16px;
+    align-self: start;
+    stroke: none;
+    color: var(--secondary);
+  }
+
+  #file-mentions :is(span, small) {
+    grid-column: 2;
+    min-inline-size: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  #file-mentions small {
+    color: var(--secondary);
+    font-size: 13px;
+  }
+
+  #file-mentions small:empty { display: none; }
+}

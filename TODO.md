@@ -20,9 +20,10 @@ TODO.md is short working memory, never a replacement checklist.
   smoke passes. The implementation is delivered and the worktree is synchronized.
   Collapse all folders is delivered with preserved previews, hidden checks,
   loaded cache and pending-request safety. Failed child folders retain explicit
-  retry-on-reopen behavior. Implement reviewed wrapping file-mention rows with
-  exact accessible paths; owns the root stylesheet import and extraction of
-  file-mention rules from model styles. Preserve digits, cancellation and caret.
+  retry-on-reopen behavior. Wrapping file-mention rows and exact accessible paths
+  are verified across compact and expanded composers, including tall-row scrolling.
+  Digits, cancellation and caret remain intact. Review a separate draft-editing
+  improvement while the frozen mention delivery is integrated.
 - Worktree 2: F6, unified search and cancellable Regex Find are delivered with
   native recovery and full Rust milestone verification. Rejected-row Retry needs
   authoritative admission evidence; no UI-only resend is safe. Moving started
@@ -47,8 +48,10 @@ TODO.md is short working memory, never a replacement checklist.
   Combined native recovery, draft and attachment checks pass. Baseline-proven
   fixture corrections use authoritative reads and requested resume responses;
   production unread behavior under open dialogs remains intact.
-  Investigate Sources-panel capability using existing typed public provenance;
-  do not infer sources from arbitrary links or implement missing host authority.
+  Sources is blocked by Assistant's missing public citation projection; public
+  Runvil metadata already exists. Verify a separate Links in this answer chooser
+  to search hidden destinations and focus exact anchors before explicit opening.
+  Its stylesheet import waits for the mention worker's shared-root handoff.
   No browser history storage or unadmitted-attempt retention is implemented.
 
 Workers implement and test exclusive paths. Root reviews, integrates, verifies,
@@ -60,7 +63,7 @@ pushes are authorized. Preserve pending bytes during fast-forward synchronizatio
 
 ## Verified state and next actions
 
-Delivered balance: ninety-five UI outcomes, sixteen agent-loop outcomes. SPEC.md
+Delivered balance: ninety-six UI outcomes, sixteen agent-loop outcomes. SPEC.md
 retains all sixty-two outcomes, forty-three completed. Composite features remain open
 with partial delivery recorded. Settings navigation is delivered; accessibility
 toggles remain deferred. Recent model history survives same-origin reloads without
@@ -75,7 +78,7 @@ integrated in native Tauri and WebKitGTK.
 Rust formatting, lint, workspace tests and doctests passed at the integrated
 milestone; reuse those results until relevant source changes justify rerunning.
 
-Deliver Linux multiselect coverage and mention layout; assess Sources capability.
+Deliver Linux multiselect coverage and mention layout; review the hyperlink chooser.
 Synchronize idle worktrees after delivery while preserving pending bytes.
 Effort levels remain categorical host
 order; a numeric strength slider would invent unavailable semantics.

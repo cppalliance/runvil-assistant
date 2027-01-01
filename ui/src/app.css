@@ -44,6 +44,7 @@
 @import url("./files/file-viewer.css");
 @import url("./composer/attachments.css");
 @import url("./models/model-controls.css");
+@import url("./files/file-mentions.css");
 @import url("./transcript/transcript.css");
 @import url("./turns/activity.css");
 @import url("./transcript/markdown.css");

@@ -12,7 +12,7 @@
 
   #choose svg { flex: none; }
 
-  #recent-models, #file-mentions {
+  #recent-models {
     position-anchor: --composer;
     left: anchor(left);
     bottom: min(calc(anchor(top) + 8px), 100dvh - var(--titlebar) - 152px);
@@ -21,7 +21,7 @@
     border-radius: 16px;
   }
 
-  :where(#recent-models, #file-mentions) p {
+  :where(#recent-models) p {
     display: flex;
     justify-content: space-between;
     padding: 5px 9px;
@@ -29,21 +29,7 @@
     font-size: 13px;
   }
 
-  :where(#recent-models, #file-mentions) button:is(:focus, [aria-selected="true"]) { background: var(--hover); }
-
-  #file-mentions svg {
-    width: 16px;
-    height: 16px;
-    flex: none;
-    stroke: none;
-    color: var(--secondary);
-  }
-
-  #file-mentions small {
-    min-width: 0;
-    color: var(--secondary);
-    font-size: 13px;
-  }
+  :where(#recent-models) button:is(:focus, [aria-selected="true"]) { background: var(--hover); }
 
   #recent-models button kbd {
     border: 1px solid var(--line);
@@ -128,7 +114,7 @@
     #context-tip { border-color: canvastext; }
   }
 
-  #model-name, .recent-selector, #file-mentions :is(span, small) {
+  #model-name, .recent-selector {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

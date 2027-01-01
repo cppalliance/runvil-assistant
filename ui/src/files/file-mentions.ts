@@ -69,6 +69,7 @@ function suggestion(template: HTMLTemplateElement, path: string) {
   label.textContent = name;
   detail.textContent = relative.slice(0, end + 1).replace(/\/$/, "");
   button.title = relative;
+  button.ariaLabel = path;
   return { button, replacement: markdown + " " };
 }
 
