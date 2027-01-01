@@ -1,86 +1,56 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadSource } from "../load-source.mjs";
-
 const { modelCatalog } = await loadSource("models/model-catalog.ts");
 class Nodes extends Array { item(index) { return this[index] ?? null; } }
 class Node {
-  children = new Nodes(); attrs = new Map(); value = ""; hidden = false;
+  children = new Nodes(); attrs = new Map(); value = ""; hidden = false; textContent = "";
   append(...nodes) { this.children.push(...nodes); }
   replaceChildren(...nodes) { this.children = new Nodes(...nodes); }
   setAttribute(key, value) { this.attrs.set(key, value); }
   removeAttribute(key) { this.attrs.delete(key); }
-  focus() {} scrollIntoView() {}
+  scrollIntoView() {}
 }
-
 function setup(t) {
-  const originalDocument = globalThis.document, originalOption = globalThis.Option;
-  globalThis.document = { createElement: () => new Node() };
-  globalThis.Option = class { constructor(text, value) { this.text = text; this.value = value; } };
-  t.after(() => {
-    if (originalDocument === undefined) delete globalThis.document; else globalThis.document = originalDocument;
-    if (originalOption === undefined) delete globalThis.Option; else globalThis.Option = originalOption;
-  });
-  const nodes = Object.fromEntries(["#catalog", "select", "#load-models", "#catalog-status",
-    "#browse-models", "#find-model", "#model-results", "#no-models"].map(key => [key, new Node()]));
-  const provider = nodes.select;
-  provider.replaceChildren = (...options) => { provider.options = options; provider.value = options[0]?.value ?? ""; };
-  const listeners = {};
-  const picker = { open: true, querySelector: key => nodes[key], addEventListener: (type, run) => { listeners[type] = run; } };
-  const sent = [], chosen = [];
-  const catalog = modelCatalog(picker, command => { sent.push(command); return true; }, model => chosen.push(model));
+  const names = ["document", "HTMLElement", "HTMLInputElement", "HTMLButtonElement"];
+  const prior = names.map(name => Object.getOwnPropertyDescriptor(globalThis, name));
+  const nodes = Object.fromEntries(["find-model", "model-results", "no-models", "catalog-status", "catalog-errors", "load-models"].map(id => [id, new Node()]));
+  nodes["model-results"].id = "models";
+  Object.assign(globalThis, { document: { getElementById: id => nodes[id], createElement: () => new Node() }, HTMLElement: Node, HTMLInputElement: Node, HTMLButtonElement: Node });
+  t.after(() => names.forEach((name, i) => { if (prior[i]) Object.defineProperty(globalThis, name, prior[i]); else delete globalThis[name]; }));
+  const sent = [], chosen = [], listeners = {};
+  const picker = { open: true, matches() { return this.open; }, addEventListener(type, run) { listeners[type] = run; } };
+  const catalog = modelCatalog(picker, command => { sent.push(command); return true; }, selector => chosen.push(selector));
   catalog.configure(["first", "second"]);
-  const load = () => { nodes["#load-models"].onclick(); return sent.at(-1).id; };
-  const titles = () => nodes["#model-results"].children.map(row => row.textContent);
-  return { catalog, nodes, provider, picker, listeners, sent, chosen, load, titles };
+  const open = () => { picker.open = true; catalog.open(new Map()); };
+  const close = () => { picker.open = false; listeners.beforetoggle({ newState: "closed" }); };
+  const titles = () => [...nodes["model-results"].children].map(node => node.textContent);
+  return { catalog, nodes, picker, sent, chosen, open, close, titles };
 }
-
-test("reopening and switching providers reuse only their own last successful model lists", t => {
-  const { catalog, nodes, provider, picker, listeners, sent, chosen, load, titles } = setup(t);
-  catalog.receive(load(), { "first/one": 8192, "first/two": null });
-  assert.deepEqual([...titles()], ["first/one", "first/two"]);
-  assert.equal(nodes["#model-results"].children[0].children[0].textContent, (8192).toLocaleString() + " token context");
-  picker.open = false; listeners.close();
-  catalog.prefer("first/one"); picker.open = true;
-  assert.equal(nodes["#browse-models"].hidden, false);
-  assert.equal(sent.length, 1);
-  nodes["#find-model"].value = "TWO"; nodes["#find-model"].oninput();
-  nodes["#find-model"].onkeydown({ key: "Enter", preventDefault() {} });
-  assert.deepEqual(chosen, ["first/two"]);
-
-  provider.value = "second"; provider.onchange();
-  assert.equal(nodes["#browse-models"].hidden, true);
-  catalog.receive(load(), { "second/chat": 16384 });
-  catalog.prefer("first/two");
-  assert.deepEqual([...titles()], ["first/one", "first/two"]);
-  provider.value = "second"; provider.onchange();
-  assert.deepEqual([...titles()], ["second/chat"]);
-  assert.deepEqual(catalog.selectors(), ["first/one", "first/two", "second/chat"]);
+test("unified discovery is sequential and preserves the searched exact selection as providers arrive", t => {
+  const f = setup(t); f.catalog.open(new Map([["first/one", "default"]]));
+  assert.equal(f.sent.length, 1); assert.equal(f.sent[0].provider, "first");
+  f.catalog.receive(f.sent.at(-1).id, { "first/one": 8192, "first/two": null });
+  assert.equal(f.sent.at(-1).provider, "second");
+  assert.match(f.nodes["model-results"].children[0].children[0].textContent, /^default · first ·/);
+  const input = f.nodes["find-model"];
+  input.value = "two"; input.oninput();
+  f.catalog.receive(f.sent.at(-1).id, { "second/two": 32000 });
+  assert.equal(input.value, "two");
+  input.onkeydown({ key: "Enter", preventDefault() {} });
+  assert.deepEqual(f.chosen, ["first/two"]);
+  f.close(); const count = f.sent.length; f.open(); assert.equal(f.sent.length, count);
+  assert.deepEqual(f.titles(), ["first/one", "first/two", "second/two"]);
 });
-
-test("failed refresh retains labeled choices until successful retry, while cancellation ignores late results", t => {
-  const { catalog, nodes, picker, listeners, sent, load, titles } = setup(t);
-  catalog.receive(load(), { "first/old": 8192 });
-  catalog.receive(load(), null);
-  assert.equal(nodes["#browse-models"].hidden, false);
-  assert.match(nodes["#catalog-status"].textContent, /last loaded list/);
-  picker.open = false; listeners.close(); catalog.prefer("first/old"); picker.open = true;
-  assert.equal(nodes["#catalog-status"].hidden, false);
-  const canceled = load();
-  assert.equal(nodes["#browse-models"].hidden, true);
-  picker.open = false; listeners.close();
-  assert.equal(sent.at(-1).kind, "cancelBrowse");
-  catalog.prefer("first/old"); picker.open = true;
-  catalog.receive(canceled, { "first/obsolete": null });
-  assert.deepEqual([...titles()], ["first/old"]);
-  catalog.receive(load(), { "first/new": 32000 });
-  assert.deepEqual([...titles()], ["first/new"]);
-  assert.equal(nodes["#catalog-status"].hidden, true);
-  catalog.configure(null);
-  catalog.configure(["first", "second"]);
-  catalog.prefer("first/new");
-  assert.deepEqual([...titles()], ["first/new"]);
-  catalog.configure(["second"]);
-  assert.deepEqual(catalog.selectors(), []);
-  assert.equal(nodes["#browse-models"].hidden, true);
+test("failure retains completed providers, retry is explicit, cancellation rejects late replies, Ready clears host cache", t => {
+  const f = setup(t); f.open();
+  f.catalog.receive(f.sent.at(-1).id, { "first/old": null });
+  f.catalog.receive(f.sent.at(-1).id, null);
+  assert.deepEqual(f.titles(), ["first/old"]);
+  const retry = f.nodes["catalog-errors"].children[0].children[1];
+  assert.equal(retry.textContent, "Retry second"); retry.onclick();
+  const stale = f.sent.at(-1).id; f.close(); assert.equal(f.sent.at(-1).kind, "cancelBrowse");
+  f.open(); f.catalog.receive(stale, { "second/stale": null });
+  assert.deepEqual(f.titles(), ["first/old"]);
+  f.catalog.configure(["first"]); assert.deepEqual(f.catalog.selectors(), []);
 });

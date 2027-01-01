@@ -36,13 +36,11 @@ test("reopen and retry a cached model list without losing the image draft", {
   await page.locator("#selected").getByRole("button", { name: "second.png", exact: true }).waitFor();
   const originalImages = await images.evaluateAll(nodes => nodes.map(node => ({ name: node.alt, data: node.src })));
   const select = page.getByTitle("Select model");
-  const load = page.getByRole("button", { name: "Load models" });
+  const load = page.getByRole("button", { name: "Refresh models" });
   const search = page.getByRole("combobox", { name: "Search models" });
   const results = page.getByRole("listbox", { name: "Provider models" });
   const [oldLimit, refreshedLimit] = await page.evaluate(() => [65536, 32000].map(limit => limit.toLocaleString() + " token context"));
   await select.click();
-  await page.getByRole("combobox", { name: "Model provider" }).selectOption("openrouter");
-  await load.click();
   await page.getByText(/Models unavailable/).waitFor();
   await load.click();
   for (let i = 0; i < 100 && !fixture.listings[1]; i++) await delay(30);

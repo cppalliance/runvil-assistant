@@ -1,126 +1,98 @@
-// Scope: Provider model catalog discovery, per-provider list caching, and #browse-models filtering inside #picker.
-// Excludes: #picker dialog open/close and saved/manual model selection (model-controls.ts) and generic search-list mechanics (shell/search.ts).
+// Scope: Sequential provider discovery, cached unified model search, and retry status.
+// Excludes: Popover focus lifetime, active-chat assignment, and capability validation.
 import type { Command, Event } from "../protocol";
+import { element } from "../shell/element";
 import { searchResults } from "../shell/search";
 
+type Models = NonNullable<Extract<Event, { kind: "catalog" }>["models"]>;
 export function modelCatalog(
-  picker: HTMLDialogElement,
+  picker: HTMLElement,
   send: (command: Command) => boolean,
   select: (selector: string) => void,
 ): {
   configure: (providers: string[] | null) => void;
   selectors: () => string[];
-  prefer: (selector: string) => void;
-  receive: (id: string, models: Extract<Event, { kind: "catalog" }>["models"]) => void;
+  open: (choices: Map<string, string>) => void;
+  receive: (id: string, models: Models | null) => void;
 } {
-  const panel = picker.querySelector<HTMLElement>("#catalog");
-  const provider = picker.querySelector("select");
-  const load = picker.querySelector<HTMLButtonElement>("#load-models");
-  const status = picker.querySelector<HTMLElement>("#catalog-status");
-  const browser = picker.querySelector<HTMLElement>("#browse-models");
-  const search = picker.querySelector<HTMLInputElement>("#find-model");
-  const results = picker.querySelector<HTMLElement>("#model-results");
-  const empty = picker.querySelector<HTMLElement>("#no-models");
-  if (!panel || !provider || !load || !status || !browser || !search || !results || !empty) {
-    throw new Error("Missing provider controls");
-  }
-
+  const search = element("find-model", HTMLInputElement);
+  const results = element("model-results", HTMLElement);
+  const empty = element("no-models", HTMLElement);
+  const status = element("catalog-status", HTMLElement);
+  const errors = element("catalog-errors", HTMLElement);
+  const refresh = element("load-models", HTMLButtonElement);
   const populate = searchResults(search, results, empty);
-  const loaded = new Map<string, NonNullable<Extract<Event, { kind: "catalog" }>["models"]>>();
+  const loaded = new Map<string, Models>();
   const failed = new Set<string>();
-  let request: string | undefined;
-
-  const message = (text: string) => {
-    status.textContent = text;
-    status.hidden = !text;
-  };
-
-  const showLoaded = () => {
-    const models = loaded.get(provider.value);
-    browser.hidden = !models;
-    message(
-      failed.has(provider.value)
-        ? "Models unavailable. Showing the last loaded list. Try loading again or enter a model below."
-        : "",
-    );
-    populate(
-      Object.entries(models ?? {}).map(([title, limit]) => ({
-        title,
-        caption: limit ? limit.toLocaleString() + " token context" : "",
-        choose: () => {
-          select(title);
-        },
-      })),
-    );
-  };
-
-  const reset = () => {
-    if (request) send({ kind: "cancelBrowse" });
-    request = undefined;
-    load.disabled = false;
-    showLoaded();
-  };
-
-  load.onclick = () => {
-    reset();
-    const id = crypto.randomUUID();
-    if (!send({ kind: "browse", id, provider: provider.value })) {
-      message("Reconnect to load models.");
-      return;
+  let providers: string[] = [];
+  let choices = new Map<string, string>();
+  let queue: string[] = [];
+  let request: { id: string; provider: string } | undefined;
+  const visible = () => picker.matches(":popover-open");
+  function render(reset = false) {
+    const entries = new Map(choices);
+    for (const [provider, models] of loaded) {
+      for (const [selector, limit] of Object.entries(models)) {
+        entries.set(selector, [choices.get(selector), provider, limit ? `${limit.toLocaleString()} token context` : "",
+          failed.has(provider) ? "Last loaded list" : ""].filter(Boolean).join(" · "));
+      }
     }
-    request = id;
-    load.disabled = true;
-    browser.hidden = true;
-    message("Loading models…");
-  };
-
-  provider.onchange = reset;
-  picker.addEventListener("close", () => {
-    if (!picker.open) reset();
-  });
-
+    populate(Array.from(entries, ([selector, caption]) => ({
+      key: selector, title: selector, caption, choose: () => { select(selector); },
+    })), { preserveQuery: !reset, preserveActive: !reset });
+    status.textContent = request ? `Loading models from ${request.provider}…` : "";
+    status.hidden = !request;
+    refresh.disabled = !!request;
+    errors.replaceChildren();
+    for (const provider of failed) {
+      const row = document.createElement("div");
+      const message = document.createElement("p");
+      message.textContent = `${provider}: Models unavailable.${loaded.has(provider) ? " Showing the last loaded list." : ""}`;
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.textContent = `Retry ${provider}`;
+      retry.disabled = request?.provider === provider || queue.includes(provider);
+      retry.onclick = () => { if (!queue.includes(provider) && request?.provider !== provider) { queue.push(provider); next(); } };
+      row.append(message, retry); errors.append(row);
+    }
+  }
+  function cancel() {
+    if (request) send({ kind: "cancelBrowse" });
+    request = undefined; queue = [];
+  }
+  function next() {
+    if (request || !visible()) return;
+    const provider = queue.shift();
+    if (provider !== undefined) {
+      const id = crypto.randomUUID();
+      request = { id, provider };
+      if (!send({ kind: "browse", id, provider })) {
+        failed.add(provider); request = undefined; queue = [];
+      }
+    }
+    render();
+  }
+  refresh.onclick = () => { cancel(); queue = [...providers]; next(); };
+  picker.addEventListener("beforetoggle", event => { if (event.newState === "closed") cancel(); });
   return {
     selectors: () => Array.from(loaded.values()).flatMap(models => Object.keys(models)),
-    configure(providers) {
-      reset();
-      // Losing a socket cancels its pending listing. Completed discoveries
-      // live with the app. Drop providers absent from the next ready frame.
-      if (providers) {
-        for (const id of loaded.keys()) {
-          if (!providers.includes(id)) {
-            loaded.delete(id);
-            failed.delete(id);
-          }
-        }
-      }
-      panel.hidden = !providers?.length;
-      provider.replaceChildren(...(providers ?? []).map(id => new Option(id, id)));
-      showLoaded();
+    configure(configured) {
+      cancel(); providers = configured ?? []; loaded.clear(); failed.clear();
+      render();
     },
-    prefer(selector) {
-      reset();
-      const matching = Array.from(provider.options).find(option =>
-        selector.startsWith(option.value + "/"),
-      );
-      if (matching) provider.value = matching.value;
-      showLoaded();
+    open(saved) {
+      choices = saved;
+      render(true);
+      queue = providers.filter(provider => !loaded.has(provider) && !failed.has(provider));
+      next();
     },
     receive(id, models) {
-      if (!picker.open || id !== request) return;
+      if (!visible() || id !== request?.id) return;
+      const provider = request.provider;
       request = undefined;
-      load.disabled = false;
-      if (!models) {
-        if (loaded.has(provider.value)) failed.add(provider.value);
-        showLoaded();
-        if (!loaded.has(provider.value)) {
-          message("Models unavailable. Check the provider or enter a model below.");
-        }
-        return;
-      }
-      failed.delete(provider.value);
-      loaded.set(provider.value, models);
-      showLoaded();
-      search.focus();
+      if (models === null) failed.add(provider);
+      else { failed.delete(provider); loaded.set(provider, models); }
+      next();
     },
   };
 }

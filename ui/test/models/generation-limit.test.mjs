@@ -148,15 +148,18 @@ test("model-combination rejection has no provider effects and recovers through c
   skip: process.platform !== "win32", timeout: 60000,
 }, async t => {
   const { fixture, launch } = await session(t), desktop = await launch(), { page } = desktop;
-  await chooseModel(page);
   await page.getByTitle("Select model").click();
-  await page.getByRole("combobox", { name: "Model provider" }).selectOption("openrouter");
-  const load = page.getByRole("button", { name: "Load models" });
-  await load.click(); await page.getByText(/Models unavailable/).waitFor();
+  await page.getByText(/Models unavailable/).waitFor();
+  await page.getByRole("textbox", { name: "Runvil model" }).fill("openrouter/vendor/fixture");
+  await page.getByRole("button", { name: "Use model" }).click();
+  await page.getByTitle("Select model").click();
+  const load = page.getByRole("button", { name: "Refresh models" });
+  await page.getByText(/Models unavailable/).waitFor();
   await load.click();
   for (let i = 0; i < 100 && !fixture.listings[1]; i++) await delay(25);
   assert.ok(fixture.listings[1]);
   fixture.listings[1].end(JSON.stringify({ data: [{ id: "vendor/fixture", context_length: 128000 }] }));
+  await page.waitForFunction(() => document.getElementById("catalog-status").hidden);
   await page.getByRole("listbox", { name: "Provider models" }).getByRole("option").waitFor();
   await page.keyboard.press("Escape");
   await setLimit(page, 128000);

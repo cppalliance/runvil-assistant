@@ -1,6 +1,8 @@
 // Scope: Shared searchable listbox filtering, active-descendant keyboard/pointer selection, and preview notification.
 // Excludes: Dialog open/close lifecycles and domain-specific search ranking (chats/chat-search.ts, models/model-catalog.ts).
 type Entry = {
+  // Stable unique identity for callers preserving selection across async updates.
+  key?: string;
   title: string;
   // Search metadata; not rendered.
   detail?: string;
@@ -14,6 +16,8 @@ type Entry = {
 // user's current text while rebuilding matches and keyboard selection together.
 // Highlight notifications never choose or preview. The reported operation belongs
 // to that exact result, so retaining it cannot retarget a replacement result.
+// preserveActive uses explicit keys only; a removed key stays inactive until
+// navigation or a new query, including across later background updates.
 export function searchResults<T extends Entry = Entry>(
   input: HTMLInputElement,
   results: HTMLElement,
@@ -24,13 +28,15 @@ export function searchResults<T extends Entry = Entry>(
     return matchesTitle || matchesDetail ? entry : undefined;
   },
   previewChanged?: (preview: (() => void) | undefined) => void,
-): (entries: T[], options?: { preserveQuery?: boolean }) => void {
+): (entries: T[], options?: { preserveQuery?: boolean; preserveActive?: boolean }) => void {
   let items: T[] = [];
   let matches: Entry[] = [];
   let current = -1;
   let generation = 0;
+  let inactive = false;
 
   function highlight(index: number, scroll: boolean) {
+    inactive = false;
     results.children.item(current)?.setAttribute("aria-selected", "false");
     current = index;
     const row = results.children.item(index);
@@ -51,7 +57,7 @@ export function searchResults<T extends Entry = Entry>(
     entry.choose();
   }
 
-  function filter() {
+  function filter(active?: string, keepInactive = false) {
     const render = ++generation;
     const query = input.value.trim().toLocaleLowerCase();
     matches = items.flatMap(item => match(item, query) ?? []);
@@ -81,10 +87,11 @@ export function searchResults<T extends Entry = Entry>(
       };
       results.append(option);
     });
-    highlight(matches.length ? 0 : -1, true);
+    highlight(keepInactive ? -1 : active === undefined ? (matches.length ? 0 : -1) : matches.findIndex(item => item.key === active), true);
+    inactive = keepInactive || (active !== undefined && current === -1);
   }
 
-  input.oninput = filter;
+  input.oninput = () => { filter(); };
   input.onkeydown = event => {
     if (event.isComposing) return;
     if (event.key === "Enter") {
@@ -95,11 +102,14 @@ export function searchResults<T extends Entry = Entry>(
     if (!matches.length || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
     event.preventDefault();
     const delta = event.key === "ArrowUp" ? -1 : 1;
-    highlight((current + matches.length + delta) % matches.length, true);
+    const index = current < 0 ? (delta < 0 ? matches.length - 1 : 0) : (current + matches.length + delta) % matches.length;
+    highlight(index, true);
   };
-  return (entries, { preserveQuery = false } = {}) => {
+  return (entries, { preserveQuery = false, preserveActive = false } = {}) => {
+    const active = preserveActive ? matches[current]?.key : undefined;
+    const keepInactive = preserveActive && inactive;
     items = entries;
     if (!preserveQuery) input.value = "";
-    filter();
+    filter(active, keepInactive);
   };
 }

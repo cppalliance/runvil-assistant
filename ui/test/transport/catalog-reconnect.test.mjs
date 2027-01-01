@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { session } from "../desktop.mjs";
 
-test("reconnect keeps the loaded model, effort choices and deployment limit without another lookup", {
+test("reconnect preserves the selected deployment while clearing discovered client alternatives", {
   skip: process.platform !== "win32", timeout: 45000,
 }, async t => {
   const { fixture, launch } = await session(t);
@@ -23,10 +23,8 @@ test("reconnect keeps the loaded model, effort choices and deployment limit with
   // The fixture rejects the first listing and stalls the second. Its third
   // advertises a 128k model with a 32k deployment and two effort overrides.
   const select = page.getByTitle("Select model");
-  const load = page.getByRole("button", { name: "Load models" });
+  const load = page.getByRole("button", { name: "Refresh models" });
   await select.click();
-  await page.getByRole("combobox", { name: "Model provider" }).selectOption("openrouter");
-  await load.click();
   await page.getByText(/Models unavailable/).waitFor();
   await load.click();
   for (let i = 0; i < 100 && fixture.listings.length < 2; i++) await delay(30);
@@ -35,6 +33,7 @@ test("reconnect keeps the loaded model, effort choices and deployment limit with
   await select.click();
   await load.click();
   const search = page.getByRole("combobox", { name: "Search models" });
+  await page.waitForFunction(() => document.getElementById("catalog-status").hidden);
   await search.fill("vendor/fixture");
   await search.press("Enter");
   const levels = page.getByRole("combobox", { name: "Reasoning effort" });
@@ -51,7 +50,9 @@ test("reconnect keeps the loaded model, effort choices and deployment limit with
   assert.equal(await levels.inputValue(), "high");
   await page.keyboard.press("Alt+m");
   const menu = page.getByRole("menu", { name: "Recent models" });
-  await menu.getByRole("menuitem", { name: /vendor\/swift/ }).waitFor();
+  await menu.waitFor();
+  assert.equal(await menu.getByRole("menuitem", { name: /vendor\/swift/ }).count(), 0);
+  await menu.getByRole("menuitem", { name: /vendor\/fixture/ }).waitFor();
   await page.keyboard.press("Escape");
   assert.equal(await prompt.inputValue(), "Use the selected deployment");
   assert.equal(fixture.listings.length, 3);

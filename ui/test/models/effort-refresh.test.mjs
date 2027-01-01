@@ -11,6 +11,7 @@ test("keep the draft until the refreshed deployment confirms High or the user ch
   const desktop = await launch();
   const { page } = desktop;
   let hold = false;
+  let allowListing = false;
   let release;
   const inspections = [];
   const asks = [];
@@ -18,6 +19,7 @@ test("keep the draft until the refreshed deployment confirms High or the user ch
     const server = socket.connectToServer();
     socket.onMessage(frame => {
       const command = JSON.parse(frame);
+      if (command.kind === "browse" && !allowListing) { socket.send(JSON.stringify({ kind: "catalog", id: command.id, models: null })); return; }
       if (command.kind === "ask") asks.push(command);
       if (command.kind === "inspect") {
         inspections.push(command.model);
@@ -32,15 +34,15 @@ test("keep the draft until the refreshed deployment confirms High or the user ch
   await page.reload();
   await page.waitForFunction(() => document.getElementById("connection")?.textContent === "");
   const select = page.getByTitle("Select model");
-  const load = page.getByRole("button", { name: "Load models" });
+  const load = page.getByRole("button", { name: "Refresh models" });
   const model = page.getByRole("textbox", { name: "Runvil model" });
   const search = page.getByRole("combobox", { name: "Search models" });
   const picker = page.getByRole("combobox", { name: "Reasoning effort" });
   const options = picker.locator("option:enabled");
   const prompt = page.getByRole("textbox", { name: "Message" });
   const send = page.getByRole("button", { name: "Send", exact: true });
-  const checking = page.getByText("Checking reasoning effort…", { exact: true });
-  const unavailable = page.getByText("Choose an available reasoning effort or Default.", { exact: true });
+  const checking = page.locator("#effort-notice").filter({ hasText: "Checking reasoning effort…" });
+  const unavailable = page.locator("#effort-notice").filter({ hasText: "Choose an available reasoning effort or Default." });
   const draft = "Continue here";
   const file = { kind: "text", name: "notes.txt", text: "Keep these notes" };
   const chip = page.locator("#selected").getByText(file.name, { exact: true });
@@ -68,6 +70,7 @@ test("keep the draft until the refreshed deployment confirms High or the user ch
   await picker.selectOption("high");
   const before = await options.allTextContents();
   const attempts = inspections.length;
+  allowListing = true;
   await select.click();
   await load.click();
   await page.getByText(/Models unavailable/).waitFor();
@@ -84,7 +87,8 @@ test("keep the draft until the refreshed deployment confirms High or the user ch
   fixture.listings[1].end(JSON.stringify({ data: [
     { id: "vendor/fixture", reasoning: { required: false, supported_efforts: ["low", "high"] } },
   ] }));
-  await search.waitFor();
+  await page.waitForFunction(() => document.getElementById("catalog-status").hidden);
+  await search.fill("vendor/fixture");
   await search.press("Enter");
   await picker.selectOption("high");
   assert.deepEqual(await options.allTextContents(), ["Default", "Low", "High"]);
@@ -93,7 +97,7 @@ test("keep the draft until the refreshed deployment confirms High or the user ch
   hold = true;
   await select.click();
   await load.click();
-  await search.waitFor();
+  await page.waitForFunction(() => document.getElementById("catalog-status").hidden);
   await search.press("Escape");
   await picker.waitFor();
   await blocked(checking);
@@ -112,7 +116,7 @@ test("keep the draft until the refreshed deployment confirms High or the user ch
   // selection until the user chooses Default. Never silently change it.
   await select.click();
   await load.click();
-  await search.waitFor();
+  await page.waitForFunction(() => document.getElementById("catalog-status").hidden);
   await search.press("Escape");
   await picker.waitFor();
   await page.setViewportSize({ width: 390, height: 758 });
@@ -150,13 +154,11 @@ test("Default works with unverified thinking and High is offered only on a verif
   const socket = await connecting;
   await page.waitForFunction(() => document.getElementById("connection")?.textContent === "");
   const select = page.getByTitle("Select model");
-  const load = page.getByRole("button", { name: "Load models" });
+  const load = page.getByRole("button", { name: "Refresh models" });
   const search = page.getByRole("combobox", { name: "Search models" });
   const picker = page.getByRole("combobox", { name: "Reasoning effort" });
   const prompt = page.getByRole("textbox", { name: "Message" });
   await select.click();
-  await page.getByRole("combobox", { name: "Model provider" }).selectOption("openrouter");
-  await load.click();
   await page.getByText(/Models unavailable/).waitFor();
   await load.click();
   for (let i = 0; i < 100 && !fixture.listings[1]; i++) await delay(30);

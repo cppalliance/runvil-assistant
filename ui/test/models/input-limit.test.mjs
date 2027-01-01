@@ -17,9 +17,7 @@ test("an oversized message skips MCP discovery and retries on a larger model wit
   const desktop = await launch();
   const { page } = desktop;
   await page.getByTitle("Select model").click();
-  await page.getByRole("combobox", { name: "Model provider" }).selectOption("openrouter");
-  const load = page.getByRole("button", { name: "Load models" });
-  await load.click();
+  const load = page.getByRole("button", { name: "Refresh models" });
   await page.getByText(/Models unavailable/).waitFor();
   await load.click();
   for (let i = 0; i < 100 && !fixture.listings[1]; i++) await delay(30);
@@ -66,11 +64,12 @@ test("an oversized message skips MCP discovery and retries on a larger model wit
   const { model, messages } = fixture.exchanges[1];
   assert.equal(model, "vendor/fixture");
   assert.ok(fixture.exchanges[1].tools.every(tool => !tool.function.name.startsWith("mcp_")));
-  assert.deepEqual(messages.map(m => m.role), ["user", "assistant", "user"]);
+  assert.deepEqual(messages.map(m => m.role), ["user", "assistant", "user", "user"]);
   assert.equal(messages[0].content, "Remember this baseline");
   assert.equal(messages[1].content, "Hello baseline");
-  assert.deepEqual(messages[2].content.split("\n\n").slice(1), [
-    request, "Attached file: data.txt\nTemporary path for this turn: /data.txt\n" + contents,
+  assert.equal(messages[2].content, "Workspace for this turn. No project is connected. Temporary files contain copies of this turn's attachments. Temporary files from earlier turns have expired. Plugins may request permission for their operations.");
+  assert.deepEqual(messages[3].blocks.filter(block => block.type === "text").map(block => block.text), [
+    request, "\n\nAttached file: data.txt\nTemporary path for this turn: /data.txt\n" + contents,
   ]);
   fixture.finish(" recovered");
   await article.getByText("Hello recovered", { exact: true }).waitFor();

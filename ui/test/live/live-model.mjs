@@ -80,29 +80,32 @@ export async function discoverLiveModel(launch) {
   try {
     const { page } = desktop;
     const ready = Promise.withResolvers();
-    let pendingCatalog;
+    const requests = new Map();
+    const catalogs = new Map();
     page.on("websocket", socket => {
+      socket.on("framesent", ({ payload }) => {
+        const wire = JSON.parse(String(payload));
+        if (wire.kind === "browse") requests.set(wire.id, wire.provider);
+      });
       socket.on("framereceived", ({ payload }) => {
         const wire = JSON.parse(String(payload));
         if (wire.kind === "ready") ready.resolve(wire.providers ?? []);
-        if (wire.kind === "catalog") pendingCatalog?.resolve(wire.models ?? null);
+        if (wire.kind === "catalog" && requests.has(wire.id)) {
+          catalogs.get(requests.get(wire.id))?.resolve(wire.models ?? null);
+          requests.delete(wire.id);
+        }
       });
     });
     await page.reload();
     await page.waitForFunction(() => document.querySelector("#connection")?.textContent === "");
     const providers = await Promise.race([ready.promise, delay(10_000, [], { ref: false })]);
+    for (const provider of providers) catalogs.set(provider, Promise.withResolvers());
+    await page.getByTitle("Select model").click();
 
     const loadCatalog = async provider => {
       if (!providers.includes(provider)) return null;
-      if (!(await page.locator("#picker").evaluate(dialog => dialog.open))) {
-        await page.getByTitle("Select model").click();
-      }
-      pendingCatalog = Promise.withResolvers();
-      await page.locator("#catalog select").selectOption(provider);
-      await page.locator("#load-models").click();
-      const models = await Promise.race([pendingCatalog.promise, delay(15_000, null, { ref: false })]);
-      pendingCatalog = undefined;
-      return models;
+      // The picker lists providers sequentially; a preferred provider can be last.
+      return Promise.race([catalogs.get(provider).promise, delay(15_000 * providers.length, null, { ref: false })]);
     };
 
     const unsloth = chooseBestUnslothModel(await loadCatalog("unsloth"));
@@ -119,8 +122,8 @@ export async function discoverLiveModel(launch) {
 
     throw Error("No live model available from unsloth or cheapseek. Start Unsloth or CheapSeek, or pass an explicit selector.");
   } finally {
-    await desktop.page.locator("#picker").evaluate(dialog => {
-      if (dialog.open) dialog.close();
+    await desktop.page.locator("#picker").evaluate(picker => {
+      if (picker.matches(":popover-open")) picker.hidePopover();
     }).catch(() => {});
     await desktop.close(true);
   }

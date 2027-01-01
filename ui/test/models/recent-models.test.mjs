@@ -10,6 +10,17 @@ test("Alt+M restores recent model and effort pairs without replacing the draft",
   const { fixture, launch } = await session(t);
   const desktop = await launch();
   const { page } = desktop;
+  let discovery = false;
+  await page.routeWebSocket("**/socket", socket => {
+    const server = socket.connectToServer();
+    socket.onMessage(frame => {
+      const command = JSON.parse(frame);
+      if (command.kind === "browse" && !discovery) socket.send(JSON.stringify({ kind: "catalog", id: command.id, models: null }));
+      else server.send(frame);
+    });
+  });
+  await page.reload();
+  await page.waitForFunction(() => document.getElementById("connection").textContent === "");
   const prompt = page.getByRole("textbox", { name: "Message" });
   const menu = page.getByRole("menu", { name: "Recent models" });
   const items = menu.getByRole("menuitem");
@@ -84,20 +95,20 @@ test("Alt+M restores recent model and effort pairs without replacing the draft",
   assert.equal(fixture.exchanges.length, 3);
   await ask("last", "low");
   // A new provider profile invalidates both previously confirmed overrides.
+  discovery = true;
   await switchTo("openrouter/vendor/swift");
   await page.getByTitle("Select model").click();
-  await page.getByRole("combobox", { name: "Model provider" }).selectOption("openrouter");
-  const load = page.getByRole("button", { name: "Load models" });
+  const load = page.getByRole("button", { name: "Refresh models" });
   await load.click();
   await page.getByText(/Models unavailable/).waitFor();
   await load.click();
-  await page.getByText("Loading models…").waitFor();
+  await page.getByText(/Loading models from/).waitFor();
   for (let i = 0; i < 100 && fixture.listings.length < 2; i++) await delay(30);
   assert.equal(fixture.listings.length, 2);
   await page.keyboard.press("Escape");
   await page.getByTitle("Select model").click();
   await load.click();
-  await page.getByRole("combobox", { name: "Search models" }).waitFor();
+  await page.waitForFunction(() => document.getElementById("catalog-status").hidden);
   await page.keyboard.press("Escape");
   await open();
   assert.deepEqual(await items.allTextContents(), [

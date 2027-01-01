@@ -4,6 +4,7 @@ import type { Workspace, Chat } from "../chats/chat";
 import type { ComposerActions } from "../composer/composer-actions";
 import type { Command, Event } from "../protocol";
 import { element } from "../shell/element";
+import { modelPicker } from "./model-picker";
 import { modelCatalog } from "./model-catalog";
 import { effortPicker } from "./effort";
 import { recentModels } from "./recent-models";
@@ -44,16 +45,15 @@ export function modelControls(
   show: (usage: Usage | undefined) => void;
   showContext: ReturnType<typeof contextMeter>;
 } {
-  const picker = element("picker", HTMLDialogElement);
-  const model = element("model", HTMLInputElement);
+  const picker = element("picker", HTMLElement);
   const choose = element("choose", HTMLButtonElement);
   const modelName = element("model-name", HTMLElement);
   const showContext = contextMeter(element("context", HTMLElement));
-  const catalog = modelCatalog(picker, command => transmit(command), useModel);
+  const popup = modelPicker(picker, prompt, () => state.active, () => actions().canChoose, useModel);
+  const catalog = modelCatalog(picker, command => transmit(command), popup.select);
   let defaultModel = "";
   let saved: Partial<Record<string, string>> = {};
   const recent = new Set<string>();
-  const choices = element("choices", HTMLElement);
   const available = () => actions().canChoose;
   const limitHost = {
     ensureChat,
@@ -127,71 +127,23 @@ export function modelControls(
       const oldest = recent.values().next();
       if (!oldest.done) recent.delete(oldest.value);
     }
-    picker.close();
+    popup.close();
     remember();
     refresh();
     prompt.focus();
   }
 
   function openPicker() {
-    model.value = state.active?.model || defaultModel;
-    catalog.prefer(model.value);
-    choices.replaceChildren();
-    const options = new Map<string, string[]>();
+    if (!available()) return;
+    popup.open(state.active?.model || defaultModel);
+    const choices = new Map<string, string>();
     for (const [role, selector] of Object.entries(saved)) {
-      if (!selector) continue;
-      const roles = options.get(selector) ?? [];
-      roles.push(role);
-      options.set(selector, roles);
+      if (selector) choices.set(selector, [choices.get(selector), role].filter(Boolean).join(", "));
     }
-    for (const selector of [...recent].reverse()) {
-      if (!options.has(selector)) options.set(selector, []);
-    }
-    for (const [selector, roles] of options) {
-      const button = document.createElement("button");
-      button.type = "button";
-      const name = document.createElement("span");
-      name.textContent = selector;
-      const label = document.createElement("small");
-      label.textContent = roles.join(", ") || "Recent";
-      button.append(name, label);
-      button.setAttribute("aria-pressed", String(selector === model.value));
-      button.onclick = () => {
-        useModel(selector);
-      };
-      choices.append(button);
-    }
-    picker.showModal();
-    const choice =
-      choices.querySelector<HTMLButtonElement>('button[aria-pressed="true"]') ??
-      choices.querySelector("button");
-    if (choice) {
-      choice.focus();
-    } else {
-      model.select();
-    }
+    for (const selector of [...recent].reverse()) if (!choices.has(selector)) choices.set(selector, "Recent");
+    catalog.open(choices);
   }
-
-  choices.onkeydown = event => {
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-    event.preventDefault();
-    const buttons = Array.from(choices.querySelectorAll("button"));
-    const current = buttons.findIndex(button => button === document.activeElement);
-    const delta = event.key === "ArrowDown" ? 1 : -1;
-    buttons[(current + delta + buttons.length) % buttons.length]?.focus();
-  };
-
-  choose.onclick = () => {
-    if (available()) openPicker();
-  };
-  element("cancel", HTMLButtonElement).onclick = () => {
-    picker.close();
-  };
-  element("model-form", HTMLFormElement).onsubmit = event => {
-    event.preventDefault();
-    if (!model.value.trim()) return;
-    useModel(model.value.trim());
-  };
+  choose.onclick = openPicker;
 
   function problem(chat: Chat) {
     return effort.problem(chat.model || defaultModel, chat.effort);
@@ -225,6 +177,7 @@ export function modelControls(
       browser.sync(active?.plugins ?? null, online, current.writable);
     },
     configure(settings) {
+      popup.close();
       catalog.configure(settings.providers);
       saved = settings.models;
       defaultModel = saved.default ?? "";
@@ -232,11 +185,13 @@ export function modelControls(
       browser.configure(settings.plugins);
     },
     leave() {
+      popup.close();
       mcp.close();
       plugins.close();
       browser.close();
     },
     disconnect() {
+      popup.close();
       effort.clear();
       catalog.configure(null);
       mcp.close();

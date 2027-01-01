@@ -36,12 +36,13 @@ test("open the model picker without losing a draft or changing a live turn", {
   await model.press("Enter");
   await checkDraft();
   await open();
-  await picker.getByRole("button", { name: /vendor\/fixture/ }).waitFor();
-  await page.keyboard.press("ArrowDown");
+  const search = page.getByRole("combobox", { name: "Search models" });
+  await search.fill("vendor/fixture");
+  await picker.getByRole("option").filter({ hasText: "vendor/fixture" }).waitFor();
   await page.keyboard.press("Enter");
   await checkDraft();
   assert.equal(await page.locator("#model-name").textContent(), "openrouter/vendor/fixture");
-  assert.equal(fixture.listings.length, 0);
+  assert.equal(fixture.exchanges.length, 0);
   assert.equal(fixture.exchanges.length, 0);
 
   await prompt.press("Enter");
@@ -54,7 +55,7 @@ test("open the model picker without losing a draft or changing a live turn", {
   await open();
   await picker.waitFor();
   await page.keyboard.press("Escape");
-  assert.equal(fixture.listings.length, 0);
+  assert.equal(fixture.exchanges.length, 1);
   assert.equal(fixture.exchanges.length, 1);
   await desktop.close(true);
 });

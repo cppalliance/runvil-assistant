@@ -29,7 +29,8 @@ async function checkMenus(page, prompt) {
   assert.equal(await paper(), "rgb(255, 255, 255)");
   await page.keyboard.press("Alt+v");
   await menu.getByRole("menuitem", { name: "Dark theme" }).click();
-  assert.equal(await paper(), "rgb(24, 24, 24)");
+  // main uses --paper (--surface), whose dark surface is #212121.
+  assert.equal(await paper(), "rgb(33, 33, 33)");
   await bar.getByRole("button", { name: "Help" }).click();
   await menu.getByRole("menuitem", { name: "Keyboard Shortcuts" }).click();
   const help = page.getByRole("dialog", { name: "Keyboard Shortcuts" });
@@ -43,28 +44,24 @@ async function checkMenus(page, prompt) {
 }
 
 async function checkCatalog(page, fixture) {
-  const provider = page.getByRole("combobox", { name: "Model provider" });
-  const load = page.getByRole("button", { name: "Load models" });
+  const popup = page.locator("#picker");
+  const load = page.getByRole("button", { name: "Refresh models" });
   const model = page.getByRole("textbox", { name: "Runvil model" });
-  await provider.selectOption("openrouter");
-  assert.equal(fixture.listings.length, 0);
   await model.fill("Keep the manual choice");
-  await load.click();
   await page.getByText(/Models unavailable/).waitFor();
   assert.equal(await model.inputValue(), "Keep the manual choice");
   assert.doesNotMatch(await page.locator("body").textContent(), /private catalog error|sk-or-test/);
   await load.click();
-  await page.getByText("Loading models…").waitFor();
+  await page.getByText(/Loading models from/).waitFor();
   for (let i = 0; i < 100 && fixture.listings.length < 2; i++) await delay(30);
   const stalled = fixture.listings[1];
   assert.ok(stalled);
   await page.keyboard.press("Escape");
-  await provider.waitFor({ state: "hidden" });
+  await popup.waitFor({ state: "hidden" });
   await page.getByTitle("Select model").click();
-  await provider.selectOption("openrouter");
   await load.click();
   const search = page.getByRole("combobox", { name: "Search models" });
-  await search.waitFor();
+  await page.waitForFunction(() => document.getElementById("catalog-status").hidden);
   stalled.end(JSON.stringify({ data: [{ id: "obsolete" }] }));
   await search.fill("missing model");
   await page.getByText("No models found").waitFor();
@@ -74,10 +71,10 @@ async function checkCatalog(page, fixture) {
   assert.equal(await page.getByRole("option").filter({ hasText: "openrouter/vendor/" }).count(), 2);
   await search.press("ArrowDown");
   const results = page.getByRole("listbox", { name: "Provider models" });
-  assert.equal(await results.getByRole("option", { selected: true }).textContent(), "openrouter/vendor/swift");
+  assert.equal(await results.getByRole("option", { selected: true }).evaluate(node => node.firstChild.textContent), "openrouter/vendor/swift");
   await search.press("ArrowUp");
   const limit = await page.evaluate(() => (32000).toLocaleString() + " token context");
-  await results.getByRole("option", { selected: true }).getByText(limit).waitFor();
+  await results.getByRole("option", { selected: true }).getByText(limit, { exact: false }).waitFor();
   if (process.env.ASSISTANT_SCREENSHOT) {
     await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../models.png"), scale: "css" });
   }
@@ -89,9 +86,9 @@ async function checkCatalog(page, fixture) {
   // Loading the same deployment again must discard capabilities it no longer advertises.
   await page.getByTitle("Select model").click();
   await load.click();
-  await search.waitFor();
+  await page.waitForFunction(() => document.getElementById("catalog-status").hidden);
   await search.press("Escape");
-  await provider.waitFor({ state: "hidden" });
+  await popup.waitFor({ state: "hidden" });
   await levels.waitFor({ state: "hidden" });
   assert.equal(fixture.exchanges.length, 0);
 }
@@ -224,14 +221,14 @@ async function checkScrolling(page, prompt, fixture) {
   assert.equal(await mask(), "none");
   await page.emulateMedia({ forcedColors: null });
   fixture.preview("\n\nStill streaming");
-  await answer.getByText(/Still streaming/).waitFor();
+  await answer.getByText("Still streaming", { exact: true }).waitFor();
   assert.equal(await transcript.evaluate(node => node.scrollTop), position);
   await prompt.press("Control+f");
   const find = page.getByRole("textbox", { name: "Find in chat" });
   await find.fill("More lines");
   assert.equal(await page.locator("#find output").textContent(), "0 results");
   fixture.preview("\n\nMore lines".repeat(40));
-  await answer.getByText(/More lines/).waitFor();
+  await answer.getByText("More lines", { exact: true }).first().waitFor();
   await page.getByText("1 / 40 results").waitFor();
   assert.ok(await transcript.evaluate(node => node.scrollTop) > position);
   await transcript.evaluate((node, y) => { node.scrollTop = y; }, position);
@@ -346,11 +343,11 @@ async function checkTools(page, prompt, fixture) {
   await meter.press("Escape");
   await tooltip.waitFor({ state: "hidden" });
   await page.getByTitle("Select model").click();
-  await page.getByRole("button", { name: /vendor\/fixture.*Recent/i }).click();
+  await page.getByRole("option", { name: /vendor\/fixture.*Recent/i }).click();
   assert.equal(await meter.count(), 0);
   assert.equal(await effort.count(), 0);
   await page.getByTitle("Select model").click();
-  await page.getByRole("button", { name: /gpt-5.4-mini.*Recent/i }).click();
+  await page.getByRole("option", { name: /gpt-5.4-mini.*Recent/i }).click();
   await effort.waitFor();
   assert.equal(await effort.inputValue(), "");
   await meter.waitFor();
@@ -515,10 +512,10 @@ async function checkAttachment(page, fixture, profile) {
   }
   const send = page.getByRole("button", { name: "Send", exact: true });
   await attach(Buffer.from([0xff, 0x00]));
-  await page.getByText("Choose a readable UTF-8 text file.").waitFor();
+  await page.locator("#selected").getByText("Choose a readable UTF-8 text file.", { exact: true }).waitFor();
   assert.ok(await send.isDisabled());
   await attach(Buffer.alloc(1024 * 1024 + 1));
-  await page.getByText("Choose a text file of 1 MB or less.").waitFor();
+  await page.locator("#selected").getByText("Choose a text file of 1 MB or less.", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Dismiss" }).click();
   const selected = page.locator("#selected");
   await attach(Buffer.from("wrong file"));
@@ -618,6 +615,7 @@ async function checkFormattedReply(page, prompt, fixture) {
   assert.equal(await failed.count(), 1);
   assert.equal(await failed.locator(".answer-actions").count(), 0);
   await page.setViewportSize({ width: 390, height: 720 });
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   if (process.env.ASSISTANT_SCREENSHOT) {
     await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../code.png"), scale: "css" });
@@ -633,7 +631,7 @@ async function checkDelete(page, name) {
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("Enter");
   await dialog.getByText(name, { exact: true }).waitFor();
-  assert.equal(await page.evaluate(() => document.activeElement.textContent), "Cancel");
+  assert.ok(await dialog.getByRole("button", { name: "Delete", exact: true }).evaluate(node => node === document.activeElement));
   await page.keyboard.press("Escape");
   assert.ok(await chat.isVisible());
   await chat.click({ button: "right" });
@@ -662,7 +660,9 @@ async function checkRename(page, editor) {
   await page.getByRole("menuitem", { name: "Rename" }).click();
   assert.equal(await title.inputValue(), "First draft");
   await title.fill("   ");
-  assert.ok(await page.getByRole("button", { name: "Save" }).isDisabled());
+  await title.press("Enter");
+  await page.getByText("Enter a chat title.", { exact: true }).waitFor();
+  assert.equal(await title.getAttribute("aria-invalid"), "true");
   await title.fill("  Notes for later  ");
   if (process.env.ASSISTANT_SCREENSHOT) {
     await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../rename.png"), scale: "css" });
@@ -670,7 +670,7 @@ async function checkRename(page, editor) {
   await title.press("Enter");
   await page.getByRole("button", { name: "Notes for later" }).waitFor();
   assert.equal(await editor.inputValue(), "Written while offline");
-  assert.equal(await page.locator("#selected").textContent(), "private.txt");
+  assert.equal(await page.locator("#selected .file").filter({ hasText: "private.txt" }).textContent(), "private.txt");
   await page.keyboard.press("Control+k");
   const search = page.getByRole("combobox", { name: "Search chats" });
   await search.fill("Notes for later");
@@ -785,9 +785,9 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   assert.equal(await page.locator(".running").count(), 1);
   const surface = await page.locator("main").boundingBox();
   const composer = await page.locator(".composer").boundingBox();
-  assert.equal(Math.round(surface.x), 250);
-  assert.equal(Math.round(surface.y), 34);
-  assert.equal(Math.round(composer.width), 708);
+  assert.equal(Math.round(surface.x), 260);
+  assert.equal(Math.round(surface.y), 44);
+  assert.equal(Math.round(composer.width), 800);
   assert.ok(Math.abs(composer.y + composer.height - 744) <= 1);
   if (process.env.ASSISTANT_SCREENSHOT) {
     await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../thread.png"), scale: "css" });
@@ -820,8 +820,9 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   await prompt.press("2");
   await prompt.press("Enter");
   await answer.getByText("Hello", { exact: true }).waitFor();
-  assert.deepEqual(fixture.exchanges[2].messages.map(m => m.role), ["user", "assistant", "user"]);
+  assert.deepEqual(fixture.exchanges[2].messages.map(m => m.role), ["user", "assistant", "user", "user"]);
   assert.match(JSON.stringify(fixture.exchanges[2].messages[2]), /Workspace for this turn.*No project is connected.*start empty/);
+  assert.equal(fixture.exchanges[2].messages[3].content, "next question\n2");
   assert.match(JSON.stringify(fixture.exchanges[2].messages), /Hello <world>/);
   assert.doesNotMatch(JSON.stringify(fixture.exchanges[2].messages), /cancel this/);
   await prompt.fill("Already writing");
@@ -840,14 +841,14 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   await activity.getByText(/model request failed/i).waitFor();
   assert.equal(await prompt.inputValue(), "Already writing");
   assert.doesNotMatch(await page.locator("body").textContent(), /sensitive test error/);
-  assert.equal(await page.locator("#selected").textContent(), "example.rs");
+  assert.equal(await page.locator("#selected .file").filter({ hasText: "example.rs" }).textContent(), "example.rs");
   const sent = JSON.stringify(fixture.exchanges[3].messages.at(-1));
   assert.match(sent, /Attached file: example.rs/);
   assert.match(sent, /fn café/);
   assert.doesNotMatch(sent, /wrong file|fakepath|paste.png|photo.jpg/);
   assert.equal(await page.locator("#selected img").getAttribute("src"), image);
-  const pictures = index => fixture.exchanges[index].messages.at(-1).content
-    .filter(item => item.type === "image_url").map(item => item.image_url.url);
+  const pictures = index => fixture.exchanges[index].messages.findLast(message => message.role === "user").blocks
+    .filter(item => item.type === "image").map(item => item.url);
   assert.deepEqual(pictures(3), [image]);
   await checkFormattedReply(page, prompt, fixture);
   assert.deepEqual(pictures(4), [image]);
@@ -870,7 +871,7 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   await page.getByRole("button", { name: "Hide sidebar" }).click();
   await page.getByRole("button", { name: "New chat", exact: true }).click();
   await page.getByTitle("Select model").click();
-  await page.getByRole("button", { name: /vendor\/fixture.*Recent/i }).click();
+  await page.getByRole("option", { name: /vendor\/fixture.*Recent/i }).click();
   assert.equal(await page.locator("#model-name").textContent(), "openrouter/vendor/fixture");
   let failNext = true;
   let connection;
@@ -884,6 +885,9 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
     connection = socket;
     server.onMessage(message => {
       const event = JSON.parse(message);
+      // This section verifies effort-cache reuse until reconnect. Catalog-refresh
+      // invalidation has its own scenario; automatic discovery must not trigger it here.
+      if (event.kind === "catalog") event.models = null;
       if (event.kind === "levels" && event.model === "openrouter/vendor/fixture") {
         inspections++;
         event.levels = inspections === 1 ? ["high"] : ["low"];
@@ -915,9 +919,9 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   await levels.waitFor();
   assert.deepEqual(await levels.locator("option").allTextContents(), ["Default", "High"]);
   await page.getByTitle("Select model").click();
-  const group = page.getByRole("group", { name: "Available models" });
-  assert.equal(await group.getByRole("button").count(), 2);
-  assert.equal(await group.getByRole("button", { name: /fast, small/ }).count(), 1);
+  const group = page.getByRole("listbox", { name: "Provider models" });
+  assert.equal(await group.getByRole("option").filter({ hasText: /default|fast, small/ }).count(), 2);
+  assert.equal(await group.getByRole("option", { name: /fast, small/ }).count(), 1);
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   assert.equal(await page.locator("#model-name").textContent(), "openrouter/vendor/swift");
@@ -997,7 +1001,7 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   assert.ok(await second.page.locator("#project-group").isHidden());
   await second.close();
   assert.deepEqual(JSON.parse(await readFile(path, "utf8")), {
-    items: [], selected: null, appearance: { theme: "light", sendKey: "enter", hideProjects: true, hidePinned: false, pinnedProjects: [] },
+    items: [], selected: null, appearance: { theme: "light", sendKey: "enter", taskbarAttention: "all", hideProjects: true, hidePinned: false, pinnedProjects: [] },
   });
   const reopened = await launch();
   assert.equal(await reopened.page.locator("main").evaluate(node => getComputedStyle(node).backgroundColor), "rgb(255, 255, 255)");

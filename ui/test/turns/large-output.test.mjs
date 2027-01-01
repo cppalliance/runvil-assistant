@@ -10,16 +10,14 @@ test("plugin output stays complete in activity while the model history copy is b
   const desktop = await launch();
   const { page } = desktop;
   await page.getByTitle("Select model").click();
-  await page.getByRole("combobox", { name: "Model provider" }).selectOption("openrouter");
-  const load = page.getByRole("button", { name: "Load models" });
-  await load.click();
+  const load = page.getByRole("button", { name: "Refresh models" });
   await page.getByText(/Models unavailable/).waitFor();
   await load.click();
   for (let i = 0; i < 100 && !fixture.listings[1]; i++) await delay(30);
   assert.ok(fixture.listings[1]);
   fixture.listings[1].end(JSON.stringify({ data: [{ id: "vendor/fixture", context_length: 8192 }] }));
   const search = page.getByRole("combobox", { name: "Search models" });
-  await search.waitFor();
+  await page.waitForFunction(() => document.getElementById("catalog-status").hidden);
   await search.press("Enter");
 
   // Above the 64 KiB direct-sharing limit and within the plugin Read limit.

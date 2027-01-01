@@ -3,28 +3,26 @@
 ## Active: Codex parity Wave 1
 
 Goal and thirty-minute instruction refresh are active. Wave 1 is UI-only.
-Next outcomes: model search, grouped commands, guarded shortcuts and panel sizing.
+Next outcomes: guarded shortcut help and remembered panel sizing.
 Coordinator owns TODO, review, integration and delivery; workers implement in
 existing detached worktrees. Refresh root/family/area AGENTS at each handoff.
 
 ## Exclusive assignments
 
-- Worktree 1: model-picker implementation in models, with picker-only markup and
-  exact-key preservation in shell search reserved exclusively;
-  composer presentation passed integrated checks and native verification.
+- Worktree 1: model picker verified for delivery; context-meter follow-up is
+  read-only until the remaining Wave 1 outcomes land.
 - Worktree 2: guarded Find/Attach/Archive/model shortcuts and owning tests;
-  grouped palette passed integrated verification. Shared search and model markup
-  remain excluded. New shortcut help follows exclusive markup release.
-- Worktree 3: panel width memory, responsive geometry and focused Files tests;
-  diff summaries/counts and viewer typography passed integrated verification.
+  grouped palette passed integrated verification. Help owns shared markup after
+  model delivery and worktree sync; queue-clear design is read-only.
+- Worktree 3: panel geometry and canceled-drag focus recovery verified and frozen.
+  Tree type-to-search design has a fresh read-only review.
 - Other shared roots, protocol and transport remain unassigned. Native Windows
-  runs are serialized; panel-geometry verification owns the current gate,
-  followed by model-picker affected-suite checks. Use hidden
+  runs are serialized; shortcut help and geometry integration are next. Use hidden
   windows, disposable profiles and intercepted host dialogs.
 
 ## Verified state and next action
 
-Delivered changes are pushed; CI results remain pending. Balance: fifty-four UI,
+Delivered changes are pushed; CI results remain pending. Balance: fifty-five UI,
 sixteen agent-loop outcomes. Integrated checks/screenshots cover sidebar actions,
 resize, local rename/Delete focus, archive Undo, shared notices, appearance,
 motion, streaming Markdown, typography, highlighting and activity durations.
@@ -37,7 +35,15 @@ Refresh copied source timestamps before embedded builds; finish root builds befo
 root native runs to avoid executable locks. Worktrees are synchronized with edits
 preserved.
 
-Next: finish model-picker/panel verification and guarded shortcut implementation.
+Next: finish panel integration and guarded shortcut help.
+Model checks/build, native interactions, full window recovery, screenshots and
+ordinary/denied local-model turns passed. Cached provider failures retain retry;
+reconnect clears catalog lists and exact keyboard identities remain stable.
+Panel width memory covers same-origin reloads only; observer layout preserves
+usable titlebar focus and cancels both pending drags when panel mode changes.
+Shortcut behavior and attachment teardown passed native scenarios; final help/ARIA
+markup awaits exclusive index ownership. Inactive-list ArrowUp recovery is fixed;
+full-window fixtures isolate catalog invalidation from effort-cache reuse.
 Approval cards passed integrated checks, native recovery scenarios and real
 ordinary/denied turns. Broader choices use a menu; Escape restores its trigger.
 A false send means not queued; a true send does not promise server acceptance.
@@ -104,7 +110,7 @@ items and promote Wave 2 from ../chat-gpt/spec/assistant-vs-codex-gaps.md.
 
 - [x] Composer elevation/focus, pill-to-multiline, Send reasons and responsive
   controls; keyboard, exact images, attachment Undo and queue behavior verified.
-- [ ] Anchored model popover with bounded unified auto-loaded search.
+- [x] Anchored model popover with bounded unified auto-loaded search.
 - [x] Code/diff typography, filename/count summaries and theme ramps.
 - [ ] Right-panel width memory/chrome/breakpoints; implementation active.
 - [x] File icons, sticky context, guides and loading status; root retry and stale

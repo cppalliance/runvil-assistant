@@ -81,3 +81,51 @@ test("highlight reports exact previews without activating or repeating passive p
   assert.equal(notified.at(-1), undefined); f.key("Enter"); assert.deepEqual(calls, ["preview B", "title"]);
   f.populate([]); assert.equal(notified.at(-1), undefined);
 });
+
+test("async updates preserve exact keys even when labels collide, and removal does not silently choose another row", t => {
+  const f = fixture(t), chosen = [];
+  const entry = key => ({ key, title: "Same label", choose: () => chosen.push(key) });
+  f.populate([entry("first"), entry("second")]); f.key("ArrowDown");
+  f.populate([entry("third"), entry("second"), entry("first")], { preserveQuery: true, preserveActive: true });
+  f.key("Enter"); assert.deepEqual(chosen, ["second"]);
+  f.populate([entry("third")], { preserveQuery: true, preserveActive: true });
+  f.key("Enter"); assert.deepEqual(chosen, ["second"]);
+  f.populate([entry("third"), entry("fourth")], { preserveQuery: true, preserveActive: true });
+  f.key("Enter"); assert.deepEqual(chosen, ["second"]);
+  f.key("ArrowDown"); f.key("Enter"); assert.deepEqual(chosen, ["second", "third"]);
+});
+
+test("a removed key stays inactive when it reappears until navigation, a query or a fresh population", t => {
+  const f = fixture(t), chosen = [];
+  const entry = key => ({ key, title: key, choose: () => chosen.push(key) });
+  const preserve = { preserveQuery: true, preserveActive: true };
+  const removeAndRestore = () => {
+    f.populate([entry("A")]);
+    f.populate([entry("B")], preserve);
+    f.populate([entry("A"), entry("B")], preserve);
+    assert.equal(f.input.attrs.has("aria-activedescendant"), false);
+    assert.ok(f.results.children.every(node => node.attrs.get("aria-selected") === "false"));
+    f.key("Enter");
+  };
+  removeAndRestore(); assert.deepEqual(chosen, []);
+  f.key("ArrowDown"); f.key("Enter"); assert.deepEqual(chosen, ["A"]);
+  removeAndRestore(); assert.deepEqual(chosen, ["A"]);
+  f.input.value = "B"; f.input.oninput(); f.key("Enter"); assert.deepEqual(chosen, ["A", "B"]);
+  removeAndRestore(); assert.deepEqual(chosen, ["A", "B"]);
+  f.populate([entry("A"), entry("B")]); f.key("Enter"); assert.deepEqual(chosen, ["A", "B", "A"]);
+});
+
+test("navigation from an inactive recovered list starts at the last result for Up and first for Down", t => {
+  const f = fixture(t), chosen = [];
+  const entry = key => ({ key, title: key, choose: () => chosen.push(key) });
+  const preserve = { preserveQuery: true, preserveActive: true };
+  for (const [key, expected] of [["ArrowUp", "C"], ["ArrowDown", "A"]]) {
+    f.populate([entry("A")]);
+    f.populate([entry("B")], preserve);
+    f.populate([entry("A"), entry("B"), entry("C")], preserve);
+    assert.equal(f.input.attrs.has("aria-activedescendant"), false);
+    f.key("Enter"); assert.equal(chosen.length, 0);
+    f.key(key); f.key("Enter"); assert.deepEqual(chosen, [expected]);
+    chosen.length = 0;
+  }
+});

@@ -737,31 +737,25 @@
         </div>
       </form>
     </dialog>
-    <dialog id="picker" aria-labelledby="picker-title">
+    <div id="picker" class="model-picker" popover="auto" role="dialog" aria-labelledby="picker-title">
       <form id="model-form">
         <h2 id="picker-title">Select model</h2>
-        <div id="choices" role="group" aria-label="Available models"></div>
-        <div id="catalog" hidden>
-          <div class="providers">
-            <select id="provider" aria-label="Model provider"></select>
-            <button type="button" id="load-models">Load models</button>
-          </div>
-          <p id="catalog-status" role="status" hidden></p>
-          <div id="browse-models" hidden>
-            <label for="find-model" class="sr-only">Search models</label>
-            <input id="find-model" placeholder="Search models" role="combobox" aria-expanded="true" aria-controls="model-results" aria-autocomplete="list" autocomplete="off">
-            <div id="model-results" role="listbox" aria-label="Provider models"></div>
-            <p id="no-models" role="status" hidden>No models found</p>
-          </div>
-        </div>
+        <label for="find-model" class="sr-only">Search models</label>
+        <input id="find-model" placeholder="Search models" role="combobox" aria-expanded="true" aria-controls="model-results" aria-autocomplete="list" autocomplete="off">
+        <p id="catalog-status" role="status" hidden></p>
+        <div id="model-results" role="listbox" aria-label="Provider models"></div>
+        <p id="no-models" role="status" hidden>No models found</p>
+        <div id="catalog-errors"></div>
+        <button type="button" id="load-models">Refresh models</button>
         <label for="model">Runvil model</label>
-        <input id="model" autofocus required maxlength="256" placeholder="provider/model" autocomplete="off">
-        <p>Use a provider configured in Runvil. This choice applies to this chat.</p>
+        <input id="model" required maxlength="256" placeholder="provider/model" autocomplete="off">
+        <p>This choice applies to this chat.</p>
+        <p id="model-selection-status" role="status" hidden></p>
         <div class="dialog-actions">
           <button type="button" id="cancel">Cancel</button>
           <button type="submit">Use model</button>
         </div>
       </form>
-    </dialog>
+    </div>
   </body>
 </html>

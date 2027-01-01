@@ -1,12 +1,77 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import {
   chooseBestUnslothModel,
   chooseFallbackModel,
+  discoverLiveModel,
   parameterBillions,
   parseLiveArgs,
   readPrompt,
 } from "../test/live/live-model.mjs";
+
+function discoveryFixture(models) {
+  const page = new EventEmitter();
+  const socket = new EventEmitter();
+  let opened = false;
+  let hidden = false;
+  let closed = false;
+  const receive = wire => socket.emit("framereceived", { payload: JSON.stringify(wire) });
+  page.reload = async () => {
+    page.emit("websocket", socket);
+    receive({ kind: "ready", providers: Object.keys(models) });
+  };
+  page.waitForFunction = async () => {};
+  page.getByTitle = title => {
+    assert.equal(title, "Select model");
+    return { click: async () => {
+      assert.equal(opened, false);
+      opened = true;
+      for (const [provider, catalog] of Object.entries(models)) {
+        const id = `browse:${provider}`;
+        socket.emit("framesent", { payload: JSON.stringify({ kind: "browse", id, provider }) });
+        receive({ kind: "catalog", id: "unrelated", models: { "unsloth/wrong-999B": 1000000 } });
+        receive({ kind: "catalog", id, models: catalog });
+        receive({ kind: "catalog", id, models: { "unsloth/duplicate-999B": 1000000 } });
+      }
+    } };
+  };
+  page.locator = selector => {
+    assert.equal(selector, "#picker");
+    return { evaluate: async run => run({
+      matches: query => { assert.equal(query, ":popover-open"); return opened; },
+      hidePopover: () => { opened = false; hidden = true; },
+    }) };
+  };
+  return {
+    launch: async () => ({ page, close: async force => { assert.equal(force, true); closed = true; } }),
+    cleanup: () => { assert.equal(opened, false); assert.equal(hidden, true); assert.equal(closed, true); },
+  };
+}
+
+test("discoverLiveModel opens the unified picker and prefers correlated Unsloth results over an earlier fallback", async () => {
+  const fixture = discoveryFixture({
+    cheapseek: { "cheapseek/cheapseek": null },
+    unsloth: { "unsloth/small-8B-chat": 32768, "unsloth/large-30B-chat": 65536 },
+  });
+  assert.equal(await discoverLiveModel(fixture.launch), "unsloth/large-30B-chat");
+  fixture.cleanup();
+});
+
+test("discoverLiveModel preserves exact fallback ranking after the preferred provider fails", async () => {
+  const fixture = discoveryFixture({
+    cheapseek: { "cheapseek/cheapseek-echo": null, "cheapseek/cheapseek": null },
+    unsloth: null,
+  });
+  assert.equal(await discoverLiveModel(fixture.launch), "cheapseek/cheapseek");
+  fixture.cleanup();
+});
+
+test("discoverLiveModel closes the popover and desktop when no configured provider has a usable model", async () => {
+  const fixture = discoveryFixture({ unsloth: null, cheapseek: {} });
+  await assert.rejects(discoverLiveModel(fixture.launch), /No live model available from unsloth or cheapseek/);
+  fixture.cleanup();
+});
 
 test("parameterBillions parses dense, MoE and trillion-scale names without version noise", () => {
   assert.equal(parameterBillions("unsloth/unsloth/Ornith-1.5-122B-GGUF"), 122);

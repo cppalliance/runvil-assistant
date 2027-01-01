@@ -1,47 +1,104 @@
 @layer chat {
-  #catalog { margin-block-end: 16px; }
-
-  .providers {
-    display: flex;
-    align-items: center;
-    gap: 8px;
+  .model-picker {
+    position: fixed;
+    position-anchor: --model-trigger;
+    inset: auto;
+    left: clamp(8px, anchor(left), calc(100dvw - 288px));
+    bottom: anchor(top);
+    margin: 0 0 8px;
+    width: min(254px, calc(100dvw - 16px));
+    max-height: var(--model-picker-available);
+    overflow: auto;
+    padding: 8px;
+    border: var(--hairline) solid var(--line);
+    border-radius: var(--radius-2xl);
+    background: var(--surface-elevated);
+    color: var(--ink);
+    box-shadow: var(--shadow-xl);
   }
 
-  .providers select {
-    flex: 1;
-    min-width: 0;
+  .model-picker[data-searching="true"] { width: min(280px, calc(100dvw - 16px)); }
+
+  .model-picker form {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(var(--model-picker-available) - 18px);
+  }
+
+  .model-picker form > :not([role="listbox"]) { flex: none; }
+
+  .model-picker h2 {
+    font-size: 14px;
+    margin: 4px 4px 8px;
+  }
+
+  .model-picker p {
+    font-size: 12px;
+    margin: 6px 4px;
+    color: var(--secondary);
+  }
+
+  .model-picker label:not(.sr-only) {
+    display: block;
+    margin-block: 8px 4px;
+    font-size: 12px;
+  }
+
+  .model-picker input {
+    width: 100%;
+    box-sizing: border-box;
     padding: 7px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
     background: var(--paper);
     color: var(--ink);
     font: inherit;
-    border: 1px solid var(--line);
-    border-radius: 9px;
   }
 
-  #load-models { background: var(--panel); }
-  #load-models:enabled:hover { background: var(--hover); }
-  #model-results:not(:empty) { max-height: 21dvh; }
+  .model-picker :is(input, button):focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
 
-  [role="option"] {
-    padding: 9px 12px;
-    border-radius: 9px;
+  .model-picker [role="listbox"] {
+    flex: 0 1 auto;
+    min-height: 32px;
+    max-height: 316px;
+    overflow: auto;
+  }
+
+  .model-picker [role="option"] {
+    padding: 8px;
+    border-radius: 8px;
     cursor: pointer;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
   }
+  .model-picker [role="option"][aria-selected="true"] { background: var(--hover); }
 
-  [role="option"][aria-selected="true"] { background: var(--hover); }
-
-  #model-results small {
+  .model-picker small {
     display: block;
     color: var(--secondary);
-    font-size: 13px;
-    margin-block-start: 2px;
+    font-size: 12px;
   }
 
-  #no-results {
-    padding: 26px;
-    text-align: center;
+  .model-picker .dialog-actions {
+    gap: 4px;
+    margin-block-start: 8px;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .model-picker:popover-open { animation: model-picker-enter 200ms ease-out; }
+
+    @keyframes model-picker-enter {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
   }
 }

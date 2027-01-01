@@ -590,15 +590,20 @@ Click a result or use the arrows and Enter. Only the command up to the
 caret disappears. Your other text and attachments stay in place.
 Escape leaves the command as ordinary text.
 
-Choose a saved or recent model, or enter a Runvil selector such as
-`openrouter/vendor/model`. For a configured provider, **Load models**
-requests its catalog. Filter by name and use the arrow keys and Enter to
-select a model. Escape closes the picker and cancels a pending lookup.
-Opening the picker makes no provider request. Previously loaded models and
-their context limits are available immediately for each provider. If a refresh
-fails, the picker labels and keeps its last loaded list; **Load models** retries.
-You can still enter a model manually. Switching models or closing the picker
-preserves the draft and attachments. Configure credentials in Runvil.
+Open the model picker to search saved choices, recent choices and models from
+all configured providers. Provider lists load automatically, one at a time.
+Filter by name and use the arrow keys and Enter to select an exact model.
+**Refresh models** reloads every provider; **Retry** beside a failed provider
+retries only that provider. If a refresh fails, its last loaded list stays
+visible and is labeled. Configure provider credentials in Runvil.
+
+Completed lists and their context limits remain available when you reopen the
+picker on the same connection. Reconnecting clears these lists; the next open
+loads them again and keeps your selected model. Escape closes the picker,
+cancels the pending lookup and discards queued lookups. You can also enter an
+exact Runvil selector such as `openrouter/vendor/model` in **Runvil model**
+and choose **Use model**, including when discovery fails. Selecting a model or
+closing the picker preserves your draft and attachments.
 
 Choose **MCP** in the composer to see enabled servers from your local
 Runvil settings. Opening the menu makes no server connection. If the list

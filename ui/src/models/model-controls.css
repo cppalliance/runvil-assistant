@@ -1,5 +1,7 @@
 @layer chat {
   #choose {
+    anchor-name: --model-trigger;
+    max-width: 256px;
     min-inline-size: 0;
     gap: 2px;
     margin-inline-start: auto;
