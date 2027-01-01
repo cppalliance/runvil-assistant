@@ -12,6 +12,9 @@ use tokio::sync::Mutex;
 
 const GATEWAY_URL_ENV: &str = "RUNVIL_GATEWAY_URL";
 const GATEWAY_TOKEN_ENV: &str = "RUNVIL_GATEWAY_TOKEN";
+/// Stable logical endpoint URI used to bind private replay history for the
+/// local `runvil serve` daemon across restarts on ephemeral loopback ports.
+pub(crate) const LOCAL_DAEMON_ENDPOINT_ID: &str = "http://runvil-daemon.local";
 const GATEWAY_RECEIVE_TIMEOUT: Duration = Duration::from_secs(300);
 const GATEWAY_MAX_RESPONSE_BYTES: NonZeroU64 = match NonZeroU64::new(16 * 1024 * 1024) {
     Some(bytes) => bytes,
@@ -33,6 +36,15 @@ enum GatewayTarget {
 enum ConnectionIdentity {
     Daemon { port: u16, pid: u32, token: String },
     Fixed { base_url: String },
+}
+
+impl ConnectionIdentity {
+    fn replay_endpoint_id(&self) -> &str {
+        match self {
+            Self::Daemon { .. } => LOCAL_DAEMON_ENDPOINT_ID,
+            Self::Fixed { base_url } => base_url,
+        }
+    }
 }
 
 impl fmt::Debug for ConnectionIdentity {
@@ -105,22 +117,44 @@ impl GatewaySlot {
         Ok((generation, broker))
     }
 
+    /// Stable logical endpoint identity for private replay binding.
+    ///
+    /// Local `runvil serve` daemons share one stable URI across restarts on
+    /// new ephemeral ports; explicit fixed gateways use their normalized base
+    /// URL.
+    pub(crate) async fn replay_endpoint_id(&self) -> String {
+        let state = self.cache.lock().await;
+        if let Some(cached) = &state.current {
+            return cached.identity.replay_endpoint_id().to_owned();
+        }
+        match &self.target {
+            GatewayTarget::Fixed(config) => config.base_url().url().to_owned(),
+            GatewayTarget::Daemon(_) => LOCAL_DAEMON_ENDPOINT_ID.to_owned(),
+            GatewayTarget::Default => non_empty_env(GATEWAY_URL_ENV)
+                .and_then(|url| config_from_env(&url, None).ok())
+                .map_or_else(
+                    || LOCAL_DAEMON_ENDPOINT_ID.to_owned(),
+                    |cfg| cfg.base_url().url().to_owned(),
+                ),
+        }
+    }
+
     /// Re-probes the target after a failed request and returns a replacement
     /// broker only when the underlying daemon identity changed (different port,
-    /// PID, or bearer token).
+    /// PID, or bearer token) or another caller already refreshed past
+    /// `failed_generation` to a live daemon.
     pub(crate) async fn refresh_if_restarted(
         &self,
         failed_generation: u64,
     ) -> Result<Option<(u64, GatewayBroker)>, &'static str> {
         let mut state = self.cache.lock().await;
-        if let Some(cached) = &state.current
-            && cached.generation != failed_generation
-        {
-            return Ok(Some((cached.generation, cached.broker.clone())));
-        }
-        let previous = state.current.as_ref().map(|cached| cached.identity.clone());
         let (identity, broker) = self.connect().await?;
-        if previous.as_ref() == Some(&identity) {
+        if let Some(cached) = &state.current
+            && cached.identity == identity
+        {
+            if cached.generation != failed_generation {
+                return Ok(Some((cached.generation, cached.broker.clone())));
+            }
             return Ok(None);
         }
         let generation = store_cached(&mut state, identity, broker.clone());

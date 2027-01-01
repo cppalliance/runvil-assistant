@@ -170,6 +170,7 @@ function normalizeMessages(items = []) {
 }
 
 function makeResponseAdapter(res, modelName, stream, state) {
+  state.toolCalls ??= new Map();
   const parseLegacyData = raw => {
     if (typeof raw !== "string") return null;
     for (const line of raw.split("\n")) {
@@ -183,13 +184,37 @@ function makeResponseAdapter(res, modelName, stream, state) {
     }
     return null;
   };
+  const isLegacyDone = raw =>
+    typeof raw === "string" && raw.split("\n").some(line => line.trim() === "data: [DONE]");
+  const accumulateToolCalls = calls => {
+    if (!Array.isArray(calls)) return;
+    for (const call of calls) {
+      const index = typeof call.index === "number" ? call.index : state.toolCalls.size;
+      let entry = state.toolCalls.get(index);
+      if (!entry) {
+        entry = { id: "", name: "", arguments: "" };
+        state.toolCalls.set(index, entry);
+      }
+      if (typeof call.id === "string" && call.id) entry.id = call.id;
+      if (typeof call.function?.name === "string" && call.function.name) {
+        entry.name = call.function.name;
+      }
+      if (typeof call.function?.arguments === "string") {
+        entry.arguments += call.function.arguments;
+      }
+    }
+  };
   return {
     get destroyed() { return res.destroyed; },
     destroy() { return res.destroy(); },
     write(raw) {
       const legacy = parseLegacyData(raw);
       if (!legacy) return res.write(raw);
-      const delta = legacy.choices[0]?.delta ?? {};
+      state.sawLegacy = true;
+      const choice = legacy.choices[0] ?? {};
+      const delta = choice.delta ?? {};
+      if (choice.finish_reason != null) state.finishReason = choice.finish_reason;
+      if (legacy.usage) state.usage = legacy.usage;
       if (typeof delta.reasoning_content === "string") {
         state.reasoning += delta.reasoning_content;
         res.write(encodeSseFrame(reasoningDeltaFrame(delta.reasoning_content)));
@@ -199,6 +224,7 @@ function makeResponseAdapter(res, modelName, stream, state) {
         res.write(encodeSseFrame(textDeltaFrame(delta.content)));
       }
       if (Array.isArray(delta.tool_calls)) {
+        accumulateToolCalls(delta.tool_calls);
         for (const call of delta.tool_calls) {
           const fragment = call.function?.arguments ?? "";
           res.write(encodeSseFrame({
@@ -211,27 +237,30 @@ function makeResponseAdapter(res, modelName, stream, state) {
     },
     end(raw) {
       const legacy = parseLegacyData(raw);
-      if (!legacy) return res.end(raw);
-      const choice = legacy.choices[0] ?? {};
+      if (!legacy && !(state.sawLegacy && isLegacyDone(raw))) return res.end(raw);
+      const choice = legacy?.choices[0] ?? {};
       const delta = choice.delta ?? {};
       const blocks = [];
+      if (typeof delta.reasoning_content === "string") state.reasoning += delta.reasoning_content;
       if (state.reasoning) blocks.push({ type: "reasoning", text: state.reasoning });
       if (typeof delta.content === "string") state.text += delta.content;
       if (state.text) blocks.push({ type: "text", text: state.text });
-      for (const call of delta.tool_calls ?? []) {
+      accumulateToolCalls(delta.tool_calls);
+      for (const [, call] of [...state.toolCalls.entries()].sort((a, b) => a[0] - b[0])) {
         blocks.push({
           type: "tool_call",
           id: call.id,
-          name: call.function.name,
-          arguments: JSON.parse(call.function.arguments),
+          name: call.name,
+          arguments: call.arguments ? JSON.parse(call.arguments) : {},
           executor: "client",
         });
       }
+      const usage = legacy?.usage ?? state.usage;
       const response = {
         model: modelName,
         output: [{ role: "assistant", blocks }],
-        stop_reason: choice.finish_reason ?? "stop",
-        ...(legacy.usage ? { usage: legacy.usage } : {}),
+        stop_reason: choice.finish_reason ?? state.finishReason ?? "stop",
+        ...(usage ? { usage } : {}),
       };
       return stream
         ? res.end(encodeSseFrame({ type: "response", data: response }))
@@ -306,7 +335,17 @@ export async function provider(t) {
     const wire = JSON.parse(Buffer.concat(body));
     const modelName = wire.model?.name ?? "";
     const stream = Boolean(wire.stream);
-    const state = { text: "", reasoning: "", rawRes: res, modelName, stream };
+    const state = {
+      text: "",
+      reasoning: "",
+      toolCalls: new Map(),
+      sawLegacy: false,
+      finishReason: null,
+      usage: null,
+      rawRes: res,
+      modelName,
+      stream,
+    };
     const exchange = {
       path: url.pathname,
       model: modelName,

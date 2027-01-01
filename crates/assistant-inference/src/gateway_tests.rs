@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use runvil_context::{Conversation, InferenceResponse, Record, SharedItem};
 use runvil_host::client::{
-    Dialect, GatewayConfig, GatewayErrorResponse, InferWireEvent, InferWireRequest,
+    BaseUrl, Dialect, GatewayConfig, GatewayErrorResponse, InferWireEvent, InferWireRequest,
     ModelsListResponse, ROUTE_INFER, ROUTE_MODELS, encode_sse_event,
 };
 use runvil_host::daemon::{DaemonConfig, DaemonInfo, write_daemon_file};
@@ -22,7 +22,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::oneshot;
 
 use crate::Catalog;
-use crate::gateway::{config_from_env, is_stale_daemon_error};
+use crate::gateway::{LOCAL_DAEMON_ENDPOINT_ID, config_from_env, is_stale_daemon_error};
 
 #[derive(Clone, Debug)]
 struct RecordedRequest {
@@ -823,4 +823,249 @@ fn config_from_env_validates_gateway_url_and_optional_token() {
 
     let bad_tok = config_from_env("http://127.0.0.1:8190", Some("bad\ntoken")).unwrap_err();
     assert!(bad_tok.contains("RUNVIL_GATEWAY_TOKEN"), "{bad_tok}");
+}
+
+#[tokio::test]
+async fn model_session_survives_two_consecutive_daemon_restarts() {
+    let dir = TempDir::new().unwrap();
+    let model = chat_descriptor("openai", "gpt-5", "openai", 128_000);
+
+    let spawn_daemon = |pid: u32, token: &'static str, reply_text: &'static str| {
+        let model = model.clone();
+        async move {
+            MockServer::start(move |req| {
+                if req.method == "GET" && req.target == "/health" {
+                    return health_reply(pid);
+                }
+                if req.auth.as_deref() != Some(&format!("Bearer {token}")) {
+                    return daemon_unauthorized_reply();
+                }
+                if req.method == "GET" && req.target.starts_with(ROUTE_MODELS) {
+                    let catalog = ModelCatalog::new([model.clone()]).unwrap();
+                    return MockReply::json(200, &ModelsListResponse::from_catalog(&catalog));
+                }
+                if req.method == "POST" && req.target == ROUTE_INFER {
+                    let response = InferenceResponse::text("gpt-5", reply_text).unwrap();
+                    return MockReply::sse(&[InferWireEvent::Response(Box::new(response))]);
+                }
+                panic!("unexpected request to daemon pid={pid}: {req:?}");
+            })
+            .await
+        }
+    };
+
+    let write_info = |port: u16, pid: u32, token: &str| {
+        write_daemon_file(
+            dir.path(),
+            &DaemonInfo {
+                port,
+                pid,
+                token: token.into(),
+                version: "99.0.0".into(),
+                build_id: "test-build".into(),
+                started_at: "2026-12-31T00:00:00Z".into(),
+            },
+        )
+        .unwrap();
+    };
+
+    let daemon_1 = spawn_daemon(11_001, "restart-tok-1", "Reply from daemon 1").await;
+    write_info(daemon_1.port, 11_001, "restart-tok-1");
+
+    let catalog = Catalog::with_daemon(DaemonConfig {
+        port: 0,
+        run_dir: Some(dir.path().to_path_buf()),
+        exe_path: Some(dir.path().join("missing-runvil")),
+        ..DaemonConfig::default()
+    });
+    let session = catalog
+        .settings("openai/gpt-5".into(), None)
+        .open(false)
+        .await
+        .unwrap();
+
+    // First restart: daemon 1 -> daemon 2.
+    daemon_1.shutdown().await;
+    let daemon_2 = spawn_daemon(11_002, "restart-tok-2", "Reply from daemon 2").await;
+    write_info(daemon_2.port, 11_002, "restart-tok-2");
+
+    let mut history = Conversation::default();
+    history.push(Record::user("Turn 1")).unwrap();
+    let sent_1 = history.project().unwrap();
+    let reply_1 = session
+        .request(&sent_1, &[], Arc::new(|_| {}))
+        .await
+        .unwrap();
+    assert_eq!(reply_1.visible_text(), "Reply from daemon 2");
+    assert!(daemon_2.requests().iter().any(
+        |req| req.target == ROUTE_INFER && req.auth.as_deref() == Some("Bearer restart-tok-2")
+    ));
+
+    // Second consecutive restart on the same ModelSession: daemon 2 -> daemon 3.
+    daemon_2.shutdown().await;
+    let daemon_3 = spawn_daemon(11_003, "restart-tok-3", "Reply from daemon 3").await;
+    write_info(daemon_3.port, 11_003, "restart-tok-3");
+
+    history.append_exchange(&reply_1, Vec::new()).unwrap();
+    history.push(Record::user("Turn 2")).unwrap();
+    let sent_2 = history.project().unwrap();
+    let reply_2 = session
+        .request(&sent_2, &[], Arc::new(|_| {}))
+        .await
+        .unwrap();
+    assert_eq!(reply_2.visible_text(), "Reply from daemon 3");
+    assert!(daemon_3.requests().iter().any(
+        |req| req.target == ROUTE_INFER && req.auth.as_deref() == Some("Bearer restart-tok-3")
+    ));
+
+    daemon_3.shutdown().await;
+}
+
+#[tokio::test]
+async fn daemon_endpoint_url_stays_stable_across_restarts_on_different_ports() {
+    let dir = TempDir::new().unwrap();
+    let model = chat_descriptor("openai", "gpt-5", "openai", 128_000);
+
+    let spawn_daemon = |pid: u32, token: &'static str| {
+        let model = model.clone();
+        async move {
+            MockServer::start(move |req| {
+                if req.method == "GET" && req.target == "/health" {
+                    return health_reply(pid);
+                }
+                if req.auth.as_deref() != Some(&format!("Bearer {token}")) {
+                    return daemon_unauthorized_reply();
+                }
+                if req.method == "GET" && req.target.starts_with(ROUTE_MODELS) {
+                    let catalog = ModelCatalog::new([model.clone()]).unwrap();
+                    return MockReply::json(200, &ModelsListResponse::from_catalog(&catalog));
+                }
+                panic!("unexpected request to daemon pid={pid}: {req:?}");
+            })
+            .await
+        }
+    };
+
+    let write_info = |port: u16, pid: u32, token: &str| {
+        write_daemon_file(
+            dir.path(),
+            &DaemonInfo {
+                port,
+                pid,
+                token: token.into(),
+                version: "99.0.0".into(),
+                build_id: "test-build".into(),
+                started_at: "2026-12-31T00:00:00Z".into(),
+            },
+        )
+        .unwrap();
+    };
+
+    let daemon_1 = spawn_daemon(12_001, "ep-tok-1").await;
+    let port_1 = daemon_1.port;
+    write_info(port_1, 12_001, "ep-tok-1");
+
+    let make_catalog = || {
+        Catalog::with_daemon(DaemonConfig {
+            port: 0,
+            run_dir: Some(dir.path().to_path_buf()),
+            exe_path: Some(dir.path().join("missing-runvil")),
+            ..DaemonConfig::default()
+        })
+    };
+
+    let catalog = make_catalog();
+    let session_1 = catalog
+        .settings("openai/gpt-5".into(), None)
+        .open(false)
+        .await
+        .unwrap();
+    assert_eq!(session_1.endpoint_url(), LOCAL_DAEMON_ENDPOINT_ID);
+    assert_eq!(
+        BaseUrl::new(session_1.endpoint_url()).unwrap().url(),
+        LOCAL_DAEMON_ENDPOINT_ID
+    );
+
+    // Start daemon 2 while daemon 1 still holds port_1 so the ports strictly differ.
+    let daemon_2 = spawn_daemon(12_002, "ep-tok-2").await;
+    let port_2 = daemon_2.port;
+    assert_ne!(port_1, port_2);
+    daemon_1.shutdown().await;
+    write_info(port_2, 12_002, "ep-tok-2");
+
+    let session_2 = catalog
+        .settings("openai/gpt-5".into(), None)
+        .open(false)
+        .await
+        .unwrap();
+    assert_eq!(session_2.endpoint_url(), session_1.endpoint_url());
+
+    // A fresh Catalog (e.g., after app restart) also gets the same stable identity.
+    let fresh_catalog = make_catalog();
+    let session_3 = fresh_catalog
+        .settings("openai/gpt-5".into(), None)
+        .open(false)
+        .await
+        .unwrap();
+    assert_eq!(session_3.endpoint_url(), session_1.endpoint_url());
+
+    // Explicit fixed gateways still keep their normalized base URL identity.
+    let fixed_config = GatewayConfig::from_url(&daemon_2.base_url())
+        .unwrap()
+        .with_token(SecretString::new("ep-tok-2").unwrap());
+    let fixed_session = Catalog::with_gateway(fixed_config)
+        .settings("openai/gpt-5".into(), None)
+        .open(false)
+        .await
+        .unwrap();
+    assert_eq!(fixed_session.endpoint_url(), daemon_2.base_url());
+    assert_ne!(fixed_session.endpoint_url(), LOCAL_DAEMON_ENDPOINT_ID);
+
+    daemon_2.shutdown().await;
+}
+
+#[tokio::test]
+async fn open_maps_transport_errors_to_connection_guidance_and_setup_errors_to_credentials() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let closed_port = listener.local_addr().unwrap().port();
+    drop(listener);
+
+    let unreachable = Catalog::with_gateway(
+        GatewayConfig::from_url(&format!("http://127.0.0.1:{closed_port}")).unwrap(),
+    );
+    let transport_err = unreachable
+        .settings("openai/gpt-5".into(), None)
+        .open(false)
+        .await
+        .err()
+        .expect("unreachable gateway must fail");
+    assert!(
+        transport_err.contains("Could not reach the Runvil daemon"),
+        "{transport_err}"
+    );
+    assert!(
+        transport_err.contains("runvil service status"),
+        "{transport_err}"
+    );
+    assert!(
+        !transport_err.contains("credentials"),
+        "transport error must not blame credentials: {transport_err}"
+    );
+
+    let server = MockServer::start(|_req| {
+        let err = Error::from_text(ErrorCode::NotFound, "unknown provider");
+        MockReply::json(404, &GatewayErrorResponse::new(err))
+    })
+    .await;
+    let setup_catalog = Catalog::with_gateway(GatewayConfig::from_url(&server.base_url()).unwrap());
+    let setup_err = setup_catalog
+        .settings("openai/missing".into(), None)
+        .open(false)
+        .await
+        .err()
+        .expect("provider setup error must fail");
+    assert!(setup_err.contains("model name"), "{setup_err}");
+    assert!(setup_err.contains("credentials"), "{setup_err}");
+
+    server.shutdown().await;
 }

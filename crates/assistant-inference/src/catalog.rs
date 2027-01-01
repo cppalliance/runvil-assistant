@@ -21,6 +21,8 @@ use crate::session::ModelSession;
 
 const MODELS_UNAVAILABLE: &str = "Models unavailable";
 const INVALID_MODEL_OR_CREDS: &str = "Check the model name and provider credentials in Runvil.";
+const DAEMON_UNREACHABLE: &str =
+    "Could not reach the Runvil daemon. Check `runvil service status` and try again.";
 
 enum FetchError {
     Daemon(&'static str),
@@ -438,7 +440,7 @@ impl ModelSettings {
                         {
                             INVALID_MODEL_OR_CREDS
                         }
-                        FetchError::Gateway(_) => INVALID_MODEL_OR_CREDS,
+                        FetchError::Gateway(_) => DAEMON_UNREACHABLE,
                     })?;
             let info = match list
                 .data
@@ -462,11 +464,10 @@ impl ModelSettings {
 
         let options = inference_options(&info, self.effort, self.max_tokens, has_tools)?;
         let dialect = resolve_dialect(&info);
-        let endpoint_url = broker.base_url().url().to_owned();
+        let endpoint_url = self.gateway.replay_endpoint_id().await;
         Ok(ModelSession {
             gateway: self.gateway,
-            generation,
-            broker,
+            connection: Mutex::new((generation, broker)),
             endpoint_url,
             info,
             dialect,

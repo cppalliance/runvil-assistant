@@ -1,7 +1,7 @@
 //! Frozen per-turn model session backed by [`GatewayBroker`].
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use runvil_context::{
@@ -19,8 +19,7 @@ use crate::gateway::{GatewaySlot, is_stale_daemon_error};
 /// A model and validated options frozen for one turn and all its follow-ups.
 pub struct ModelSession {
     pub(crate) gateway: Arc<GatewaySlot>,
-    pub(crate) generation: u64,
-    pub(crate) broker: GatewayBroker,
+    pub(crate) connection: Mutex<(u64, GatewayBroker)>,
     pub(crate) endpoint_url: String,
     pub(crate) info: ModelDescriptor,
     pub(crate) dialect: Dialect,
@@ -28,6 +27,23 @@ pub struct ModelSession {
 }
 
 impl ModelSession {
+    fn current_connection(&self) -> (u64, GatewayBroker) {
+        let guard = self
+            .connection
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        (guard.0, guard.1.clone())
+    }
+
+    fn update_connection(&self, generation: u64, broker: GatewayBroker) {
+        let mut guard = self
+            .connection
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if generation > guard.0 {
+            *guard = (generation, broker);
+        }
+    }
     /// Resolved model descriptor used to prepare plugin offers. Manual selectors
     /// may use local metadata without a fetched deployment catalog.
     #[must_use]
@@ -116,9 +132,10 @@ impl ModelSession {
         let saw_event = Arc::new(AtomicBool::new(false));
         let sink = build_preview_sink(Arc::clone(&preview), Arc::clone(&saw_event));
 
+        let (generation, broker) = self.current_connection();
         let first = tokio::time::timeout_at(
             tokio::time::Instant::from_std(deadline),
-            self.broker.infer(wire_request.clone(), Some(sink)),
+            broker.infer(wire_request.clone(), Some(sink)),
         )
         .await
         .map_err(|_| TIMEOUT)?;
@@ -130,15 +147,14 @@ impl ModelSession {
                 if remaining.is_zero() {
                     return Err(TIMEOUT);
                 }
-                let refreshed = tokio::time::timeout(
-                    remaining,
-                    self.gateway.refresh_if_restarted(self.generation),
-                )
-                .await
-                .map_err(|_| TIMEOUT)??;
-                let Some((_, fresh_broker)) = refreshed else {
+                let refreshed =
+                    tokio::time::timeout(remaining, self.gateway.refresh_if_restarted(generation))
+                        .await
+                        .map_err(|_| TIMEOUT)??;
+                let Some((fresh_gen, fresh_broker)) = refreshed else {
                     return Err(request_failure(&error));
                 };
+                self.update_connection(fresh_gen, fresh_broker.clone());
                 let retry_sink = build_preview_sink(preview, Arc::new(AtomicBool::new(false)));
                 tokio::time::timeout_at(
                     tokio::time::Instant::from_std(deadline),
