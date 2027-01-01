@@ -1,5 +1,6 @@
 // Scope: Global keyboard shortcut dispatch and shell command wiring across menus, command palette, chat search, and help.
 // Excludes: Modal search and help lifecycles, menu popup UI, and feature command implementations.
+import type { chatNavigation } from "../chats/chat-navigation";
 import type { Toasts } from "./toasts";
 import type { Chat, Workspace } from "../chats/chat";
 import type { SidebarShortcuts } from "../chats/chat-list";
@@ -24,6 +25,7 @@ import type { BookmarkedTurnsAction } from "../transcript/turn-bookmarks";
 import type { approvalNavigator } from "../turns/approval-navigation";
 
 type Actions = {
+  navigation: Pick<ReturnType<typeof chatNavigation>, "back" | "forward">;
   toasts: Toasts;
   duplicateDraft: () => DuplicateDraftAction | undefined;
   select: (chat?: Chat) => void;
@@ -112,6 +114,7 @@ export function desktopShortcuts(
     element("command-palette", HTMLElement),
     () => {
       const back = searchNavigation.returnAction();
+      const historyBack = actions.navigation.back(), historyForward = actions.navigation.forward();
       const unread = nextUnreadCommand(workspace, sidebar.archives.archived, select);
       const answer = actions.copyLastAnswer();
       const duplicate = actions.duplicateDraft();
@@ -123,6 +126,7 @@ export function desktopShortcuts(
         if (workspace.active === chat && workspace.chats.includes(chat)) run();
       } : undefined;
       const inventory: PaletteCommand[] = [
+        ...[historyBack, historyForward].flatMap(action => action ? [{ ...action, keys: action === historyBack ? "Alt+Left" : "Alt+Right" }] : []),
         { id: "new", title: "New chat", keys: "Ctrl+N", run: create },
         ...(duplicate
           ? [{ id: "duplicate:" + duplicate.id, title: "Duplicate unsent draft", run: duplicate.run }]
@@ -222,7 +226,7 @@ export function desktopShortcuts(
         const id = command.id.split(":")[0];
         let group: PaletteCommand["group"] = "App";
         if (["new", "duplicate", "rename", "pin", "delete", "mark-unread", "copy-last-code", "copy-last-answer", "prompt-recall"].includes(id ?? "")) group = "Chat";
-        else if (["search", "search-return", "find", "go-to-turn", "bookmarked-turns", "next-approval", "unread"].includes(id ?? "")) group = "Navigation";
+        else if (id === "chat-history" || ["search", "search-return", "find", "go-to-turn", "bookmarked-turns", "next-approval", "unread"].includes(id ?? "")) group = "Navigation";
         else if (["files", "files-full", "activity", "sidebar", "reopen-file"].includes(id ?? "")) group = "Panels";
         else if (["project", "file-search"].includes(id ?? "")) group = "Project";
         else if (["settings", "model", "recent-models", "theme", "keyboard-help"].includes(id ?? "")) group = "Configure";
@@ -299,6 +303,12 @@ export function desktopShortcuts(
       || event.getModifierState("AltGraph")
       || (event.ctrlKey && event.metaKey)
     ) {
+      return;
+    }
+    if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
+      && (event.code === "ArrowLeft" || event.code === "ArrowRight")) {
+      event.preventDefault();
+      if (!event.repeat) (event.code === "ArrowLeft" ? actions.navigation.back() : actions.navigation.forward())?.run();
       return;
     }
     if (regions.handleKey(event)) return;

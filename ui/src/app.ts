@@ -29,6 +29,7 @@ import { draftActions } from "./chats/duplicate-draft";
 import { modelControls } from "./models/model-controls";
 import { MAX_RECOVERED_CHATS, type Command, type Event } from "./protocol";
 import { referenceMenu } from "./files/reference-menu";
+import { chatNavigation } from "./chats/chat-navigation";
 import { desktopShortcuts } from "./shell/shortcuts";
 import { readStateView } from "./chats/read-state-view";
 import { initializeTitlebar } from "./shell/titlebar";
@@ -88,9 +89,17 @@ const readStates = readStateView(workspace, transcript, {
     connection.reconnect();
   },
 });
+const navigation = chatNavigation(workspace,
+  chat => !list.deleting(chat.id) && !list.archives.archived(chat.id) && !list.archives.block(chat.id),
+  chat => { select(chat); },
+  () => document.body.hasAttribute("data-starting") || !!document.querySelector("dialog[open], :popover-open")
+    || list.shortcuts.overlayOpen(),
+);
 const select: typeof renderSelection = (chat, project, view) => {
+  navigation.record();
   readStates.select(chat?.id ?? null, "open", () => {
     renderSelection(chat, project, view);
+    navigation.record();
   });
 };
 const restoreSelection: typeof select = (chat, project, view) => {
@@ -289,6 +298,7 @@ function ensureChat(): Chat {
   transcript.replaceChildren(chat.body);
   layout.observe(chat.body);
   workspace.active = chat;
+  navigation.record();
   rememberChat(chat.id);
   return chat;
 }
@@ -456,6 +466,7 @@ const connection = connect(receive, disconnected, () => ({
 }));
 desktopShortcuts(workspace, list.shortcuts, {
   toasts,
+  navigation,
   duplicateDraft: draftActions(workspace, transcript, prompt, {
     list,
     select,

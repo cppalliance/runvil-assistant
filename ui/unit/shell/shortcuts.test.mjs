@@ -68,6 +68,7 @@ function fixture(t) {
   };
   const workspace = { active: {}, chats: [] };
   desktopShortcuts(workspace, sidebar, {
+    navigation: { back: () => ({ id: "chat-history:back", title: "Back in chat history", run: record("history-back") }), forward: () => ({ id: "chat-history:forward", title: "Forward in chat history", run: record("history-forward") }) },
     duplicateDraft: () => state.duplicate,
     select: chat => { state.selected = chat; calls.push("select"); }, settings: record("settings"),
     turn: () => ({ stop: record("stop") }),
@@ -460,4 +461,17 @@ test("F6 routes to its owner before modal early return without invoking other co
   assert.equal(key("F6", { ctrlKey: false, isComposing: true }).defaultPrevented, false);
   assert.equal(key("F6", { ctrlKey: true }).defaultPrevented, false);
   assert.deepEqual(calls, ["regions"]);
+});
+
+
+test("chat visit shortcuts consume held keys and keep sidebar-order navigation separate", t => {
+  const { key, calls } = fixture(t);
+  assert.ok(key("ArrowLeft", { ctrlKey: false, altKey: true }).defaultPrevented);
+  assert.equal(calls.at(-1), "history-back");
+  const count = calls.length;
+  key("ArrowLeft", { ctrlKey: false, altKey: true, repeat: true });
+  key("ArrowRight", { ctrlKey: false, altKey: true, isComposing: true });
+  assert.equal(calls.length, count);
+  key("ArrowRight", { ctrlKey: false, altKey: true }); assert.equal(calls.at(-1), "history-forward");
+  key("ArrowLeft", { altKey: true }); assert.equal(calls.at(-1), "previous");
 });
