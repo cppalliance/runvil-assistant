@@ -11,6 +11,7 @@ export type Submission =
   | { message: Outgoing; fromQueue: false; remaining: PendingMessages }
   | { message: QueuedMessage; fromQueue: true; remaining: PendingMessages };
 export type StartResult = "sent" | "unavailable" | "tooLarge";
+export type QueueUndo = { available: () => boolean; restore: () => boolean };
 type Start = (submission: Submission) => StartResult;
 
 export function composerContents(chat: {
@@ -56,6 +57,7 @@ export class FollowUps {
   private edit: Edit | undefined;
   private inFlight: QueuedMessage | undefined;
   private savedReferences: readonly SavedQueuedText[] = [];
+  private removalGeneration = 0;
 
   get messages(): readonly QueuedMessage[] { return this.rows; }
   get paused(): string { return this.reason; }
@@ -84,9 +86,13 @@ export class FollowUps {
   }
 
   // A read-only projection from the durable owner, never a second saved queue.
-  showReferences(references: readonly SavedQueuedText[]): void { this.savedReferences = references; }
+  showReferences(references: readonly SavedQueuedText[]): void {
+    if (references.length) this.removalGeneration++;
+    this.savedReferences = references;
+  }
 
   restore(rows: QueuedText[], steering: string | null): void {
+    this.removalGeneration++;
     this.edit = undefined;
     this.reason = "";
     this.rows = rows.map(({ id, text, plugins }) => ({
@@ -124,8 +130,38 @@ export class FollowUps {
     return true;
   }
 
+  // Explicit local deletion may offer one restoration of the exact rich row.
+  // Restoration pauses the queue and sends nothing. An unavailable or retired
+  // operation changes nothing; a false eligibility check permanently retires it.
+  deleteWaiting(message: QueuedMessage): { removed: false } | { removed: true; undo: QueueUndo | undefined } {
+    if (!this.rows.includes(message) || message === this.inFlight) return { removed: false };
+    const original = this.rows;
+    const eligible = !this.edit && !this.inFlight && !this.savedReferences.length;
+    this.remove(message);
+    if (!eligible) return { removed: true, undo: undefined };
+    const remaining = this.rows, generation = this.removalGeneration;
+    let retired = false;
+    const available = () => {
+      retired ||= this.rows !== remaining || this.removalGeneration !== generation
+        || !!this.edit || !!this.inFlight || this.savedReferences.length > 0;
+      return !retired;
+    };
+    return { removed: true, undo: {
+      available,
+      restore: () => {
+        if (!available()) return false;
+        retired = true;
+        this.removalGeneration++;
+        this.rows = original;
+        this.pause(false);
+        return true;
+      },
+    } };
+  }
+
   remove(message: QueuedMessage): void {
     if (message === this.inFlight) return;
+    this.removalGeneration++;
     // Keep the hidden row anchored even when a neighboring message is
     // deleted or consumed before the edit is finished or restored.
     if (this.edit?.previous === message) this.edit.previous = this.rows[this.rows.indexOf(message) - 1];
@@ -137,7 +173,10 @@ export class FollowUps {
   // A socket write alone never consumes the row. Keep it until Steered.
   steer(message: QueuedMessage, send: (request: string, text: string) => boolean): void {
     if (this.savedReferences.length || this.inFlight || !this.rows.includes(message) || !plainText(message)) return;
-    if (send(message.id, message.prompt)) this.inFlight = message;
+    if (send(message.id, message.prompt)) {
+      this.removalGeneration++;
+      this.inFlight = message;
+    }
     else this.pause(false);
   }
 
@@ -150,6 +189,7 @@ export class FollowUps {
   // Same-window reconnect may release a lost request. Only a full restore
   // trusts Rust to match a remembered ID to the original row's exact text.
   reconcileSteering(admitted: string | null): void {
+    this.removalGeneration++;
     if (this.inFlight?.id !== admitted) this.inFlight = undefined;
   }
 
@@ -162,6 +202,8 @@ export class FollowUps {
   // Admission may race the reconnect snapshot. A late or replayed
   // confirmation still consumes the exact original, even during an edit.
   consume(request: string, text: string): void {
+    // A late admission may name the deleted row, absent from the live array.
+    this.removalGeneration++;
     const matches = (row: QueuedMessage) => row.id === request && row.prompt === text && plainText(row);
     if (this.edit && matches(this.edit.original)) {
       this.edit.consumed = true;
@@ -253,7 +295,9 @@ export class FollowUps {
   // A manual send leaves any paused queue in place and clears the composer.
   submit(message: Outgoing, start: Start): boolean {
     if (this.edit || this.inFlight) return false;
-    return this.send({ message, fromQueue: false, remaining: this.snapshot("") }, start);
+    const sent = this.send({ message, fromQueue: false, remaining: this.snapshot("") }, start);
+    if (sent) this.removalGeneration++;
+    return sent;
   }
 
   // Submit the head and the exact remaining snapshot in one write. Preserve

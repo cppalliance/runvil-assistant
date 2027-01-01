@@ -5,6 +5,7 @@ import { menuNavigation } from "../shell/menus";
 import { hasMessage } from "../chats/chat";
 import { queuedReferences, type ReferenceActions } from "./queued-references";
 import { queueClear } from "./queue-clear";
+import { queueDelete } from "./queue-delete";
 
 type Row = { row: HTMLLIElement; grip: HTMLButtonElement; drop: (position: number) => void };
 
@@ -241,6 +242,7 @@ export function queueView(
   pause.title = "Let the current response finish and keep waiting messages paused";
   button.before(pause);
   const showClear = queueClear(button, editor, { writable, refresh });
+  const deletion = queueDelete(editor, { writable, refresh });
   let currentQueue: FollowUps | undefined;
   pause.onclick = () => {
     if (!currentQueue || pause.hidden || pause.disabled || !pause.isConnected || host.hidden || !writable()) return;
@@ -254,6 +256,7 @@ export function queueView(
   return (queue, idle, canSteer) => {
     currentQueue = queue;
     showClear(queue);
+    deletion.sync(queue);
     host.hidden = !queue?.messages.length && !queue?.references.length;
     showReferences(queue?.references ?? []);
     status.hidden = !queue?.paused;
@@ -329,11 +332,7 @@ export function queueView(
       remove.setAttribute("aria-label", "Delete queued message " + (index + 1).toString());
       remove.onclick = () => {
         if (!row.isConnected || !current() || queue.steering === message) return;
-        queue.remove(message);
-        refresh();
-        if (displayed !== queue.messages || !writable()) return;
-        editor.setCustomValidity("");
-        editor.focus();
+        deletion.remove(queue, message);
       };
       list.append(row);
       return { row, grip, drop: (to: number) => { move(message, to, ".grip"); } };

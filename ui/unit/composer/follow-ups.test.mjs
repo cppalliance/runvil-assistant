@@ -22,6 +22,76 @@ test("saved references gate Resume and steering but preserve manual send and Sto
 
 const key = { thread: "chat", id: "turn" };
 const message = prompt => ({ prompt, files: [], quotes: [], plugins: null });
+test("waiting deletion restores the exact rich row and ordering once, paused without submitting", () => {
+  const queue = new FollowUps();
+  queue.add(message("First"));
+  const rich = { ...message("Rich"), files: [{ name: "keep.txt", payload: { kind: "text", text: "Exact" } }], quotes: ["Selected"], plugins: ["plugin"] };
+  queue.add(rich); queue.add(message("Last"));
+  const rows = queue.messages, result = queue.deleteWaiting(rows[1]);
+  assert.equal(result.removed, true); assert.deepEqual(queue.messages, [rows[0], rows[2]]);
+  assert.equal(result.undo.restore(), true); assert.equal(queue.messages, rows);
+  assert.equal(queue.messages[1].files, rich.files); assert.equal(queue.messages[1].quotes, rich.quotes);
+  assert.equal(queue.paused, "Queue paused");
+  assert.equal(result.undo.available(), false); assert.equal(result.undo.restore(), false);
+  assert.deepEqual(queue.deleteWaiting({ ...rows[1] }), { removed: false });
+});
+
+test("deleting and restoring a second row cannot revive the first deletion's array snapshot", () => {
+  const queue = new FollowUps(); queue.add(message("A")); queue.add(message("B")); queue.add(message("C"));
+  const a = queue.deleteWaiting(queue.messages[0]).undo;
+  const remaining = queue.messages;
+  const b = queue.deleteWaiting(queue.messages[0]).undo;
+  assert.equal(b.restore(), true); assert.equal(queue.messages, remaining);
+  assert.equal(a.restore(), false); assert.deepEqual(queue.messages.map(row => row.prompt), ["B", "C"]);
+});
+
+for (const change of ["add", "remove", "move", "clear", "edit", "steer", "references", "reconcile", "restore", "consume", "submit", "advance"]) {
+  test(change + " permanently retires waiting deletion Undo", () => {
+    const queue = new FollowUps(); queue.add(message("A")); queue.add(message("B")); queue.add(message("C"));
+    const removed = queue.messages[0], undo = queue.deleteWaiting(removed).undo;
+    if (change === "add") queue.add(message("D"));
+    if (change === "remove") queue.remove(queue.messages[0]);
+    if (change === "move") queue.move(queue.messages[0], 1);
+    if (change === "clear") { queue.pause(false); queue.reviewClear().clear(); }
+    if (change === "edit") {
+      queue.beginEdit(queue.messages[0], { ...message("Draft"), start: 1, end: 3, direction: "backward" });
+      queue.finishEdit(false);
+    }
+    if (change === "steer") { queue.steer(queue.messages[0], () => true); queue.endTurn(); }
+    if (change === "references") {
+      queue.showReferences([{ message: { id: "uncertain", text: "Maybe", plugins: null }, reference: true }]);
+      queue.showReferences([]);
+    }
+    if (change === "reconcile") queue.reconcileSteering(null);
+    if (change === "restore") queue.restore(queue.snapshot("").queue, null);
+    if (change === "consume") queue.consume(removed.id, removed.prompt);
+    if (change === "submit") queue.submit(message("Manual"), () => "sent");
+    if (change === "advance") queue.advance("Draft", true, () => "sent");
+    const rows = queue.messages;
+    assert.equal(undo.available(), false); assert.equal(undo.restore(), false); assert.equal(queue.messages, rows);
+  });
+}
+
+test("failed sends retain Undo while existing other-row deletion remains available without Undo during edits or steering", () => {
+  const queue = new FollowUps(); queue.add(message("A")); queue.add(message("B")); queue.add(message("C"));
+  const undo = queue.deleteWaiting(queue.messages[0]).undo;
+  queue.submit(message("Manual"), () => "unavailable");
+  queue.steer(queue.messages[0], () => false);
+  assert.equal(undo.available(), true);
+  queue.steer(queue.messages[0], () => true);
+  const steering = queue.messages[0];
+  assert.deepEqual(queue.deleteWaiting(steering), { removed: false });
+  assert.deepEqual(queue.deleteWaiting(queue.messages[1]), { removed: true, undo: undefined });
+  queue.endTurn();
+  queue.beginEdit(steering, { ...message("Draft"), start: 0, end: 1, direction: "none" });
+  queue.finishEdit(false);
+  queue.restore([{ id: "a", text: "A", plugins: null }, { id: "b", text: "B", plugins: null }], null);
+  queue.beginEdit(queue.messages[0], { ...message("Draft"), start: 0, end: 1, direction: "none" });
+  assert.deepEqual(queue.deleteWaiting(queue.messages[0]), { removed: true, undo: undefined });
+  assert.equal(queue.finishEdit(false).prompt, "Draft");
+  assert.deepEqual(queue.messages.map(row => row.prompt), ["A"]);
+});
+
 const input = { ...key, model: "test", ...message("Manual") };
 
 test("clear review removes one paused snapshot once without changing its captured contents", () => {

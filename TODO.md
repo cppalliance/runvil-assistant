@@ -9,22 +9,24 @@ in the existing detached worktrees. Refresh root/family/area AGENTS at each hand
 
 ## Exclusive assignments and acceptance
 
-- Worktree 1: context-meter polish and Linux picker fix are verified and frozen
-  for separate deliveries. The replacement worker completed independent code-export
-  caller review and now improves bounded container screenshot preparation. Keep
-  the frozen model files untouched and distinguish DOM readiness from OS paint.
-- Worktree 2: queued-message delete Undo in composer follow-ups, queue-view and
-  new queue-delete, with owning unit/native tests.
-  Restore the exact reviewed rich row without changing the current draft or sending
-  work. Bound restoration to the same active queue and safe unchanged state;
-  retirement must include late admission even when it consumes no current row.
-  Clear queue is delivered. Undo must not revive after eligibility returns or
-  after another delete/restore cycle returns an old array identity.
-- Worktree 3: code export and friendly language labels, design awaiting explicit
-  lifetime wiring. Reuse the existing selected-chat save owner; visibility alone
-  cannot prevent switch-away/back retry revival. Shared root composition may be
-  reserved narrowly after review. Existing rail tick scaling matches Codex.
-- Shared root markup, composition, styles and protocol are unassigned. No overlap.
+- Worktree 1: context-meter polish remains verified and frozen for delivery;
+  the Linux picker fix is delivered. The replacement worker improves bounded
+  container screenshot preparation; smoke and Save pass with the actual saved-state
+  image inspected. That runner candidate is frozen. Next, investigate a bounded
+  unified-search handoff read-only. Keep frozen files untouched.
+- Worktree 2: queued-image previews in queue-view, composer styling, image-preview
+  and owning native tests, starting after delivered Undo sync. Reuse captured image
+  data and existing preview controls; navigate only the selected row's images.
+  Retire exact detached row groups without disturbing draft/question previews.
+  Narrow menu/text selectors so thumbnail controls cannot displace row actions.
+  Preserve draft content and selection; previews send or upload nothing.
+- Worktree 3: code export and friendly language labels in Markdown, completed reply
+  wiring and a shell action controller, with owning unit/native tests. One explicit
+  code controller reuses existing save-notice isolation; no saver API extension.
+  Clear on selection and composer expansion; sync on refresh and Files visibility.
+  Exact snapshots, single flight and retired retries survive late native results.
+- Root app composition is reserved exclusively to worktree three for that wiring;
+  root markup, styles and protocol remain unassigned. Existing rail scaling stays.
   Native Windows runs require the coordinator's serialized gate, hidden windows,
   disposable profiles and intercepted host dialogs. No native Save dialog on host.
 
@@ -35,7 +37,7 @@ A changed query removes old matches immediately. Retyping retries failed search.
 
 ## Verified state and next action
 
-Delivered feature balance: fifty-nine UI, sixteen agent-loop outcomes.
+Delivered feature balance: sixty UI, sixteen agent-loop outcomes.
 Wave 1 verification covers neutral surfaces, motion, notices, streaming Markdown,
 code highlighting and typography, activity outcomes/durations, approval cards,
 sidebar actions and resizing, local rename/Delete focus, archive Undo, composer
@@ -75,11 +77,13 @@ unused height. Container smoke and native Save cancellation/exact replacement pa
 temporary diagnostics are removed. The isolated stylesheet fix is delivered
 separately from context-meter polish.
 
-Undo passes worker UI, unit and native checks; root reviewed its source and
-responsive screenshots. A removal generation retires late-admission and restored
+Undo passes integrated UI, unit, full Rust and native checks, with responsive
+screenshots reviewed. Exact rich rows restore paused without changing drafts or
+sending work. A removal generation retires late-admission and restored
 array identities. Rejected-row Retry is deferred because rejection may name
-already-admitted work; uncertain references must remain locked. Worker two now
-investigates queued-image previews read-only while Undo stays frozen.
+already-admitted work; uncertain references must remain locked. Queued-image
+preview design now has a caller and lifetime review; no new protocol is required
+for rich rows already held in memory.
 
 Next: finish integrated verification and deliver each frozen outcome while worker
 three resolves code export's lifetime contract.
