@@ -5,6 +5,8 @@ import { copyNotice } from "../shell/clipboard";
 import { menuNavigation, showContextMenu } from "../shell/menus";
 import { treeItem as item } from "./project-tree-row";
 import { projectTreeViewport, type TreeNode } from "./project-tree-viewport";
+import { projectTreeSelection, type TreeSelection } from "./project-tree-selection";
+import type { AddReferencesResult } from "./file-mentions";
 import type { FileSearch } from "./file-search";
 import type { ProjectEntry as Entry } from "../protocol";
 
@@ -17,7 +19,7 @@ function notice(text: string, role = "status"): HTMLElement {
 
 export function projectTreeMenu(
   tree: HTMLElement,
-  addToChat: (path: string) => void,
+  selection: Pick<TreeSelection, "offer">,
   signal: AbortSignal,
 ): HTMLElement {
   const menu = document.createElement("div");
@@ -47,22 +49,30 @@ export function projectTreeMenu(
     if (menu.matches(":popover-open")) menu.hidePopover();
     clipboard.clear();
     const offered = ++offer;
-    add.hidden = row.ariaExpanded !== null;
+    const directory = row.ariaExpanded !== null;
+    const batch = directory ? undefined : selection.offer(path);
+    if (!directory && !batch) return;
+    add.hidden = directory;
+    add.textContent = batch && batch.paths.length > 1 ? `Add ${String(batch.paths.length)} references to chat` : "Add to chat";
+    copy.textContent = batch && batch.paths.length > 1 ? `Copy ${String(batch.paths.length)} paths` : "Copy project path";
     add.autofocus = !add.hidden;
     copy.autofocus = add.hidden;
     // Escape returns focus to the file, including after a right-click.
     row.focus({ preventScroll: true });
-    const current = () => offered === offer && !signal.aborted && tree.contains(row) && row.checkVisibility() && row.dataset.path === path;
+    const current = () => offered === offer && !signal.aborted && tree.contains(row) && row.checkVisibility() && row.dataset.path === path && (!batch || batch.current());
     add.onclick = () => {
       if (!menu.matches(":popover-open") || !current()) return;
       menu.hidePopover();
-      if (!add.hidden && current()) addToChat(path);
+      if (!add.hidden && current()) batch?.add();
     };
     copy.onclick = () => {
       if (!menu.matches(":popover-open") || !current()) return;
       menu.hidePopover();
       if (current()) {
-        void clipboard.copy(path, "Copied project path", "Copy failed. Try again.");
+        void clipboard.copy(async () => {
+          try { await navigator.clipboard.writeText(batch ? batch.paths.join("\n") : path); }
+          finally { if (!current()) clipboard.clear(); }
+        }, batch && batch.paths.length > 1 ? "Copied selected paths" : "Copied project path", "Copy failed. Try again.");
       }
     };
     showContextMenu(menu, event instanceof MouseEvent ? event : row.getBoundingClientRect());
@@ -77,6 +87,10 @@ export function projectTreeMenu(
     if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
     if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
     if (event.target instanceof HTMLButtonElement) showMenu(event.target, event);
+  }, { signal });
+
+  menu.addEventListener("keydown", event => {
+    if ((event.key === "Enter" || event.key === " ") && (event.repeat || event.isComposing)) event.preventDefault();
   }, { signal });
 
   signal.addEventListener("abort", () => {
@@ -94,7 +108,7 @@ export function projectTree(
   list: (path: string) => Promise<readonly Entry[]>,
   search: FileSearch,
   open: (path: string) => void,
-  addToChat: (path: string) => void,
+  addToChat: (paths: readonly string[], current: () => boolean) => AddReferencesResult,
 ): {
   control: () => HTMLElement | undefined;
   search: () => void;
@@ -106,16 +120,26 @@ export function projectTree(
   if (!filter || !clear) throw new Error("Missing file filter");
   const tree = document.createElement("div");
   tree.className = "project-tree";
-  tree.role = "tree";
-  tree.ariaLabel = "Files";
   const folders = document.createElement("div");
   const matches = document.createElement("div");
+  folders.role = matches.role = "tree";
+  folders.ariaLabel = matches.ariaLabel = "Files";
   matches.hidden = true;
   tree.append(folders, matches);
   root.append(tree);
   const controller = new AbortController();
   const { signal } = controller;
-  const menu = projectTreeMenu(tree, addToChat, signal);
+  let matchPreview: string | undefined;
+  const selection = projectTreeSelection(tree, {
+    addToChat,
+    changed() {
+      viewport.refreshSelection();
+      paintMatches();
+      if (menu.matches(":popover-open")) menu.hidePopover();
+    },
+    control: () => matches.hidden ? viewport.control() : matches.querySelector<HTMLElement>('[tabindex="0"]') ?? filter,
+  }, signal);
+  const menu = projectTreeMenu(tree, selection, signal);
   const missing = notice("");
   missing.className = "tree-missing";
   type Branch = {
@@ -130,6 +154,7 @@ export function projectTree(
   const base: Branch = { path: "/project", expanded: true, loading: false };
   branches.set(base.path, base);
   const viewport = projectTreeViewport(folders, {
+    selection,
     open(path) {
       clearMissing();
       open(path);
@@ -138,6 +163,7 @@ export function projectTree(
       const branch = branches.get(path);
       if (!branch || signal.aborted) return;
       clearMissing();
+      selection.view(viewport.visibleFiles(), true);
       branch.expanded = expanded;
       if (expanded) void ensureLoaded(branch);
       publish();
@@ -165,7 +191,10 @@ export function projectTree(
     return children;
   }
 
-  function publish() { viewport.replace(snapshot(base)); }
+  function publish() {
+    viewport.replace(snapshot(base));
+    if (matches.hidden) selection.view(viewport.visibleFiles());
+  }
   function clearMissing() { missing.remove(); }
 
   // Expansion and Reveal share the same in-flight request, independent of
@@ -206,11 +235,14 @@ export function projectTree(
     cancel?.();
     cancel = undefined;
     const query = filter.value.trim();
+    matchPreview = undefined;
+    selection.view([], true);
     clear.hidden = !filter.value;
     folders.hidden = !!query;
     matches.hidden = !query;
     if (!query) {
       matches.replaceChildren();
+      selection.view(viewport.visibleFiles());
       return;
     }
     matches.replaceChildren(notice("Searching files…"));
@@ -226,6 +258,8 @@ export function projectTree(
       } else {
         const rows = paths.map((path, index) => item(path, path.slice("/project/".length), 1, false, index === 0));
         matches.replaceChildren(...rows);
+        selection.view(paths);
+        paintMatches();
       }
     });
   };
@@ -260,6 +294,9 @@ export function projectTree(
       event.preventDefault();
       event.stopPropagation();
       reset();
+    } else if (event.key === "Escape" && selection.cancel()) {
+      event.preventDefault();
+      event.stopPropagation();
     } else if (
       event.target === filter
       && !event.ctrlKey
@@ -275,14 +312,27 @@ export function projectTree(
       if (!row) return;
       // A programmatic click alone leaves Back focused on the last arrowed row.
       row.focus();
-      if (event.key === "Enter") row.click();
+      if (event.key === "Enter") {
+        if (selection.active && row.dataset.path) {
+          select(row);
+          open(row.dataset.path);
+        } else row.click();
+      }
     }
   }, { signal });
 
+  function paintMatches() {
+    matches.ariaMultiSelectable = selection.active ? "true" : null;
+    for (const row of matches.querySelectorAll<HTMLButtonElement>("button[data-path]")) {
+      const path = row.dataset.path;
+      row.ariaSelected = String(!!path && (selection.active ? selection.has(path) : path === matchPreview));
+      row.ariaCurrent = selection.active && path === matchPreview ? "true" : null;
+    }
+  }
+
   function select(row: HTMLButtonElement | null) {
-    const previous = matches.querySelector<HTMLButtonElement>('[aria-selected="true"]');
-    if (previous) previous.ariaSelected = "false";
-    if (row) row.ariaSelected = "true";
+    matchPreview = row?.dataset.path;
+    paintMatches();
   }
 
   // Walk only through actual directory entries. Revealing a file never
@@ -326,8 +376,11 @@ export function projectTree(
     const path = row?.dataset.path;
     if (!row || !path) return;
     clearMissing();
-    select(row);
-    open(path);
+    if (selection.active) selection.choose(path, event.shiftKey);
+    else {
+      select(row);
+      open(path);
+    }
   }, { signal });
 
   tree.addEventListener("focusin", event => {
@@ -339,24 +392,45 @@ export function projectTree(
 
   tree.addEventListener("keydown", event => {
     const row = event.target;
-    if (
-      !(row instanceof HTMLButtonElement)
-      || !matches.contains(row)
-      || event.defaultPrevented
-      || event.ctrlKey
-      || event.altKey
-      || event.metaKey
-      || event.shiftKey
-    ) {
+    if (!(row instanceof HTMLButtonElement) || !matches.contains(row) || event.defaultPrevented
+      || event.altKey || (event.ctrlKey && event.metaKey)) return;
+    if (selection.active && (event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "a") {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat && !event.isComposing) selection.all();
       return;
     }
-    // Buttons provide native Enter and Space activation.
+    if (event.ctrlKey || event.metaKey) return;
     if (event.key === "Enter" || event.key === " ") {
-      if (event.repeat || event.isComposing) event.preventDefault();
+      if (event.repeat || event.isComposing || (event.shiftKey && event.key === "Enter")) event.preventDefault();
+      else if (selection.active && row.dataset.path) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.key === "Enter") {
+          select(row);
+          open(row.dataset.path);
+        } else selection.choose(row.dataset.path, event.shiftKey);
+      } else if (event.shiftKey) event.preventDefault();
       return;
     }
-    if (event.isComposing) return;
+    if (event.isComposing || (event.shiftKey && !selection.active)) return;
     const rows = Array.from(matches.querySelectorAll<HTMLButtonElement>("button"));
+    if (event.shiftKey) {
+      let target: HTMLButtonElement | undefined;
+      const position = rows.indexOf(row);
+      switch (event.key) {
+        case "Home": target = rows[0]; break;
+        case "End": target = rows.at(-1); break;
+        case "ArrowDown": target = rows[position + 1]; break;
+        case "ArrowUp": target = rows[position - 1]; break;
+        default: return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      target?.focus();
+      if (target?.dataset.path && document.activeElement === target) selection.choose(target.dataset.path, true);
+      return;
+    }
     const index = rows.indexOf(row);
     switch (event.key) {
       case "Home":

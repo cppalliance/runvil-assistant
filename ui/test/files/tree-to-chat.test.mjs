@@ -70,6 +70,14 @@ test("add a project file reference to the draft without reading or sending it", 
   assert.ok(await focused(file));
   assert.equal(await prompt.inputValue(), draft);
 
+  // A temporarily read-only composer refuses the single-reference route too.
+  await prompt.evaluate(node => { node.readOnly = true; });
+  const before = await prompt.evaluate(node => [node.value, node.selectionStart, node.selectionEnd, node.selectionDirection]);
+  await page.keyboard.press("Shift+F10"); await add.waitFor(); await page.keyboard.press("Enter");
+  await panel.locator(".tree-selection").getByRole("alert").waitFor();
+  assert.deepEqual(await prompt.evaluate(node => [node.value, node.selectionStart, node.selectionEnd, node.selectionDirection]), before);
+  assert.deepEqual(requests, []); assert.equal(fixture.exchanges.length, 0);
+  await prompt.evaluate(node => { node.readOnly = false; }); await file.focus();
   await page.keyboard.press("Shift+F10");
   await add.waitFor();
   assert.ok(await focused(add));

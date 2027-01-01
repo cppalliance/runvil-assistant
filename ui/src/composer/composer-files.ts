@@ -7,7 +7,7 @@ import { imageOrder } from "./image-copy";
 import { fileViewer } from "../files/file-viewer";
 import { projectFiles } from "../files/project-files";
 import { fileSearch } from "../files/file-search";
-import { fileMentions, insertProjectMention } from "../files/file-mentions";
+import { fileMentions, insertProjectMentions } from "../files/file-mentions";
 import { quoteSelection, quoteList } from "./quotes";
 import { element } from "../shell/element";
 import type { Chat, Workspace } from "../chats/chat";
@@ -105,10 +105,15 @@ export function composerFiles(
     files: filesPanel,
     search: filenames.inProject,
     project: () => state.project,
-    addToChat(path) {
-      if (!actions().writable) return;
-      viewer.revealChat();
-      insertProjectMention(prompt, path);
+    addToChat(paths, current) {
+      const available = actions();
+      if (!available.writable) return { kind: "blocked", message: available.problem || "This draft isn't editable." };
+      const chat = state.active;
+      const project = state.project;
+      return insertProjectMentions(prompt, paths, {
+        current: () => current() && state.active === chat && state.project === project && actions().writable,
+        reveal: () => { viewer.revealChat(); },
+      });
     },
     canShare: () => !!state.project && actions().canShare,
     share(instructions) {

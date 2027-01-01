@@ -13,17 +13,19 @@ TODO.md is short working memory, never a replacement checklist.
   variable-height notices, sticky ancestry and preserved selection. Large trees
   retain about fifty mounted rows and improve navigation paint latency; smaller
   trees pay a modest focus cost without a paint regression. The host still rejects
-  oversized individual folders. Implement reviewed Select files mode, shared
-  logical range selection, batch reference insertion and Copy paths. Owns the
-  composer-files wiring seam; preserve draft and selection on refusal and verify
-  native Undo plus stale-offer protection.
+  oversized individual folders. Select files mode, logical range selection,
+  batch reference insertion and Copy paths are verified. Hidden checks survive
+  filtering and collapse; Add is atomic and refuses stale or oversized drafts.
+  Native Undo, refusal recovery and theme captures pass. The unattended Linux
+  smoke passes; source and composer-files wiring remain frozen for delivery.
 - Worktree 2: F6, unified search and cancellable Regex Find are delivered with
   native recovery and full Rust milestone verification. Rejected-row Retry needs
   authoritative admission evidence; no UI-only resend is safe. Moving started
   chats also needs host assignment authority. Implement reviewed navigation among
   pending approvals and the shared composer draft-selection handoff. Owns app
-  composition and the keyboard-help markup; shortcut wiring transfers after the
-  recall palette delivery. Never decide or resend through navigation.
+  composition, keyboard-help markup and shortcut wiring. Deterministic checks pass;
+  native selection and real-model ordinary/denial checks run after the tree worker.
+  Never decide or resend through navigation.
 - Worktree 3: diff line navigation is delivered with verified exact addressing,
   cancellation, stale-render cleanup, Find handoff, themes and native zoom.
   Existing categorical effort controls satisfy the available host contract.
@@ -34,9 +36,10 @@ TODO.md is short working memory, never a replacement checklist.
   restores the latest admitted prompts; the reload regression verifies ordering,
   the bounded ring, steering and uncertain-delivery recovery without resending.
   The Search sent prompts palette action is verified with stale-chat,
-  availability, focus and held-Enter guards. Design an Activity filter for typed
-  failed/interrupted outcomes without retry semantics; shared markup remains
-  reserved to the approval-navigation worker.
+  availability, focus and held-Enter guards. Implement the reviewed Activity filter
+  for unread typed failed/interrupted outcomes, excluding every live turn. Keep
+  global mark-all scope visible and preserve predictable focus as rows disappear;
+  shared markup remains reserved to the approval-navigation worker.
   No browser history storage or unadmitted-attempt retention is implemented.
 
 Workers implement and test exclusive paths. Root reviews, integrates, verifies,
@@ -48,7 +51,7 @@ pushes are authorized. Preserve pending bytes during fast-forward synchronizatio
 
 ## Verified state and next actions
 
-Delivered balance: ninety-one UI outcomes, sixteen agent-loop outcomes. SPEC.md
+Delivered balance: ninety-two UI outcomes, sixteen agent-loop outcomes. SPEC.md
 retains all sixty-two outcomes, forty-two completed. Composite features remain open
 with partial delivery recorded. Settings navigation is delivered; accessibility
 toggles remain deferred. Recent model history survives same-origin reloads without
@@ -63,8 +66,8 @@ integrated in native Tauri and WebKitGTK.
 Rust formatting, lint, workspace tests and doctests passed at the integrated
 milestone; reuse those results until relevant source changes justify rerunning.
 
-Implement the reviewed tree multiselect
-around one atomic insertion of selected references with explicit refusal recovery.
+Deliver the verified tree multiselect, then synchronize the worktrees while
+preserving pending approval-navigation and Activity-filter candidates.
 Effort levels remain categorical host
 order; a numeric strength slider would invent unavailable semantics.
 

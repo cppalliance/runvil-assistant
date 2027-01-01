@@ -1,5 +1,6 @@
 // Scope: Bounded hierarchical file-tree DOM, measured layout, roving focus and logical keyboard navigation.
 // Excludes: Directory requests, filename filtering, project lifetime and file activation policy.
+import type { TreeSelection } from "./project-tree-selection";
 import { treeItem } from "./project-tree-row";
 
 export type TreeNode =
@@ -29,7 +30,11 @@ function key(node: TreeNode): string {
 // collapsed children too. This viewport never expands on behalf of focusFile.
 export function projectTreeViewport(
   root: HTMLElement,
-  actions: { open(path: string): void; expand(path: string, expanded: boolean): void },
+  actions: {
+    open(path: string): void;
+    expand(path: string, expanded: boolean): void;
+    selection?: Pick<TreeSelection, "active" | "has" | "choose" | "all">;
+  },
   signal: AbortSignal,
 ): {
   // Complete hierarchy, including loaded collapsed descendants. Only focus
@@ -41,6 +46,8 @@ export function projectTreeViewport(
   // Focuses the first navigable row (including Retry) without selecting it.
   focusFirst(): boolean;
   clearSelection(): void;
+  visibleFiles(): readonly string[];
+  refreshSelection(): void;
   // Current mounted roving control, without focus, scrolling or activation.
   // Hidden, disposed and empty viewports return undefined for owner fallback.
   control(): HTMLElement | undefined;
@@ -158,7 +165,10 @@ export function projectTreeViewport(
       control.ariaLevel = String(row.level);
       control.ariaPosInSet = String(row.position);
       control.ariaSetSize = String(row.count);
-      control.ariaSelected = String(node.kind === "file" && node.path === selected);
+      control.ariaSelected = actions.selection?.active
+        ? node.kind === "file" ? String(actions.selection.has(node.path)) : null
+        : String(node.kind === "file" && node.path === selected);
+      control.ariaCurrent = actions.selection?.active && node.kind === "file" && node.path === selected ? "true" : null;
       if (node.kind === "folder") control.ariaExpanded = String(node.expanded);
     }
     // A held callback belongs to this snapshot, never a replacement notice or
@@ -167,12 +177,23 @@ export function projectTreeViewport(
       if ((event && event.detail > 1) || !visible() || mounted.get(row.key) !== entry || entry.node !== node || !root.contains(control)) return;
       if (node.kind === "notice") node.retry?.();
       else if (node.kind === "folder") actions.expand(node.path, !node.expanded);
-      else {
-        selected = node.path;
-        render();
-        actions.open(node.path);
-      }
+      else if (actions.selection?.active) actions.selection.choose(node.path, event?.shiftKey);
+      else openFile(node.path);
     };
+  }
+
+  function openFile(path: string) {
+    selected = path;
+    render();
+    actions.open(path);
+  }
+
+  function refreshSelection() {
+    root.ariaMultiSelectable = actions.selection?.active ? "true" : null;
+    for (const [id, entry] of mounted) {
+      const row = byKey.get(id);
+      if (row) update(row, entry);
+    }
   }
 
   function render() {
@@ -321,14 +342,45 @@ export function projectTreeViewport(
     }
   }, { signal });
   root.addEventListener("keydown", event => {
-    if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+    if (event.defaultPrevented || event.altKey || (event.ctrlKey && event.metaKey)) return;
+    const row = roving ? byKey.get(roving) : undefined;
+    if (!row || mounted.get(row.key)?.control !== event.target) return;
+    const picking = actions.selection?.active;
+    if (picking && (event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "a") {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat && !event.isComposing) actions.selection?.all();
+      return;
+    }
+    if (event.ctrlKey || event.metaKey) return;
     if (event.key === "Enter" || event.key === " ") {
-      if (event.repeat || event.isComposing) event.preventDefault();
+      if (event.repeat || event.isComposing || (event.shiftKey && event.key === "Enter")) {
+        event.preventDefault();
+      } else if (picking && row.node.kind === "file") {
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.key === "Enter") openFile(row.node.path);
+        else actions.selection?.choose(row.node.path, event.shiftKey);
+      } else if (event.shiftKey) event.preventDefault();
       return;
     }
     if (event.isComposing) return;
-    const row = roving ? byKey.get(roving) : undefined;
-    if (!row || mounted.get(row.key)?.control !== event.target) return;
+    if (event.shiftKey) {
+      if (!picking) return;
+      const files = rows.filter(entry => entry.node.kind === "file");
+      let target: Row | undefined;
+      switch (event.key) {
+        case "Home": target = files[0]; break;
+        case "End": target = files.at(-1); break;
+        case "ArrowDown": target = files.find(entry => entry.top > row.top); break;
+        case "ArrowUp": target = files.filter(entry => entry.top < row.top).at(-1); break;
+        default: return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      if (target?.node.kind === "file" && focus(target)) actions.selection?.choose(target.node.path, true);
+      return;
+    }
     const index = controls.indexOf(row);
     switch (event.key) {
       case "Home": focus(controls[0]); break;
@@ -411,6 +463,8 @@ export function projectTreeViewport(
     },
     focusFirst: () => focus(controls[0]),
     clearSelection() { selected = undefined; render(); },
+    visibleFiles: () => rows.flatMap(row => row.node.kind === "file" ? [row.node.path] : []),
+    refreshSelection,
     control() {
       if (!visible() || !roving) return undefined;
       return mounted.get(roving)?.control;

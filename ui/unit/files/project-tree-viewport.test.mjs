@@ -41,7 +41,7 @@ class Element {
     for (let parent = this; parent; parent = parent.parentElement) parent.listeners.get("focusin")?.({ target: this });
   }
 }
-function fixture(t) {
+function fixture(t, selection) {
   const saved = new Map(["document", "ResizeObserver", "requestAnimationFrame", "cancelAnimationFrame"]
     .map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
   const frames = new Map(); let nextFrame = 0, resize;
@@ -52,7 +52,7 @@ function fixture(t) {
     cancelAnimationFrame: id => frames.delete(id),
   });
   const root = new Element(), controller = new AbortController(), opened = [], expanded = [];
-  const view = projectTreeViewport(root, { open: path => opened.push(path), expand: (...args) => expanded.push(args) }, controller.signal);
+  const view = projectTreeViewport(root, { open: path => opened.push(path), expand: (...args) => expanded.push(args), selection }, controller.signal);
   function elements(parent = root) { return parent.children.flatMap(child => [child, ...elements(child)]); }
   const rows = () => elements().filter(node => node.role === "treeitem");
   function flush() {
@@ -78,6 +78,34 @@ function fixture(t) {
 const file = name => ({ kind: "file", path: "/project/" + name, name });
 const folder = (name, expanded, children) => ({ kind: "folder", path: "/project/" + name, name, expanded, children });
 const many = count => Array.from({ length: count }, (_, index) => file("d/" + String(index).padStart(4, "0")));
+
+test("selection keys use complete logical files while Enter alone opens the focused preview", t => {
+  const chosen = new Set(), choices = []; let all = 0;
+  const selection = { active: true, has: path => chosen.has(path),
+    choose(path, extend) { choices.push({ path, extend }); chosen.add(path); }, all() { all++; },
+  };
+  const f = fixture(t, selection), children = many(1000);
+  f.view.replace([folder("d", true, children), folder("closed", false, [file("closed/hidden")])]);
+  assert.equal(f.view.visibleFiles().length, 1000);
+  assert.ok(!f.view.visibleFiles().includes("/project/closed/hidden"));
+  f.view.focusFirst(); f.key("ArrowDown"); f.key(" "); f.view.refreshSelection();
+  assert.equal(document.activeElement.ariaSelected, "true"); assert.equal(f.root.ariaMultiSelectable, "true");
+  assert.deepEqual(f.opened, []);
+  f.key("End", { shiftKey: true });
+  assert.equal(document.activeElement.dataset.path, "/project/d/0999");
+  assert.deepEqual(choices.at(-1), { path: "/project/d/0999", extend: true });
+  assert.ok(f.rows().length < 40); assert.equal(f.rows().filter(row => row.tabIndex === 0).length, 1);
+  for (const fields of [{ repeat: true }, { isComposing: true }]) {
+    f.key("Enter", fields); f.key(" ", fields); f.key("a", { ctrlKey: true, ...fields });
+  }
+  assert.equal(choices.length, 2); assert.equal(all, 0); assert.deepEqual(f.opened, []);
+  f.key("a", { ctrlKey: true }); assert.equal(all, 1);
+  f.key("Enter"); assert.deepEqual(f.opened, ["/project/d/0999"]);
+  f.view.refreshSelection(); assert.equal(document.activeElement.ariaCurrent, "true");
+  assert.equal(selection.has("/project/d/0000"), true);
+  selection.active = false; f.view.refreshSelection();
+  assert.equal(f.root.ariaMultiSelectable, null); assert.equal(document.activeElement.ariaSelected, "true");
+});
 
 test("ten thousand logical rows mount a bounded nested range; End/Home and offscreen control preserve exact order", t => {
   const f = fixture(t), children = many(10000);

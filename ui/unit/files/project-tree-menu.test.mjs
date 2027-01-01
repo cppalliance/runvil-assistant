@@ -39,7 +39,8 @@ function fixture(t) {
   Object.defineProperty(globalThis, "navigator", { configurable: true, value: { clipboard } });
   const tree = new Element(), controller = new AbortController();
   globalThis.toastFixture = toastSpy();
-  const menu = projectTreeMenu(tree, path => added.push(path), controller.signal);
+  const selection = { offer: path => ({ paths: [path], current: () => true, add: () => added.push(path) }) };
+  const menu = projectTreeMenu(tree, selection, controller.signal);
   const [add, copy] = menu.children;
   const notice = globalThis.toastFixture.notice;
   t.after(() => {
@@ -48,7 +49,7 @@ function fixture(t) {
       if (descriptor) Object.defineProperty(globalThis, name, descriptor); else delete globalThis[name];
     }
   });
-  return { tree, menu, add, copy, notice, copies, added, clipboard, controller,
+  return { tree, menu, add, copy, notice, copies, added, clipboard, controller, selection,
     row(path, folder = false) {
       const row = new Button(); row.dataset.path = path; row.ariaExpanded = folder ? "false" : null;
       tree.append(row); return row;
@@ -116,4 +117,16 @@ test("a held menu offer neither acts on nor dismisses a newer target", async t =
   f.show(second); oldAdd(); oldCopy();
   assert.equal(f.menu.open, true); assert.deepEqual(f.added, []); assert.deepEqual(f.copies, []);
   f.copy.onclick(); await setImmediate(); assert.deepEqual(f.copies, [second.dataset.path]);
+});
+
+test("batch menu uses exact captured paths and declines a retired selection even on the same live row", async t => {
+  const f = fixture(t), paths = ["/project/b.txt", "/project/a.txt"], row = f.row(paths[0]);
+  let current = true;
+  f.selection.offer = () => ({ paths, current: () => current, add: () => f.added.push([...paths]) });
+  f.show(row); assert.equal(f.add.textContent, "Add 2 references to chat"); assert.equal(f.copy.textContent, "Copy 2 paths");
+  current = false; f.add.onclick(); f.copy.onclick(); await setImmediate();
+  assert.deepEqual(f.added, []); assert.deepEqual(f.copies, []);
+  current = true; f.show(row); f.copy.onclick(); await setImmediate();
+  assert.deepEqual(f.copies, [paths.join("\n")]);
+  f.show(row); f.add.onclick(); assert.deepEqual(f.added, [paths]);
 });

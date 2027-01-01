@@ -8,7 +8,7 @@ const { projectBrowser } = await loadSource("files/project-browser.ts", { "./toa
 
 class Element {
   children = []; selectors = new Map(); hidden = false; inert = false; dataset = {}; value = ""; text = "";
-  classList = { add() {} }; style = { setProperty() {} }; clientHeight = 0; scrollTop = 0;
+  classList = { add() {}, toggle() {} }; style = { setProperty() {} }; clientHeight = 0; scrollTop = 0;
   constructor(tag = "div") { this.tag = tag; }
   get nextElementSibling() { return this.parent?.children[this.parent.children.indexOf(this) + 1] ?? null; }
   insertBefore(item, before) {
@@ -37,6 +37,8 @@ class Element {
     return (selector === "[inert]" ? this.inert : this.hidden) ? this : this.parent?.closest(selector);
   }
   querySelector(selector) { return this.selectors.get(selector) ?? this.children.find(child => child.tag === selector); }
+  querySelectorAll() { return []; }
+  matches() { return false; }
   addEventListener() {}
   removeAttribute(name) { delete this[name]; }
   focus() { document.activeElement = this; }
@@ -45,7 +47,7 @@ class Element {
 function fixture(t) {
   const saved = new Map(["document", "toastFixture", "ResizeObserver"].map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
   const body = new Element(); body.connected = true;
-  globalThis.document = { activeElement: null, createElement: tag => new Element(tag), createDocumentFragment: () => new Element() };
+  globalThis.document = { activeElement: null, addEventListener() {}, createElement: tag => new Element(tag), createDocumentFragment: () => new Element() };
   globalThis.toastFixture = toastSpy();
   globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
   const panel = new Element(), title = new Element(), tree = new Element(), status = new Element();

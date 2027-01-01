@@ -1,5 +1,6 @@
 // Scope: Active project session in #file-viewer, async /project/... text and image preview loading, #file-loading status, and #reveal-in-tree wiring.
 // Excludes: #project-files directory tree and filter UI (project-tree.ts), socket RPC queue (project-files.ts), and viewer tab coordination (file-viewer.ts).
+import type { AddReferencesResult } from "./file-mentions";
 import type { FileSearch } from "./file-search";
 import type { projectFiles } from "./project-files";
 import { projectTree } from "./project-tree";
@@ -8,7 +9,7 @@ export type ProjectWorkspace = {
   files: Pick<ReturnType<typeof projectFiles>, "list" | "preview" | "cancel">;
   search: (project: string) => FileSearch;
   project: () => string | null;
-  addToChat: (path: string) => void;
+  addToChat: (paths: readonly string[], current: () => boolean) => AddReferencesResult;
 };
 
 type View = {
@@ -67,10 +68,11 @@ export function projectBrowser(
       path => {
         view.open(id, path);
       },
-      path => {
-        if (!panel.hidden && !tree.hidden && id === workspace.project()) {
-          workspace.addToChat(path);
+      (paths, current) => {
+        if (!panel.hidden && !tree.hidden && panel.checkVisibility() && !panel.closest("[inert]") && id === workspace.project()) {
+          return workspace.addToChat(paths, () => current() && id === workspace.project());
         }
+        return { kind: "blocked", message: "The project changed. Select the files again." };
       },
     );
   };
