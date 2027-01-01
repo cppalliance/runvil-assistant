@@ -17,12 +17,24 @@ export function windowAppearance(pinned: HTMLElement, projects: HTMLElement, sav
   const root = document.documentElement;
   const system = matchMedia("(prefers-color-scheme: light)");
   let theme: Theme = root.dataset.theme === "light" ? "light" : "dark";
+  try {
+    const cached = localStorage.getItem("assistant.theme");
+    if (cached === "light" || cached === "dark" || cached === "system") theme = cached;
+  } catch {
+    // A best-effort boot hint; the host preference remains authoritative.
+  }
   let sendKey: SendKey = "enter";
   let taskbarAttention: TaskbarAttention = "all";
   let edited = false;
   function applyTheme() {
     root.dataset.theme = theme === "system" ? (system.matches ? "light" : "dark") : theme;
+    try {
+      localStorage.setItem("assistant.theme", theme);
+    } catch {
+      // Storage restrictions must not prevent changing this window's appearance.
+    }
   }
+  applyTheme();
   system.addEventListener("change", applyTheme);
   function changed() {
     edited = true;

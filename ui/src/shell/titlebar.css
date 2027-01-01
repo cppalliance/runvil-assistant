@@ -2,7 +2,7 @@
   body {
     background: var(--frame);
     color: var(--ink);
-    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font: var(--font-ui-weight) var(--text-base)/1.5 var(--font-sans);
     padding-block-start: var(--titlebar);
   }
 
@@ -16,7 +16,7 @@
 
   .skip:focus {
     position: fixed;
-    z-index: 3;
+    z-index: var(--layer-focus);
     background: var(--paper);
     color: var(--ink);
   }
@@ -29,7 +29,7 @@
     height: var(--titlebar);
     color: var(--secondary);
     padding-inline: 3px;
-    z-index: 2;
+    z-index: var(--layer-chrome);
     user-select: none;
   }
 
@@ -62,8 +62,11 @@
 
   kbd {
     color: var(--secondary);
-    font: inherit;
-    font-size: 13px;
+    font: var(--text-sm)/16px var(--font-sans);
+    padding: 1px 5px;
+    border-radius: var(--radius-sm);
+    background: var(--hover);
+    white-space: nowrap;
   }
 
   .keyboard-help dl {

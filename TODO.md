@@ -17,21 +17,19 @@ Wave 2 is a later proposal, not authorization to expand this run.
 
 ## Exclusive assignments
 
-- Worktree 1, shell/design: theme tokens, startup appearance/loading, motion and
-  scrollbars. Own shell source/unit/window suites and shared app.css, index.html
-  and app.ts. Coordinate token names with other workers. Prepare unified toast
-  caller contracts read-only; migration waits for an explicit cross-area handoff.
-- Worktree 2, transcript: formatted streaming answers, Markdown/code presentation
-  and user bubbles in transcript and turns areas with mirrored tests. Preserve
-  scroll position, partial answers, exact copies and existing recovery. Approval
-  redesign is deferred until separately reviewed and sequenced.
-- Worktree 3, chats: sidebar attention labels, hover/focus actions and unread/
-  selected presentation in chats and mirrored tests. Preserve exact targets,
-  approval authority and keyboard focus. Prepare archive Undo and the menu delete
-  shortcut read-only until the first slice lands and toast coordination finishes.
-- Worktree 3 additionally owns the shared history renderer fake, solely to model
-  real row insertion and typed outcome changes. Other shared protocol, transport
-  and root test harnesses remain unassigned. Hidden native runs are serialized.
+- Worktree 1: unified toast stack and shell adapters/tests; exclusive app.css,
+  index.html and app.ts ownership. Also owns notice adapters in Files options/tree
+  and Composer image copy, with focused tests. Coordinate archive injection with
+  Worktree 3; no changes to chats state.
+- Worktree 2: Markdown typography and user bubbles in transcript/turns and mirrored
+  tests. Streaming is frozen for integrated verification. Preserve exact copies,
+  selection and recovery. Approval/activity redesign is not assigned yet.
+- Worktree 3: optimistic archive Undo and menu delete shortcut in chats and mirrored
+  tests. Own provisional visibility, exact operation identities and explicit retry;
+  use Worktree 1's toast service. Confirmed membership stays distinct from pending
+  hiding. No opposite commands overlap or reconnect resends automatically.
+- Protocol, transport and shared test harnesses remain unassigned. Hidden native
+  runs are serialized; root owns the next integrated streaming/live checks.
 
 ## Verified state and next action
 
@@ -40,15 +38,16 @@ reorganization and daemon/headless changes. Current baseline UI and repository a
 previous verification records are historical, not proof of this new baseline.
 Sidebar attention and quick actions pass integrated lint, units, Rust milestone
 checks, hidden keyboard/window scenarios and light/dark screenshot review.
-Shell tokens, startup and motion pass worker verification and await integration.
-Streaming rendering passes; Stop and restart regressions need diagnosis before
-delivery. Native slot belongs to the focused streaming retry.
+Shell tokens, neutral startup, motion and scrollbars pass integrated checks,
+recovery/window scenarios and light/dark screenshots. Streaming worker checks pass;
+corrected Stop/restart tests preserve exact interrupted data exclusions and account
+for transient workspace context. Integrated rendering and real-model turns remain.
 Fresh readers have predicted the initial theme, streaming and sidebar flows.
 Workers must compare those predictions with implementation and resolve material
 surprises before delivery. Acceptance includes focused failures/recovery,
 keyboard behavior and light/dark screenshots at normal and narrow widths.
 
-Delivered feature balance: thirty-nine UI, sixteen agent-loop.
+Delivered feature balance: forty UI, sixteen agent-loop.
 Recent delivered features include window-local Bookmarked turns and durable chat
 instructions with immutable per-turn captures. Preserve those contracts.
 
@@ -77,9 +76,9 @@ Status: authorized and in progress. Check items only after integrated verificati
 
 ### Batch 1 - Shell, tokens, motion, scrollbars, and toasts (`01-shell-and-design.md`)
 
-- [ ] Expand `ui/src/app.css` tokens from `../chat-gpt/spec/codex-spec/tokens.css` (neutral dark surface/frame/text, alpha hairlines, radii, shadows, type, z-index, `<kbd>` pills).
+- [x] Neutral surfaces, alpha hairlines, radii, shadows, type, shell layer tokens and keyboard pills; integrated theme/layout checks pass.
 - [ ] Eliminate dark-to-light boot flash via cached `data-theme` before first paint and replace raw `Connecting…` first frame with a clean startup loader. BLOCKED in part: durable prepaint theme across random-origin relaunch needs a bootstrap asset/host appearance boundary beyond this UI-only wave; neutral startup presentation can proceed independently.
-- [ ] Add transition/easing tokens, modal/popover motion, `prefers-reduced-motion` guards, and thin hover-revealed scrollbars.
+- [x] Transition/easing tokens, modal/popover motion, reduced-motion guards and hover/focus scrollbars; verified reduced-motion and forced-color behavior.
 - [ ] Merge the fragmented notice bars (`#copy-notice`, `#edit-notice`, `.window-notice`, `.save-text-notice`, `.web-link-notice`, `.archive-notice`) into one stacked toast container with hover pause, close button, and Undo slot.
 
 ### Batch 2 - Transcript, code blocks, activity rows, and approvals (`04-transcript-turns-approvals.md`)

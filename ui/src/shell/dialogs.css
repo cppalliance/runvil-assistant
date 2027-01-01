@@ -38,7 +38,7 @@
     background: transparent;
     margin-block: 6px;
     padding: 9px;
-    border-radius: 9px;
+    border-radius: var(--radius-lg);
     border: 1px solid var(--line);
   }
 
@@ -70,10 +70,10 @@
 
   .danger {
     color: white;
-    background: #b42318;
+    background: var(--danger-fill);
   }
 
-  .danger:enabled:hover { background: #971b11; }
+  .danger:enabled:hover { background: var(--danger-fill-hover); }
 
   .switcher {
     width: min(92vw, 540px);

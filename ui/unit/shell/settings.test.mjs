@@ -5,6 +5,37 @@ import { loadSource } from "../load-source.mjs";
 const { windowAppearance } = await loadSource("shell/appearance.ts");
 const { submitKey } = await loadSource("composer/composer-actions.ts");
 
+test("the local boot hint follows System and yields to the host's restored preference", t => {
+  let cached = "system", onChange;
+  const system = { matches: true, addEventListener: (_, listener) => { onChange = listener; } };
+  const root = { dataset: {} };
+  globalThis.document = { documentElement: root };
+  globalThis.matchMedia = () => system;
+  const previousStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+    getItem: () => cached,
+    setItem: (_, value) => { cached = value; },
+  } });
+  t.after(() => {
+    delete globalThis.document;
+    delete globalThis.matchMedia;
+    if (previousStorage) Object.defineProperty(globalThis, "localStorage", previousStorage);
+    else delete globalThis.localStorage;
+  });
+  const preferences = windowAppearance({}, {}, () => {});
+  assert.equal(root.dataset.theme, "light");
+  assert.equal(preferences.theme(), "system");
+  system.matches = false;
+  onChange();
+  assert.equal(root.dataset.theme, "dark");
+  assert.equal(cached, "system", "OS changes do not turn System into an explicit theme");
+  preferences.restore({ theme: "light", sendKey: "enter", taskbarAttention: "all", hidePinned: false, hideProjects: false });
+  assert.equal(cached, "light");
+  assert.equal(root.dataset.theme, "light");
+  preferences.setTheme("dark");
+  assert.equal(cached, "dark");
+});
+
 test("send preference respects modifiers and composition for every Enter gesture", () => {
   const enter = { key: "Enter", isComposing: false, shiftKey: false, altKey: false, metaKey: false, ctrlKey: false };
   assert.equal(submitKey(enter, "enter"), true);

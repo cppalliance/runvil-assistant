@@ -4,6 +4,7 @@
 import { chatList } from "./chats/chat-list";
 import { activityOverview } from "./chats/activity-overview";
 import { approvalMode } from "./turns/approval-mode";
+import { startupSurface } from "./shell/startup";
 import { settings } from "./shell/settings";
 import { chatHistory } from "./chats/chat-history";
 import type { Chat, Workspace } from "./chats/chat";
@@ -33,6 +34,7 @@ import { windowZoom } from "./shell/window-zoom";
 import { turnController } from "./turns/turn-controller";
 import { rememberChat, rememberProject } from "./turns/turn-recovery";
 
+const startup = startupSurface(document.body, element("startup", HTMLElement));
 const workspace: Workspace = { active: undefined, project: null, chats: [], online: false };
 const prompt = element("prompt", HTMLTextAreaElement);
 const retry = element("retry", HTMLButtonElement);
@@ -255,6 +257,7 @@ function refresh(): void {
   preferences.refresh();
   approvals.sync();
   connectionLabel.sync();
+  if (workspace.online) startup.reveal(controller.current?.view.activity.approval ?? prompt);
 }
 
 function ensureChat(): Chat {
@@ -332,6 +335,8 @@ function receive(event: Event) {
   }
   if (event.kind === "historyError") {
     history.fail(`${event.message} Choose Reconnect to retry.`);
+    retry.hidden = false;
+    startup.reveal(retry);
     refresh();
     return;
   }
@@ -409,6 +414,7 @@ function disconnected(state: Offline) {
   readStates.disconnected();
   offlineLabel = state === "disconnected" ? "Disconnected" : "Reconnecting…";
   retry.hidden = state === "connecting";
+  if (state !== "connecting") startup.reveal(retry);
   if (workspace.online) {
     workspace.online = false;
     files.disconnected();

@@ -27,7 +27,7 @@
 
   #window-controls .close:hover {
     color: white;
-    background: #c42b1c;
+    background: var(--danger-fill);
   }
 
   #window-controls svg {
@@ -43,7 +43,7 @@
     #window-controls button { width: 33px; }
   }
 
-  .destructive { color: light-dark(#b42318, #ff938a); }
+  .destructive { color: var(--danger); }
 
   .waiting::before {
     content: "";
@@ -52,7 +52,7 @@
     height: 8px;
     margin-inline-end: 8px;
     border-radius: 50%;
-    background: light-dark(#ac5800, #ffb855);
+    background: var(--warning);
     vertical-align: middle;
   }
 

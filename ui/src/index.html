@@ -7,7 +7,11 @@
     <link rel="stylesheet" href="/app.css">
     <script type="module" src="/app.js"></script>
   </head>
-  <body>
+  <body data-starting>
+    <div id="startup" role="status" aria-live="polite">
+      <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M12 14h16a8 8 0 0 1 0 16H12V14Zm0 16 9-8m7 8 8 8"/></svg>
+      <p>Opening Assistant<span aria-hidden="true">…</span></p>
+    </div>
     <a class="skip" href="#prompt">Skip to message</a>
     <header data-tauri-drag-region>
       <button type="button" class="icon" id="toggle" aria-controls="sidebar" aria-expanded="true" aria-keyshortcuts="Control+B Control+Shift+S" aria-label="Hide sidebar" title="Hide sidebar">

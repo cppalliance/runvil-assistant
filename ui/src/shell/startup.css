@@ -1,0 +1,34 @@
+@layer shell {
+  /* This fixed neutral surface precedes host appearance restoration. */
+  body[data-starting] { background: #737373; }
+
+  body[data-starting] > :not(#startup, header),
+  body[data-starting] > header > :not(#window-controls) {
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  body[data-starting] > header { color: #fff; }
+  body[data-starting] #window-controls { color: inherit; }
+
+  #startup {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    align-items: center;
+    justify-content: center;
+    background: #737373;
+    color: #fff;
+    font: var(--text-base)/1.5 var(--font-sans);
+  }
+
+  #startup svg {
+    inline-size: 48px;
+    block-size: 48px;
+    stroke-width: 2;
+  }
+
+  #startup[hidden] { display: none; }
+}
