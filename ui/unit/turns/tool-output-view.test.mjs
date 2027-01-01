@@ -59,3 +59,32 @@ test("empty results and unknown outcomes never invent a file or expose permissio
   assert.deepEqual(outputSnapshots, []);
   assert.equal(nodes(root).find(node => node.tagName === "code").textContent, "No output");
 });
+
+test("collapsed labels expose each outcome and only completed calls share groups", () => {
+  const { root, view } = history();
+  for (const [index, outcome] of ["completed", "completed", "failed", "declined", "completed"].entries()) {
+    view.output({ tool: "Read", step: index + 1, permissions: [] }, { kind: "output", outcome, durationMs: null, text: "public" });
+  }
+  const summaries = nodes(root).filter(node => node.tagName === "summary").map(node => node.textContent);
+  assert.deepEqual(summaries, ["", "Read × 2", "Completed · Read", "Completed · Read", "Failed · Read", "Declined · Read", "Read", "Completed · Read"]);
+  const groups = nodes(root).filter(node => node.className === "tool-group");
+  assert.deepEqual(groups.map(group => group.children.length - 1), [2, 1]);
+  assert.deepEqual(nodes(root).filter(node => node.className === "output-status").map(node => node.textContent), ["Completed", "Completed", "Failed", "Declined", "Completed"]);
+});
+
+test("execution durations distinguish absent and zero, exclude approval wait, and do not enter output snapshots", () => {
+  for (const outcome of ["completed", "failed", "declined"]) {
+    for (const [durationMs, expected] of [[null, undefined], [0, "0ms"], [125, "125ms"], [1250, "1.3s"], [123456, "2m 3s"]]) {
+      const { root, view } = history();
+      view.output({ tool: "Read", step: 1, permissions: [] }, { kind: "output", outcome, durationMs, text: "  literal <img>\n雪\t" });
+      const duration = nodes(root).find(node => node.className === "output-duration");
+      assert.equal(duration?.textContent, expected);
+      if (duration) assert.equal(duration.title, "Tool execution time; excludes approval wait");
+      assert.equal(outputSnapshots.at(-1).text, "  literal <img>\n雪\t");
+    }
+  }
+  const { root, view } = history();
+  view.uncertainCall({ tool: "Read", step: 1, permissions: [] });
+  assert.equal(nodes(root).filter(node => node.className === "output-footer").length, 0);
+  assert.ok(nodes(root).some(node => node.textContent === "The tool may have made changes. Check before retrying."));
+});

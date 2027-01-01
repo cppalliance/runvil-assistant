@@ -11,6 +11,13 @@ import { permissionDetails, type ToolDescription } from "./tool-description";
 
 export type Output = Extract<TurnEvent, { kind: "output" }>;
 
+function executionTime(milliseconds: number) {
+  if (milliseconds < 1000) return Math.round(milliseconds).toString() + "ms";
+  if (milliseconds < 60_000) return (milliseconds / 1000).toFixed(1) + "s";
+  const seconds = Math.floor(milliseconds / 1000);
+  return Math.floor(seconds / 60).toString() + "m " + (seconds % 60).toString() + "s";
+}
+
 function toolBlock(text: string): HTMLPreElement {
   const pre = document.createElement("pre");
   const code = document.createElement("code");
@@ -147,6 +154,8 @@ export function activityHistory(
     body.append(toolBlock(event.text || "No output"));
     if (event.text) body.append(copyButton(event.text, "Copy output"));
     result.append(body);
+    const footer = document.createElement("div");
+    footer.className = "output-footer";
     if (event.text) {
       const view = openFileButton({
         name: tool + " output (" + description.step.toString() + ")",
@@ -154,8 +163,20 @@ export function activityHistory(
       });
       view.textContent = view.title = "View output in Files";
       view.ariaLabel = "View output in Files";
-      result.append(view);
+      footer.append(view);
     }
+    const outcome = document.createElement("span");
+    outcome.className = "output-status";
+    outcome.textContent = prefix[event.outcome];
+    footer.append(outcome);
+    if (event.durationMs != null && Number.isFinite(event.durationMs) && event.durationMs >= 0) {
+      const duration = document.createElement("span");
+      duration.className = "output-duration";
+      duration.textContent = executionTime(event.durationMs);
+      duration.title = "Tool execution time; excludes approval wait";
+      footer.append(duration);
+    }
+    result.append(footer);
     item.group.append(result);
     if (event.outcome === "completed") {
       if (!batch) {

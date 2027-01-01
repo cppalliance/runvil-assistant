@@ -16,13 +16,13 @@ root/family/area AGENTS at handoff; responsibility replaces the old file-size ca
   source/tests; preserve reported outcomes, output identity and approval policy.
 - Worktree 3: dialog surfaces in shell/chats CSS and focused visual tests.
   Local inline rename and delete focus passed integrated verification.
-  Native runs are serialized: dialog verification, then integrated activity.
-- Protocol/transport/shared harnesses remain unassigned. Coordinator owns dependency
+  Native runs are serialized: dialog verification, then composer and approvals.
+- Protocol/transport and other shared harnesses remain unassigned. Coordinator owns dependency
   snapshots and serializes hidden native runs; never invoke blocking host pickers.
 
 ## Verified state and next action
 
-Delivered commits are pushed; CI results pending. Balance: forty-seven UI, sixteen
+Delivered commits are pushed; CI results pending. Balance: forty-eight UI, sixteen
 agent-loop outcomes. Sidebar attention/actions, shell appearance/startup/motion,
 scrollbars, notices, archive Undo, typography, sidebar resizing and bounded code highlighting pass
 integrated checks/screenshots. Highlighting preserves exact Copy/Files snapshots,
@@ -73,7 +73,7 @@ Status: authorized and in progress. Check items only after integrated verificati
 - [x] Markdown hierarchy, spacing, bounded keyboard-scrollable tables, sticky headers, read-only task lists and inline code; integrated rendering and exact-copy checks pass.
 - [x] User bubbles use 70% width, 22px radius and theme-aware translucent fill; narrow long-text wrapping and both themes verified.
 - [ ] Redesign approval card (elevated container, split button/menu hiding `Disable approvals until restart`, `@container` narrow stacking, `Enter`/`Escape` hotkeys, safe auto-focus, `<kbd>` pills).
-- [ ] Polish activity rows (16px leading icons, 24px rail indent, 13px/12px scale, smooth chevron, stdout status footer, render existing `Output.durationMs`).
+- [x] Activity icons, rails, type, chevrons and outcome/duration footer; integrated real completed/failed/declined results, exact snapshots and both-theme layouts pass.
 
 ### Batch 3 - Sidebar, archive Undo, inline rename, and shortcuts (`02-chats-and-dialogs.md`)
 
