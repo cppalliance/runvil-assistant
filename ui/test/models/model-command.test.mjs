@@ -21,6 +21,10 @@ test("/model replaces just the command, without submitting the draft", {
   assert.ok(await commands.isHidden());
   await prompt.fill("Inspect /model missing");
   await commands.getByText("No models found").waitFor();
+  await prompt.press("Control+n");
+  await prompt.press("Control+p");
+  assert.ok(await commands.isVisible());
+  assert.equal(await prompt.inputValue(), "Inspect /model missing");
   await prompt.press("Enter");
   assert.equal(fixture.exchanges.length, 0);
   await prompt.press("Escape");
@@ -29,6 +33,8 @@ test("/model replaces just the command, without submitting the draft", {
   await page.getByTitle("Select model").click();
   await page.locator("#model").fill("openrouter/vendor/swift");
   await page.locator("#model").press("Enter");
+  // Opening the picker discovers its catalog; inline commands reuse those choices.
+  const listings = fixture.listings.length;
 
   const draft = "Read this please";
   await prompt.fill(draft);
@@ -38,6 +44,13 @@ test("/model replaces just the command, without submitting the draft", {
   await page.keyboard.press("ArrowDown");
   const selected = commands.getByRole("option", { selected: true });
   assert.equal(await selected.textContent(), "openrouter/vendor/fixture");
+  await prompt.press("Control+p");
+  assert.equal(await selected.textContent(), "openrouter/vendor/swift");
+  await prompt.press("Control+n");
+  assert.equal(await selected.textContent(), "openrouter/vendor/fixture");
+  assert.deepEqual(await prompt.evaluate(node => [
+    document.activeElement === node, node.value, node.selectionStart, node.selectionEnd,
+  ]), [true, "Read /modelthis please", 11, 11]);
   await page.keyboard.press("Enter");
   await commands.waitFor({ state: "hidden" });
   assert.equal(await model.textContent(), "openrouter/vendor/fixture");
@@ -65,7 +78,7 @@ test("/model replaces just the command, without submitting the draft", {
   await page.getByRole("menu", { name: "Recent models" }).waitFor();
   await page.keyboard.press("Escape");
   assert.equal(fixture.exchanges.length, 0);
-  assert.equal(fixture.listings.length, 0);
+  assert.equal(fixture.listings.length, listings);
   await page.locator("#selected").getByText(file.name).waitFor();
   await prompt.press("Enter");
   await page.locator(".answer").getByText("Hello", { exact: true }).waitFor();

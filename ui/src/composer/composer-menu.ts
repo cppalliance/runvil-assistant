@@ -107,16 +107,19 @@ export function composerMenu(
     if (prompt.selectionEnd !== caret || prompt.selectionStart !== caret) dismiss();
   });
   prompt.addEventListener("keydown", event => {
-    if (caret === undefined || event.isComposing || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    if (caret === undefined || event.isComposing || event.altKey || event.metaKey || event.shiftKey) return;
+    const previous = event.ctrlKey ? event.key === "p" : event.key === "ArrowUp";
+    const next = event.ctrlKey ? event.key === "n" : event.key === "ArrowDown";
+    if (event.ctrlKey && !previous && !next) return;
     const active = matches[index];
     // Tab completes text, but leaves action menus and empty lists normally.
     const complete = event.key === "Tab" && active?.replacement !== undefined && !active.button.disabled;
     if (event.key === "Enter" || complete) {
       event.preventDefault();
       if (!event.repeat) active?.button.click();
-    } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+    } else if (previous || next) {
       event.preventDefault();
-      const delta = event.key === "ArrowUp" ? -1 : 1;
+      const delta = previous ? -1 : 1;
       if (matches.length) highlight((index + delta + matches.length) % matches.length);
     }
   });

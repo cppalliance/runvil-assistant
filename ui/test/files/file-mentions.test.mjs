@@ -18,6 +18,8 @@ test("mention and preview project files locally, cancel old matches and approve 
   await writeFile(join(root, "main.rs"), "unselected contents");
   await writeFile(join(root, "src", "main.rs"), "approved contents");
   await writeFile(join(root, "src", "guide [A] (v2).txt"), "private notes");
+  await writeFile(join(root, "file1.txt"), "numbered filename");
+  await writeFile(join(root, "v2.txt"), "versioned filename");
   await writeFile(join(root, ".git", "main.rs"), "repository data");
   await writeFile(join(profile, "Outside", "main.rs"), "not in project");
   const projects = ["Runvil", "Unavailable"].map(name => ({ id: name, name, path: toNamespacedPath(join(profile, name)) }));
@@ -71,10 +73,26 @@ test("mention and preview project files locally, cancel old matches and approve 
   assert.equal(fixture.exchanges.length, 0);
   await prompt.fill("Inspect @nothing");
   await files.getByText("No results").waitFor();
+  await prompt.press("Control+n");
+  await prompt.press("Control+p");
+  assert.equal(await prompt.inputValue(), "Inspect @nothing");
+  assert.ok(await files.isVisible());
+  assert.equal(await prompt.getAttribute("aria-activedescendant"), null);
   await prompt.press("Enter");
   assert.equal(fixture.exchanges.length, 0);
   await prompt.press("Escape");
   await files.waitFor({ state: "hidden" });
+  for (const [prefix, digit, path] of [["file", "1", "file1.txt"], ["v", "2", "v2.txt"]]) {
+    await prompt.fill("Inspect @" + prefix);
+    await selected.waitFor();
+    await prompt.press(digit);
+    assert.equal(await prompt.inputValue(), "Inspect @" + prefix + digit);
+    await selected.waitFor();
+    assert.equal(await selected.getAttribute("title"), path);
+    await prompt.press("Escape");
+    await files.waitFor({ state: "hidden" });
+    assert.equal(await prompt.inputValue(), "Inspect @" + prefix + digit);
+  }
   await prompt.fill("Inspect @src/guide");
   await files.getByText("Searching files…").waitFor();
   await received;
@@ -85,6 +103,26 @@ test("mention and preview project files locally, cancel old matches and approve 
   await prompt.press("ArrowDown");
   assert.equal(await selected.getAttribute("title"), "src/main.rs");
   assert.equal(await options.count(), 2);
+  await prompt.press("Control+n");
+  assert.equal(await selected.getAttribute("title"), "main.rs");
+  await prompt.press("Control+p");
+  assert.equal(await selected.getAttribute("title"), "src/main.rs");
+  const ignoredKeys = await prompt.evaluate(node => [
+    { key: "n", ctrlKey: true, isComposing: true },
+    { key: "n", ctrlKey: true, shiftKey: true },
+    { key: "n", ctrlKey: true, altKey: true },
+    { key: "n", ctrlKey: true, metaKey: true },
+    { key: "ArrowDown", ctrlKey: true },
+  ].map(init => node.dispatchEvent(new KeyboardEvent("keydown", { ...init, cancelable: true }))));
+  assert.deepEqual(ignoredKeys, [true, true, true, true, true]);
+  assert.equal(await selected.getAttribute("title"), "src/main.rs");
+  assert.equal(await prompt.evaluate(node => node.dispatchEvent(new KeyboardEvent("keydown", {
+    key: "n", ctrlKey: true, repeat: true, cancelable: true,
+  }))), false);
+  assert.equal(await selected.getAttribute("title"), "main.rs");
+  assert.deepEqual(await prompt.evaluate(node => [
+    document.activeElement === node, node.value, node.selectionStart, node.selectionEnd,
+  ]), [true, "Inspect @main", 13, 13]);
   await prompt.press("ArrowLeft");
   await files.waitFor({ state: "hidden" });
   await prompt.fill("Inspect please");
@@ -93,6 +131,13 @@ test("mention and preview project files locally, cancel old matches and approve 
   await selected.waitFor();
   await prompt.press("ArrowUp");
   assert.equal(await selected.getAttribute("title"), "src/main.rs");
+  await prompt.press("Control+n");
+  assert.equal(await selected.getAttribute("title"), "main.rs");
+  await prompt.press("Control+p");
+  assert.equal(await selected.getAttribute("title"), "src/main.rs");
+  assert.deepEqual(await prompt.evaluate(node => [
+    document.activeElement === node, node.value, node.selectionStart, node.selectionEnd,
+  ]), [true, "Inspect @mainplease", 13, 13]);
   if (process.env.ASSISTANT_SCREENSHOT) {
     await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../file-mentions.png"), scale: "css" });
   }
