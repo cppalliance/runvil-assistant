@@ -18,8 +18,9 @@ TODO.md is short working memory, never a replacement checklist.
   bound repeated preview snippets before final native verification. Bound UTF-8
   expansion before building the candidate. Preserve attachments, queue state and
   newer edits. Atomic editing is portable; native Undo is verified per platform.
-  Native retry-focus correction and empty-project recovery now pass. Candidate is
-  frozen; independently review chat-history integration while root verifies it.
+  Native retry-focus correction and empty-project recovery now pass. Product is
+  frozen; combined Windows verification checks the actual newly prepended chat row
+  and single history visit. Integrated checks and Linux atomic refusal/retry pass.
   Explicit Add may
   establish one local draft after validation; later cancellation retains that
   draft without changing text, selection or file checks, and retry must insert once.
@@ -29,12 +30,16 @@ TODO.md is short working memory, never a replacement checklist.
   and scroll. Capture exact traversal identity, skip unavailable chats and never
   restore archives implicitly. Verify attachments, held keys, pending approval,
   stale offers and reconnect behavior. Native and integrated checks pass; candidate
-  remains frozen for root delivery. Prepare Linux selection verification against
-  the combined edit and navigation candidates; wait for root's container handoff.
+  is delivered and synchronized. Combined Linux selection verification passes.
+  Baseline reproduced an attachment setup race; waiting for real payload readiness
+  fixes it and the combined native run passes. Review related recently exercised
+  fixtures for this same race without broad cleanup or source changes.
 - Worktree 3 implements a reviewed bounded heading chooser for structural reading
   within an answer. Owns its transcript leaf/styles/tests, pending-turn binding and
   one root stylesheet import. Preserve exact targets, disclose list/label limits and
-  clean up temporary focus ownership. Holds the native slot for owning regressions.
+  clean up temporary focus ownership. Native testing found search-input Escape
+  consumption and premature tabindex cleanup; verify the scoped lifecycle fixes.
+  Holds the Windows slot for final section-focus verification.
   Links in this answer is delivered with copying, exact-anchor handoff,
   cold history, draft preservation, zoom, forced colors and corrected dialog
   geometry. No app composition, shortcuts, help or composer edits.
@@ -50,7 +55,7 @@ authorized. Preserve pending bytes during fast-forward synchronization.
 ## Verified state and next actions
 
 Delivered balance: ninety-eight UI outcomes, sixteen agent-loop outcomes. SPEC.md
-retains the original sixty-two outcomes plus four approved additions; forty-four
+retains the original sixty-two outcomes plus four approved additions; forty-five
 are completed. Composite features remain open with partial delivery recorded.
 
 Mention layout, project multiselect, collapse-all folders, approval navigation,
@@ -66,6 +71,11 @@ native evidence and synchronize idle worktrees after each delivery. Keep distinc
 ownership of shared roots. The file tree bounds mounted rows while preserving
 logical selection; small-tree focus has an accepted modest cost. Existing preview
 Retry and source fallbacks contain demonstrated per-tab failures.
+
+Visited-chat traversal is delivered; combined replacement checks and Linux selection
+pass. Record the proven native fixture readiness fix separately, then deliver the
+replacement candidate. Worker one researches retry receipts read-only while its
+implementation is frozen; backend implementation remains outside this UI wave.
 
 ## Boundaries and deferred work
 

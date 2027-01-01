@@ -36,12 +36,17 @@ test("chat visit history preserves draft ranges, branches and modal isolation wi
   for (const text of ["History alpha", "History beta", "History gamma"]) {
     await prompt.fill(text);
     await page.locator("#source").setInputFiles({ name: text + ".txt", mimeType: "text/plain", buffer: Buffer.from(text) });
+    // setInputFiles dispatches change; the asynchronous reader owns the chat
+    // until its payload-backed chip exists. Finish setup before leaving it.
+    await page.locator("#selected").getByRole("button", { name: "Open file " + text + ".txt", exact: true }).waitFor();
     await prompt.evaluate(node => node.setSelectionRange(2, 5, "backward"));
     if (text !== "History gamma") await prompt.press("Control+n");
   }
   await page.keyboard.down("Alt"); await page.keyboard.down("ArrowLeft");
   await page.keyboard.down("ArrowLeft"); await page.keyboard.up("ArrowLeft"); await page.keyboard.up("Alt");
-  assert.ok(await page.locator("#selected").getByText("History beta.txt", { exact: true }).isVisible());
+  assert.ok(await page.locator("#selected").getByText("History beta.txt", { exact: true }).isVisible(),
+    JSON.stringify(await page.evaluate(() => ({ draft: document.querySelector("#prompt").value,
+      attachments: document.querySelector("#selected").textContent, focus: document.activeElement?.outerHTML }))));
   assert.deepEqual(await prompt.evaluate(range), ["History beta", 2, 5, "backward"]);
   await prompt.press("Alt+ArrowLeft");
   assert.deepEqual(await prompt.evaluate(range), ["History alpha", 2, 5, "backward"]);
