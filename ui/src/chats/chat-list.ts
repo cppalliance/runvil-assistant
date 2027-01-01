@@ -10,13 +10,13 @@ import { element } from "../shell/element";
 import { projectControls, type ProjectActions, type ProjectEvent } from "../files/project-controls";
 import type { Appearance, ChatSettings, Draft, Drafts, Project, ServerEvent } from "../protocol";
 import { removalDialog } from "./removal";
+import { chatTitleEditor, type TitleTarget } from "./chat-rename";
 import {
   chatMenu,
   type ChatActions,
   chatNumbers,
   collapsible,
   markApproval,
-  renameDialog,
   sectionActivity,
   sidebarOptions,
   sidebarRow,
@@ -113,7 +113,7 @@ export function chatList(workspace: Workspace, actions: Actions): {
   const pinnedHeading = element("pinned-heading", HTMLButtonElement);
   const pinned = element("pinned", HTMLElement);
   const pinnedRows = element("pinned-chats", HTMLUListElement);
-  const rename = renameDialog(element("rename", HTMLDialogElement));
+  const rename = chatTitleEditor(element("rename", HTMLDialogElement), prompt);
   const showSectionActivity = sectionActivity();
   const narrow = matchMedia("(width < 720px)");
   let running: { button: HTMLButtonElement; approval: string | null }[] = [];
@@ -229,6 +229,16 @@ export function chatList(workspace: Workspace, actions: Actions): {
   }
 
   function chatActions(get: () => Chat | undefined): ChatActions {
+    function titleTarget(): TitleTarget | undefined {
+      const chat = get();
+      if (!chat) return;
+      return { button: chat.button, available: () => workspace.chats.includes(chat) && !deletion.pending(chat.id),
+        apply(title) {
+          chat.title = chat.button.textContent = title;
+          refresh();
+          remember();
+        } };
+    }
     function readable() {
       const chat = get();
       return chat?.hasTurns && !actions.pending(chat.id) ? chat : undefined;
@@ -250,13 +260,14 @@ export function chatList(workspace: Workspace, actions: Actions): {
         else archives.archive(chat.id);
       },
       rename() {
-        const chat = get();
-        if (!chat) return;
-        rename(chat.button.textContent, title => {
-          chat.title = chat.button.textContent = title;
-          refresh();
-          remember();
-        });
+        const target = titleTarget();
+        if (!target) return;
+        if (narrow.matches && target.button.checkVisibility()) rename.inline(target);
+        else rename.openDialog(target);
+      },
+      renameInline() {
+        const target = titleTarget();
+        if (target && !narrow.matches) rename.inline(target);
       },
       remove() {
         const chat = get();
@@ -348,6 +359,7 @@ export function chatList(workspace: Workspace, actions: Actions): {
       showSectionActivity(running);
       projects.sync(writable, current.hidden);
       archives.sync();
+      rename.sync();
       exports.sync();
     },
     appearance: () => appearance.read(groups.pinnedIds()),

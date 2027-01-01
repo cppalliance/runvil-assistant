@@ -15,14 +15,14 @@ root/family/area AGENTS at handoff; responsibility replaces the old file-size ca
 - Worktree 2: activity-row presentation and existing execution durations in turns
   source/tests; preserve reported outcomes, output identity and approval policy.
 - Worktree 3: dialog surfaces in shell/chats CSS and focused visual tests.
-  Verified inline rename/delete focus is frozen for coordinator integration.
-  Native runs are serialized: activity verification, then integrated rename.
+  Local inline rename and delete focus passed integrated verification.
+  Native runs are serialized: dialog verification, then integrated activity.
 - Protocol/transport/shared harnesses remain unassigned. Coordinator owns dependency
   snapshots and serializes hidden native runs; never invoke blocking host pickers.
 
 ## Verified state and next action
 
-Delivered commits are pushed; CI results pending. Balance: forty-six UI, sixteen
+Delivered commits are pushed; CI results pending. Balance: forty-seven UI, sixteen
 agent-loop outcomes. Sidebar attention/actions, shell appearance/startup/motion,
 scrollbars, notices, archive Undo, typography, sidebar resizing and bounded code highlighting pass
 integrated checks/screenshots. Highlighting preserves exact Copy/Files snapshots,
@@ -80,7 +80,9 @@ Status: authorized and in progress. Check items only after integrated verificati
 - [x] Sidebar "Needs approval"/"Failed" labels, collapsing Pin/More/Archive actions, unread dots and glass menus; verified keyboard targets, reload outcomes and light/dark layouts.
 - [x] Optimistic archive with captured Undo/View and menu Delete shortcut; verified receipt waits, uncertainty recovery, pinned-row restoration and keyboard confirmation.
 - [x] Sidebar resizing supports keyboard bounds/reset, cancelled drags, remembered width and opaque narrow overlays; integrated Files and both-theme checks pass.
-- [ ] Polish dialogs (16px/24px glass radii, Delete autofocus/fallback) and inline title rename. BLOCKED in part: per-rename pending/save-error needs a correlated receipt; shared Storage status cannot confirm one title change.
+- [x] Local inline rename and Delete focus recovery; integrated validation, cancellation, held-key and uncertain-deletion checks pass.
+- [ ] Polish dialog surfaces (16px/24px glass radii); native visual verification pending.
+- [ ] Per-rename pending/save-error. BLOCKED: needs a correlated receipt; shared Storage status cannot confirm one title change.
 
 ### Batch 4 - Composer, model picker, right panel, file tree, and command palette (`03-composer.md`, `05-files-and-models.md`, `01-shell-and-design.md`)
 

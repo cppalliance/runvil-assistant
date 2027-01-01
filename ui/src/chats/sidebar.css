@@ -160,6 +160,36 @@
 
   .chat-row:has([aria-current]), .chat-row:hover { background: var(--selected); }
 
+  .chat-rename-inline {
+    grid-column: 1 / -1;
+    padding: 4px 7px;
+  }
+
+  .chat-rename-inline input {
+    width: 100%;
+    min-width: 0;
+    padding: 5px 7px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+  }
+
+  .chat-rename-inline input[aria-invalid="true"] { border-color: var(--danger); }
+
+  .chat-rename-inline span {
+    display: flex;
+    gap: 4px;
+    margin-block-start: 4px;
+  }
+
+  .chat-rename-inline p {
+    margin-block: 4px;
+    color: var(--danger);
+    font-size: 12px;
+  }
+
   .chat-status {
     grid-column: 1 / -1;
     padding: 0 8px 5px 30px;
@@ -184,6 +214,8 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+
+  nav .chat[hidden] { display: none; }
 
   [aria-current] {
     color: var(--ink);
@@ -245,6 +277,8 @@
     overflow: hidden;
     width: 84px;
   }
+
+  .chat-row:has(.chat-rename-inline) .chat-actions { display: none; }
 
   .chat-actions > button {
     flex: 0 0 28px;

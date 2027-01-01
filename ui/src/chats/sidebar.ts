@@ -1,4 +1,4 @@
-// Scope: Sidebar DOM rows, section fold/options popovers, context menus, rename dialog, activity badges, and Alt+1..9 shortcuts.
+// Scope: Sidebar DOM rows, section fold/options popovers, context menus, activity badges, and Alt+1..9 shortcuts.
 // Excludes: Sidebar list coordination (chat-list.ts), project folders (files/projects.ts), and read state (read-state.ts).
 import type { ProjectPin } from "../files/projects";
 import type { Chat } from "./chat";
@@ -29,32 +29,6 @@ export function markApproval(chat: Chat, approval: string | null): void {
     chat.button.removeAttribute("aria-keyshortcuts");
   }
   describe(chat.button);
-}
-
-export function renameDialog(dialog: HTMLDialogElement): (initial: string, save: (name: string) => void) => void {
-  const form = dialog.querySelector("form");
-  const title = dialog.querySelector("input");
-  const cancel = dialog.querySelector<HTMLButtonElement>('button[type="button"]');
-  const submit = dialog.querySelector<HTMLButtonElement>('button[type="submit"]');
-  if (!form || !title || !cancel || !submit) throw new Error("Missing rename controls");
-  let commit: ((name: string) => void) | undefined;
-  cancel.onclick = () => { dialog.close(); };
-  dialog.onclose = () => { if (!dialog.open) commit = undefined; };
-  title.oninput = () => { submit.disabled = !title.value.trim(); };
-  form.onsubmit = event => {
-    event.preventDefault();
-    const name = title.value.trim();
-    if (!name) return;
-    commit?.(name);
-    dialog.close();
-  };
-  return (initial, save) => {
-    commit = save;
-    title.value = initial;
-    submit.disabled = false;
-    dialog.showModal();
-    title.select();
-  };
 }
 
 // A section mirrors its own active chats, with approvals taking priority.
@@ -117,6 +91,7 @@ export function syncSidebarRow(chat: Chat, running: boolean): void {
 
 export type ChatActions = {
   rename: () => void;
+  renameInline: () => void;
   remove: () => void;
   pinned: () => boolean;
   togglePin: () => void;
@@ -175,6 +150,10 @@ export function sidebarRow(button: HTMLButtonElement, actions: ChatActions): HTM
     event.preventDefault();
     options.focus();
     menu.showPopover();
+  };
+  button.ondblclick = event => {
+    event.preventDefault();
+    actions.renameInline();
   };
   button.classList.add("chat");
   controls.append(pin, options, archive);

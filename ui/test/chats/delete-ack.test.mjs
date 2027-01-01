@@ -96,6 +96,7 @@ test("losing a successful Delete reply reconciles only that thread on reconnect"
   const acknowledged = Promise.withResolvers();
   await page.routeWebSocket("**/socket", client => {
     const server = client.connectToServer();
+    let heldFrames;
     client.onMessage(frame => {
       const command = JSON.parse(frame);
       if (command.kind === "ask") asks.push(command.thread);
@@ -104,6 +105,10 @@ test("losing a successful Delete reply reconciles only that thread on reconnect"
       server.send(frame);
     });
     server.onMessage(frame => {
+      if (heldFrames) {
+        heldFrames.push(frame);
+        return;
+      }
       const event = JSON.parse(frame);
       if (event.kind === "deletion") {
         replies.push([event.thread, event.removed]);
@@ -113,7 +118,14 @@ test("losing a successful Delete reply reconciles only that thread on reconnect"
         return;
       }
       if (event.kind === "ready" && replies.length === 1) {
-        rejoin.resolve(() => client.send(frame));
+        // Delay the handshake without letting later frames overtake it.
+        heldFrames = [];
+        rejoin.resolve(() => {
+          client.send(frame);
+          const queued = heldFrames;
+          heldFrames = undefined;
+          for (const next of queued) client.send(next);
+        });
         return;
       }
       client.send(frame);

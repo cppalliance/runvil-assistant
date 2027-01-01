@@ -25,17 +25,25 @@ function fixture(t) {
   t.after(() => { if (prior === undefined) delete globalThis.document; else globalThis.document = prior; });
   const chat = { button: new Element() };
   chat.button.textContent = "Exact chat title";
-  let pinned = false, blocker = "Wait for the request", archives = 0, removals = 0;
+  let pinned = false, blocker = "Wait for the request", archives = 0, removals = 0, renames = 0;
   const actions = {
     pinned: () => pinned, togglePin: () => { pinned = !pinned; },
     archived: () => false, archiveReason: () => blocker, toggleArchive: () => archives++,
     unreadReason: () => null, unreadAction: () => undefined, canCopy: () => false,
-    rename() {}, remove() { removals++; }, markUnread() {}, copyMarkdown() {}, saveMarkdown() {},
+    rename() {}, renameInline() { renames++; }, remove() { removals++; }, markUnread() {}, copyMarkdown() {}, saveMarkdown() {},
   };
   const row = sidebarRow(chat.button, actions);
   return { chat, row, controls: row.children[1].children, status: row.children[2],
-    unblock: () => { blocker = null; }, archives: () => archives, removals: () => removals };
+    unblock: () => { blocker = null; }, archives: () => archives, removals: () => removals, renames: () => renames };
 }
+
+test("inline rename belongs to the title rather than row action controls", t => {
+  const f = fixture(t);
+  f.chat.button.ondblclick({ preventDefault() {} });
+  assert.equal(f.renames(), 1);
+  for (const control of f.controls) assert.equal(control.ondblclick, undefined);
+  assert.equal(f.chat.button.textContent, "Exact chat title");
+});
 
 test("attention and unread remain independent without changing the exact chat title or menu", t => {
   const f = fixture(t), menu = f.row.children[3];
