@@ -22,6 +22,13 @@ test("context follows each inference across approval and reconnect, then rolls b
   });
   await page.reload();
   await page.waitForFunction(() => document.getElementById("connection")?.textContent === "");
+  await page.locator("#prompt").click();
+  await page.keyboard.press("Control+Comma");
+  const displaySettings = page.getByRole("dialog", { name: "Settings", exact: true });
+  await displaySettings.getByRole("button", { name: "Appearance", exact: true }).click();
+  await displaySettings.getByRole("checkbox", { name: "Show context usage when available" }).check();
+  await page.keyboard.press("Escape");
+  await displaySettings.waitFor({ state: "hidden" });
   await page.getByTitle("Select model").click();
   const model = page.getByRole("textbox", { name: "Runvil model" });
   await model.fill("openrouter/openai/gpt-5.4-mini");

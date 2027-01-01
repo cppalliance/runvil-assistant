@@ -22,11 +22,11 @@ TODO.md is short working memory, never a replacement checklist.
 - Worktree 3: diff line navigation is delivered with verified exact addressing,
   cancellation, stale-render cleanup, Find handoff, themes and native zoom.
   Existing categorical effort controls satisfy the available host contract.
-  Opt-in context visibility is implemented with best-effort same-origin storage;
-  owns checkbox markup. Meter, live-update and Settings recovery scenarios pass;
-  real drag and file-content checks pass with corrected overlay copy. The tooltip
-  preserves its exact inset against the fractional CSS viewport; verify the
-  corrected assertion before delivery.
+  Opt-in context visibility is verified with best-effort same-origin storage;
+  meter, live-update, Settings recovery and full-window scenarios pass. Existing
+  per-tab Retry and source fallbacks contain demonstrated preview failures, so no
+  new boundary is justified. Verify integrated tree and context in the unattended
+  Linux GUI container; release shared markup for Regex after context lands.
 
 Workers implement and test exclusive paths. Root reviews, integrates, verifies,
 commits, pushes and tracks delivery. Report every assignment, completion and commit
@@ -37,7 +37,7 @@ pushes are authorized. Preserve pending bytes during fast-forward synchronizatio
 
 ## Verified state and next actions
 
-Delivered balance: eighty-eight UI outcomes, sixteen agent-loop outcomes. SPEC.md
+Delivered balance: eighty-nine UI outcomes, sixteen agent-loop outcomes. SPEC.md
 retains all sixty-two outcomes, forty-one completed. Composite features remain open
 with partial delivery recorded. Settings navigation is delivered; accessibility
 toggles remain deferred. Recent model history survives same-origin reloads without
@@ -52,9 +52,9 @@ and WebKitGTK.
 Rust formatting, lint, workspace tests and doctests passed at the integrated
 milestone; reuse those results until relevant source changes justify rerunning.
 
-Deliver context visibility, then release Regex markup. Verify bounded tree
-rendering against measured latency,
-retained DOM and existing focus guarantees. Effort levels remain categorical host
+Deliver context visibility, then release Regex markup. Design tree multiselect
+around one atomic insertion of selected references with explicit refusal recovery.
+Effort levels remain categorical host
 order; a numeric strength slider would invent unavailable semantics.
 
 ## Boundaries and deferred work

@@ -56,6 +56,26 @@
     font-weight: 600;
   }
 
+  .settings .settings-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-block-size: 32px;
+  }
+
+  .settings-check input {
+    display: inline-block;
+    flex: none;
+    width: 1em;
+    height: 1em;
+    margin: 0;
+    padding: 0;
+    border: revert;
+    border-radius: revert;
+    background: revert;
+    appearance: auto;
+  }
+
   .settings select {
     inline-size: 100%;
     min-block-size: 36px;

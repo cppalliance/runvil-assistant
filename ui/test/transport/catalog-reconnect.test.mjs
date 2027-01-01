@@ -19,6 +19,14 @@ test("reconnect preserves the selected deployment while clearing discovered clie
   const online = () => page.waitForFunction(() => document.getElementById("connection")?.textContent === "");
   await page.reload();
   await online();
+  await page.locator("#prompt").click();
+  await page.keyboard.press("Control+Comma");
+  const displaySettings = page.getByRole("dialog", { name: "Settings", exact: true });
+  await displaySettings.getByRole("button", { name: "Appearance", exact: true }).click();
+  await displaySettings.getByRole("checkbox", { name: "Show context usage when available" }).check();
+  await page.keyboard.press("Escape");
+  await displaySettings.waitFor({ state: "hidden" });
+
 
   // The fixture rejects the first listing and stalls the second. Its third
   // advertises a 128k model with a 32k deployment and two effort overrides.

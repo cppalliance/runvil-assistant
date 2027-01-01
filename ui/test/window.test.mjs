@@ -335,7 +335,7 @@ async function checkTools(page, prompt, fixture) {
   await tooltip.getByText("100k / 400k tokens used").waitFor();
   assert.ok(await tooltip.evaluate(node => {
     const bounds = node.getBoundingClientRect();
-    return bounds.left >= 8 && bounds.right <= window.innerWidth - 8;
+    return bounds.left >= 8 && bounds.right <= document.documentElement.getBoundingClientRect().right - 8;
   }));
   if (process.env.ASSISTANT_SCREENSHOT) {
     await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, "../context.png"), scale: "css" });
@@ -415,7 +415,8 @@ async function checkTransfers(page, profile) {
     type, x: bounds.x + 8, y: bounds.y + 8,
     data: { items: [], files: [file], dragOperationsMask: 1 },
   });
-  const target = page.getByText("Drop files to attach", { exact: true });
+  const target = page.locator("#drop-target");
+  assert.equal(await target.textContent(), "Drop to attach");
   try {
     await drag("dragEnter");
     await drag("dragOver");
@@ -711,6 +712,13 @@ test("launch, switch drafts, stream replies, recover and close the desktop", { s
   await page.getByRole("button", { name: "Minimize", exact: true }).waitFor();
   if (process.env.ASSISTANT_SCREENSHOT) await page.screenshot({ path: process.env.ASSISTANT_SCREENSHOT });
   await page.waitForFunction(() => document.activeElement?.id === "prompt");
+  await page.locator("#prompt").click();
+  await page.keyboard.press("Control+Comma");
+  const displaySettings = page.getByRole("dialog", { name: "Settings", exact: true });
+  await displaySettings.getByRole("button", { name: "Appearance", exact: true }).click();
+  await displaySettings.getByRole("checkbox", { name: "Show context usage when available" }).check();
+  await page.keyboard.press("Escape");
+  await displaySettings.waitFor({ state: "hidden" });
   await prompt.fill("First draft\nline two");
   await checkMenus(page, prompt);
   await page.getByRole("button", { name: "New chat", exact: true }).click();

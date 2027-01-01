@@ -48,7 +48,7 @@ export function modelControls(
   const picker = element("picker", HTMLElement);
   const choose = element("choose", HTMLButtonElement);
   const modelName = element("model-name", HTMLElement);
-  const showContext = contextMeter(element("context", HTMLElement));
+  const showContext = contextMeter(element("context", HTMLElement), element("show-context-usage", HTMLInputElement));
   const popup = modelPicker(picker, prompt, () => state.active, () => actions().canChoose, useModel);
   const catalog = modelCatalog(picker, command => transmit(command), popup.select);
   let defaultModel = "";

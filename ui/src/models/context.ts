@@ -1,4 +1,4 @@
-// Scope: Context-window token usage snapshot decoding and the #context gauge meter.
+// Scope: Context usage snapshots, opt-in client display preference, and gauge/tooltip rendering.
 // Excludes: Active-chat model matching (model-controls.ts) and turn reply tracking (turns/pending-turn.ts, turns/turn-controller.ts).
 import type { Reply } from "../protocol";
 
@@ -11,13 +11,21 @@ export function reportedUsage(model: string, report: Pick<Reply, "tokens" | "win
 
 const thousands = (tokens: number) => Math.round(tokens / 1000).toLocaleString() + "k";
 
-export function contextMeter(element: HTMLElement): (usage?: Usage) => void {
+// Visibility is a best-effort same-origin preference, independent of host state.
+export function contextMeter(element: HTMLElement, visibility: HTMLInputElement): (usage?: Usage) => void {
   const gauge = element.querySelector(".gauge");
   const arc = element.querySelector("circle:last-child");
   const status = element.querySelector(".usage");
   const counts = element.querySelector(".counts");
   if (!gauge || !arc || !status || !counts) throw new Error("Missing context meter");
 
+  visibility.checked = false;
+  try {
+    visibility.checked = localStorage.getItem("assistant.contextUsage") === "true";
+  } catch {
+    // Restricted client storage leaves the initial choice off.
+  }
+  element.hidden = true;
   let displayed: Usage | undefined;
   document.addEventListener("keydown", event => {
     if (event.key === "Escape" && element.matches(":hover, :focus-within")) {
@@ -31,10 +39,10 @@ export function contextMeter(element: HTMLElement): (usage?: Usage) => void {
   element.addEventListener("pointerenter", reveal);
   element.addEventListener("focusin", reveal);
 
-  return usage => {
+  const show = (usage?: Usage) => {
+    element.hidden = !visibility.checked || !usage;
     if (displayed === usage) return;
     displayed = usage;
-    element.hidden = !usage;
     if (!usage) return;
     const used = Math.min(usage.used, usage.limit);
     const portion = (used / usage.limit) * 100;
@@ -49,4 +57,13 @@ export function contextMeter(element: HTMLElement): (usage?: Usage) => void {
         : value + " used (" + (100 - percent).toLocaleString() + "% left)";
     counts.textContent = thousands(used) + " / " + thousands(usage.limit) + " tokens used";
   };
+  visibility.onchange = () => {
+    try {
+      localStorage.setItem("assistant.contextUsage", String(visibility.checked));
+    } catch {
+      // The current window still applies the choice without persistence.
+    }
+    show(displayed);
+  };
+  return show;
 }

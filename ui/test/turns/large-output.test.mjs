@@ -9,6 +9,13 @@ test("plugin output stays complete in activity while the model history copy is b
   const { fixture, launch } = await session(t);
   const desktop = await launch();
   const { page } = desktop;
+  await page.locator("#prompt").click();
+  await page.keyboard.press("Control+Comma");
+  const displaySettings = page.getByRole("dialog", { name: "Settings", exact: true });
+  await displaySettings.getByRole("button", { name: "Appearance", exact: true }).click();
+  await displaySettings.getByRole("checkbox", { name: "Show context usage when available" }).check();
+  await page.keyboard.press("Escape");
+  await displaySettings.waitFor({ state: "hidden" });
   await page.getByTitle("Select model").click();
   const load = page.getByRole("button", { name: "Refresh models" });
   await page.getByText(/Models unavailable/).waitFor();
