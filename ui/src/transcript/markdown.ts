@@ -4,7 +4,7 @@
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmTableFromMarkdown } from "mdast-util-gfm-table";
 import { gfmTable } from "micromark-extension-gfm-table";
-import type { ListItem, RootContent, Table } from "mdast";
+import type { Code, ListItem, RootContent, Table } from "mdast";
 import { createLowlight } from "lowlight";
 import type { RootContent as SyntaxNode } from "hast";
 import xml from "highlight.js/lib/languages/xml";
@@ -22,8 +22,9 @@ import { openFileButton } from "../files/file-snapshot";
 import { copyButton } from "../shell/clipboard";
 import { webLink } from "../shell/web-links";
 import { saveTextButton } from "../shell/text-save-actions";
+import { codeReading, finishCodeReading, recordCodePane, type CodeOrigin, type StreamingMarkdown } from "./code-reading";
 
-type Context = { source: string; links: boolean; codeViews: boolean; codeSaves: boolean; codeActions: boolean; definitions: Map<string, string> };
+type Context = { source: string; live: boolean; links: boolean; codeViews: boolean; codeSaves: boolean; codeActions: boolean; definitions: Map<string, string> };
 
 const highlighter = createLowlight({ xml, css, javascript, typescript, json, bash, python, rust, sql, yaml, powershell });
 const languageGroups: [string[], string, string, string][] = [
@@ -100,7 +101,7 @@ function action(label: string, path: string, button = document.createElement("bu
   return button;
 }
 
-function snippet(value: string, language?: string | null, options: { viewInFiles?: boolean; save?: boolean; actions: boolean } = { actions: true }): HTMLElement {
+function snippet(value: string, language?: string | null, options: { viewInFiles?: boolean; save?: boolean; actions: boolean; origin?: CodeOrigin } = { actions: true }): HTMLElement {
   const box = document.createElement("div");
   box.className = "snippet";
   const toolbar = document.createElement("div");
@@ -117,6 +118,7 @@ function snippet(value: string, language?: string | null, options: { viewInFiles
   pre.append(code);
   toolbar.append(name);
   box.append(toolbar, pre);
+  if (options.origin) recordCodePane(pre, options.origin);
   if (!options.actions) return box;
 
   const wrap = action("Enable word wrap", "M3 5h14M3 10h11a3 3 0 0 1 0 6h-4m2-2-2 2 2 2M3 15h3");
@@ -200,6 +202,25 @@ function listItem(node: ListItem, context: Context) {
   return item;
 }
 
+function openFence(node: Code, source: string) {
+  const start = node.position?.start.offset;
+  if (start === undefined || node.position?.end.offset !== source.length) return false;
+  const raw = source.slice(start), opening = /^(`{3,}|~{3,})/.exec(raw)?.[0];
+  if (!opening) return false;
+  const newline = raw.lastIndexOf("\n");
+  if (newline < 0) return true;
+  const prefix = source.slice(source.lastIndexOf("\n", start - 1) + 1, start);
+  const quotes = prefix.match(/>/g)?.length ?? 0;
+  let closing = raw.slice(newline + 1);
+  for (let index = 0; index < quotes; index++) {
+    const quote = /^[ \t]*> ?/.exec(closing)?.[0];
+    if (!quote) return true;
+    closing = closing.slice(quote.length);
+  }
+  const marker = /^[ \t]*(`{3,}|~{3,})[ \t\r]*$/.exec(closing)?.[1];
+  return !marker || marker[0] !== opening[0] || marker.length < opening.length;
+}
+
 function children(container: HTMLElement | DocumentFragment, nodes: RootContent[], context: Context) {
   for (const node of nodes) {
     switch (node.type) {
@@ -220,9 +241,16 @@ function children(container: HTMLElement | DocumentFragment, nodes: RootContent[
         container.append(code);
         break;
       }
-      case "code":
-        container.append(snippet(node.value, node.lang, { viewInFiles: context.codeViews, save: context.codeSaves, actions: context.codeActions }));
+      case "code": {
+        const offset = node.position?.start.offset;
+        const origin = offset === undefined ? undefined : {
+          offset, value: node.value, language: node.lang ?? null, open: context.live && openFence(node, context.source),
+        };
+        container.append(snippet(node.value, node.lang, {
+          viewInFiles: context.codeViews, save: context.codeSaves, actions: context.codeActions, origin,
+        }));
         break;
+      }
       case "table":
         container.append(table(node, context));
         break;
@@ -295,12 +323,14 @@ function definitions(nodes: RootContent[], result = new Map<string, string>()) {
   return result;
 }
 
-// False means the source is displayed literally.
-export function renderMarkdown(
+type MarkdownOptions = { links?: boolean; codeViews?: boolean; codeSaves?: boolean; codeActions?: boolean };
+
+function render(
   element: HTMLElement,
   source: string,
-  options: { links?: boolean; codeViews?: boolean; codeSaves?: boolean; codeActions?: boolean } = {},
-): boolean {
+  options: MarkdownOptions,
+  live: boolean,
+) {
   try {
     const tree = fromMarkdown(source, {
       extensions: [gfmTable()],
@@ -309,6 +339,7 @@ export function renderMarkdown(
     const content = document.createDocumentFragment();
     children(content, tree.children, {
       source,
+      live,
       links: options.links ?? false,
       codeViews: options.codeViews ?? false,
       codeSaves: options.codeSaves ?? false,
@@ -324,4 +355,15 @@ export function renderMarkdown(
     element.textContent = source;
     return false;
   }
+}
+
+// False means the source is displayed literally. Authoritative rendering ends
+// this answer's live reader and preserves only matching code reading positions.
+export function renderMarkdown(element: HTMLElement, source: string, options: MarkdownOptions = {}): boolean {
+  return finishCodeReading(element, source, () => render(element, source, options, false));
+}
+
+// The preview frame owner resets this fixed answer view on replay and release.
+export function streamingMarkdown(element: HTMLElement): StreamingMarkdown {
+  return codeReading(element, source => render(element, source, { codeActions: false }, true));
 }

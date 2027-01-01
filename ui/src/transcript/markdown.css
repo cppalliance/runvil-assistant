@@ -172,6 +172,7 @@
   }
 
   .snippet {
+    position: relative;
     container-type: inline-size;
     border-radius: var(--radius-md);
     border: 1px solid var(--line);
@@ -215,6 +216,20 @@
     line-height: 1.5;
   }
 
+  .snippet .code-resume {
+    position: absolute;
+    inset-block-end: 12px;
+    inset-inline-end: 12px;
+    width: 32px;
+    min-height: 32px;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    background: var(--surface-menu);
+    box-shadow: var(--shadow-md);
+  }
+
+  .code-resume[aria-disabled="true"] { color: var(--secondary); }
+
   .snippet .syntax-1 { color: var(--codeblock-syntax-1); }
   .snippet .syntax-2 { color: var(--codeblock-syntax-2); }
   .snippet .syntax-3 { color: var(--codeblock-syntax-3); }
@@ -223,6 +238,8 @@
   .snippet .syntax-muted { color: var(--secondary); }
 
   @media print {
+    .code-resume { display: none; }
+
     .snippet pre {
       max-block-size: none;
       white-space: pre-wrap;

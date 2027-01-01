@@ -21,6 +21,7 @@ import { element } from "./shell/element";
 import { findInView } from "./transcript/find";
 import { conversationRecovery } from "./composer/conversation-recovery";
 import { latestMessage } from "./transcript/latest-message";
+import { codeReadingLayout } from "./transcript/code-reading";
 import { webLinks } from "./shell/web-links";
 import { messageNavigation } from "./transcript/message-navigation";
 import { draftActions } from "./chats/duplicate-draft";
@@ -53,6 +54,7 @@ const transcript = element("transcript", HTMLElement);
 const clipboard = chatClipboard(transcript, toasts);
 const saveNotice = textSaveNotice(toasts);
 const codeSaves = textSaveActions(transcript, toasts);
+const syncCodeReading = codeReadingLayout(transcript);
 const dismissWebLinks = webLinks(transcript, clipboard.url, toasts);
 const dismissReferenceMenu = referenceMenu(transcript, clipboard.path);
 const messages = messageNavigation(transcript, element("message-nav", HTMLElement), {
@@ -154,6 +156,7 @@ const files = composerFiles(workspace, prompt, transcript, find, {
   visibilityChanged() {
     readStates.sync();
     codeSaves.sync();
+    syncCodeReading();
   },
 });
 const controller = turnController(workspace, {
@@ -265,6 +268,7 @@ function refresh(): void {
   files.sync(available);
   readStates.sync();
   codeSaves.sync();
+  syncCodeReading();
   activity.sync();
   preferences.refresh();
   approvals.sync();

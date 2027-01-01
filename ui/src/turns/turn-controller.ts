@@ -7,7 +7,7 @@ import { samePlugins, type Outgoing, type QueuedMessage, type StartResult, type 
 import { confirmsSubmittedInput, type idleDrafts } from "../composer/idle-drafts";
 import type { QueuedDrafts } from "../composer/queued-drafts";
 import { reportedUsage, type Usage } from "../models/context";
-import { renderMarkdown } from "../transcript/markdown";
+import { streamingMarkdown } from "../transcript/markdown";
 import {
   MAX_RECOVERED_CHATS,
   type Command,
@@ -233,9 +233,10 @@ export function turnController(workspace: Workspace, host: Host): TurnController
 
   function attach(current: Pending) {
     turns.set(current.key.thread, current);
-    previews.set(current, streamingAnswer(current.view.answer, source => {
+    const display = streamingMarkdown(current.view.answer);
+    previews.set(current, streamingAnswer(display, source => {
       const follow = current.chat === workspace.active && host.shouldFollow();
-      renderMarkdown(current.view.answer, source, { codeActions: false });
+      display.render(source);
       if (follow) transcript.scrollTop = transcript.scrollHeight;
     }));
     if (current.chat !== workspace.active) return;
