@@ -90,6 +90,9 @@
     inset: 0 auto auto 0;
     visibility: hidden;
     pointer-events: none;
+
+    /* Bound the previous measured width until ResizeObserver catches up. */
+    max-inline-size: 100%;
     max-height: none;
     min-height: 20px;
     overflow: hidden;

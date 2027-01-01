@@ -9,17 +9,16 @@ lands. TODO.md holds short working memory, never a replacement checklist.
 
 ## Exclusive work and pending delivery
 
-- Worktree 1: recent-model persistence and bounded Choose width pass static/unit
-  checks; native reload, catalog recovery and live turns await synchronized Settings.
-  Existing catalog Retry already supplies the requested recovery. Effort controls are assessed;
-  tab-pin behavior passed caller review with captured-identity clarifications.
-- Worktree 2: sidebar breakpoint, collapsed inert state and startup handoff are
-  delivered. Unified search is under read-only design. Bulk deletion is blocked:
-  failed host deletion can misclassify unresolved submission receipts as unused.
-- Worktree 3: Settings navigation passes its owning scenarios and responsive theme
-  review. Combined resizing exposed stale hidden composer measurement overflow;
-  tree one owns its focused fix before Settings delivery. Diff highlighting design
-  remains read-only.
+- Worktree 1: recent-model persistence and bounded Choose width pass checks,
+  native reload/catalog recovery, theme review and real-model allow/deny turns.
+  The candidate is frozen for delivery; independent tab pinning is in progress.
+- Worktree 2: implementing a single Actions/Chats modal with preserved query,
+  selection, project scope and activation guards. Shared markup and one native
+  caller remain held until Settings lands. Bulk deletion remains blocked by
+  incorrect host recovery receipts after a failed deletion.
+- Worktree 3: Settings navigation and the composer measurement containment fix
+  pass combined native verification. Diff syntax highlighting passes static/unit
+  checks and awaits the serialized native gate. Line navigation remains separate.
 
 Workers implement and test exclusive files; root owns tracking, review, integration,
 verification and Git. Every assignment, completion and commit gets one main-chat
@@ -29,7 +28,7 @@ Never create branches or merge commits. Rebase is authorized; push to origin/mas
 
 ## Verified state and next actions
 
-Delivered balance: seventy-nine UI outcomes, sixteen agent-loop outcomes. SPEC.md
+Delivered balance: eighty UI outcomes, sixteen agent-loop outcomes. SPEC.md
 records completed features and remaining work. Notification placement, Actions/Chats
 search handoff and independent live code following passed full integrated UI/Rust
 checks, native scenarios and responsive theme review. Live code positions survive
