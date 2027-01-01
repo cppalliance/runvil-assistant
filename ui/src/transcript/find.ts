@@ -473,8 +473,29 @@ export function findInView(
     search(true);
     input.focus();
   };
+  const holdDismissalEnter = () => {
+    const hold = new AbortController();
+    const release = () => { hold.abort(); };
+    // Native button activation focuses Message before the physical key is up.
+    // Its remaining repeats still belong to Find, including after reopening.
+    document.addEventListener("keydown", event => {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, { capture: true, signal: hold.signal });
+    document.addEventListener("keyup", event => {
+      if (event.key === "Enter") release();
+    }, { capture: true, signal: hold.signal });
+    window.addEventListener("blur", release, { once: true, signal: hold.signal });
+  };
   bar.onkeydown = event => {
-    if (event.isComposing) return;
+    if (event.isComposing || composing) return;
+    if (event.key === "Enter" && (event.target === dismiss || event.target === back)
+      && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) {
+      if (event.repeat) event.preventDefault();
+      else holdDismissalEnter();
+      return;
+    }
     const arrow =
       !event.ctrlKey &&
       !event.altKey &&

@@ -12,6 +12,63 @@ async function scroll(pane, left, top) {
   return offset(pane);
 }
 
+test("held Enter dismisses Find once without editing the returned draft in Ctrl+Enter mode", options, async t => {
+  const { fixture, launch } = await session(t);
+  const desktop = await launch(), { page } = desktop;
+  await page.evaluate(async () => {
+    const original = window.fetch;
+    window.findSaveCalls = [];
+    window.fetch = (resource, request) => {
+      const url = new URL(String(resource));
+      if (url.hostname !== "ipc.localhost" || decodeURIComponent(url.pathname) !== "/save_text_copy") return original(resource, request);
+      window.findSaveCalls.push(JSON.parse(request.body));
+      return Promise.resolve(new Response(JSON.stringify({ kind: "noSelection" }), {
+        headers: { "Content-Type": "application/json", "Tauri-Response": "ok" },
+      }));
+    };
+    await window.__TAURI_INTERNALS__.invoke("save_text_copy", { text: null, suggestedName: null });
+    if (window.findSaveCalls.length !== 1 || window.findSaveCalls[0].text !== null) throw Error("Save interception failed");
+    window.findSaveCalls = [];
+  });
+  await chooseModel(page);
+  const prompt = page.locator("#prompt"), bar = page.locator("#find"), input = bar.locator("input");
+  await prompt.fill("Find an answer"); await prompt.press("Enter");
+  await page.locator(".answer").getByText("Hello", { exact: true }).waitFor();
+  fixture.finish(" done\n\n" + "Public paragraph.\n\n".repeat(45));
+  await page.locator(".answer-actions").waitFor();
+  await prompt.press("Control+Comma");
+  await page.getByRole("dialog", { name: "Settings", exact: true }).getByRole("button", { name: "General", exact: true }).click();
+  await page.locator("#send-key").selectOption("ctrlEnter");
+  await page.getByRole("button", { name: "Close settings", exact: true }).click();
+  const draft = "Keep my unfinished draft", outcomes = [];
+  for (const name of ["Return to reading position", "Close find"]) {
+    await prompt.fill(draft); await prompt.evaluate(node => node.setSelectionRange(5, 13, "backward"));
+    await prompt.press("Control+f"); await input.fill("Public paragraph.");
+    await bar.getByRole("button", { name, exact: true }).focus();
+    await page.keyboard.down("Enter"); await bar.waitFor({ state: "hidden" });
+    await page.keyboard.down("Enter"); await page.keyboard.up("Enter");
+    outcomes.push({ name, state: await prompt.evaluate(node => [node.value, node.selectionStart, node.selectionEnd,
+      node.selectionDirection, document.activeElement === node]) });
+  }
+  assert.deepEqual(outcomes, ["Return to reading position", "Close find"].map(name => ({ name, state: [draft, 5, 13, "backward", true] })));
+  await prompt.press("End"); await prompt.press("Enter");
+  assert.equal(await prompt.inputValue(), draft + "\n", "A fresh Enter remains native editing after dismissal keyup");
+  await prompt.press("Control+z"); assert.equal(await prompt.inputValue(), draft);
+  await prompt.press("Control+f"); await input.fill("Public paragraph.");
+  await bar.getByRole("button", { name: "Close find", exact: true }).focus();
+  await page.keyboard.down("Enter"); await bar.waitFor({ state: "hidden" });
+  await page.keyboard.press("Control+f"); await input.waitFor();
+  const count = bar.locator("output"), initial = await count.textContent();
+  await page.keyboard.down("Enter");
+  assert.equal(await count.textContent(), initial, "Reopening Find does not transfer the held dismissal key to result navigation");
+  await page.keyboard.up("Enter"); await input.press("Enter");
+  assert.equal(await count.textContent(), "2 / 45 results", "Fresh Enter still navigates results");
+  await input.press("Escape"); assert.equal(await prompt.inputValue(), draft);
+  assert.equal(fixture.exchanges.length, 1);
+  assert.deepEqual(await page.evaluate(() => window.findSaveCalls), []);
+  await desktop.close(true);
+});
+
 test("Find Return restores chat and code positions, retains manual disclosures and leaves the draft untouched", options, async t => {
   const { fixture, launch } = await session(t);
   const desktop = await launch(), { page } = desktop;

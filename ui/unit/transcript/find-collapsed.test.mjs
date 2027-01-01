@@ -51,7 +51,7 @@ class Range {
 }
 
 function fixture(t) {
-  const names = ["Element", "HTMLDetailsElement", "Text", "Range", "Highlight", "CSS", "document", "NodeFilter",
+  const names = ["Element", "HTMLDetailsElement", "Text", "Range", "Highlight", "CSS", "document", "window", "NodeFilter",
     "getComputedStyle", "MutationObserver", "requestAnimationFrame", "cancelAnimationFrame"];
   const saved = new Map(names.map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
   const callbacks = [];
@@ -61,11 +61,12 @@ function fixture(t) {
     getComputedStyle: node => ({ display: "block", visibility: "visible", opacity: "1", contentVisibility: "visible", ...node.style }),
     MutationObserver: class { constructor(run) { observer = run; } observe() {} disconnect() {} takeRecords() { return []; } },
     requestAnimationFrame: run => { callbacks.push(run); return callbacks.length; }, cancelAnimationFrame() {},
-    document: { createElement: tag => new Element(tag), getSelection: () => null, createTreeWalker(root) {
+    window: new EventTarget(),
+    document: Object.assign(new EventTarget(), { createElement: tag => new Element(tag), getSelection: () => null, createTreeWalker(root) {
       const nodes = [];
       function visit(node) { if (node instanceof Text) nodes.push(node); else node.children.forEach(visit); }
       visit(root); let index = 0; return { nextNode: () => nodes[index++] ?? null };
-    } },
+    } }),
   });
   t.after(() => { for (const [name, descriptor] of saved) {
     if (descriptor) Object.defineProperty(globalThis, name, descriptor); else delete globalThis[name];
@@ -101,6 +102,38 @@ function regexWorkers(t) {
   return workers;
 }
 const flushRegex = async () => { await Promise.resolve(); await Promise.resolve(); };
+
+test("dismissal Enter belongs to Find until release or blur, including after reopening", t => {
+  const f = fixture(t); f.entry("needle");
+  const key = (type, fields = {}) => Object.assign(new Event(type, { cancelable: true }), { key: "Enter", ...fields });
+  for (const control of [".close", ".return-position"]) {
+    f.find.open(); f.query("needle");
+    const first = key("keydown"); Object.defineProperty(first, "target", { value: f.controls[control] });
+    f.bar.onkeydown(first);
+    assert.equal(first.defaultPrevented, false, "The first Enter retains native button activation");
+    f.controls[control].onclick(); assert.equal(f.find.isOpen(), false); assert.equal(document.activeElement, f.editor);
+    const repeated = key("keydown", { repeat: true }); document.dispatchEvent(repeated);
+    assert.equal(repeated.defaultPrevented, true);
+    f.find.open();
+    const reopened = key("keydown", { repeat: true }); document.dispatchEvent(reopened);
+    assert.equal(reopened.defaultPrevented, true, "Reopening does not release the physical dismissal key");
+    const other = key("keydown", { key: "x" }); document.dispatchEvent(other); assert.equal(other.defaultPrevented, false);
+    document.dispatchEvent(key("keyup", { key: "x" }));
+    const stillHeld = key("keydown", { repeat: true }); document.dispatchEvent(stillHeld); assert.equal(stillHeld.defaultPrevented, true);
+    if (control === ".close") document.dispatchEvent(key("keyup"));
+    else window.dispatchEvent(new Event("blur"));
+    const fresh = key("keydown"); document.dispatchEvent(fresh); assert.equal(fresh.defaultPrevented, false);
+  }
+  for (const fields of [{ isComposing: true }, { ctrlKey: true }, { altKey: true }, { metaKey: true }, { shiftKey: true }]) {
+    const first = key("keydown", fields); Object.defineProperty(first, "target", { value: f.controls[".close"] });
+    f.bar.onkeydown(first); assert.equal(first.defaultPrevented, false);
+    const follow = key("keydown", { repeat: true }); document.dispatchEvent(follow); assert.equal(follow.defaultPrevented, false);
+  }
+  f.controls.input.listeners.get("compositionstart")();
+  const composing = key("keydown"); Object.defineProperty(composing, "target", { value: f.controls[".close"] });
+  f.bar.onkeydown(composing);
+  const follow = key("keydown", { repeat: true }); document.dispatchEvent(follow); assert.equal(follow.defaultPrevented, false);
+});
 
 test("pending regex follows streaming replacements and retires on Close, target switch, release, and chat reset", async t => {
   const workers = regexWorkers(t), f = fixture(t), entry = f.entry("alpha");

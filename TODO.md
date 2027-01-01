@@ -13,19 +13,30 @@ TODO.md is short working memory, never a replacement checklist.
   including bounded atomic editing, native Undo, stale-review refusal and retry.
   First-project reference Add establishes one local draft after validation;
   later cancellation retains it without changing text, selection or file checks.
-  It now designs per-table copying against Codex's structured table behavior,
-  with no implementation until the format and bounded-copy contract are reviewed.
-  Prospective ownership is the Markdown renderer/styles and new focused tests.
+  It now implements reviewed per-table Markdown copying. Owns the Markdown
+  renderer/styles, a lazy text-preparation seam in the clipboard owner, focused
+  table/copy tests and minimal typography DOM-fake support. Preserve inline source
+  and effective reference definitions; exclude surrounding containers. Refuse
+  oversized complete output before allocation instead of truncating. Stale controls
+  silently do nothing, explicit refusal never writes, and denial permits retry.
 - Worktree 2 delivered visited-chat Back/Forward and its verified attachment
   readiness fixture correction. Its exact two ready-chip waits in Links tests
   pass native verification and are delivered. It now reproduces held Enter from
-  Find Return/Close with Ctrl+Enter sending; a dismissal must not change the draft.
-  Owns only Find and its focused unit/Return tests if the defect is confirmed.
+  Find Return/Close with Ctrl+Enter sending; both changed selected draft text on
+  native baseline. The verified correction owns the dismissal gesture until
+  release/window blur, preserving selection, fresh Enter and reopen behavior.
+  Its three paths are integrated for delivery. The worker now independently
+  verifies copied tables preserve Markdown meaning across container extraction,
+  inline escapes, reference definitions, titles and rectangular padding.
 - Worktree 3 completed the bounded answer-section chooser, including exact heading
   focus, duplicate labels, explicit limits, cancellation, draft Undo and stale
   render retirement. Native Windows scenarios and visual captures pass; root's
   combined checks, unit suite and embedded build pass. Its six files are delivered
-  and synchronized. The worker independently reviews the table-copy contract.
+  and synchronized. Independent reviews of table copying and Find dismissal are
+  complete. The worker now adds an unattended Linux Sections suite within the
+  existing container harness, with exact targets, draft preservation, stale
+  retirement and proven suite-local Save interception. It owns only container
+  runner/launcher documentation and checks, and holds the separate Docker gate.
   Model discovery found no earned new UI-only action: existing catalog refresh and
   provider Retry cover supported recovery; richer effort failures need host data.
 
@@ -40,7 +51,7 @@ authorized. Preserve pending bytes during fast-forward synchronization.
 ## Verified state and next actions
 
 Delivered balance: one hundred UI outcomes, sixteen agent-loop outcomes. SPEC.md
-retains the original sixty-two outcomes plus four approved additions; forty-seven
+retains the original sixty-two outcomes plus five approved additions; forty-seven
 are completed. Composite features remain open with partial delivery recorded.
 
 Mention layout, project multiselect, collapse-all folders, approval navigation,
@@ -51,7 +62,7 @@ selection and real Save cancellation/replacement pass; launchers reject stale,
 incomplete and malformed results. The last Rust milestone passed formatting,
 lint, workspace tests and doctests; reuse it until relevant changes justify reruns.
 
-Review the per-table copy contract before authorizing implementation. Synchronize
+Deliver the verified Find correction and complete bounded table copying. Synchronize
 idle worktrees after each delivery. Keep distinct
 ownership of shared roots. The file tree bounds mounted rows while preserving
 logical selection; small-tree focus has an accepted modest cost. Existing preview
