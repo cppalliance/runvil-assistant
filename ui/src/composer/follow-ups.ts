@@ -64,6 +64,25 @@ export class FollowUps {
   get steering(): QueuedMessage | undefined { return this.inFlight; }
   get references(): readonly SavedQueuedText[] { return this.savedReferences; }
 
+  // Review one paused snapshot. Clearing removes only waiting messages; it does
+  // not submit work or acknowledge persistence. Stale reviews change nothing.
+  reviewClear(): { count: number; available: () => boolean; clear: () => boolean } | undefined {
+    const rows = this.rows;
+    const available = () => this.rows === rows && rows.length > 0 && !!this.reason
+      && !this.edit && !this.inFlight && !this.savedReferences.length;
+    if (!available()) return;
+    return {
+      count: rows.length,
+      available,
+      clear: () => {
+        if (!available()) return false;
+        this.rows = [];
+        this.reason = "";
+        return true;
+      },
+    };
+  }
+
   // A read-only projection from the durable owner, never a second saved queue.
   showReferences(references: readonly SavedQueuedText[]): void { this.savedReferences = references; }
 

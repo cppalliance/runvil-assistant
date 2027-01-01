@@ -14,13 +14,14 @@ in the existing detached worktrees. Refresh root/family/area AGENTS at each hand
   centered, viewport-bounded tooltip and a fourteen-pixel ring inside the existing
   focus target. Preserve reported zero, unknown usage, model identity, dismissal
   and active-turn Stop guards. Verify themes, narrow width, zoom and forced colors.
-- Worktree 2: explicit Clear queue confirmation in composer/follow-ups,
-  queue-view and new queue-clear, with owning unit/native tests. Only a paused,
-  nonempty, writable queue without edits, steering or uncertain saved references
-  can be reviewed. Cancel preserves exact rows and draft selection. Confirmation
-  checks captured queue, row snapshot and dialog session, then clears only reviewed
-  waiting messages. It sends, resumes and stops nothing. Existing local persistence
-  remains; offline writable does not promise durable acknowledgment.
+  Also diagnose the delivered Linux model-picker smoke failure in the isolated
+  container runner and model-catalog.css. Ready DOM and stable footer clipping
+  are measured; preserve real clicks while finding the smallest layout fix.
+- Worktree 2: queued-message delete Undo investigation, currently read-only.
+  Restore the exact reviewed rich row without changing the current draft or sending
+  work. Bound restoration to the same active queue and safe unchanged state;
+  retirement must include late admission even when it consumes no current row.
+  Clear queue is verified and frozen for delivery before this implementation starts.
 - Worktree 3: tree type-to-search in files/project-tree and file-filter native
   tests. Printable row typing replaces the query and focuses its end, without
   opening a file. Preserve modifier/composition/menu/repeat exclusions, current
@@ -37,7 +38,7 @@ A changed query removes old matches immediately. Retyping retries failed search.
 
 ## Verified state and next action
 
-Delivered feature balance: fifty-seven UI, sixteen agent-loop outcomes.
+Delivered feature balance: fifty-eight UI, sixteen agent-loop outcomes.
 Wave 1 verification covers neutral surfaces, motion, notices, streaming Markdown,
 code highlighting and typography, activity outcomes/durations, approval cards,
 sidebar actions and resizing, local rename/Delete focus, archive Undo, composer
@@ -47,7 +48,10 @@ commands and guarded Find/Attach/Archive/model shortcuts with searchable help.
 The combined app passes UI checks, units, full Rust formatting/Clippy/tests/build,
 native interaction scenarios and light/dark/narrow/zoom visual review. Model and
 approval integration also passed ordinary and denied local-model turns. Their
-owned disposable daemon stopped. Linux Save cancellation/exact replacement passed.
+owned disposable daemon stopped. Earlier Linux Save cancellation/exact replacement
+passed; a fresh Linux smoke run now fails clicking Use model. Its captured native
+window is blank. Distinguish readiness, geometry and rendering before changing
+tests or product code; never bypass a genuine usability defect with a script click.
 
 Repeated ambient model discovery caused recovery-test timeouts. A shared local
 empty-catalog fixture now preserves the same assertions and deadlines; normal
@@ -58,8 +62,18 @@ Temporary clamps never replace preferred widths; canceled drags preserve snapsho
 drafts and usable focus. Model reconnect clears catalog lists while retaining the
 selected model; queued lookups cancel on close and exact result identities persist.
 
-Next: implement the three assigned slices, review their user flows and recovery,
-verify independently, then integrate and deliver each outcome. Ranked alternatives:
+Clear queue passes integrated UI checks, units, full Rust checks and native
+confirmation, cancellation, held-key, chat-switch, pause and edit scenarios.
+Visual review covers both themes and widths. Only paused, writable, certain rows
+can be cleared; stale reviews retire, exact drafts survive, and no work starts.
+Existing persistence remains; offline writable does not promise acknowledgment.
+Context layout and usage checks pass after exact terminal-event synchronization;
+its active-turn Escape fixture remains under investigation. Tree search tests
+preserve the documented case-sensitive contract and await their final run.
+
+Next: finish native verification, integrate and deliver each outcome. Worker two
+investigates queued-row delete Undo read-only while its candidate stays frozen.
+Ranked alternatives:
 queued-message delete Undo/retry, transcript navigation rail, code download and
 friendly language names. Re-rank against the gap audit after each delivery.
 

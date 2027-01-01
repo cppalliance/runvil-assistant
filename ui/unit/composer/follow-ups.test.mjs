@@ -24,6 +24,42 @@ const key = { thread: "chat", id: "turn" };
 const message = prompt => ({ prompt, files: [], quotes: [], plugins: null });
 const input = { ...key, model: "test", ...message("Manual") };
 
+test("clear review removes one paused snapshot once without changing its captured contents", () => {
+  const queue = new FollowUps();
+  assert.equal(queue.reviewClear(), undefined);
+  const rich = { ...message("Queued rich message"), files: [{ name: "note.txt", payload: { kind: "text", text: "Exact" } }], quotes: ["Selected"], plugins: ["plugin"] };
+  queue.add(rich); queue.add(message("Second"));
+  assert.equal(queue.reviewClear(), undefined);
+  queue.pause(false);
+  const rows = queue.messages, review = queue.reviewClear();
+  assert.equal(review.count, 2); assert.equal(review.available(), true);
+  assert.equal(queue.messages, rows);
+  assert.equal(review.clear(), true);
+  assert.deepEqual(queue.messages, []); assert.equal(queue.paused, "");
+  assert.equal(review.available(), false); assert.equal(review.clear(), false);
+  assert.equal(rows[0].files, rich.files); assert.equal(rows[0].quotes, rich.quotes);
+  assert.equal(rows[0].prompt, rich.prompt);
+  queue.add(message("Later")); queue.pause(false);
+  assert.equal(review.clear(), false); assert.equal(queue.messages.length, 1);
+});
+
+test("clear review refuses changed rows, editing, steering, and uncertain saved references", () => {
+  for (const change of ["remove", "move", "restore", "edit", "steer", "references"]) {
+    const queue = new FollowUps(); queue.add(message("First")); queue.add(message("Second")); queue.pause(false);
+    const review = queue.reviewClear();
+    if (change === "remove") queue.remove(queue.messages[0]);
+    if (change === "move") queue.move(queue.messages[0], 1);
+    if (change === "restore") queue.restore([{ id: "fresh", text: "First", plugins: null }], null);
+    if (change === "edit") queue.beginEdit(queue.messages[0], { ...message("Draft"), start: 1, end: 3, direction: "backward" });
+    if (change === "steer") queue.steer(queue.messages[0], () => true);
+    if (change === "references") queue.showReferences([{ message: { id: "unknown", text: "Uncertain", plugins: null }, reference: true }]);
+    const rows = queue.messages, references = queue.references, steering = queue.steering;
+    assert.equal(review.clear(), false, change); assert.equal(queue.messages, rows);
+    assert.equal(queue.references, references); assert.equal(queue.steering, steering);
+    if (["edit", "steer", "references"].includes(change)) assert.equal(queue.reviewClear(), undefined);
+  }
+});
+
 function startWith(transmit) {
   return submission => {
     const { prompt, quotes, files } = submission.message;

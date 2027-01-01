@@ -4,6 +4,7 @@ import type { FollowUps, QueuedMessage } from "./follow-ups";
 import { menuNavigation } from "../shell/menus";
 import { hasMessage } from "../chats/chat";
 import { queuedReferences, type ReferenceActions } from "./queued-references";
+import { queueClear } from "./queue-clear";
 
 type Row = { row: HTMLLIElement; grip: HTMLButtonElement; drop: (position: number) => void };
 
@@ -239,6 +240,7 @@ export function queueView(
   pause.textContent = "Pause queue";
   pause.title = "Let the current response finish and keep waiting messages paused";
   button.before(pause);
+  const showClear = queueClear(button, editor, { writable, refresh });
   let currentQueue: FollowUps | undefined;
   pause.onclick = () => {
     if (!currentQueue || pause.hidden || pause.disabled || !pause.isConnected || host.hidden || !writable()) return;
@@ -251,6 +253,7 @@ export function queueView(
   let stopReordering: (() => void) | undefined;
   return (queue, idle, canSteer) => {
     currentQueue = queue;
+    showClear(queue);
     host.hidden = !queue?.messages.length && !queue?.references.length;
     showReferences(queue?.references ?? []);
     status.hidden = !queue?.paused;
