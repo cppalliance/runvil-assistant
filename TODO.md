@@ -13,11 +13,10 @@ lands. TODO.md holds short working memory, never a replacement checklist.
   responsive theme verification. Composer drag feedback implementation passed local
   checks; finish its static drop copy after synchronization, then native verification.
   App and markup remain reserved. Independently reviewing approval Reason links.
-- Worktree 2: verified Close all tabs confirmation in the tab owner, separate dialog
-  owner and menu tests; verified Project options rename in sidebar menu, project
-  preview/wiring and existing tests. Nine files remain frozen. Approval Reason URL
-  links passed local checks; native and required configured-model turns are running
-  under its exclusive Windows gate, retaining existing external-link policy.
+- Worktree 2: Close all tabs confirmation is delivered. Project options rename is
+  verified and frozen. Approval Reason URL links passed local, native and configured
+  model Allow/Deny verification; a fresh review corrected balanced URL punctuation.
+  Final screenshots and hashes are being checked before delivery.
 - Worktree 3: verified rail target/card polish in transcript CSS and bookmarks test,
   preserving actual Codex tick scaling. Earlier pagination fixture corrections are
   delivered. Submenu diagnosis proves correct anchors plus intentional entry motion;
@@ -34,7 +33,7 @@ Never create branches or merge commits. Rebase is authorized; push to origin/mas
 
 ## Verified state and next actions
 
-Delivered balance: sixty-eight UI outcomes, sixteen agent-loop outcomes. SPEC.md
+Delivered balance: sixty-nine UI outcomes, sixteen agent-loop outcomes. SPEC.md
 records completed features and remaining work. Notification placement, Actions/Chats
 search handoff and independent live code following passed full integrated UI/Rust
 checks, native scenarios and responsive theme review. Live code positions survive
@@ -51,7 +50,7 @@ Integrated checks and full UI/Rust suites pass; Linux native container smoke pas
 Windows feature scenarios pass except the projects fixture, whose workspace check
 counts both normalized content and original blocks. Correct its canonical-content
 assertion, then verify projects again. History feedback is delivered.
-Next: integrate Close all, project rename and rail polish in distinct commits.
+Next: integrate project rename and rail polish in distinct commits.
 Mark only completed SPEC outcomes; composite items stay unchecked
 with partial progress recorded. Existing rail scaling is intentional in Codex CSS.
 
