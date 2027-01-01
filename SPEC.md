@@ -60,9 +60,9 @@ Live `[ ]` / `[x]` tracker for Codex parity work in `runvil-assistant/`. Keep `T
 - [x] Visible `historyError` state in sidebar (`2281472`).
 - [ ] Align 768px docked sidebar breakpoint and `inert` collapsed state.
 - [x] Nav rail visual parity (36px rail and elevated preview card; observed Codex uses a 26px base with scaled tick widths, preserved here) (`523e3d0`).
-- [ ] Code block inner `Scroll to bottom` control.
+- [x] Code block inner `Scroll to bottom` control, provided by streaming `Resume code scrolling` (`3747059`); observed Codex also limits this control to streaming panes.
 - [ ] Distinct 10px `pinnedToBottom` threshold and explicit wheel-cancel.
-- [ ] Auto-link URLs inside approval `Reason` text.
+- [x] Auto-link URLs inside approval `Reason` text (`5401713`).
 - [ ] Persist recent models across reloads, cap `#choose` at 256px, and add failed-catalog retry.
 - [ ] Effort tick slider and opt-in context meter visibility toggle.
 - [ ] File-tree virtualization, `Ctrl+A`/`Shift` multi-select, tab pin/close-all confirm, and per-tab error boundary.
