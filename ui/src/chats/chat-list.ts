@@ -19,6 +19,7 @@ import {
   sectionActivity,
   sidebarOptions,
   sidebarRow,
+  syncSidebarRow,
 } from "./sidebar";
 
 export type SidebarShortcuts = {
@@ -340,7 +341,7 @@ export function chatList(workspace: Workspace, actions: Actions): {
       for (const chat of chats) {
         const state = activity.find(item => item.chat === chat);
         markApproval(chat, state?.approval ?? null);
-        chat.button.classList.toggle("running", !!state);
+        syncSidebarRow(chat, !!state);
       }
       running = activity.map(({ chat, approval }) => ({ button: chat.button, approval }));
       showSectionActivity(running);

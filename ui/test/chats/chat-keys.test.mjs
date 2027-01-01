@@ -8,6 +8,12 @@ test("pin, rename and mark chats from the keyboard without disturbing the editor
   const { fixture, launch } = await session(t);
   const desktop = await launch();
   const { page } = desktop;
+  const readCommands = [];
+  page.on("websocket", socket => socket.on("framesent", ({ payload }) => {
+    const command = JSON.parse(String(payload));
+    if (command.kind === "setReadState") readCommands.push(command);
+  }));
+  await page.reload();
   const prompt = page.getByRole("textbox", { name: "Message" });
   const pinned = page.getByRole("list", { name: "Pinned chats" });
   const row = name => page.getByRole("button", { name, exact: true });
@@ -16,15 +22,23 @@ test("pin, rename and mark chats from the keyboard without disturbing the editor
   await prompt.click();
   await prompt.pressSequentially("pru");
   assert.equal(await prompt.inputValue(), "pru");
+  const draftDescription = await row("pru").getAttribute("aria-description");
+  const draftReadCount = readCommands.length;
   await prompt.press("Control+Shift+u");
-  assert.equal(await row("pru").getAttribute("aria-description"), null);
+  assert.equal(await row("pru").getAttribute("aria-description"), draftDescription);
+  assert.equal(await row("pru").evaluate(node => node.classList.contains("unread")), false);
+  assert.equal(readCommands.length, draftReadCount);
   await prompt.press("Control+n");
   await prompt.fill("Main chat");
   await chooseModel(page);
   await prompt.press("Enter");
   await page.locator(".answer").getByText("Hello", { exact: true }).waitFor();
+  const runningDescription = await row("Main chat").getAttribute("aria-description");
+  const runningReadCount = readCommands.length;
   await prompt.press("Control+Shift+u");
-  assert.equal(await row("Main chat").getAttribute("aria-description"), null);
+  assert.equal(await row("Main chat").getAttribute("aria-description"), runningDescription);
+  assert.equal(await row("Main chat").evaluate(node => node.classList.contains("unread")), false);
+  assert.equal(readCommands.length, runningReadCount);
   fixture.finish(" reply");
   await page.getByText("Hello reply", { exact: true }).waitFor();
 
@@ -40,7 +54,8 @@ test("pin, rename and mark chats from the keyboard without disturbing the editor
   await checkSelection();
   await page.keyboard.press("Control+Shift+u");
   await page.keyboard.press("Control+Shift+u");
-  assert.equal(await row("Main chat").getAttribute("aria-description"), "Unread");
+  await page.waitForFunction(() => [...document.querySelectorAll(".chat")]
+    .find(node => node.textContent === "Main chat")?.getAttribute("aria-description") === "Marked unread");
   await checkSelection();
   await page.keyboard.press("Control+Alt+p");
   assert.ok(await pinned.isHidden());
@@ -62,7 +77,7 @@ test("pin, rename and mark chats from the keyboard without disturbing the editor
   await page.getByRole("menuitem", { name: "Unpin" }).press("p");
   assert.ok(await pinned.isHidden());
   assert.equal(await prompt.inputValue(), "Do not change my selection");
-  assert.equal(await row("Main chat").getAttribute("aria-description"), "Unread");
+  assert.equal(await row("Main chat").getAttribute("aria-description"), "Marked unread");
   assert.equal(fixture.exchanges.length, 1);
   await desktop.close(true);
 });

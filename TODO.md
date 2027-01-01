@@ -1,87 +1,75 @@
 # Working memory
 
-## Paused after UI reorganization and architecture boundaries
+## Active: Codex parity Wave 1
 
-The TypeScript client (`ui/src/`, `ui/unit/` and `ui/test/`) is now organized into
-eight area subdirectories (`transport`, `shell`, `turns`, `composer`, `chats`,
-`files`, `models` and `transcript`, plus `ui/test/live/` and `ui/test/container/`),
-with `AGENTS.md` boundary charters across root, crates and UI directories and
-ESLint enforcement isolating `@tauri-apps/*` inside `ui/src/shell/`. Do not start
-new autonomous feature work or resume the continuous goal without an explicit
-user instruction.
+The user explicitly resumed Wave 1. The goal and thirty-minute instruction
+refresh are active. Keep three workers, one per existing detached worktree.
+Workers implement and test; the coordinator owns TODO, review, integration,
+combined verification and Git. Re-read changed root, family and area AGENTS.md
+files at startup, handoff and scheduled refresh. Do not carry forward the old
+line-count rule: declared module responsibility and local boundaries now govern.
 
-Workers are stopped and the thirty-minute instruction reminder is paused. The
-coordinator's only remaining closeout actions are delivering the verified final
-commit, synchronizing all checkouts, checking clean Git state and pausing the
-goal. Git history and status are the source of truth for the final handoff.
+The first user outcome is opening Assistant in the chosen appearance without a
+wrong-theme flash, then reading streamed replies and identifying chats needing
+attention. Deliver each independently verified outcome in a focused commit.
+Wave 1 is UI-only; missing server/protocol support stays unchecked and BLOCKED.
+Wave 2 is a later proposal, not authorization to expand this run.
 
-## Delivered outcomes
+## Exclusive assignments
 
-Feature balance: thirty-eight UI, sixteen agent-loop outcomes.
+- Worktree 1, shell/design: theme tokens, startup appearance/loading, motion and
+  scrollbars. Own shell source/unit/window suites and shared app.css, index.html
+  and app.ts. Coordinate token names with other workers. Prepare unified toast
+  caller contracts read-only; migration waits for an explicit cross-area handoff.
+- Worktree 2, transcript: formatted streaming answers, Markdown/code presentation
+  and user bubbles in transcript and turns areas with mirrored tests. Preserve
+  scroll position, partial answers, exact copies and existing recovery. Approval
+  redesign is deferred until separately reviewed and sequenced.
+- Worktree 3, chats: sidebar attention labels, hover/focus actions and unread/
+  selected presentation in chats and mirrored tests. Preserve exact targets,
+  approval authority and keyboard focus. Prepare archive Undo and the menu delete
+  shortcut read-only until the first slice lands and toast coordination finishes.
+- Worktree 3 additionally owns the shared history renderer fake, solely to model
+  real row insertion and typed outcome changes. Other shared protocol, transport
+  and root test harnesses remain unassigned. Hidden native runs are serialized.
 
-Bookmarked turns can be marked beside original prompts and revisited from View
-or the command palette at any width. The list belongs to the current chat and
-keeps exact row identities. Cancellation preserves the reading position and
-rich draft; stale entries explain the problem without redirecting. Bookmarks
-remain window-local and clear on reload or close. The shared origin-restoration
-owner also serves Go to turn.
+## Verified state and next action
 
-Chat instructions are a durable current preference, independent of immutable
-per-turn captures. Apply sends nothing. Running tools and steering retain the
-original capture; queued turns capture current guidance when they start.
-Clearing never resurrects historical guidance as the current preference.
-Instruction-only drafts can persist; failed saves keep current local choices
-and Retry saving saves the latest preference. Historical disclosures include
-failed turns. Guidance stays user-role context and grants no permissions.
+Repository and three worktrees started clean at the same head after the user's
+reorganization and daemon/headless changes. Current baseline UI and repository architecture checks pass;
+previous verification records are historical, not proof of this new baseline.
+Sidebar attention and quick actions pass integrated lint, units, Rust milestone
+checks, hidden keyboard/window scenarios and light/dark screenshot review.
+Shell tokens, startup and motion pass worker verification and await integration.
+Streaming rendering passes; Stop and restart regressions need diagnosis before
+delivery. Native slot belongs to the focused streaming retry.
+Fresh readers have predicted the initial theme, streaming and sidebar flows.
+Workers must compare those predictions with implementation and resolve material
+surprises before delivery. Acceptance includes focused failures/recovery,
+keyboard behavior and light/dark screenshots at normal and narrow widths.
 
-## Verification
+Delivered feature balance: thirty-nine UI, sixteen agent-loop.
+Recent delivered features include window-local Bookmarked turns and durable chat
+instructions with immutable per-turn captures. Preserve those contracts.
 
-Both features passed integrated Rust formatting, workspace Clippy with warnings
-denied, workspace tests and desktop builds. The final instruction integration
-passed UI type/lint/size checks, all 417 unit tests, eighteen combined native
-scenarios and two actual local-model turns with approved and denied Read calls.
-Those live turns retained original guidance after the future preference changed.
-The earlier bookmark integration passed twelve combined native scenarios.
-Normal and narrow layouts and fresh-reader documentation choices were reviewed.
-Generated protocol checks and real-listener validation, save-failure and restart
-coverage passed. No dependency changes were needed for chat instructions.
+Use current read-only task specs and sibling Codex evidence. GAPS.md entries need
+revalidation against the current Runvil pin before being relied on. Exclude
+Engine/Harness throughout the dependency graph. Never create branches or merge
+commits; the user authorized rebase for this resumed run. Keep verified pushes
+and worktree synchronization current while preserving in-flight changes.
 
-Local checks do not establish a released build. Exact-commit Actions checks have
-returned no runs. Pushes to origin/master were authorized for this run. The
-requested top-level AGENTS.md change was already delivered before closeout.
+Hidden tests establish browser focus, not physical foreground focus. Use fixture
+attachments and IPC interception; never reopen the stalled host Save dialog.
+Shared saving status is not an individual change receipt. No automatic resends,
+approvals or restoration of grants. Preserve exact identities and writer leases.
 
-## Constraints and evidence limits for a future authorized session
+## Codex parity Wave 1 (UI-only, active)
 
-Read AGENTS.md, CONTINUITY.md and applicable local instructions again after the
-user's restructuring. Never create merge commits or topical branches. The user
-allowed rebase for this closeout; all integration so far used fast-forward.
-Other repositories remain read-only. Exclude Runvil Engine/Harness from the
-entire dependency graph. Generic blocked mechanisms, including delegated-worker
-lifecycle, are documented in GAPS.md; do not build private substitutes.
-
-Shared storage status is not a receipt for one particular setting. Restart
-restores only successfully saved preferences and eligible draft text, not rich
-attachments, quoted passages or native Undo. Preserve exact identities, writer
-leases and explicit recovery; never automatically resend or approve work.
-
-Hidden native tests establish browser focus and visibility, not physical Windows
-foreground focus. An earlier application shutdown deadline failure remains
-unexplained; later focused and combined runs passed, without raising timeouts.
-
-The unattended Docker GUI container and GTK Save cancellation/replacement were
-verified earlier. Actual Windows chooser acceptance remains unverified; do not
-repeat the stalled host Save dialog. Native attachment tests use fixtures.
-
-The latest VibeLight checkpoint is not yet due for repetition. No next feature
-is selected or authorized while paused.
-
-## Codex parity Wave 1 (UI-only, queued)
-
-Status: queued, not yet authorized to start. Do not begin until the user explicitly unpauses autonomous work or assigns a batch.
-
+Status: authorized and in progress. Check items only after integrated verification.
 ### Orchestrator loop
 
 - Only the main orchestrator reads and edits `TODO.md`. Subagents never edit `TODO.md` or `../chat-gpt/`.
+- Report every item assignment and worker completion in the main chat: one sentence, at most thirty tokens. Keep ownership non-overlapping.
 - Assign one unchecked item or non-overlapping batch per subagent, passing only its linked `../chat-gpt/spec/gap-audit/` file and matching `../chat-gpt/spec/codex-spec/` file (plus `tokens.css` for CSS).
 - Treat an item as done only after the orchestrator verifies `npm run check --prefix ui`, `npm run test:unit --prefix ui`, and the focused scenario in `ui/test/` (plus a light/dark screenshot check for visual changes).
 - Flip `[ ]` to `[x]` with a brief verified-state note; omit commit IDs, run counts, and local machine paths. If an item hits a missing server or protocol field, leave it `[ ]` and record `BLOCKED:` with the reason.
@@ -90,7 +78,7 @@ Status: queued, not yet authorized to start. Do not begin until the user explici
 ### Batch 1 - Shell, tokens, motion, scrollbars, and toasts (`01-shell-and-design.md`)
 
 - [ ] Expand `ui/src/app.css` tokens from `../chat-gpt/spec/codex-spec/tokens.css` (neutral dark surface/frame/text, alpha hairlines, radii, shadows, type, z-index, `<kbd>` pills).
-- [ ] Eliminate dark-to-light boot flash via cached `data-theme` before first paint and replace raw `Connecting…` first frame with a clean startup loader.
+- [ ] Eliminate dark-to-light boot flash via cached `data-theme` before first paint and replace raw `Connecting…` first frame with a clean startup loader. BLOCKED in part: durable prepaint theme across random-origin relaunch needs a bootstrap asset/host appearance boundary beyond this UI-only wave; neutral startup presentation can proceed independently.
 - [ ] Add transition/easing tokens, modal/popover motion, `prefers-reduced-motion` guards, and thin hover-revealed scrollbars.
 - [ ] Merge the fragmented notice bars (`#copy-notice`, `#edit-notice`, `.window-notice`, `.save-text-notice`, `.web-link-notice`, `.archive-notice`) into one stacked toast container with hover pause, close button, and Undo slot.
 
@@ -105,7 +93,7 @@ Status: queued, not yet authorized to start. Do not begin until the user explici
 
 ### Batch 3 - Sidebar, archive Undo, inline rename, and shortcuts (`02-chats-and-dialogs.md`)
 
-- [ ] Show inline "Needs approval" and "Failed" indicators on expanded sidebar rows, add width-collapsing `Pin` / `•••` / `Archive` hover actions, 6px unread dot, translucent fill, ghost-hover selected fill, and 16px glass menus.
+- [x] Sidebar "Needs approval"/"Failed" labels, collapsing Pin/More/Archive actions, unread dots and glass menus; verified keyboard targets, reload outcomes and light/dark layouts.
 - [ ] Switch chat archiving to optimistic archive with an Undo toast using `setArchive` `false`, and fix the dead `Control+Shift+Delete` branch inside `menuFor`.
 - [ ] Polish dialogs (16px/24px glass radii, autofocus `Delete` + `returnFocusTo` fallback, `renameDialog` pending/error state), add double-click inline rename on thread titles, and add resize-handle keyboard stepping (10px, Home/End) plus double-click reset.
 

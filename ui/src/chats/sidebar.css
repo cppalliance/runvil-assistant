@@ -4,7 +4,7 @@
     inset: var(--titlebar) auto 0 0;
     width: var(--sidebar);
     padding: 0 16px 12px 8px;
-    background: var(--frame);
+    background: var(--sidebar-fill, var(--frame));
     color: var(--frame-text);
     display: flex;
     flex-direction: column;
@@ -46,7 +46,12 @@
   .chat-lists {
     overflow: auto;
     scrollbar-width: thin;
+    scrollbar-gutter: stable;
+    scrollbar-color: transparent transparent;
+    mask-image: linear-gradient(to bottom, transparent, #000 6px, #000 calc(100% - 6px), transparent);
   }
+
+  .chat-lists:is(:hover, :focus-within) { scrollbar-color: var(--line) transparent; }
 
   .chat-lists :focus-visible { outline-offset: -2px; }
 
@@ -107,16 +112,16 @@
   [aria-expanded="true"] ~ .section-activity { display: none; }
 
   .unread::after, .section-unread {
-    width: 8px;
-    height: 8px;
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
     background: var(--unread);
   }
 
   .unread::after {
     position: absolute;
-    top: 11px;
-    right: 13px;
+    top: 12px;
+    right: 10px;
     content: "";
   }
 
@@ -147,11 +152,32 @@
 
   nav li { position: relative; }
 
+  .chat-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    border-radius: 10px;
+  }
+
+  .chat-row:has([aria-current]), .chat-row:hover { background: var(--selected); }
+
+  .chat-status {
+    grid-column: 1 / -1;
+    padding: 0 8px 5px 30px;
+    font-size: 11px;
+    line-height: 16px;
+    color: var(--warning, light-dark(#923b0f, #ff8549));
+  }
+
+  .chat-status[data-state="failed"] { color: var(--danger, light-dark(#ba2623, #ff8583)); }
+
   nav .chat {
     display: block;
+    background: transparent;
+    position: relative;
+    min-width: 0;
     width: 100%;
     min-height: 30px;
-    padding-inline: 30px 34px;
+    padding-inline: 30px 24px;
     border-radius: 10px;
     text-align: start;
     white-space: nowrap;
@@ -177,7 +203,7 @@
     position: absolute;
     content: "";
     top: 10px;
-    right: 12px;
+    right: 8px;
   }
 
   nav li kbd {
@@ -193,10 +219,10 @@
   }
 
   nav .chat:has(+ kbd) { padding-inline-end: 65px; }
-  nav .chat:has(+ kbd)::after, :where(nav li kbd) ~ .options { visibility: hidden; }
+  nav .chat:has(+ kbd)::after, :where(nav li kbd) ~ .chat-actions { visibility: hidden; }
 
   @media (prefers-reduced-motion: no-preference) {
-    .running::after, .section-activity:empty { animation: spin 1s linear infinite; }
+    .running:not(.waiting)::after, .section-activity:empty { animation: spin 1s linear infinite; }
   }
 
   @keyframes spin {
@@ -204,8 +230,6 @@
   }
 
   .options {
-    position: absolute;
-    inset: 2px 2px auto auto;
     padding: 0;
     min-height: 28px;
     width: 28px;
@@ -215,6 +239,35 @@
     letter-spacing: 1px;
   }
 
+  .chat-actions {
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+    width: 84px;
+  }
+
+  .chat-actions > button {
+    flex: 0 0 28px;
+    justify-content: center;
+    min-height: 28px;
+    padding: 0;
+    color: var(--secondary);
+  }
+
+  .chat-actions svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentcolor;
+    stroke-width: 1.5px;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+
+  .chat-pin[aria-pressed="true"] svg { fill: var(--selected); }
+
+  .chat-archive[aria-disabled="true"] { color: var(--tertiary, var(--secondary)); }
+
   @media (hover: hover) {
     .project-row:not(:hover, :focus-within) > .icon { opacity: 0; }
 
@@ -222,22 +275,34 @@
       display: none;
     }
     .project-row:is(:hover, :focus-within) .section-activity { display: none; }
-    li:not(:hover, :focus-within) .options { opacity: 0; }
-    li:is(:hover, :focus-within) :is(.running, .unread)::after { display: none; }
+
+    .chat-row:not(:hover, :focus-within, :has(:popover-open)) .chat-actions {
+      width: 0;
+      opacity: 0;
+    }
+
+    .chat-row:is(:hover, :focus-within, :has(:popover-open)) .chat { padding-inline-end: 4px; }
+
+    .chat-row:is(:hover, :focus-within, :has(:popover-open)) :is(.running, .unread)::after { display: none; }
   }
 
   .chat-menu, .app-menu {
     position: fixed;
     inset: auto;
     margin: 0;
-    padding: 5px;
-    width: 170px;
-    background: var(--paper);
+    padding: 4px;
+    width: min(240px, calc(100vw - 16px));
+    background: color-mix(in srgb, var(--surface-menu, var(--paper)) 90%, transparent);
+    backdrop-filter: blur(20px);
     color: var(--ink);
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    box-shadow: 0 4px 16px #0002;
+    border: var(--hairline, 1px) solid var(--line);
+    border-radius: var(--radius-2xl, 16px);
+    box-shadow: var(--shadow-lg, 0 10px 15px -3px #0000001a);
   }
 
-  .chat-menu button { width: 100%; }
+  .chat-menu button, .app-menu button {
+    width: 100%;
+    min-height: 36px;
+    border-radius: var(--radius-md, 8px);
+  }
 }

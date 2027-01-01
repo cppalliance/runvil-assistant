@@ -34,7 +34,9 @@ test("a collapsed section shows work and requests for approval in its chats", {
   const ring = await working.boundingBox();
   const label = await recent.boundingBox();
   assert.ok(Math.abs(ring.y + ring.height / 2 - label.y - label.height / 2) < 1);
-  assert.ok(Math.abs(ring.x + ring.width / 2 - 216) < 2);
+  const heading = await recent.locator("..").boundingBox();
+  assert.ok(Math.abs(ring.x + ring.width - (heading.x + heading.width - 12)) < 2,
+    "The activity indicator keeps its trailing inset when the scrollbar gutter changes");
   await page.emulateMedia({ reducedMotion: "reduce" });
   assert.equal(await working.evaluate(node => getComputedStyle(node).animationName), "none");
   await page.emulateMedia({ reducedMotion: null });

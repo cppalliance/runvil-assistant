@@ -29,6 +29,7 @@ export function chatHistory(
   let error: string | undefined;
   const shown = new Set<string>();
   const choices = new Map<string, ModelChoice>();
+  const latestHistoryRows = new WeakMap<Chat, HTMLElement>();
   return {
     get complete() { return complete; },
     get error() { return error; },
@@ -51,6 +52,11 @@ export function chatHistory(
         pinned: false,
       });
       if (!existing) chat.text = "";
+      // History arrives oldest first. Once a live turn appends its own row,
+      // later history frames may render but cannot replace that turn's outcome.
+      const ownsOutcome = !chat.hasTurns || (latestHistoryRows.has(chat)
+        && chat.body.lastElementChild === latestHistoryRows.get(chat));
+      const priorOutcome = chat.lastOutcome;
       const previous = choices.get(chat.id);
       const unchanged = !existing || (
         previous?.model === chat.model
@@ -131,6 +137,7 @@ export function chatHistory(
             break;
           case "failed":
           case "stopped": {
+            if (ownsOutcome) chat.lastOutcome = event.kind === "failed" ? "Failed" : "Stopped";
             const label = event.kind === "failed" ? event.message : "Stopped";
             view.activity.end(label);
             if (!finishInterruptedAnswer(view, label)) view.finish(label);
@@ -138,6 +145,8 @@ export function chatHistory(
           }
         }
       }
+      if (ownsOutcome) latestHistoryRows.set(chat, view.row);
+      else chat.lastOutcome = priorOutcome;
       Object.assign(chat, choice);
       shown.add(identity);
       observed({ thread: input.thread, id: input.id });

@@ -6,9 +6,11 @@ import type { ReadBatch } from "./read-state";
 
 const approvalDescriptions = new WeakMap<HTMLButtonElement, string>();
 const readDescriptions = new WeakMap<HTMLButtonElement, string>();
+const outcomeDescriptions = new WeakMap<HTMLButtonElement, string>();
+const rowViews = new WeakMap<HTMLButtonElement, { status: HTMLElement; sync: () => void }>();
 
 function describe(button: HTMLButtonElement) {
-  const text = [approvalDescriptions.get(button), readDescriptions.get(button)].filter(Boolean).join(" · ");
+  const text = [approvalDescriptions.get(button), outcomeDescriptions.get(button), readDescriptions.get(button)].filter(Boolean).join(" · ");
   if (text) button.setAttribute("aria-description", text);
   else button.removeAttribute("aria-description");
 }
@@ -98,6 +100,21 @@ export function markUnread(button: HTMLButtonElement, unread: boolean, descripti
   describe(button);
 }
 
+export function syncSidebarRow(chat: Chat, running: boolean): void {
+  const waiting = chat.button.classList.contains("waiting");
+  const failed = !running && chat.lastOutcome === "Failed";
+  chat.button.classList.toggle("running", running);
+  if (failed) outcomeDescriptions.set(chat.button, "Failed");
+  else outcomeDescriptions.delete(chat.button);
+  describe(chat.button);
+  const view = rowViews.get(chat.button);
+  if (!view) return;
+  view.status.textContent = waiting ? "Needs approval" : failed ? "Failed" : "";
+  view.status.hidden = !waiting && !failed;
+  view.status.dataset.state = waiting ? "waiting" : failed ? "failed" : "";
+  view.sync();
+}
+
 export type ChatActions = {
   rename: () => void;
   remove: () => void;
@@ -116,11 +133,43 @@ export type ChatActions = {
 
 export function sidebarRow(button: HTMLButtonElement, actions: ChatActions): HTMLLIElement {
   const row = document.createElement("li");
+  row.className = "chat-row";
+  const controls = document.createElement("span");
+  controls.className = "chat-actions";
+  const pin = document.createElement("button");
+  pin.type = "button";
+  pin.className = "chat-pin";
+  pin.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 3 6 0-1 7 4 4v2H6v-2l4-4-1-7Zm3 13v5"/></svg>';
+  pin.onclick = () => { actions.togglePin(); sync(); };
   const options = document.createElement("button");
   options.type = "button";
   options.className = "options";
   options.setAttribute("aria-label", "Chat options");
   options.textContent = "•••";
+  const archive = document.createElement("button");
+  archive.type = "button";
+  archive.className = "chat-archive";
+  archive.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16v12H4zM3 4h18v4H3zm6 8h6"/></svg>';
+  archive.onclick = () => {
+    sync();
+    if (!actions.archiveReason()) actions.toggleArchive();
+  };
+  const status = document.createElement("span");
+  status.className = "chat-status";
+  status.hidden = true;
+  // The button's composed description exposes status without changing its title.
+  status.setAttribute("aria-hidden", "true");
+  function sync() {
+    pin.ariaLabel = pin.title = actions.pinned() ? "Unpin chat" : "Pin chat";
+    pin.setAttribute("aria-pressed", String(actions.pinned()));
+    archive.ariaLabel = actions.archived() ? "Restore and open chat" : "Archive chat";
+    const reason = actions.archiveReason();
+    archive.ariaDisabled = String(!!reason);
+    archive.ariaDescription = reason ?? "";
+    archive.title = reason ?? archive.ariaLabel;
+  }
+  sync();
+  rowViews.set(button, { status, sync });
   const menu = chatMenu(options, actions);
   button.oncontextmenu = event => {
     event.preventDefault();
@@ -128,7 +177,8 @@ export function sidebarRow(button: HTMLButtonElement, actions: ChatActions): HTM
     menu.showPopover();
   };
   button.classList.add("chat");
-  row.append(button, options, menu);
+  controls.append(pin, options, archive);
+  row.append(button, controls, status, menu);
   return row;
 }
 

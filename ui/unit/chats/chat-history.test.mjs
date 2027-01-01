@@ -19,6 +19,27 @@ function open(existing) {
   return { workspace, selected, observed, steered, history };
 }
 
+test("typed terminal history restores attention but cannot replace a newer live outcome", () => {
+  const s = open();
+  const append = kind => {
+    const id = crypto.randomUUID();
+    s.history.append({ input: { ...input, id }, elapsedMs: 10,
+      events: [{ kind, id, message: "Not an outcome label" }] });
+  };
+  append("failed");
+  const chat = s.workspace.chats[0];
+  assert.equal(chat.lastOutcome, "Failed");
+  append("stopped");
+  assert.equal(chat.lastOutcome, "Stopped");
+  chat.hasTurns = true;
+  chat.body = { lastElementChild: { live: true } };
+  chat.lastOutcome = "Completed";
+  append("failed");
+  assert.equal(chat.lastOutcome, "Completed");
+  append("answer");
+  assert.equal(chat.lastOutcome, "Completed");
+});
+
 test("cold tool history never recreates approval callbacks or queues and repeated frames are inert", () => {
   const { workspace, selected, observed, history } = open();
   const turn = { input, elapsedMs: 30, events: [
