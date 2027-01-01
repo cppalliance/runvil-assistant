@@ -129,3 +129,78 @@ test("add a project file reference to the draft without reading or sending it", 
   assert.equal(fixture.exchanges.length, 1);
   await desktop.close(true);
 });
+
+
+test("first project Add establishes one draft and canceled insertion retries without duplicate allocation", {
+  skip: process.platform !== "win32", timeout: 60000,
+}, async t => {
+  const { profile, launch, fixture } = await session(t), root = join(profile, "EmptyProject");
+  await mkdir(root); await writeFile(join(root, "note.txt"), "Never read this");
+  await mkdir(join(profile, "state"));
+  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify(savedState({ items: [],
+    projects: [{ id: "empty", name: "EmptyProject", path: toNamespacedPath(root) }],
+  })));
+  const desktop = await launch(), { page } = desktop, commands = [];
+  page.on("websocket", socket => socket.on("framesent", ({ payload }) => commands.push(JSON.parse(String(payload)))));
+  await page.reload();
+  await page.evaluate(async () => {
+    const original = window.fetch; let intercepted = 0;
+    window.fetch = (resource, request) => {
+      const url = new URL(String(resource));
+      if (url.hostname !== "ipc.localhost" || decodeURIComponent(url.pathname) !== "/save_text_copy") return original(resource, request);
+      intercepted++; return Promise.resolve(new Response(JSON.stringify({ kind: "noSelection" }), { headers: { "Content-Type": "application/json", "Tauri-Response": "ok" } }));
+    };
+    await window.__TAURI_INTERNALS__.invoke("save_text_copy", { text: null, suggestedName: null }).catch(() => {});
+    if (intercepted !== 1) throw Error("Save interception failed");
+  });
+
+  await page.setViewportSize({ width: 1121, height: 758 });
+  const prompt = page.locator("#prompt"), panel = page.locator("#file-viewer");
+  const tree = panel.locator(".project-tree"), bar = tree.locator(".tree-selection");
+  const row = tree.getByRole("treeitem", { name: "note.txt", exact: true });
+  const chats = page.locator("nav .chat");
+  for (const canceled of [false, true]) {
+    const before = await chats.count();
+    if (canceled) await chats.first().evaluate(node => { window.previousDraftRow = node; });
+    await page.getByRole("button", { name: "Start new chat in EmptyProject", exact: true }).click();
+    assert.equal(await prompt.inputValue(), ""); assert.equal(await chats.count(), before);
+    await page.locator("#toggle-panel").click(); await row.waitFor();
+    await bar.getByRole("button", { name: "Select files", exact: true }).click(); await row.click();
+    if (canceled) await prompt.evaluate(node => node.addEventListener("beforeinput", event => {
+      event.preventDefault(); event.stopImmediatePropagation();
+    }, { once: true }));
+    await bar.getByRole("button", { name: "Add 1 reference to chat", exact: true }).click();
+    assert.equal(await chats.count(), before + 1);
+    if (canceled) {
+      assert.equal(await prompt.inputValue(), "");
+      assert.equal(await row.getAttribute("aria-selected"), "true");
+      await bar.getByRole("alert").waitFor();
+      await chats.first().evaluate(node => { window.createdDraftRow = node; });
+      const dismiss = page.getByRole("button", { name: "Dismiss notification", exact: true });
+      if (await dismiss.isVisible()) await dismiss.click();
+      await bar.getByRole("button", { name: "Add 1 reference to chat", exact: true }).click();
+      assert.equal(await chats.count(), before + 1);
+      assert.ok(await chats.first().evaluate(node => node === window.createdDraftRow));
+    }
+    assert.equal(await prompt.inputValue(), "[note.txt](/project/note.txt) ");
+    assert.ok(await bar.getByRole("button", { name: "Select files", exact: true }).isVisible());
+    assert.equal(await row.getAttribute("aria-selected"), "false");
+    await page.locator("#toggle-panel").click();
+    if (canceled) {
+      for (let i = 0; i < 2; i++) {
+        await prompt.press("Alt+ArrowLeft");
+        assert.ok(await page.evaluate(() => document.querySelector('nav .chat[aria-current="page"]') === window.previousDraftRow));
+        assert.equal(await prompt.inputValue(), "[note.txt](/project/note.txt) ");
+      }
+      for (let i = 0; i < 2; i++) {
+        await prompt.press("Alt+ArrowRight");
+        assert.ok(await page.evaluate(() => document.querySelector('nav .chat[aria-current="page"]') === window.createdDraftRow));
+        assert.equal(await prompt.inputValue(), "[note.txt](/project/note.txt) ");
+      }
+      assert.equal(await chats.count(), before + 1);
+    }
+  }
+  assert.equal(commands.filter(command => ["ask", "askQueued", "steer", "previewFile", "findFiles"].includes(command.kind)).length, 0);
+  assert.equal(fixture.exchanges.length, 0);
+  await desktop.close(true);
+});

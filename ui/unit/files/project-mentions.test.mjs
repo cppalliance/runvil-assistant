@@ -7,6 +7,9 @@ const paths = ["/project/b.txt", "/project/Guide [A].txt", "/project/b.txt"];
 const replacement = "[b.txt](/project/b.txt) [Guide \\[A\\].txt](/project/Guide [A].txt)";
 
 function fixture(t) {
+  const priorInput = Object.getOwnPropertyDescriptor(globalThis, "InputEvent");
+  globalThis.InputEvent = class extends Event { constructor(type, options) { super(type, options); this.data = options.data; this.inputType = options.inputType; } };
+  t.after(() => { if (priorInput) Object.defineProperty(globalThis, "InputEvent", priorInput); else delete globalThis.InputEvent; });
   const saved = Object.getOwnPropertyDescriptor(globalThis, "document");
   const commands = [], events = [];
   const prompt = {
@@ -21,7 +24,9 @@ function fixture(t) {
       this.selectionStart = this.selectionEnd = start + text.length;
       this.selectionDirection = "none";
     },
-    dispatchEvent(event) { events.push(event.type); },
+    setSelectionRange(start, end, direction = "none") { Object.assign(this, { selectionStart: start, selectionEnd: end, selectionDirection: direction }); },
+    addEventListener() {}, removeEventListener() {},
+    dispatchEvent(event) { if (event.type === "input") events.push(event.type); },
   };
   let native = false, current = true, reveal = () => {};
   globalThis.document = { activeElement: null, execCommand(command, ui, text) {
@@ -43,7 +48,7 @@ test("one native insertion replaces the selection, escapes exact paths and dedup
   assert.deepEqual(f.add(), { kind: "added" });
   assert.equal(f.prompt.value, "Review " + replacement + " please");
   assert.deepEqual(f.commands, [{ command: "insertText", ui: false, text: replacement }]);
-  assert.deepEqual(f.events, []);
+  assert.deepEqual(f.events, ["input"]);
 });
 
 test("unsupported native editing falls back to one range replacement and one input event", t => {

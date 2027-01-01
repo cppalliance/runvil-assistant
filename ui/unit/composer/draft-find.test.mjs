@@ -4,9 +4,15 @@ import { loadSource } from "../load-source.mjs";
 
 const { draftFind } = await loadSource("composer/draft-find.ts");
 class Node {
+  isConnected = true; readOnly = false; disabled = false;
   value = ""; textContent = ""; children = []; attrs = new Map(); listeners = new Map(); open = false;
   selectionStart = 0; selectionEnd = 0; selectionDirection = "none"; scrollTop = 0; scrollLeft = 0;
   clientTop = 0; clientLeft = 0; clientHeight = 200; clientWidth = 300;
+  closest() { return null; }
+  checkVisibility() { return true; }
+  removeEventListener(name) { this.listeners.delete(name); }
+  dispatchEvent(event) { this.listeners.get(event.type)?.(event); }
+  setRangeText(text, start, end) { this.value = this.value.slice(0, start) + text + this.value.slice(end); this.setSelectionRange(start + text.length, start + text.length); }
   setAttribute(name, value) { this.attrs.set(name, value); }
   removeAttribute(name) { this.attrs.delete(name); }
   addEventListener(name, action) { this.listeners.set(name, action); }
@@ -19,7 +25,7 @@ class Node {
   showModal() { this.open = true; }
   close() { this.open = false; }
   cloneNode() { const node = new Node(); node.attrs = new Map(this.attrs); node.value = this.value; return node; }
-  replaceWith(node) { document.replaceNode(this, node); }
+  replaceWith(node) { document.replaceNode(this, node); for (const child of document.getElementById("draft-find").children) { if (child.children) child.children = child.children.map(value => value === this ? node : value); } }
   getBoundingClientRect() { return { top: 0, left: 0 }; }
   createValueRange(start, end) {
     this.measured = [start, end];
@@ -31,7 +37,7 @@ function fixture(t, text = "first staging, then STAGING", geometry = Node.protot
   const ids = new Map();
   const get = id => { if (!ids.has(id)) { const node = new Node(); node.id = id; ids.set(id, node); } return ids.get(id); };
   const listeners = new Map();
-  for (const [name, value] of Object.entries({ HTMLElement: Node, HTMLButtonElement: Node, HTMLInputElement: Node,
+  for (const [name, value] of Object.entries({ InputEvent: class extends Event { constructor(type, options) { super(type, options); } }, HTMLElement: Node, HTMLButtonElement: Node, HTMLInputElement: Node,
     HTMLDialogElement: Node, document: { getElementById: get, querySelector: () => get("draft-find").open ? {} : null,
       createElement: () => new Node(), addEventListener: (name, action) => listeners.set(name, action),
       replaceNode: (old, node) => { node.id = old.id; ids.set(old.id, node); } } })) {
@@ -169,11 +175,11 @@ test("a retained result from an older query or page cannot select a replacement 
   f.results.children[0].onclick(); assert.equal(f.prompt.selectionStart, 100 * 13 + 8);
 });
 
-test("missing native geometry disables Find with an accessible update explanation", t => {
+test("missing native geometry still permits standard selection", t => {
   const f = fixture(t, "staging", null); f.ui.sync();
-  assert.equal(f.get("find-draft").disabled, true);
-  assert.match(f.get("find-draft").attrs.get("aria-description"), /Update Microsoft Edge WebView2/);
-  f.open(); assert.equal(f.panel.open, false);
+  assert.equal(f.get("find-draft").disabled, false);
+  f.open(); f.search("staging"); f.key("Enter");
+  assert.deepEqual([f.prompt.selectionStart, f.prompt.selectionEnd], [0, 7]);
 });
 
 test("geometry failure disconnects its range and leaves Cancel and retry safe", t => {
@@ -191,4 +197,51 @@ test("geometry failure disconnects its range and leaves Cancel and retry safe", 
   f.open(); f.search("staging"); fail = false; f.key("Enter");
   assert.equal(f.panel.open, false); assert.equal(disconnected, 2);
   assert.deepEqual([f.prompt.selectionStart, f.prompt.selectionEnd], [6, 13]);
+});
+
+function replaceControls(f) {
+  const [toggle, fields] = f.panel.children;
+  toggle.onclick();
+  return { input: fields.children[1], apply: fields.children[3] };
+}
+test("review replaces every page literally, deletion and no-op are explicit", t => {
+  const f = fixture(t, "staging ".repeat(145)); f.open(); f.search("staging");
+  const c = replaceControls(f); c.input.value = "$&"; c.input.oninput();
+  assert.equal(c.apply.textContent, "Replace all 145 matches");
+  c.apply.onclick(); assert.equal(f.prompt.value, "$& ".repeat(145)); assert.equal(f.panel.open, false);
+  f.open(); f.search("$&"); const d = replaceControls(f);
+  d.input.value = "$&"; d.input.oninput(); assert.equal(d.apply.disabled, true);
+  d.input.value = ""; d.input.oninput(); assert.equal(d.apply.textContent, "Delete all 145 matches");
+  d.apply.onclick(); assert.equal(f.prompt.value, " ".repeat(145));
+});
+test("oversized repeated replacement stays in review without editing", t => {
+  const f = fixture(t, "x".repeat(40000)); f.open(); f.search("x");
+  const c = replaceControls(f); c.input.value = "😀"; c.input.oninput();
+  assert.equal(c.apply.disabled, true); assert.match(f.get("draft-find-count").textContent, /64 KB/);
+  c.apply.onclick(); assert.equal(f.prompt.value, "x".repeat(40000)); assert.equal(f.panel.open, true);
+});
+
+test("post-close focus refusal reopens the same review and explicit retry applies once", t => {
+  const f = fixture(t); f.open(); f.search("staging");
+  const c = replaceControls(f); c.input.value = "preview"; c.input.oninput();
+  f.prompt.focus = () => {};
+  c.apply.onclick();
+  assert.equal(f.panel.open, true); assert.equal(f.query.value, "staging");
+  assert.equal(c.input.value, "preview"); assert.equal(f.prompt.value, "first staging, then STAGING");
+  assert.match(f.get("draft-find-count").textContent, /focus/);
+  f.prompt.focus = () => { document.activeElement = f.prompt; };
+  c.apply.onclick(); assert.equal(f.prompt.value, "first preview, then preview");
+  assert.equal(f.panel.open, false);
+});
+
+test("preview bounds every page without truncating the literal edit", t => {
+  const f = fixture(t, "x ".repeat(120)); f.open(); f.search("x");
+  const c = replaceControls(f); c.input.value = "a".repeat(65536); c.input.oninput();
+  const previews = f.results.children.map(row => row.children[2].textContent);
+  assert.equal(previews.length, 100);
+  assert.ok(previews.every(text => text.length < 220 && text.includes("preview truncated")));
+  assert.equal(c.input.value.length, 65536); assert.equal(c.apply.disabled, true);
+  c.input.value = "b".repeat(300); c.input.oninput();
+  assert.equal(c.apply.disabled, false); c.apply.onclick();
+  assert.equal(f.prompt.value, ("b".repeat(300) + " ").repeat(120));
 });

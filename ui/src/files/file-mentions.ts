@@ -2,6 +2,7 @@
 // Excludes: Generic composer trigger popover mechanics (composer/composer-menu.ts), filename search transport (file-search.ts), and inline textarea highlights (composer/draft-mentions.ts).
 import { composerMenu } from "../composer/composer-menu";
 import type { FileSearch } from "./file-search";
+import { editDraft } from "../composer/draft-edit";
 import { fitsPrompt } from "../composer/follow-ups";
 import { isProjectPath, projectReference } from "./project-reference";
 
@@ -31,27 +32,9 @@ export function insertProjectMentions(
   if (!fitsPrompt(next)) {
     return blocked("These references would make the message larger than 64 KB. Shorten the draft or select fewer files.");
   }
-  context.reveal();
-  const usable = () => editable() && prompt.checkVisibility({ visibilityProperty: true }) && !prompt.closest("[inert]");
-  if (!fresh() || !usable()) return blocked("The draft is unavailable or changed. Try adding the files again.");
-  prompt.focus({ preventScroll: true });
-  if (!fresh() || !usable() || document.activeElement !== prompt) {
-    return blocked("The draft is unavailable or changed. Try adding the files again.");
-  }
-  let inserted = false;
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-deprecated -- Keep the replacement in WebView2's native undo history.
-    inserted = document.execCommand("insertText", false, text);
-  } catch {
-    // Unsupported native editing may still permit the single range edit below.
-  }
-  if (inserted) return prompt.value === next ? { kind: "added" } : blocked("The draft changed. Review it before trying again.");
-  if (!fresh() || !usable() || document.activeElement !== prompt) {
-    return blocked("The draft changed. Review it before trying again.");
-  }
-  prompt.setRangeText(text, start, end, "end");
-  prompt.dispatchEvent(new Event("input", { bubbles: true }));
-  return { kind: "added" };
+  const result = editDraft(prompt, { source: value, start, end, text }, context);
+  if (result.kind === "applied") return { kind: "added" };
+  return blocked(result.kind === "superseded" ? result.message : "The draft is unavailable or changed. Try adding the files again.");
 }
 
 function suggestion(template: HTMLTemplateElement, path: string) {

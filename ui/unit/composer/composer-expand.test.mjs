@@ -14,6 +14,7 @@ class Node {
   classList = { toggle: (name, active) => active ? this.classes.add(name) : this.classes.delete(name) };
   setAttribute(name, value) { this.attrs.set(name, value); }
   addEventListener(name, listener) { this.listeners.set(name, listener); }
+  append() {}
   focus() { document.activeElement = this; }
   createValueRange() {}
 }
@@ -31,7 +32,7 @@ function fixture(t) {
   const find = new Node();
   const prior = globalThis.document;
   globalThis.document = { getElementById: id => id === "view" ? view : id === "expand-prompt" ? button : find,
-    addEventListener() {},
+    addEventListener() {}, createElement: () => new Node(),
     querySelector: () => state.nested ? {} : null, activeElement: prompt };
   t.after(() => { if (prior) globalThis.document = prior; else delete globalThis.document; });
   const ui = composerExpand(prompt, {

@@ -108,11 +108,17 @@ export function composerFiles(
     addToChat(paths, current) {
       const available = actions();
       if (!available.writable) return { kind: "blocked", message: available.problem || "This draft isn't editable." };
-      const chat = state.active;
+      let chat = state.active;
       const project = state.project;
       return insertProjectMentions(prompt, paths, {
         current: () => current() && state.active === chat && state.project === project && actions().writable,
-        reveal: () => { viewer.revealChat(); },
+        reveal: () => {
+          viewer.revealChat();
+          if (!current() || state.active !== chat || state.project !== project || !actions().writable) return;
+          // Explicit Add may establish its draft after validation. Capture this
+          // exact object before input notification, which also ensures a chat.
+          chat = ensureChat();
+        },
       });
     },
     canShare: () => !!state.project && actions().canShare,

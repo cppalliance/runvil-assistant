@@ -9,7 +9,7 @@ TODO.md is short working memory, never a replacement checklist.
 
 ## Exclusive work
 
-- Worktree 1 implements reviewed literal Replace all in expanded draft Find.
+- Worktree 1 completed reviewed literal Replace all in expanded draft Find.
   Owns the finder, atomic edit primitive, project-reference and composer-file
   adapters and their focused tests, including empty-project Add recovery and
   minimal expanded-composer fixture support. No shared
@@ -19,8 +19,9 @@ TODO.md is short working memory, never a replacement checklist.
   expansion before building the candidate. Preserve attachments, queue state and
   newer edits. Atomic editing is portable; native Undo is verified per platform.
   Native retry-focus correction and empty-project recovery now pass. Product is
-  frozen; combined Windows verification checks the actual newly prepended chat row
+  frozen; combined Windows verification proves the actual newly prepended chat row
   and single history visit. Integrated checks and Linux atomic refusal/retry pass.
+  Compare per-message actions with Codex for the next earned UI-only slice, read-only.
   Explicit Add may
   establish one local draft after validation; later cancellation retains that
   draft without changing text, selection or file checks, and retry must insert once.
@@ -54,7 +55,7 @@ authorized. Preserve pending bytes during fast-forward synchronization.
 
 ## Verified state and next actions
 
-Delivered balance: ninety-eight UI outcomes, sixteen agent-loop outcomes. SPEC.md
+Delivered balance: ninety-nine UI outcomes, sixteen agent-loop outcomes. SPEC.md
 retains the original sixty-two outcomes plus four approved additions; forty-five
 are completed. Composite features remain open with partial delivery recorded.
 
@@ -66,16 +67,17 @@ selection and real Save cancellation/replacement pass; launchers reject stale,
 incomplete and malformed results. The last Rust milestone passed formatting,
 lint, workspace tests and doctests; reuse it until relevant changes justify reruns.
 
-Verify and deliver whole-draft replacement, then visited-chat traversal. Review
-native evidence and synchronize idle worktrees after each delivery. Keep distinct
+Verify and deliver the section chooser next. Review native evidence and synchronize
+idle worktrees after each delivery. Keep distinct
 ownership of shared roots. The file tree bounds mounted rows while preserving
 logical selection; small-tree focus has an accepted modest cost. Existing preview
 Retry and source fallbacks contain demonstrated per-tab failures.
 
-Visited-chat traversal is delivered; combined replacement checks and Linux selection
-pass. Record the proven native fixture readiness fix separately, then deliver the
-replacement candidate. Worker one researches retry receipts read-only while its
-implementation is frozen; backend implementation remains outside this UI wave.
+Visited-chat traversal and its proven fixture-readiness fix are delivered. Combined
+replacement checks and Linux selection pass. Retry-receipt research found an
+Assistant-owned typed-outcome/lifetime prerequisite, including a separate steering
+identity domain; no missing Runvil admission facility was established. Backend
+implementation remains outside this UI wave.
 
 ## Boundaries and deferred work
 

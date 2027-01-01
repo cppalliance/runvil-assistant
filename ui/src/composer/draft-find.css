@@ -45,5 +45,27 @@
     flex-shrink: 0;
   }
 
+  #draft-replace-fields {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    min-inline-size: 0;
+  }
+
+  #draft-replace-fields:not([hidden]) {
+    display: grid;
+    gap: 8px;
+  }
+
+  #draft-replace-fields input {
+    min-inline-size: 0;
+    width: 100%;
+  }
+
+  .draft-replacement-preview {
+    display: block;
+    color: var(--secondary);
+  }
+
   #draft-find > :not(#draft-find-results) { flex-shrink: 0; }
 }
