@@ -15,7 +15,7 @@ Build an interactive development environment modeled on Codex. A user works with
 
 ## Choose the work
 
-Follow the current request. During autonomous development read `CONTINUITY.md` and `TODO.md` before starting. Prioritize substantial, usable window features. Use `WORKFLOWS.md` and observed Codex interactions for ideas. Skip Dots, Spaces, Pets, Micro, Skydive, and Sites.
+Follow the current request. During autonomous development read `CONTINUITY.md`, `TODO.md`, and `SPEC.md` before starting. Track feature checklists with `[ ]` and `[x]` in `SPEC.md`; only the coordinator updates `SPEC.md` after verification passes. Prioritize substantial, usable window features. Use `WORKFLOWS.md` and observed Codex interactions for ideas. Skip Dots, Spaces, Pets, Micro, Skydive, and Sites.
 
 ## Consult Codex first
 

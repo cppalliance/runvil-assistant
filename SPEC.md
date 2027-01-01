@@ -1,0 +1,85 @@
+# Codex Parity Checklist
+
+Live `[ ]` / `[x]` tracker for Codex parity work in `runvil-assistant/`. Keep `TODO.md` for short working memory; keep all checkboxes here.
+
+## Rules
+
+- Only the coordinator reads and edits `SPEC.md`. Subagents never edit `SPEC.md` or `../chat-gpt/`.
+- Flip `[ ]` to `[x]` only after verification passes (`npm run check --prefix ui`, `npm run test:unit --prefix ui`, focused `ui/test/` suite, and light/dark screenshots for visual changes).
+- Leave blocked items `[ ]` with a short `BLOCKED:` note naming the missing host, server, or protocol capability.
+- Reference specs live read-only in `../chat-gpt/spec/`.
+
+## Wave 1 - P0 UI-only
+
+- [x] Shell appearance tokens, neutral dark surface/frame/text, alpha hairlines, motion, reduced-motion guards, and scrollbars (`755b2e9`).
+- [x] Startup loader revealing a recoverable initial surface (`755b2e9`).
+- [ ] Cached-theme prepaint across random host origins - `BLOCKED:` needs a persistent client-device bootstrap/appearance boundary (`TODO.md`).
+- [x] Unified toast stack replacing fragmented notice bars (`b1cae84`; modal-surface follow-up active).
+- [x] Throttled, selection-safe Markdown rendering while answers stream (`30edafd`).
+- [x] Compact code block frame, max-height cap, and syntax highlighting (`b474488`).
+- [x] Markdown typography hierarchy, inline code pills, tables, and user bubble layout (`4218da8`).
+- [x] Permission/approval card hierarchy, narrow stacking, scoped choices, and keyboard controls (`e89a5b7`).
+- [x] Activity row polish (icons, rail, scale, chevron, stdout footer, and reported `Output.durationMs`) (`c785fe0`).
+- [x] Sidebar inline attention badges, hover quick actions, unread dot, and glass menus (`57e1e06`).
+- [x] Reversible optimistic chat archiving with Undo toast and fixed Delete shortcut in row menu (`b1cae84`, `6e432bb`).
+- [x] Accessible sidebar resizing, double-click reset, and opaque narrow overlays (`f34f6df`).
+- [x] Local inline chat renaming, reliable Delete focus, and responsive glass dialogs (`6e432bb`, `3641737`).
+- [ ] Per-rename pending/saved/error receipt state - `BLOCKED:` needs an Assistant-owned correlated operation or versioned save receipt (`TODO.md`).
+- [x] Composer elevation, pill morph, compact 640px layout, and actionable disabled `#send` tooltips (`ede4795`).
+- [x] Anchored model picker popover with unified search and empty-list footer fix (`eab13f1`, `6118c3b`).
+- [x] Right panel chrome, remembered widths, responsive focus, and readable diff summaries (`9b1d49f`, `51ae7d0`).
+- [x] File-tree context, per-extension icons, sticky folders, transitions, and root loading recovery (`0c1b747`).
+- [x] Grouped command palette with keyboard navigation and missing guarded desktop shortcuts (`f668eb5`, `f7e5f9d`).
+
+## Wave 2 - P1 UI-only polish
+
+### Already delivered
+
+- [x] Guarded confirmation dialog for clearing paused queues (`8ebfb80`).
+- [x] Undo toast restoring deleted queued messages (`7bc75c9`).
+- [x] Row-scoped preview gallery for queued images (`5c34b39`).
+- [x] Tree type-to-search filename filtering (`ec05b04`).
+- [x] Context meter focus polish and bounded usage tooltip (`36d8ad2`).
+- [x] Completed code export with safe filenames and guarded save feedback (`fdf56af`).
+- [x] Files tab reordering without reloading previews (`f5446f5`).
+- [x] Explicit retry for failed project file previews (`378b223`).
+
+### Remaining
+
+- [ ] Actions/Chats search-session handoff preserving query, caret, focus, and project scope without executing work (in progress).
+- [ ] Modal-surface notification presentation keeping notices usable above modal glass (in progress).
+- [ ] Live code-pane following in transcript/streaming areas with independent paused scroll and Resume cue (in progress).
+- [ ] `Cmd/Ctrl+Shift+Enter` steer/queue invert and default follow-up toggle in composer.
+- [ ] Per-row rejected queued message `Retry` affordance (verify safety against duplicate admission first).
+- [ ] Persistent `PromptHistory` across reloads (20 per chat) in client storage.
+- [ ] Drag-active composer dimming (`[data-composer-drag-active]`) and drop copy polish.
+- [ ] `@` mention popup quick-select (`1`-`3`), `Ctrl+N`/`Ctrl+P`, and popup layout polish.
+- [ ] Add `Rename project` to `projectMenu` (already in `protocol.ts`).
+- [ ] Bulk delete loop with partial-failure retry.
+- [ ] Visible `historyError` state in sidebar.
+- [ ] Align 768px docked sidebar breakpoint and `inert` collapsed state.
+- [ ] Nav rail visual parity (36px rail, full 26px opacity-scaled ticks, elevated preview card).
+- [ ] Code block inner `Scroll to bottom` control.
+- [ ] Distinct 10px `pinnedToBottom` threshold and explicit wheel-cancel.
+- [ ] Auto-link URLs inside approval `Reason` text.
+- [ ] Persist recent models across reloads, cap `#choose` at 256px, and add failed-catalog retry.
+- [ ] Effort tick slider and opt-in context meter visibility toggle.
+- [ ] File-tree virtualization, `Ctrl+A`/`Shift` multi-select, tab pin/close-all confirm, and per-tab error boundary.
+- [ ] Syntax highlighting and `go-to-line` inside diff view.
+- [ ] Unified tabbed search modal (`F6` focus cycle) and regex find toggle.
+- [ ] Two-pane Settings dialog with reduced-motion and high-contrast toggles.
+- [ ] About dialog in Help menu and throttled `titlebar.ts` resize listener.
+
+## Wave 3 - Needs Tauri shell or server / protocol
+
+- [ ] P0: Live workspace `diff` tab (`changes`, `last-turn`, `branch`, `commit`, `unified`/`split`/`auto`) and 20px git status lane.
+- [ ] P1: Window bounds persistence, multi-monitor clamping, zoom-scaled titlebar height, quit confirm, and `Ctrl+W` double-press guard.
+- [ ] P1: Live stdout `outputDelta` streaming with 50ms batching and 20k tail truncation.
+- [ ] P1: Structured file-edit/patch diff cards (`+{added} -{removed}` pill, 6px dot, `Toggle diff`).
+- [ ] P1: Inline `requestUserInput` question cards and collapsed `Asked` row.
+- [ ] P1: Permissions/sandbox profiles (`read-only`, `auto`, `granular`, `full-access`) and branch switcher.
+- [ ] P1: Inline diff comments and stale-diff guard.
+- [ ] P1: Persistent bookmarks, `sentAtMs` timestamps, stopped elapsed time, `cmdIfMultiline` `SendKey`, drag-moving turned chats, and grouping/sorting persistence.
+- [ ] P1: Richer `@` mention sources (chats, agents, skills, plugins, MCP) and backend slash commands (`/compact`, `/fork`, `/side`, `/status`).
+- [ ] P1: Folder trust dialog and config-error recovery classification.
+- [ ] P2: Collapsible reasoning viewport, edit/fork turn flows, plan card, MCP progress/logos, Sources panel, subagent cards, editable `text-editor:*`, LSP nav, speed tiers, custom sidebar sections, `glob`/`fuzzy` search contract, and updater banner.
