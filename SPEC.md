@@ -67,7 +67,7 @@ Live `[ ]` / `[x]` tracker for Codex parity work in `runvil-assistant/`. Keep `T
 - [x] Persist recent models across same-origin reloads and cap `#choose` at 256px (`14e47ec`); existing failed-catalog Retry verified with preserved drafts.
 - [ ] Effort tick slider and opt-in context meter visibility toggle.
 - [ ] File-tree virtualization, `Ctrl+A`/`Shift` multi-select, tab pin/close-all confirm, and per-tab error boundary.
-  - Partial: Close all tabs confirmation delivered (`51b0c56`); other parts remain unfinished.
+  - Partial: Close all tabs confirmation (`51b0c56`) and tab pinning (`0a6492f`) delivered; virtualization, multi-select and per-tab errors remain unfinished.
 - [ ] Syntax highlighting and `go-to-line` inside diff view.
   - Partial: Text-preserving syntax highlighting delivered (`53f8fb4`); diff line navigation remains unfinished.
 - [ ] Unified tabbed search modal (`F6` focus cycle) and regex find toggle.

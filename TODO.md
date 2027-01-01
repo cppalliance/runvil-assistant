@@ -3,94 +3,78 @@
 ## Active: Codex parity Wave 2
 
 Goal and thirty-minute instruction refresh are active. Continue UI-only work.
-SPEC.md owns the durable checklist. Only the coordinator reads or edits it; preserve
-all items and mark completion only after verification and the implementation commit
-lands. TODO.md holds short working memory, never a replacement checklist.
+Only the coordinator reads or edits SPEC.md; preserve every checklist item and
+mark completion only after verification and the implementation commit lands.
+TODO.md is short working memory, never a replacement checklist.
 
-## Exclusive work and pending delivery
+## Exclusive work
 
-- Worktree 1: recent-model persistence and bounded Choose width are delivered
-  after integrated native and real-model allow/deny checks. Tab pinning is delivered after
-  static/unit, native and visual checks. A disposable large-tree baseline is being
-  prepared before deciding whether virtualization earns its complexity.
-- Worktree 2: implementing a single Actions/Chats modal with preserved query,
-  selection, project scope and activation guards. Native verification is diagnosing
-  long-caption presentation and a duplicate-draft recovery case. Bulk deletion is blocked by
-  incorrect host recovery receipts after a failed deletion.
-- Worktree 3: Settings navigation and composer containment are delivered after
-  combined native verification. Diff syntax highlighting is delivered after static/unit,
-  native and visual verification. Diff line navigation is being implemented; shared markup awaits Search delivery.
+- Worktree 1: tab pinning is delivered. An ignored native benchmark is prepared
+  for supported large trees before deciding whether virtualization earns its cost.
+  Measure one thousand entries per folder and ten thousand cumulative expanded
+  rows; the host rejects larger individual folders. Await the serialized gate.
+- Worktree 2: single Actions/Chats search modal preserves query, selection,
+  project scope and activation guards. Native verification passed most scenarios;
+  focused reruns check owned caption clipping, short-window bounds and an explicit
+  save-retry fixture with pending writes held. Owns shared Search markup until
+  verified delivery. No Files tab, F6 cycle or regex implementation in this slice.
+- Worktree 3: diff syntax highlighting is delivered. Diff line navigation has
+  passed checks and units; it needs labelled File/Side markup after Search releases
+  index.html. Diff Enter now clears its transient highlight while preserving
+  existing raw-source behavior. Next verify addressing, cancellation, stale render
+  identity, Find handoff, themes, narrow layout and native zoom.
 
-Workers implement and test exclusive files; root owns tracking, review, integration,
-verification and Git. Every assignment, completion and commit gets one main-chat
-sentence of at most thirty tokens. Native Windows runs use a serialized gate,
-hidden windows and disposable profiles. Intercept host dialogs before Save gestures.
-Never create branches or merge commits. Rebase is authorized; push to origin/master.
+Workers implement and test exclusive paths. Root reviews, integrates, verifies,
+commits, pushes and tracks delivery. Report every assignment, completion and commit
+in one main-chat sentence of at most thirty tokens. Native Windows runs are
+serialized, hidden and use disposable profiles. Intercept host Save dialogs before
+any gesture. Never create branches or merge commits; rebase and origin/master
+pushes are authorized. Preserve pending bytes during fast-forward synchronization.
 
 ## Verified state and next actions
 
 Delivered balance: eighty-four UI outcomes, sixteen agent-loop outcomes. SPEC.md
-records completed features and remaining work. Notification placement, Actions/Chats
-search handoff and independent live code following passed full integrated UI/Rust
-checks, native scenarios and responsive theme review. Live code positions survive
-background completion and Files/composer reveal; terminal actions use exact source.
-Search preserves query, selection, original focus and project-filter lifetime while
-retiring stale offers and admitting Return only after accepted navigation.
+retains all sixty-two outcomes, forty completed. Composite features remain open
+with partial delivery recorded. Settings navigation is delivered; accessibility
+toggles remain deferred. Recent model history survives same-origin reloads without
+selecting a model or trusting cached capabilities. Existing catalog retry is
+verified. Diff highlighting preserves text and uses separate hunk sides. Pins
+protect targeted bulk closes while explicit closing and confirmed Close all work.
 
-Hidden project rows now respect pagination. The unchanged pagination assertions,
-project-aware search reveal, smoke and both-theme visual proof pass. Submenu checks
-now compare layout anchors without conflating intentional entry motion. Navigation
-fixtures use sufficient width under the existing rail margin guard.
+Combined UI checks and units pass. Owning native scenarios, theme captures and
+real-model ordinary/denied turns pass for delivered model integration. The latest
+unattended Linux GUI container smoke passes with native Tauri and WebKitGTK.
+Rust formatting, lint, workspace tests and doctests passed at the integrated
+milestone; reuse those results until relevant source changes justify rerunning.
 
-Integrated checks and full UI/Rust suites pass; Linux native container smoke passes.
-Windows project and approval scenarios now pass with smoke. Existing Resume code
-scrolling already satisfies Codex's streaming-only inner Scroll to bottom behavior;
-recorded its delivered evidence without adding a redundant control or outcome count.
-Combined UI/Rust checks, all current units and focused native scenarios pass;
-About's screenshot directory omission was corrected in the invocation and its
-rerun passes. Updated Linux container smoke passes. All delivered source was
-synchronized before the next Settings implementation. Local, architectural and
-independent VibeLight reviews are complete; the local report records eighteen
-findings with narrowed evidence and future verification. Keep
-generated outlines and review records local; findings are not implementation work.
-Queue/Steer controls are delivered after combined static/Rust checks, native
-scenarios, real-model Allow once/Deny turns and Linux container smoke. Baseline
-queue fixture failures reproduced on unchanged master; corrections preserve receipt,
-identity, draft, approval and command-count checks. Settings source is integrated
-but uncommitted pending final native verification. It retains existing controls and
-explicitly restores unchanged editor selection after native dialog focus return.
-Mark only completed SPEC outcomes; composite items stay unchecked
-with partial progress recorded. Existing rail scaling is intentional in Codex CSS.
+Finish Search recovery/layout verification and deliver it, then release shared
+markup for diff navigation. Run the prepared tree benchmark at the next available
+native gate. Use measured latency and retained DOM evidence before authorizing a
+virtualization state machine. Effort ticks/context visibility have a caller-first
+design but no implementation assignment; effort levels are categorical host order,
+not an inferred numeric scale.
 
-Prompt-history client storage remains unchecked. Journals reconstruct ordinary
-recall but do not implement the requested cache. Origin plus chat identity suffices
-for same-origin reload; no cross-restart guarantee is promised. Admission/replay
-identities, repeated text, deletion and storage bounds need caller-first design.
-Fresh review rejected the proposed bounded merge: skipped cached anchors can lose
-admitted prompts, and unmatched newer replay has no reliable placement. Defer this
-design rather than add another recovery state machine; no implementation was made.
-Audit findings cover uncertain admission, replay failure classification, automation
-editor authority, attachment order, plugin selection, profile ownership and checker
-completeness. Challenge before changing behavior. Stale documentation needs precise
-correction. Permanent AGENTS changes require explicit user direction; backend
-implementation remains outside the current wave.
+## Boundaries and deferred work
 
-## Boundaries and verification limits
+- Cached-theme prepaint and persistent accessibility overrides need client-device
+  preference ownership. Rename save receipts need correlated host acknowledgement.
+- Rejected queue Retry must preserve uncertain admission identities. No speculative
+  resend or local tombstone workaround is authorized.
+- Bulk deletion remains blocked: failed host deletion can misclassify unresolved
+  submission receipts as unused. Fix host recovery truth before batch retry.
+- Prompt-history storage is deferred after review found bounded replay/cache merge
+  could discard admitted prompts or misorder newer replay. No implementation made.
+- Local, architecture and independent audit reviews are complete. Eighteen findings
+  remain evidence for future work; generated reports stay local. Backend audit
+  implementation remains outside this UI wave. Permanent AGENTS edits require an
+  explicit request.
+- Consult read-only Codex before architecture. Never edit sibling repositories or
+  add Runvil Engine/Harness. Host conversation/project state remains separate from
+  device appearance, exports and interaction preferences. Reconnect never resends
+  work or restores grants.
+- Remote CI has no matching self-hosted Windows runner and remains queued; local
+  verification is not an exact-SHA remote green result. Continue without waiting.
 
-- Cached-theme prepaint across random origins needs a persistent client-device
-  appearance boundary. Rename pending/saved/error needs a correlated receipt.
-- Rejected queued-row Retry remains blocked: rejection may identify admitted work;
-  preserve uncertain references, exact identities and explicit recovery.
-- Backend changes remain deferred. Never add Runvil Engine/Harness dependencies or
-  edit sibling repositories. Consult read-only Codex and local desktop specifications.
-- Host history, drafts and projects remain separate from client-device appearance,
-  exports and interaction state. Reconnect never resends work or restores grants.
-- Ordinary and denied local-model turns previously passed. Rerun live turns for
-  changes touching inference, tools or consent integration.
-- The personal fork has no matching self-hosted Windows CI runner. Its manual run
-  remains queued; later pushes have no verified remote result. Continue local
-  delivery without claiming remote green. Linux GUI Docker is a separate test path.
-
-Reuse successful checks until changed source or new failures justify more testing.
-Touch copied source timestamps before embedded builds. Preserve pending work during
-fast-forward synchronization; only root stages, commits, pushes or changes tracking.
+Touch copied source timestamps before embedded builds. Only root stages, commits,
+pushes or changes tracking. Keep cancelled and incomplete work uncommitted until
+its required verification passes.
