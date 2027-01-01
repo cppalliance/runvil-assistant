@@ -1,7 +1,8 @@
-// Scope: Chat search modal dialog, project filter, turn match preview, and single-excursion Return origin tracking.
-// Excludes: Generic result list mechanics (shell/search.ts) and transcript turn text extraction (transcript/conversation-copy.ts).
+// Scope: Chat search results, project filter, turn preview, and single-excursion Return origin tracking.
+// Excludes: Search session modal and focus ownership, generic listbox mechanics, and transcript text extraction.
 import { conversationMatches, turnMessages } from "../transcript/conversation-copy";
 import { searchResults } from "../shell/search";
+import type { SearchView, SearchVisit } from "../shell/search-session";
 
 export type SearchTarget = {
   // The actual chat object, shared across freshly constructed picker entries.
@@ -110,17 +111,17 @@ export function chatSearch(
   empty: HTMLElement,
   entries: () => ChatEntry[],
   editor: HTMLTextAreaElement,
-): { open: () => void; returnAction: () => SearchReturnAction | undefined } {
+): { view: SearchView; returnAction: () => SearchReturnAction | undefined } {
   const project = dialog.querySelector<HTMLSelectElement>("#search-project");
   if (!project) throw new Error("Missing chat search project filter");
   let opened: ChatEntry[] = [];
-  let selected: (() => void) | undefined;
-  let composing = false;
-  let handoffEnter = false;
+  let activation: SearchVisit | undefined;
+  let projectFilter = "";
+  let projectUnavailable = false;
   let previewOpen = false;
   let currentPreview: (() => void) | undefined;
   const returning = searchReturn(editor, entries);
-  let visit = returning.begin();
+  let visit: ReturnType<typeof returning.begin>;
   const footer = document.createElement("div");
   const back = document.createElement("button");
   footer.className = "chat-search-project";
@@ -188,32 +189,13 @@ export function chatSearch(
     message("Completed reply", messages.reply || "No completed reply text.");
   }
 
-  toggle.onclick = () => {
-    if (!dialog.open || composing) return;
-    previewOpen = !previewOpen;
-    refreshPreviewControls();
-    if (previewOpen) showCurrentPreview();
-  };
-  toggle.onkeydown = event => {
-    if ((event.key === "Enter" || event.key === " ") && (event.repeat || event.isComposing || composing)) {
-      event.preventDefault();
-    }
-  };
   refreshPreviewControls();
   previewStatus.hidden = true;
-  back.onkeydown = event => {
-    if ((event.key === "Enter" || event.key === " ") && (event.repeat || event.isComposing || composing)) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    } else if (event.key === "Enter") {
-      handoffEnter = true;
-    }
-  };
 
   function live(entry: ChatEntry, row?: Element) {
     const current = entries().find(candidate => candidate.identity === entry.identity);
     // Inactive chats retain detached bodies. Membership, not connection, owns the hit.
-    return current && opened.includes(entry)
+    return current
       && (!row || (current.body === entry.body && [...current.body.children].includes(row))) ? current : undefined;
   }
 
@@ -230,7 +212,7 @@ export function chatSearch(
         hit?.excerpt,
       ].filter(Boolean).join(" · "),
       preview: hit ? () => {
-        if (!dialog.open || composing) return;
+        if (!activation?.current() || !opened.includes(entry)) return;
         const current = live(entry, hit.row);
         const messages = current && turnMessages(hit.row);
         if (!messages) {
@@ -240,7 +222,7 @@ export function chatSearch(
         showPreview(current.title, hit.turn, current.archived, messages);
       } : undefined,
       choose() {
-        if (!dialog.open || composing) return;
+        if (!activation?.current() || !opened.includes(entry)) return;
         if (!live(entry, hit?.row)) {
           if (previewOpen) recoverUnavailablePreview();
           else {
@@ -250,12 +232,11 @@ export function chatSearch(
           return;
         }
         const opening = visit;
-        selected = () => {
+        activation.finish(() => {
           const current = live(entry, hit?.row);
           if (!current || visit !== opening) return;
           opening(current, accepted => { current.choose(hit?.row, accepted); });
-        };
-        dialog.close();
+        });
       },
     });
     return hits.length ? hits.map(result) : result();
@@ -266,7 +247,7 @@ export function chatSearch(
   });
 
   const showResults = () => {
-    const filtered = opened.filter(entry => !project.value || JSON.stringify(entry.project?.id ?? null) === project.value);
+    const filtered = projectUnavailable ? [] : opened.filter(entry => !project.value || JSON.stringify(entry.project?.id ?? null) === project.value);
     populate(filtered, { preserveQuery: true });
   };
   const option = (value: string, name: string) => {
@@ -275,68 +256,69 @@ export function chatSearch(
     item.textContent = name;
     return item;
   };
-  project.onchange = () => {
-    if (!dialog.open) return;
-    showResults();
-  };
-  input.addEventListener("compositionstart", () => { composing = true; });
-  input.addEventListener("compositionend", () => { composing = false; });
-  input.addEventListener("keydown", event => {
-    if (event.key !== "Enter") return;
-    if (event.repeat || composing) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    } else handoffEnter = true;
-  }, true);
-  document.addEventListener("keydown", event => {
-    if (event.key !== "Enter") return;
-    if (!event.repeat) handoffEnter = false;
-    else if (handoffEnter && !dialog.open) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    }
-  }, true);
-  document.addEventListener("keyup", event => { if (event.key === "Enter") handoffEnter = false; }, true);
-  dialog.oncancel = event => { if (composing) event.preventDefault(); };
-  dialog.onclose = () => {
-    if (dialog.open) return;
-    const choose = selected;
-    selected = undefined;
-    previewOpen = false;
-    preview.replaceChildren();
-    previewStatus.hidden = true;
-    populate([]);
-    project.replaceChildren();
-    choose?.();
-    opened = [];
-  };
-  const open = () => {
-    if (document.querySelector("dialog[open]")) return;
-    selected = undefined;
-    composing = false;
-    handoffEnter = false;
-    previewOpen = false;
-    previewStatus.hidden = true;
-    opened = entries();
-    visit = returning.begin();
-    const opening = visit;
-    const action = returning.action();
-    footer.hidden = !action;
-    back.textContent = action ? "Return to " + action.title : "";
-    back.onclick = () => {
-      if (!dialog.open || composing || !action || visit !== opening) return;
-      selected = action.run;
-      dialog.close();
-    };
+  const refreshProjects = () => {
     const projects = new Map(opened.flatMap(entry => entry.project ? [[entry.project.id, entry.project.name] as const] : []));
+    if (projectFilter && projectFilter !== "null"
+      && !Array.from(projects.keys()).some(id => JSON.stringify(id) === projectFilter)) projectUnavailable = true;
     const projectOptions = Array.from(projects)
+      .filter(([id]) => !projectUnavailable || JSON.stringify(id) !== projectFilter)
       .sort((a, b) => a[1].localeCompare(b[1]))
       .map(([id, name]) => option(JSON.stringify(id), name));
+    if (projectUnavailable) {
+      const unavailable = option(projectFilter, "Unavailable project");
+      unavailable.disabled = true;
+      projectOptions.push(unavailable);
+    }
     project.replaceChildren(option("", "All projects"), option("null", "No project"), ...projectOptions);
-    project.value = "";
-    dialog.showModal();
-    input.focus();
-    populate(opened);
+    project.value = projectFilter;
   };
-  return { open, returnAction: returning.action };
+  project.onchange = () => {
+    if (!activation?.current()) return;
+    projectFilter = project.value;
+    projectUnavailable = false;
+    refreshProjects();
+    showResults();
+  };
+  const view: SearchView = {
+    dialog,
+    input,
+    begin() {
+      projectFilter = "";
+      projectUnavailable = false;
+      visit = returning.begin();
+    },
+    enter(opening) {
+      activation = opening;
+      toggle.onclick = () => {
+        if (!opening.current()) return;
+        previewOpen = !previewOpen;
+        refreshPreviewControls();
+        if (previewOpen) showCurrentPreview();
+      };
+      previewOpen = false;
+      previewStatus.hidden = true;
+      opened = entries();
+      const action = returning.action();
+      footer.hidden = !action;
+      back.textContent = action ? "Return to " + action.title : "";
+      back.onclick = () => {
+        if (!opening.current() || !action) return;
+        opening.finish(action.run);
+      };
+      refreshProjects();
+      showResults();
+    },
+    leave() {
+      activation = undefined;
+      opened = [];
+      previewOpen = false;
+      currentPreview = undefined;
+      preview.replaceChildren();
+      previewStatus.hidden = true;
+      populate([], { preserveQuery: true });
+      refreshPreviewControls();
+      project.replaceChildren();
+    },
+  };
+  return { view, returnAction: returning.action };
 }

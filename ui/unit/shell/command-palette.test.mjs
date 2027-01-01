@@ -2,10 +2,13 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { loadSource } from "../load-source.mjs";
 const { commandPalette } = await loadSource("shell/command-palette.ts");
+const { searchSession } = await loadSource("shell/search-session.ts");
 class Children extends Array { item(index) { return this[index] ?? null; } }
 class Node {
   children = new Children(); attributes = new Map(); listeners = new Map();
+  selectionStart = 0; selectionEnd = 0; selectionDirection = "none";
   value = ""; textContent = ""; hidden = false; isConnected = true;
+  contains(node) { return node === this || this.children.some(child => child.contains(node)); }
   append(...nodes) { this.children.push(...nodes); }
   replaceChildren(...nodes) { this.children = new Children(...nodes); }
   setAttribute(name, value) { this.attributes.set(name, value); }
@@ -19,6 +22,7 @@ class Node {
   event(type, values = {}) {
     const event = { target: this, isComposing: false, repeat: false, prevented: false, stopped: false,
       preventDefault() { this.prevented = true; }, stopImmediatePropagation() { this.stopped = true; }, ...values };
+    if (this !== document) for (const run of document.listeners.get(type) ?? []) { run(event); if (event.stopped) return event; }
     for (const run of this.listeners.get(type) ?? []) { run(event); if (event.stopped) return event; }
     this['on' + type]?.(event); return event;
   }
@@ -26,19 +30,27 @@ class Node {
 const options = view => view.results.children.flatMap(group => group.children.slice(1));
 let current;
 beforeEach(t => {
-  globalThis.HTMLElement = Node;
+  globalThis.Node = Node; globalThis.HTMLElement = Node;
   globalThis.HTMLInputElement = Node; globalThis.HTMLTextAreaElement = Node;
-  globalThis.document = Object.assign(new Node(), { activeElement: null, createElement: () => new Node(), createElementNS: () => new Node(), querySelector: () => current?.open ? current : null });
-  t.after(() => { delete globalThis.HTMLElement; delete globalThis.HTMLInputElement; delete globalThis.HTMLTextAreaElement; delete globalThis.document; current = undefined; });
+  globalThis.document = Object.assign(new Node(), { activeElement: null, createElement: () => new Node(), createElementNS: () => new Node(), querySelector: () => current?.open ? current : null, querySelectorAll: () => current?.open ? [current] : [] });
+  t.after(() => { delete globalThis.Node; delete globalThis.HTMLElement; delete globalThis.HTMLInputElement; delete globalThis.HTMLTextAreaElement; delete globalThis.document; current = undefined; });
 });
 function setup(entries) {
   const input = new Node(), results = new Node(), empty = new Node(), close = new Node(), prompt = new Node();
   prompt.value = "Do not send"; prompt.selectionStart = 3; prompt.selectionEnd = 8; prompt.focus();
   const dialog = new Node(); dialog.open = false;
-  dialog.querySelector = selector => ({ input, button: close, '[role="listbox"]': results, '[role="status"]': empty })[selector];
+  const scopeButtons = () => dialog.children.at(-1)?.children ?? [];
+  dialog.querySelector = selector => selector === '[aria-label="Search scope"] button' ? scopeButtons()[0]
+    : ({ input, button: close, '[role="listbox"]': results, '[role="status"]': empty })[selector];
+  dialog.querySelectorAll = scopeButtons;
   dialog.showModal = () => { dialog.open = true; }; dialog.close = () => { dialog.open = false; }; current = dialog;
-  const open = commandPalette(dialog, entries, prompt);
-  return { input, results, empty, close, prompt, dialog, open, flush: () => dialog.onclose() };
+  dialog.append(input, close, results, empty);
+  const otherDialog = new Node(), otherInput = new Node();
+  otherDialog.querySelector = () => new Node();
+  const session = searchSession({ actions: commandPalette(dialog, entries),
+    chats: { dialog: otherDialog, input: otherInput, begin() {}, enter() {}, leave() {} } }, prompt);
+  const open = () => session.open("actions");
+  return { input, results, empty, close, prompt, dialog, open, scopeButtons, flush: () => dialog.onclose() };
 }
 
 test("filter and arrows work; IME and held Enter cannot dispatch; handoff waits for close", () => {
@@ -91,8 +103,8 @@ test("selected handoff restores the opening editable selection once before its c
   assert.equal(selections.length, 1);
 });
 
-test("selected handoff leaves changed, disconnected, unavailable or differently focused fields alone", () => {
-  for (const outcome of ["changed", "disconnected", "inert", "other-focus"]) {
+test("selected handoff preserves changed, disconnected or unavailable fields", () => {
+  for (const outcome of ["changed", "disconnected", "inert"]) {
     let called = 0;
     const view = setup(() => [{ id: "next", title: "Next dialog", run: () => { called++; } }]);
     view.open(); view.input.event("keydown", { key: "Enter" });
@@ -100,11 +112,9 @@ test("selected handoff leaves changed, disconnected, unavailable or differently 
     if (outcome === "changed") view.prompt.value = "New text";
     if (outcome === "disconnected") view.prompt.isConnected = false;
     if (outcome === "inert") view.prompt.closest = () => view.prompt;
-    const elsewhere = new Node();
-    if (outcome === "other-focus") elsewhere.focus();
     view.flush();
     assert.deepEqual([view.prompt.selectionStart, view.prompt.selectionEnd], [0, 0], outcome);
-    assert.equal(document.activeElement, outcome === "other-focus" ? elsewhere : view.prompt);
+    assert.equal(document.activeElement, view.prompt);
     assert.equal(called, 1);
   }
 });
@@ -131,7 +141,11 @@ test("groups stay outside selection; literal matching and list Home/End preserve
   view.results.event("keydown", { key: "Tab" });
   assert.equal(document.activeElement, view.close);
   view.close.event("keydown", { key: "Tab" });
+  assert.equal(document.activeElement, view.scopeButtons()[0]);
+  view.dialog.event("keydown", { key: "Tab", target: view.scopeButtons()[1] });
   assert.equal(document.activeElement, view.input);
+  view.input.event("keydown", { key: "Tab", shiftKey: true });
+  assert.equal(document.activeElement, view.scopeButtons()[1]);
   view.close.event("keydown", { key: "Tab", shiftKey: true });
   assert.equal(document.activeElement, view.results);
   view.input.value = "<literal>"; view.input.event("input");

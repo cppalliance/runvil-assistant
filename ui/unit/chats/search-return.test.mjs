@@ -113,3 +113,16 @@ test("Return is unavailable while origin is already current and delayed actions 
   assert.equal(f.editor.selectionStart, 6);
   assert.deepEqual(f.calls, ["B"]);
 });
+
+
+test("an excursion captured before a different search scope retains its original draft range and reading position", t => {
+  const f = fixture(t), [a, b] = f.items;
+  const visit = f.owner.begin();
+  f.editor.selectionStart = f.editor.selectionEnd = 0;
+  a.body.parentElement.scrollTop = 777;
+  assert.equal(f.owner.action(), undefined, "Capturing and switching scope cannot admit an origin");
+  visit(b, accepted => b.choose(undefined, accepted));
+  f.owner.action().run();
+  assert.deepEqual([f.editor.selectionStart, f.editor.selectionEnd, f.editor.selectionDirection], [2, 5, "backward"]);
+  assert.equal(a.body.parentElement.scrollTop, 120);
+});

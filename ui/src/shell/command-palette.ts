@@ -1,5 +1,6 @@
-// Scope: Modal command-palette dialog filtering, IME/Enter handoff, and focus/selection restoration.
-// Excludes: Command inventory and global shortcut dispatch (shortcuts.ts), and other pickers (search.ts).
+// Scope: Action search results, exact command availability, and listbox keyboard navigation.
+// Excludes: Search session modal and focus ownership, command inventory, and chat results.
+import type { SearchView, SearchVisit } from "./search-session";
 const groupIcons = {
   Chat: "M3 3h14v10H8l-5 4Z",
   Navigation: "M3 10h14m-5-5 5 5-5 5",
@@ -21,8 +22,7 @@ export type PaletteCommand = {
 export function commandPalette(
   dialog: HTMLDialogElement,
   entries: () => readonly PaletteCommand[],
-  fallback: HTMLElement,
-): () => void {
+): SearchView {
   const input = dialog.querySelector("input");
   const results = dialog.querySelector<HTMLElement>('[role="listbox"]');
   const empty = dialog.querySelector<HTMLElement>('[role="status"]');
@@ -43,23 +43,14 @@ export function commandPalette(
     if (scroll) row?.button.scrollIntoView({ block: "nearest" });
   };
   const choose = (command: PaletteCommand) => {
-    if (!dialog.open || composing) return;
+    if (!visit?.current()) return;
     if (!entries().find(entry => entry.id === command.id)?.run) {
       showCommands(false);
       return;
     }
-    selected = command.id;
-    dialog.close();
+    visit.finish(() => { entries().find(entry => entry.id === command.id)?.run?.(); });
   };
-  let previous: HTMLElement | undefined;
-  let restoreSelection: (() => void) | undefined;
-  let selected: string | undefined;
-  let composing = false;
-  let handoffEnter = false;
-  const restore = () => {
-    const target = previous?.isConnected && previous.checkVisibility() ? previous : fallback;
-    target.focus({ preventScroll: true });
-  };
+  let visit: SearchVisit | undefined;
   const showCommands = (selectFirst = true) => {
     const query = input.value.trim().toLocaleLowerCase();
     const available = entries().filter(entry => entry.run && entry.title.toLocaleLowerCase().includes(query));
@@ -122,9 +113,12 @@ export function commandPalette(
   };
   input.oninput = () => { showCommands(); };
   const navigate = (event: KeyboardEvent) => {
-    if (event.isComposing || composing || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!visit?.current() || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === "Tab") {
-      if (event.target === input && !event.shiftKey) {
+      if (event.target === input && event.shiftKey) {
+        const lastScope = dialog.querySelectorAll<HTMLElement>('[aria-label="Search scope"] button')[1];
+        if (lastScope) { event.preventDefault(); lastScope.focus(); }
+      } else if (event.target === input && !event.shiftKey) {
         event.preventDefault(); results.focus();
       } else if (event.target === results) {
         event.preventDefault(); (event.shiftKey ? input : close).focus();
@@ -149,83 +143,27 @@ export function commandPalette(
   close.addEventListener("keydown", event => {
     if (event.key === "Tab") {
       event.preventDefault();
-      (event.shiftKey ? results : input).focus();
+      (event.shiftKey ? results : dialog.querySelector<HTMLElement>('[aria-label="Search scope"] button') ?? input).focus();
     }
   });
-  input.addEventListener("compositionstart", () => {
-    composing = true;
+  dialog.addEventListener("keydown", event => {
+    if (event.key !== "Tab" || event.shiftKey) return;
+    const lastScope = dialog.querySelectorAll<HTMLElement>('[aria-label="Search scope"] button')[1];
+    if (event.target === lastScope) { event.preventDefault(); input.focus(); }
   });
-  input.addEventListener("compositionend", () => {
-    composing = false;
-  });
-  for (const control of [input, results]) control.addEventListener("keydown", event => {
-    if (event.key === "Enter" && (event.repeat || composing)) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    } else if (event.key === "Enter") {
-      handoffEnter = true;
-    }
-  }, true);
-  document.addEventListener("keydown", event => {
-    if (event.key !== "Enter") return;
-    if (!event.repeat) {
-      handoffEnter = false;
-    } else if (handoffEnter && !dialog.open) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    }
-  }, true);
-  document.addEventListener("keyup", event => {
-    if (event.key === "Enter") handoffEnter = false;
-  }, true);
-  dialog.oncancel = event => {
-    if (composing) event.preventDefault();
-  };
-  close.onclick = () => {
-    dialog.close();
-  };
-  dialog.onclose = () => {
-    if (dialog.open) return;
-    const command = selected;
-    selected = undefined;
-    const selection = restoreSelection;
-    restoreSelection = undefined;
-    rows = [];
-    results.replaceChildren();
-    highlight(-1);
-    const run = command && entries().find(entry => entry.id === command)?.run;
-    if (!run) restore();
-    selection?.();
-    if (run) run();
-  };
-  return () => {
-    if (document.querySelector("dialog[open]")) return;
-    previous = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
-    const origin = previous;
-    restoreSelection = undefined;
-    if (
-      (origin instanceof HTMLInputElement || origin instanceof HTMLTextAreaElement)
-      && origin.selectionStart !== null
-      && origin.selectionEnd !== null
-    ) {
-      const { value, selectionStart, selectionEnd, selectionDirection } = origin;
-      // Native close can reset selection before the next dialog captures its opener.
-      restoreSelection = () => {
-        if (
-          origin.isConnected
-          && document.activeElement === origin
-          && origin.value === value
-          && !origin.closest("[inert], :disabled")
-        ) {
-          origin.setSelectionRange(selectionStart, selectionEnd, selectionDirection ?? undefined);
-        }
-      };
-    }
-    selected = undefined;
-    composing = false;
-    input.value = "";
-    showCommands();
-    dialog.showModal();
-    input.focus();
+  return {
+    dialog,
+    input,
+    begin() { visit = undefined; },
+    enter(opening) {
+      visit = opening;
+      showCommands();
+    },
+    leave() {
+      visit = undefined;
+      rows = [];
+      results.replaceChildren();
+      highlight(-1);
+    },
   };
 }

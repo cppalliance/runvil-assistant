@@ -1,30 +1,55 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { beforeEach, test } from "node:test";
 import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
 // Bundle the consumer and source registry together so tests use real turn identity.
 const { outputFiles } = await build({
-  stdin: { contents: 'export { chatSearch } from "./chats/chat-search"; export { turnSource } from "./transcript/conversation-copy";',
+  stdin: { contents: 'export { chatSearch } from "./chats/chat-search"; export { searchSession } from "./shell/search-session"; export { turnSource } from "./transcript/conversation-copy";',
     resolveDir: fileURLToPath(new URL("../../src/", import.meta.url)) },
   bundle: true, platform: "node", format: "esm", write: false,
 });
-const { chatSearch, turnSource } = await import("data:text/javascript;base64," + Buffer.from(outputFiles[0].contents).toString("base64"));
+const { chatSearch, searchSession, turnSource } = await import("data:text/javascript;base64," + Buffer.from(outputFiles[0].contents).toString("base64"));
 class Nodes extends Array { item(index) { return this[index] ?? null; } }
 class Node {
+  selectionStart = 0; selectionEnd = 0; selectionDirection = "none"; isConnected = true; hidden = false;
   children = new Nodes(); attrs = new Map(); listeners = new Map(); value = "";
+  contains(node) { return node === this || this.children.some(child => child.contains(node)); }
+  checkVisibility() { return !this.hidden; }
+  closest() { return null; }
+  setSelectionRange(start, end, direction) { Object.assign(this, { selectionStart: start, selectionEnd: end, selectionDirection: direction }); }
   append(...nodes) { this.children.push(...nodes); }
   replaceChildren(...nodes) { this.children = new Nodes(...nodes); }
   setAttribute(key, value) { this.attrs.set(key, value); }
   removeAttribute(key) { this.attrs.delete(key); }
-  focus() {} scrollIntoView() {}
+  focus() { document.activeElement = this; } scrollIntoView() {}
   addEventListener(type, run) { const list = this.listeners.get(type) ?? []; list.push(run); this.listeners.set(type, list); }
   event(type, fields = {}) {
-    const event = { key: "", prevented: false, stopped: false, preventDefault() { this.prevented = true; },
+    const event = { target: this, key: "", prevented: false, stopped: false, preventDefault() { this.prevented = true; },
       stopImmediatePropagation() { this.stopped = true; }, ...fields };
+    if (this !== document) for (const run of document.listeners.get(type) ?? []) { run(event); if (event.stopped) return event; }
     for (const run of this.listeners.get(type) ?? []) { run(event); if (event.stopped) return event; }
     this["on" + type]?.(event); return event;
   }
 }
+beforeEach(t => {
+  for (const name of ["Node", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement"]) globalThis[name] = Node;
+  t.after(() => { for (const name of ["Node", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement"]) delete globalThis[name]; });
+});
+function navigationFixture(dialog, input, results, empty, entries, editor) {
+  const navigation = chatSearch(dialog, input, results, empty, entries, editor);
+  const actionDialog = new Node(), actionInput = new Node();
+  actionDialog.querySelector = () => new Node();
+  actionDialog.showModal = () => { actionDialog.open = true; };
+  actionDialog.close = () => { actionDialog.open = false; };
+  actionDialog.append(actionInput);
+  const contains = dialog.contains.bind(dialog);
+  dialog.contains = node => [input, results, dialog.querySelector()].includes(node) || contains(node);
+  document.querySelectorAll = () => [dialog, actionDialog].filter(item => item.open);
+  const session = searchSession({ chats: navigation.view,
+    actions: { dialog: actionDialog, input: actionInput, begin() {}, enter() {}, leave() {} } }, editor);
+  return { ...navigation, open: () => session.open("chats"), actions: () => session.open("actions"), actionDialog, actionInput };
+}
+
 test("chat search retains recent/title/draft matching and waits for modal close before keyboard handoff", t => {
   const dialog = new Node(), input = new Node(), results = new Node(), empty = new Node(), project = new Node();
   dialog.querySelector = () => project;
@@ -36,7 +61,7 @@ test("chat search retains recent/title/draft matching and waits for modal close 
     { title: "Same title", draft: "First draft", project: null, body: { children: [] }, choose: row => calls.push(["first", row]) },
     { title: "Same title", draft: "Second draft", project: null, body: { children: [] }, choose: row => calls.push(["second", row]) },
   ].map(entry => ({ ...entry, identity: {} }));
-  const { open } = chatSearch(dialog, input, results, empty, () => entries, input);
+  const { open } = navigationFixture(dialog, input, results, empty, () => entries, input);
   open(); assert.equal(results.children.length, 2);
   input.value = "SECOND"; input.event("input"); assert.equal(results.children.length, 1);
   input.event("compositionstart"); input.event("keydown", { key: "Enter", isComposing: true });
@@ -50,7 +75,7 @@ test("chat search retains recent/title/draft matching and waits for modal close 
   input.value = "   "; input.event("input"); assert.equal(results.children.length, 2);
   input.event("keydown", { key: "ArrowUp" }); input.event("keydown", { key: "Enter" }); dialog.onclose();
   assert.deepEqual(calls, [["second", undefined], ["second", undefined]]);
-  open(); input.event("compositionstart"); dialog.close(); dialog.onclose(); assert.equal(calls.length, 2);
+  open(); input.event("compositionstart"); dialog.close(); dialog.onclose(); input.event("compositionend"); assert.equal(calls.length, 2);
   open(); input.event("keydown", { key: "Enter" }); dialog.onclose();
   assert.deepEqual(calls.at(-1), ["first", undefined]);
 });
@@ -68,7 +93,7 @@ test("project filters retain the query and exact IDs, label archived results, an
     { title: "Review", draft: "Loose draft", project: null, body: { children: [] }, choose: () => calls.push("loose") },
     { title: "Unrelated", draft: "Other", project: { id: "beta", name: "Same project name" }, body: { children: [] }, choose: () => calls.push("other") },
   ].map(entry => ({ ...entry, identity: {} }));
-  const { open } = chatSearch(dialog, input, results, empty, () => entries, input);
+  const { open } = navigationFixture(dialog, input, results, empty, () => entries, input);
   open(); input.value = "review"; input.event("input");
   assert.equal(results.children.length, 3);
   assert.deepEqual(Array.from(project.children, node => node.value), ["", "null", '"null"', '"beta"']);
@@ -103,7 +128,7 @@ test("Return footer waits for close, ignores stale openings and consumes held or
     title: "Chat " + index, draft: "Saved draft", project: null, body: { children: [] },
     choose(_row, selected) { active = identity; calls.push(index); selected?.(); },
   }));
-  const navigation = chatSearch(dialog, input, results, empty, entries, editor);
+  const navigation = navigationFixture(dialog, input, results, empty, entries, editor);
   navigation.open();
   const footer = dialog.children[0], back = footer.children[0];
   assert.equal(footer.hidden, true);
@@ -140,7 +165,7 @@ function matchingFixture(t) {
   t.after(() => { delete globalThis.document; });
   dialog.showModal = () => { dialog.open = true; }; dialog.close = () => { dialog.open = false; };
   const entries = () => state.entries.map(entry => ({ ...entry, current: entry.identity === state.active }));
-  const navigation = chatSearch(dialog, input, results, empty, entries, editor);
+  const navigation = navigationFixture(dialog, input, results, empty, entries, editor);
   const search = () => {
     navigation.open(); input.value = "deployment failed"; input.event("input");
     project.value = '"work"'; project.event("change");
@@ -291,4 +316,72 @@ test("opening a vanished highlighted turn while preview is enabled cannot silent
   assert.deepEqual(f.calls, []); assert.equal(f.navigation.returnAction(), undefined);
   assert.equal(f.results.children.length, 1); assert.equal(f.editor.value, "Saved draft");
   f.toggle.onclick(); assert.match(f.preview.children[0].textContent, /Turn 2/);
+});
+
+
+test("scope handoff preserves exact query and project, retires rows and previews, and retains a vanished project until changed", t => {
+  const f = matchingFixture(t); f.search(); f.toggle.onclick();
+  f.input.setSelectionRange(3, 9, "backward");
+  const stale = f.results.children[0].onclick, stalePreview = f.toggle.onclick;
+  f.navigation.actions();
+  assert.equal(f.preview.hidden, true); assert.equal(f.results.children.length, 0);
+  assert.equal(f.navigation.actionInput.value, "deployment failed");
+  stale(); stalePreview(); assert.deepEqual(f.calls, []);
+  f.state.entries = [f.origin];
+  f.navigation.open();
+  f.dialog.onclose(); f.navigation.actionDialog.onclose();
+  assert.equal(f.dialog.open, true); assert.equal(f.project.value, '"work"');
+  assert.equal(f.project.children.at(-1).textContent, "Unavailable project");
+  assert.equal(f.project.children.at(-1).disabled, true); assert.equal(f.results.children.length, 0);
+  assert.equal(f.preview.hidden, true);
+  assert.deepEqual([f.input.value, f.input.selectionStart, f.input.selectionEnd, f.input.selectionDirection],
+    ["deployment failed", 3, 9, "backward"]);
+  stale(); stalePreview(); assert.deepEqual(f.calls, []); assert.equal(f.preview.hidden, true);
+  f.state.entries.push(f.target);
+  f.navigation.actions(); f.navigation.open();
+  f.dialog.onclose(); f.navigation.actionDialog.onclose();
+  assert.equal(f.project.value, '"work"'); assert.equal(f.results.children.length, 0);
+  assert.equal(f.project.children.at(-1).textContent, "Unavailable project");
+  f.project.value = ""; f.project.event("change"); assert.equal(f.results.children.length, 2);
+  const returnedProject = f.project.children.find(node => node.value === '"work"');
+  assert.equal(returnedProject.textContent, "Work"); assert.ok(!returnedProject.disabled);
+  f.project.value = returnedProject.value; f.project.event("change");
+  assert.equal(f.results.children.length, 2);
+  assert.deepEqual([f.input.value, f.input.selectionStart, f.input.selectionEnd, f.input.selectionDirection],
+    ["deployment failed", 3, 9, "backward"]);
+  assert.deepEqual(f.calls, []);
+  assert.equal(f.preview.hidden, true); assert.equal(f.navigation.returnAction(), undefined);
+  f.input.event("keydown", { key: "Escape" }); f.dialog.onclose();
+  f.navigation.open(); assert.equal(f.project.value, ""); assert.equal(f.input.value, "");
+});
+
+test("starting in Actions captures Return before modal focus and handoffs do not recapture the draft or reading origin", t => {
+  const f = matchingFixture(t);
+  // The source snapshot belongs to the session, even before Chats has rendered.
+  const scroll = { scrollTop: 125 }; f.origin.body.parentElement = scroll;
+  f.editor.selectionStart = 2; f.editor.selectionEnd = 8; f.editor.selectionDirection = "backward";
+  f.editor.setSelectionRange = (start, end, direction) => {
+    Object.assign(f.editor, { selectionStart: start, selectionEnd: end, selectionDirection: direction });
+  };
+  f.navigation.actions();
+  f.editor.selectionStart = f.editor.selectionEnd = 0; scroll.scrollTop = 800;
+  f.navigation.actionInput.value = "deployment failed";
+  f.navigation.open(); f.navigation.actionDialog.onclose();
+  assert.equal(f.navigation.returnAction(), undefined);
+  f.input.event("keydown", { key: "Enter" }); f.dialog.onclose();
+  assert.deepEqual(f.calls, [[f.target.identity, f.first]]);
+  f.navigation.returnAction().run();
+  assert.deepEqual([f.editor.selectionStart, f.editor.selectionEnd, f.editor.selectionDirection], [2, 8, "backward"]);
+  assert.equal(scroll.scrollTop, 125);
+});
+
+test("a fresh Actions session invalidates an old archive acknowledgement without admitting a Return target", t => {
+  const f = matchingFixture(t); let acknowledge;
+  f.target.archived = true;
+  f.target.choose = (_row, selected) => { acknowledge = selected; };
+  f.search(); f.input.event("keydown", { key: "Enter" }); f.dialog.onclose();
+  assert.equal(f.navigation.returnAction(), undefined);
+  f.navigation.actions();
+  f.state.active = f.target.identity; acknowledge();
+  assert.equal(f.navigation.returnAction(), undefined);
 });

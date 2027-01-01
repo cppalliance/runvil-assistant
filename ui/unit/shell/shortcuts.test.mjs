@@ -6,8 +6,9 @@ import { fileURLToPath } from "node:url";
 const fixtures = {
   "./element": "export const element = id => globalThis.shortcutFixture.element(id);",
   "./menus": "export const desktopMenus = (...args) => { globalThis.shortcutFixture.menu = args[4]; globalThis.shortcutFixture.help = args[2]; };",
-  "../chats/chat-search": "export const chatSearch = () => ({ open: () => globalThis.shortcutFixture.calls.push('search'), returnAction: () => globalThis.shortcutFixture.returnAction });",
-  "./command-palette": "export const commandPalette = (_dialog, entries) => { globalThis.shortcutFixture.entries = entries; return () => globalThis.shortcutFixture.calls.push('commands'); };",
+  "../chats/chat-search": "export const chatSearch = () => ({ view: {}, returnAction: () => globalThis.shortcutFixture.returnAction });",
+  "./command-palette": "export const commandPalette = (_dialog, entries) => { globalThis.shortcutFixture.entries = entries; return {}; };",
+  "./search-session": "export const searchSession = () => ({ open: scope => { const state = globalThis.shortcutFixture; state.scopeRequests.push(scope); if (!state.modal || state.searchOwned) state.calls.push(scope === 'actions' ? 'commands' : 'search'); } });",
   "./keyboard-help": "export const keyboardHelp = () => { globalThis.shortcutFixture.helpOwners++; return () => globalThis.shortcutFixture.calls.push('help'); };",
 };
 const { outputFiles } = await build({
@@ -25,7 +26,7 @@ function fixture(t) {
   class Element { disabled = false; focus() { calls.push("focus"); } closest() { return null; } click() { calls.push("attach"); } }
   class Select extends Element {}
   const state = {
-    calls, modal: false, popover: false, quote: false, activity: false, find: false, overlay: false, helpOwners: 0,
+    calls, scopeRequests: [], searchOwned: false, modal: false, popover: false, quote: false, activity: false, find: false, overlay: false, helpOwners: 0,
     element(id) { if (!elements.has(id)) elements.set(id, new Element()); return elements.get(id); },
   };
   const popup = { hidePopover() { state.popover = false; calls.push("hide-menu"); } };
@@ -366,4 +367,24 @@ test("Archive and model gestures accept Meta, guard exact active owner and run d
   key("KeyA", { shiftKey: true, repeat: true }); assert.deepEqual(calls, ["model", "archive"]);
   workspace.active = undefined; key("KeyA", { shiftKey: true }); assert.deepEqual(calls, ["model", "archive"]);
   state.element("choose").disabled = true; key("KeyM", { shiftKey: true }); assert.deepEqual(calls, ["model", "archive"]);
+});
+
+test("scope shortcuts reach the owner inside search, while repeats, composition and unrelated dialogs stay inert", t => {
+  const { state, key, calls } = fixture(t);
+  state.modal = true;
+  state.searchOwned = true;
+  key("KeyP", { shiftKey: true }); key("KeyK");
+  assert.deepEqual(state.scopeRequests, ["actions", "chats"]);
+  assert.deepEqual(calls, ["commands", "search"]);
+  key("KeyK", { repeat: true }); key("KeyP", { shiftKey: true, isComposing: true });
+  assert.deepEqual(state.scopeRequests, ["actions", "chats"]);
+  state.searchOwned = false;
+  key("KeyK"); key("KeyP", { shiftKey: true });
+  assert.deepEqual(calls, ["commands", "search"]);
+  const before = calls.length;
+  key("KeyP");
+  assert.equal(calls.length, before, "Ctrl+P remains blocked by an open dialog");
+  state.modal = false;
+  key("KeyP");
+  assert.equal(calls.at(-1), "files-search");
 });

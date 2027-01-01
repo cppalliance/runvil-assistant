@@ -1,5 +1,5 @@
 // Scope: Global keyboard shortcut dispatch and shell command wiring across menus, command palette, chat search, and help.
-// Excludes: Modal dialog lifecycles (command-palette.ts, keyboard-help.ts), menu popup UI (menus.ts), and feature command implementations.
+// Excludes: Modal search and help lifecycles, menu popup UI, and feature command implementations.
 import type { Toasts } from "./toasts";
 import type { Chat, Workspace } from "../chats/chat";
 import type { SidebarShortcuts } from "../chats/chat-list";
@@ -10,6 +10,7 @@ import type { findInView } from "../transcript/find";
 import { desktopMenus } from "./menus";
 import { chatSearch } from "../chats/chat-search";
 import { commandPalette, type PaletteCommand } from "./command-palette";
+import { searchSession } from "./search-session";
 import { keyboardHelp } from "./keyboard-help";
 import { nextUnreadCommand } from "../chats/unread-navigation";
 import type { WindowFullscreen } from "./window-fullscreen";
@@ -87,7 +88,7 @@ export function desktopShortcuts(
     })),
     prompt,
   );
-  const search = searchNavigation.open;
+  const search = () => { session.open("chats"); };
   function openFind() {
     sidebar.dismissSidebar();
     document.querySelector<HTMLElement>("#add-quote:popover-open")?.hidePopover();
@@ -97,7 +98,7 @@ export function desktopShortcuts(
   const openProject = element("add-project", HTMLButtonElement);
   const attach = element("attach", HTMLButtonElement);
   const showKeyboardHelp = keyboardHelp(element("keyboard", HTMLDialogElement));
-  const commands = commandPalette(
+  const actionSearch = commandPalette(
     element("command-palette", HTMLDialogElement),
     () => {
       const back = searchNavigation.returnAction();
@@ -206,13 +207,11 @@ export function desktopShortcuts(
         return { ...command, group };
       });
     },
-    prompt,
   );
+  const session = searchSession({ actions: actionSearch, chats: searchNavigation.view }, prompt);
+  const commands = () => { session.open("actions"); };
   element("create", HTMLButtonElement).onclick = create;
   element("search", HTMLButtonElement).onclick = search;
-  element("close-search", HTMLButtonElement).onclick = () => {
-    switcher.close();
-  };
   desktopMenus(
     element("menus", HTMLElement),
     prompt,
@@ -292,6 +291,12 @@ export function desktopShortcuts(
     ) {
       event.preventDefault();
       if (!event.repeat) actions.activity.toggle();
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && !event.altKey
+      && ((event.shiftKey && event.code === "KeyP") || (!event.shiftKey && event.code === "KeyK"))) {
+      event.preventDefault();
+      if (!event.repeat) session.open(event.shiftKey ? "actions" : "chats");
       return;
     }
     const selectionFind = (event.ctrlKey || event.metaKey)
@@ -374,9 +379,6 @@ export function desktopShortcuts(
         case "KeyF":
           once(viewer.fullView);
           break;
-        case "KeyP":
-          once(commands);
-          break;
         case "KeyM":
           once(() => {
             if (!chooseModel.disabled) actions.models.choose();
@@ -424,8 +426,7 @@ export function desktopShortcuts(
       once(() => {
         if (!openProject.disabled) sidebar.openFolder();
       });
-    } else if (event.code === "KeyK") {
-      once(search);
+
     } else if (event.code === "KeyB") {
       once(sidebar.toggleSidebar);
     } else if (event.code === "KeyN") {
