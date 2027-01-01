@@ -1,12 +1,13 @@
 // Scope: Coordinator for the prompt textarea, Send/Queue/Stop controls, follow-up queue actions, prompt recall, and draft restoration.
 // Excludes: Attachment/file wiring (composer-files.ts), model/plugin controls (models/model-controls.ts), capability policy (composer-actions.ts), and FollowUps state (follow-ups.ts).
+import { followUpMode } from "./follow-up-mode";
 import { element } from "../shell/element";
 import { hasMessage, labelDraft, type Chat, type Workspace } from "../chats/chat";
 import { composerContents, fitsPrompt, samePlugins, type Outgoing, type QueuedMessage } from "./follow-ups";
 import { queueView } from "./queue-view";
 import type { Pending } from "../turns/pending-turn";
 import type { TurnController } from "../turns/turn-controller";
-import { submitKey, type ComposerActions } from "./composer-actions";
+import { alternateFollowUpKey, submitKey, type ComposerActions } from "./composer-actions";
 import type { SendKey } from "../protocol";
 import { queuedReferenceActions, type SavedQueueActions } from "./queued-references";
 import { promptRecall } from "./prompt-recall";
@@ -56,6 +57,9 @@ export function composer(
 } {
   const send = element("send", HTMLButtonElement);
   const queue = element("queue", HTMLButtonElement);
+  const preference = followUpMode(prompt, queue, sendKey, () => { sync(actions()); });
+  let composing = false;
+  let compositionListening = false;
   const showQueue = queueView(
     element("follow-ups", HTMLElement),
     element("follow-up", HTMLTemplateElement),
@@ -110,6 +114,12 @@ export function composer(
     prompt.readOnly = !available.writable;
     showControls ??= composerPresentation(prompt, sendKey);
     showControls(available);
+    if (!compositionListening) {
+      prompt.addEventListener("compositionstart", () => { composing = true; });
+      prompt.addEventListener("compositionend", () => { composing = false; });
+      compositionListening = true;
+    }
+    preference.sync(available, !!workspace.active?.queue.editing);
     showQueue(workspace.active?.queue, available.canResume, available.canSteer);
     recallPrompts.sync();
     expandedEditor.sync();
@@ -228,6 +238,14 @@ export function composer(
     clearDraft(workspace.active);
   }
 
+  function followUp(mode: "queue" | "steer") {
+    if (mode === "queue") { queueDraft(); return; }
+    const chat = workspace.active;
+    if (!chat || actions().draftSteerReason) return;
+    const message = draft(chat);
+    if (message && controller.steerDraft(message)) clearDraft(chat);
+  }
+
   function restorePrompt(turn: Pending) {
     const { chat } = turn;
     // New plugin choices, a server or an instruction file belong to the next manual send.
@@ -308,11 +326,22 @@ export function composer(
   }
 
   send.onclick = submit;
-  queue.onclick = queueDraft;
+  queue.onclick = () => {
+    if (workspace.active?.queue.editing) queueDraft();
+    else followUp(preference.current());
+  };
   prompt.onkeydown = event => {
     if (!actions().writable) return;
+    if (composing || event.isComposing || event.getModifierState("AltGraph") || (event.ctrlKey && event.metaKey)) return;
+    if (!event.defaultPrevented && alternateFollowUpKey(event)) {
+      event.preventDefault();
+      if (!event.repeat && controller.current && !workspace.active?.queue.editing) {
+        followUp(preference.current() === "queue" ? "steer" : "queue");
+      }
+      return;
+    }
     recall(event);
-    if (!event.defaultPrevented && !event.isComposing && event.ctrlKey && !event.altKey && !event.shiftKey
+    if (!event.defaultPrevented && event.ctrlKey && !event.altKey && !event.shiftKey
       && event.code === "KeyZ" && editControls.undo()) {
       event.preventDefault();
       return;
@@ -322,7 +351,7 @@ export function composer(
       if (event.repeat) return;
       if (workspace.active?.queue.editing) queueDraft();
       else if (!controller.current) submit();
-      else if (event.ctrlKey && !event.altKey && !event.metaKey) queueDraft();
+      else followUp(preference.current());
     }
   };
 

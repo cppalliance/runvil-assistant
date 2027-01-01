@@ -15,7 +15,7 @@ test("edit a queued message without losing a different draft or sending stale te
   const chips = page.locator("#selected");
   const list = page.getByRole("region", { name: "Queued messages" });
   const resume = list.getByRole("button", { name: "Resume" });
-  const queue = page.getByRole("button", { name: "Queue", exact: true });
+  const queue = page.getByRole("button", { name: "Save queued message", exact: true });
   const stop = page.getByRole("button", { name: "Stop", exact: true });
   const actions = list.getByRole("button", { name: "Queued message actions" });
   const change = list.getByRole("menuitem", { name: "Edit message" });

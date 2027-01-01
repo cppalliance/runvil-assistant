@@ -2,6 +2,7 @@
 // Excludes: Pending turn row construction and final reply Markdown (pending-turn.ts), sessionStorage persistence (turn-recovery.ts), and composer draft queues (composer/).
 
 import type { Chat, Workspace } from "../chats/chat";
+import { draftSteerReason, type ComposerBlock } from "../composer/composer-actions";
 import { buildTurnInput, sendTurn } from "../composer/follow-up-sync";
 import { samePlugins, type Outgoing, type QueuedMessage, type StartResult, type Submission } from "../composer/follow-ups";
 import { confirmsSubmittedInput, type idleDrafts } from "../composer/idle-drafts";
@@ -30,6 +31,7 @@ type Incoming = TurnNotification | Extract<ServerEvent, { kind: "steerRejected" 
 type ReviewEvent = Extract<TurnEvent, { kind: "permission" | "permissionResolved" | "approvalsForTurn" }>;
 
 type Host = {
+  composerBlock: () => ComposerBlock | undefined;
   idle: Pick<ReturnType<typeof idleDrafts>, "submission" | "sent" | "observed">;
   queued: Pick<QueuedDrafts, "submitted" | "observedInput" | "observedSteered" | "recovered" | "references">;
   transmit: (command: Command) => boolean;
@@ -54,6 +56,9 @@ export type TurnController = {
   submit: (chat: Chat, message: Outgoing) => boolean;
   stopTurn: () => void;
   steerQueued: (message: QueuedMessage) => void;
+  // True means one socket write, still awaiting admission. False keeps the draft
+  // unsent; failed writes may pause older queued rows. Never retry automatically.
+  steerDraft: (message: Outgoing) => boolean;
   resumeQueue: () => void;
   rememberFollowUp: () => void;
   refreshFollowUps: () => void;
@@ -211,18 +216,22 @@ export function turnController(workspace: Workspace, host: Host): TurnController
   }
 
   function steerQueued(message: QueuedMessage) {
+    trySteerQueued(message);
+    refresh();
+  }
+
+  function trySteerQueued(message: QueuedMessage): boolean {
     const pending = selected();
     if (!pending || !workspace.active || pending.chat !== workspace.active || pending.stopping || !workspace.online) {
-      return;
+      return false;
     }
-    if (!samePlugins(message.plugins, pending.plugins)) return;
+    if (!samePlugins(message.plugins, pending.plugins)) return false;
     const { key } = pending;
-    workspace.active.queue.steer(message, (request, text) => {
+    return workspace.active.queue.steer(message, (request, text) => {
       if (!transmit({ kind: "steer", key, request, text })) return false;
       host.queued.submitted(key.thread, message);
       return true;
     });
-    refresh();
   }
 
   function nextFollowUp(chat: Chat, resume = false) {
@@ -379,6 +388,18 @@ export function turnController(workspace: Workspace, host: Host): TurnController
     },
     stopTurn,
     steerQueued,
+    steerDraft(message) {
+      const chat = workspace.active;
+      if (!chat || draftSteerReason(workspace, selected(), host.composerBlock(), message)) return false;
+      const row = chat.queue.add(message);
+      if (!row) return false;
+      const sent = trySteerQueued(row);
+      // No write means no admission can refer to this new row. Retain any pause
+      // caused by the failed write on older rows, and leave the composer intact.
+      if (!sent) chat.queue.remove(row);
+      refreshFollowUps();
+      return sent;
+    },
     rememberFollowUp,
     refreshFollowUps,
     receive,

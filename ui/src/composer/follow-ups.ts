@@ -121,13 +121,11 @@ export class FollowUps {
     };
   }
 
-  add(message: Outgoing): boolean {
-    if (this.rows.length >= 8 || this.reason || this.edit) return false;
-    this.rows = [
-      ...this.rows,
-      { ...message, plugins: message.plugins ? [...message.plugins] : null, id: crypto.randomUUID() },
-    ];
-    return true;
+  add(message: Outgoing): QueuedMessage | undefined {
+    if (this.rows.length >= 8 || this.reason || this.edit) return;
+    const row = { ...message, plugins: message.plugins ? [...message.plugins] : null, id: crypto.randomUUID() };
+    this.rows = [...this.rows, row];
+    return row;
   }
 
   // Explicit local deletion may offer one restoration of the exact rich row.
@@ -171,13 +169,15 @@ export class FollowUps {
   }
 
   // A socket write alone never consumes the row. Keep it until Steered.
-  steer(message: QueuedMessage, send: (request: string, text: string) => boolean): void {
-    if (this.savedReferences.length || this.inFlight || !this.rows.includes(message) || !plainText(message)) return;
+  steer(message: QueuedMessage, send: (request: string, text: string) => boolean): boolean {
+    if (this.savedReferences.length || this.inFlight || !this.rows.includes(message) || !plainText(message)) return false;
     if (send(message.id, message.prompt)) {
       this.removalGeneration++;
       this.inFlight = message;
+      return true;
     }
     else this.pause(false);
+    return false;
   }
 
   rejectSteering(request: string, reason: string): void {

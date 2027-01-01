@@ -540,7 +540,7 @@
       <header><h2 id="settings-title">Settings</h2><button type="button" id="close-settings" aria-label="Close settings" autofocus>Close</button></header>
       <label for="send-key">Send message with</label>
       <select id="send-key" aria-describedby="send-key-help"><option value="enter">Enter</option><option value="ctrlEnter">Ctrl+Enter</option></select>
-      <p id="send-key-help">Shift+Enter always inserts a newline. Ctrl+Enter queues a message during a reply.</p>
+      <p id="send-key-help">Shift+Enter inserts a newline. During a reply, the send shortcut uses your Follow-up choice; Cmd/Ctrl+Shift+Enter uses the other action once.</p>
       <label for="settings-theme">Appearance</label>
       <select id="settings-theme"><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select>
       <label for="taskbar-attention">Taskbar attention</label>
@@ -597,7 +597,8 @@
           <dt>Delete chat</dt><dd><kbd>Ctrl+Shift+Del</kbd></dd>
           <dt>Send message</dt><dd><kbd>Enter</kbd> or <kbd>Ctrl+Enter</kbd> (Settings)</dd>
           <dt>Stop a reply</dt><dd><kbd>Esc</kbd></dd>
-          <dt>Queue follow-up</dt><dd><kbd>Ctrl+Enter</kbd></dd>
+          <dt>Follow-up selected action</dt><dd><kbd>Enter</kbd> or <kbd>Ctrl+Enter</kbd> (Settings)</dd>
+          <dt>Alternate follow-up</dt><dd><kbd>Cmd/Ctrl+Shift+Enter</kbd></dd>
           <dt>Search sent prompts in Message</dt><dd><kbd>Ctrl+R</kbd></dd>
           <dt>Expand or collapse Message</dt><dd><kbd>Ctrl+Shift+E</kbd></dd>
           <dt>Insert line break</dt><dd><kbd>Shift+Enter</kbd></dd>

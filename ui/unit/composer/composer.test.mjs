@@ -17,7 +17,7 @@ function draft(id, text) {
   return { id, text, model: "model", project: null, pinned: false, title: null, effort: null, maxTokens: null, maxToolCalls: null, chatInstructions: null, plugins: null };
 }
 function chat(id, text) {
-  return { ...draft(id, text), hasTurns: false, queue: { editing: false, paused: "", references: [] }, quotes: [] };
+  return { ...draft(id, text), hasTurns: false, queue: { editing: false, paused: "", references: [], messages: [] }, quotes: [] };
 }
 
 test("Send reasons explain the controlling block without changing image-only or Stop eligibility", () => {

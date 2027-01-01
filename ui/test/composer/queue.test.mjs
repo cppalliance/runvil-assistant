@@ -72,7 +72,11 @@ test("queue follow-ups once, keep drafts separate and pause after interruptions"
   fixture.finish(" second");
   await page.locator(".question").getByText("Summarize").waitFor();
   await live();
-  assert.ok(await list.isHidden());
+  assert.equal(await list.getByRole("listitem").count(), 0);
+  // A preview does not confirm admission. The submitted row's receipt remains
+  // visible and unavailable for reuse until a durable event confirms it.
+  assert.ok(await list.locator(".idle-draft").isVisible());
+  assert.ok(await list.getByRole("button", { name: "Use as new message", exact: true }).isDisabled());
   assert.equal(fixture.exchanges.length, 3);
   assert.deepEqual(await editor.evaluate(node => [node.value, node.selectionStart, node.selectionEnd]),
     ["In progress", 4, 7]);

@@ -160,6 +160,7 @@ const files = composerFiles(workspace, prompt, transcript, find, {
   },
 });
 const controller = turnController(workspace, {
+  composerBlock,
   transmit,
   refresh,
   transcript,
@@ -230,17 +231,21 @@ const connectionLabel = connectionStatus(
   select,
 );
 
-function actions(): ComposerActions {
+function composerBlock(): ComposerBlock | undefined {
   const { active } = workspace;
-  const block: ComposerBlock | undefined = active
+  return active
     ? list.deleting(active.id)
       ? { kind: "deletion" }
       : list.archives.block(active.id)
     : undefined;
+}
+
+function actions(): ComposerActions {
+  const { active } = workspace;
   return composerActions(
     workspace,
     controller.current,
-    block,
+    composerBlock(),
     models.defaultModel,
     controller.all.length >= MAX_RECOVERED_CHATS
       ? "64 chats are running. Finish or stop one before sending another request."

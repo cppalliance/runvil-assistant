@@ -43,6 +43,59 @@ beforeEach(t => {
   });
 });
 
+test("draft steering rolls back only the unsent row and intentionally pauses older work", () => {
+  const s = open();
+  const chat = s.workspace.active;
+  chat.text = "Exact draft";
+  const older = chat.queue.add({ prompt: "Older", files: [], quotes: [], plugins: null });
+  const message = { prompt: chat.text, files: [], quotes: [], plugins: null };
+  s.failWrites();
+  assert.equal(s.controller.steerDraft(message), false);
+  assert.equal(chat.text, "Exact draft");
+  assert.deepEqual(chat.queue.messages, [older]);
+  assert.equal(chat.queue.steering, undefined);
+  assert.equal(chat.queue.paused, "Queue paused");
+  assert.equal(s.queued.filter(entry => entry[0] === "submitted").length, 0);
+  assert.equal(s.sent.filter(command => command.kind === "steer").length, 1);
+  assert.equal(s.controller.steerDraft(message), false);
+  assert.equal(s.sent.filter(command => command.kind === "steer").length, 1);
+});
+
+test("draft steering retains one identity through reconnect admission without resending", () => {
+  const s = open();
+  s.controller.current.view.steer = () => {};
+  const chat = s.workspace.active;
+  chat.text = "Keep draft until caller clears it";
+  const message = { prompt: "Correction", files: [], quotes: [], plugins: null };
+  assert.equal(s.controller.steerDraft(message), true);
+  const row = chat.queue.messages[0];
+  assert.equal(chat.text, "Keep draft until caller clears it");
+  assert.equal(chat.queue.steering, row);
+  assert.equal(s.controller.steerDraft(message), false);
+  s.controller.disconnected();
+  s.controller.resumed({ key, resume: { ...resume(1), steering: row.id } });
+  assert.equal(s.sent.filter(command => command.kind === "steer").length, 1);
+  receive(s.controller, { kind: "steered", id: key.id, request: row.id, text: message.prompt });
+  assert.deepEqual(chat.queue.messages, []);
+  assert.equal(chat.queue.steering, undefined);
+});
+
+test("draft steering rechecks active chat, blocks, attachments and plugin intent before allocating an identity", () => {
+  const s = open();
+  const chat = s.workspace.active;
+  const message = { prompt: "Correction", files: [], quotes: [], plugins: null };
+  for (const variant of [{ ...message, files: [{}] }, { ...message, quotes: ["quote"] }, { ...message, plugins: ["other"] }]) {
+    assert.equal(s.controller.steerDraft(variant), false);
+  }
+  s.workspace.block = { kind: "deletion" };
+  assert.equal(s.controller.steerDraft(message), false);
+  delete s.workspace.block;
+  s.workspace.active = { id: "different" };
+  assert.equal(s.controller.steerDraft(message), false);
+  assert.deepEqual(chat.queue.messages, []);
+  assert.equal(s.sent.filter(command => command.kind === "steer").length, 0);
+});
+
 test("preview batching resets at replay and flushes the newest source before failure", () => {
   const { controller } = open();
   const answer = controller.current.view.answer;
@@ -76,6 +129,7 @@ function open(turnKey = key, through = 0, restore = true) {
   const submission = crypto.randomUUID();
   let writable = true;
   const controller = turnController(workspace, {
+    composerBlock: () => workspace.block,
     idle: { submission: () => submission, sent: key => submitted.push(key), observed: key => observed.push(key) },
     queued: { submitted: (thread, message) => queued.push(["submitted", thread, message]),
       observedInput: key => queued.push(["input", key]), observedSteered: (...args) => queued.push(["steered", ...args]),
@@ -92,7 +146,7 @@ function open(turnKey = key, through = 0, restore = true) {
     prompt: { focus() {} }, transcript: {}, messages: { append() {} }, modelFor: () => "test", refresh() {}, shouldFollow: () => false, restorePrompt: turn => { restoredPrompts.push(turn.prompt); return false; }, retractRetryDraft() {},
   });
   const input = { ...turnKey, prompt: "Check", model: "test", effort: null, project: null,
-    mcp: null, instructions: null, files: [], quotes: [] };
+    mcp: null, instructions: null, files: [], quotes: [], plugins: null };
   if (restore) workspace.active = controller.resumed({
     key: turnKey,
     restore: { input, followUp: "", queue: [], steering: null, elapsedMs: 50 },

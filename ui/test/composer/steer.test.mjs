@@ -269,8 +269,10 @@ for (const [scenario, lost] of [
       await prompt.press("Enter");
       await article.getByText("Hello", { exact: true }).waitFor();
       assert.equal(fixture.exchanges.length, 3);
-      assert.equal(fixture.exchanges[2].messages.length, 1);
-      assert.ok(fixture.exchanges[2].messages[0].content.endsWith(retry));
+      const history = fixture.exchanges[2].messages.map(({ role, content }) => ({ role, content }));
+      const workspace = fixture.exchanges[0].messages[0];
+      assert.match(workspace.content, /^Workspace for this turn\./);
+      assert.deepEqual(history, [{ role: "user", content: workspace.content }, { role: "user", content: retry }]);
       assert.equal(sent.length, 4);
       assert.equal(sent[3].prompt, retry);
       fixture.finish(" recovered");

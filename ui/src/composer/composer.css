@@ -1,4 +1,10 @@
 @layer chat {
+  #follow-up-reason {
+    flex-basis: 100%;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
   .composer {
     anchor-name: --composer;
     position: relative;

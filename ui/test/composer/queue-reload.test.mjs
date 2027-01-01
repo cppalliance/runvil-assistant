@@ -137,7 +137,7 @@ for (const [scenario, steer, lost, readOnly] of [
       assert.deepEqual(commands.map(command => command.kind), ["steer", "decide"]);
       assert.equal(asks.length, 1);
       assert.equal(fixture.exchanges.length, 2);
-      assert.deepEqual(JSON.stringify(fixture.exchanges[1].messages).match(/queue-private-\w+/g), [second]);
+      assert.deepEqual(fixture.exchanges[1].messages.map(message => message.content).join("\n").match(/queue-private-\w+/g), [second]);
       await desktop.close(true);
       return;
     }
@@ -168,7 +168,7 @@ for (const [scenario, steer, lost, readOnly] of [
     assert.deepEqual(await rows(), [first, second]);
     assert.deepEqual(await busy(), []);
     assert.ok(await remove.isEnabled());
-    assert.ok(await resume.isEnabled());
+    assert.equal(await resume.isEnabled(), !steer);
     assert.equal(await page.evaluate(() => sessionStorage.getItem("runvil.pendingStop")), null);
     assert.deepEqual(recovered, lost ? [key, key] : [key]);
     assert.equal(asks.length, 1);
@@ -176,11 +176,26 @@ for (const [scenario, steer, lost, readOnly] of [
     assert.doesNotMatch(JSON.stringify(fixture.exchanges[0].messages), /queue-private/);
     await checkDraft();
 
+    if (steer) {
+      // Stopped does not prove whether the earlier steer was consumed. Review
+      // its retained receipt explicitly before releasing any waiting work.
+      const reference = queue.locator(".idle-draft");
+      await reference.getByText(/Saved queued message needs review/).waitFor();
+      assert.equal(await reference.locator("pre").textContent(), second);
+      await reference.getByRole("button", { name: "Dismiss saved queued reference", exact: true }).click();
+      await reference.waitFor({ state: "detached" });
+      assert.deepEqual(await rows(), [first]);
+      assert.equal(asks.length, 1);
+      assert.ok(await resume.isEnabled());
+      await checkDraft();
+    }
+
     await resume.click();
     const live = page.locator(".answer").last().getByText("Hello", { exact: true });
-    const markers = index => JSON.stringify(fixture.exchanges[index].messages).match(/queue-private-\w+/g);
+    // The adapter keeps blocks and derives content from them; count text once.
+    const markers = index => fixture.exchanges[index].messages.map(message => message.content).join("\n").match(/queue-private-\w+/g);
     await live.waitFor();
-    assert.deepEqual(await rows(), [second]);
+    assert.deepEqual(await rows(), steer ? [] : [second]);
     assert.deepEqual(markers(1), [first]);
     await checkDraft();
     if (!steer) {
@@ -192,26 +207,37 @@ for (const [scenario, steer, lost, readOnly] of [
       assert.equal(fixture.exchanges.length, 2);
     }
     fixture.finish(" first done");
-    if (!steer) await resume.click();
-    await page.locator(".question").getByText(second, { exact: true }).waitFor();
-    await live.waitFor();
-    assert.ok(await queue.isHidden());
-    assert.deepEqual(markers(2), [first, second]);
-    fixture.finish(" second done");
-    await page.getByText("Hello second done", { exact: true }).waitFor();
+    if (!steer) {
+      await resume.click();
+      await page.locator(".question").getByText(second, { exact: true }).waitFor();
+      await live.waitFor();
+      assert.deepEqual(await rows(), []);
+      assert.ok(await queue.locator(".idle-draft").isVisible());
+      assert.deepEqual(markers(2), [first, second]);
+      fixture.finish(" second done");
+      await page.getByText("Hello second done", { exact: true }).waitFor();
+    } else await page.getByText("Hello first done", { exact: true }).waitFor();
     await stop.waitFor({ state: "hidden" });
     await checkDraft();
-    assert.deepEqual(asks.map(ask => ask.prompt), [original, first, second]);
+    const expectedPrompts = steer ? [original, first] : [original, first, second];
+    assert.deepEqual(asks.map(ask => ask.prompt), expectedPrompts);
     assert.ok(asks.every(ask => ask.thread === key.thread));
-    assert.equal(new Set(asks.map(ask => ask.id)).size, 3);
+    assert.equal(new Set(asks.map(ask => ask.id)).size, expectedPrompts.length);
     const expected = steer ? ["steer", "stop"] : ["stop"];
     if (lost === "stop") expected.push("stop");
     assert.deepEqual(commands.map(command => command.kind), expected);
     for (const command of commands) assert.deepEqual(command.key, key);
     if (steer) assert.equal(commands[0].text, second);
     assert.deepEqual(steeringEvents, []);
-    assert.equal(fixture.exchanges.length, 3);
+    assert.equal(fixture.exchanges.length, expectedPrompts.length);
     await desktop.close(true);
-    assert.doesNotMatch(await readFile(join(profile, "state", "drafts.json"), "utf8"), /queue-private/);
+    const savedText = await readFile(join(profile, "state", "drafts.json"), "utf8");
+    const persisted = JSON.parse(savedText);
+    // The untouched idle draft is intentionally durable; consumed or explicitly
+    // dismissed queued instructions must no longer be saved for another send.
+    assert.deepEqual(persisted.queuedDrafts ?? [], []);
+    assert.doesNotMatch(savedText, /queue-private-(first|second)/);
+    assert.deepEqual(persisted.idleDrafts.map(({ thread, text }) => ({ thread, text })), [{ thread: key.thread, text: draft }]);
+    assert.ok(!asks.some(ask => ask.id === persisted.idleDrafts[0].submission));
   });
 }

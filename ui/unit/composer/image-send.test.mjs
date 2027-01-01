@@ -22,7 +22,7 @@ test("image-only turns do not fill text recall with blank choices or evict prior
 });
 
 test("only ready image content enables blank Send and Queue; attachment reads and errors still block", () => {
-  const chat = { text: " \n\u0085", model: "model", queue: new FollowUps(), selection: { kind: "ready", files: [image] } };
+  const chat = { text: " \n\u0085", model: "model", quotes: [], plugins: null, queue: new FollowUps(), selection: { kind: "ready", files: [image] } };
   const state = { active: chat, online: true };
   const actions = (pending, deleting = false) => composerActions(state, pending, deleting ? { kind: "deletion" } : undefined, "", "");
   assert.equal(actions().send, "send");
@@ -46,7 +46,7 @@ test("only ready image content enables blank Send and Queue; attachment reads an
 test("image-only follow-ups remain complete next turns, never text-only steering or durable unsent queue entries", () => {
   const queue = new FollowUps();
   const message = { prompt: "", files: [image], quotes: [], plugins: null };
-  assert.equal(queue.add(message), true);
+  assert.equal(queue.add(message), queue.messages[0]);
   const queued = queue.messages[0];
   let sent = false;
   queue.steer(queued, () => { sent = true; return true; });
