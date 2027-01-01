@@ -220,6 +220,7 @@ test("Native window zoom changes actual scale while tabs, image zoom and pending
   await capture(page, "tabs-100-dark");
   await page.keyboard.press("Control+,");
   const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+  await page.getByRole("dialog", { name: "Settings", exact: true }).getByRole("button", { name: "Appearance", exact: true }).click();
   await settings.getByRole("combobox", { name: "Appearance" }).selectOption("light");
   await page.keyboard.press("Escape");
   await capture(page, "tabs-zoom-light");
@@ -291,7 +292,9 @@ test("Project tabs reread selected files, reject stale previews and close the ex
   assert.equal(await tabs.getByRole("tab").count(), 2, "Opening the same project path does not duplicate its tab");
   await unlink(join(root, "alpha.txt"));
   await tab("alpha.txt").click();
-  await panel.getByText("The requested project path is unavailable. Check the path and try again.", { exact: true }).waitFor();
+  const failure = panel.locator("#file-loading");
+  await failure.getByRole("button", { name: "Retry preview", exact: true }).waitFor();
+  assert.equal(await failure.evaluate(node => node.firstChild?.textContent), "The requested project path is unavailable. Check the path and try again.");
   assert.equal(await tab("alpha.txt").getAttribute("aria-selected"), "true");
   await writeFile(join(root, "alpha.txt"), "alpha recovered");
   await tab("alpha.txt").click();

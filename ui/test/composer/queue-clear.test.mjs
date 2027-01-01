@@ -51,6 +51,7 @@ test("Clear queue cancels without changing rich rows or draft and confirms witho
   for (const theme of ["light", "dark"]) {
     await prompt.press("Control+Comma");
     const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+    await page.getByRole("dialog", { name: "Settings", exact: true }).getByRole("button", { name: "Appearance", exact: true }).click();
     await settings.getByRole("combobox", { name: "Appearance" }).selectOption(theme);
     await page.keyboard.press("Escape"); await settings.waitFor({ state: "hidden" });
     for (const width of [1121, 390]) {

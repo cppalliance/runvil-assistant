@@ -77,6 +77,7 @@ test("Native full screen returns to prior window bounds and preserves menu, dial
   await page.keyboard.press("Control+,");
   const settings = page.getByRole("dialog", { name: "Settings", exact: true });
   await settings.waitFor();
+  await page.getByRole("dialog", { name: "Settings", exact: true }).getByRole("button", { name: "Appearance", exact: true }).click();
   const appearance = settings.getByRole("combobox", { name: "Appearance" });
   await appearance.focus();
   await page.keyboard.press("F11"); await state(true);

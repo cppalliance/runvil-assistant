@@ -37,6 +37,7 @@ test("Native attention capability and Activity preserve the draft and exact unan
   await prompt.focus();
   await page.keyboard.press("Control+Comma");
   const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+  await settings.getByRole("button", { name: "General", exact: true }).click();
   const attention = settings.getByRole("combobox", { name: "Taskbar attention" });
   for (const mode of ["approvals", "off", "all"]) {
     await attention.selectOption(mode);

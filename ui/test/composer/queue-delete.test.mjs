@@ -37,6 +37,7 @@ test("queued deletion Undo restores rich rows paused and preserves the newer dra
   for (const theme of ["light", "dark"]) {
     await prompt.press("Control+Comma");
     const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+    await page.getByRole("dialog", { name: "Settings", exact: true }).getByRole("button", { name: "Appearance", exact: true }).click();
     await settings.getByRole("combobox", { name: "Appearance" }).selectOption(theme);
     await page.keyboard.press("Escape"); await settings.waitFor({ state: "hidden" });
     await prompt.evaluate(node => node.setSelectionRange(2, 11, "backward"));

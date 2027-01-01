@@ -54,6 +54,7 @@ test("Help About shows the installed client version and returns the untouched dr
   const settings = page.getByRole("dialog", { name: "Settings", exact: true });
   for (const theme of ["light", "dark"]) {
     await page.keyboard.press("Control+,");
+    await page.getByRole("dialog", { name: "Settings", exact: true }).getByRole("button", { name: "Appearance", exact: true }).click();
     await settings.getByRole("combobox", { name: "Appearance" }).selectOption(theme);
     await page.keyboard.press("Escape"); await settings.waitFor({ state: "hidden" });
     for (const width of [1121, 390]) {

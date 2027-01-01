@@ -66,6 +66,7 @@ test("independent recovery notices share one responsive stack above the active m
   assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 390);
   for (const theme of ["light", "dark"]) {
     await prompt.click(); await page.keyboard.press("Control+Comma");
+    await page.getByRole("dialog", { name: "Settings", exact: true }).getByRole("button", { name: "Appearance", exact: true }).click();
     await page.locator("#settings-theme").selectOption(theme);
     await settings.getByRole("button", { name: "Close settings", exact: true }).click();
     for (const [size, width] of [["normal", 1100], ["narrow", 390]]) {

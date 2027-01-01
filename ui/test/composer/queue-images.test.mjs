@@ -114,6 +114,7 @@ test("queued preview ownership retires replaced rows and never closes draft or s
   assert.equal(await strip.locator("img").count(), 8);
   for (const theme of ["light", "dark"]) {
     await prompt.press("Control+Comma");
+    await page.getByRole("dialog", { name: "Settings", exact: true }).getByRole("button", { name: "Appearance", exact: true }).click();
     await page.getByRole("dialog", { name: "Settings", exact: true }).getByRole("combobox", { name: "Appearance" }).selectOption(theme);
     await page.keyboard.press("Escape");
     await strip.locator(".open-image").last().focus();

@@ -150,6 +150,7 @@ test("held Enter under either send preference and native Space create one unsent
     await prompt.focus();
     await page.keyboard.press("Control+Comma");
     const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+    await settings.getByRole("button", { name: "General", exact: true }).click();
     await settings.getByRole("combobox", { name: "Send message with" }).selectOption(preference);
     await settings.getByRole("button", { name: "Close settings", exact: true }).click();
     const count = await page.locator("nav .chat").count();

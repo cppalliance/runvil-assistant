@@ -183,6 +183,7 @@ test("Plugin browsing preserves unavailable choices, draft Files and approval wh
   assert.equal(fixture.exchanges.length, 1);
   await page.keyboard.press("Control+,");
   const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+  await page.getByRole("dialog", { name: "Settings", exact: true }).getByRole("button", { name: "Appearance", exact: true }).click();
   await settings.getByRole("combobox", { name: "Appearance" }).selectOption("light");
   await page.keyboard.press("Escape");
   await trigger.click();

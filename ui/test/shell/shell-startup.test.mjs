@@ -21,14 +21,17 @@ test("startup isolates the workspace, exposes initial failure, and never covers 
   const desktop = await launch(), { page } = desktop;
   let hold = true, client, server;
   const frames = [], commands = [];
+  const established = Promise.withResolvers();
   await page.routeWebSocket("**/socket", connection => {
     client = connection;
     server = connection.connectToServer();
     const peer = server;
     connection.onMessage(frame => { commands.push(JSON.parse(frame)); peer.send(frame); });
     peer.onMessage(frame => hold ? frames.push(frame) : connection.send(frame));
+    established.resolve();
   });
   await page.reload();
+  await established.promise;
   await page.locator("#startup").waitFor();
   assert.equal(await page.locator("main").evaluate(node => node.inert), true);
   assert.equal(await page.getByRole("button", { name: "Close window" }).isVisible(), true);
@@ -71,6 +74,7 @@ test("light and dark surfaces resize coherently and System and reduced motion fo
   for (const theme of ["light", "dark"]) {
     await page.locator("#prompt").click();
     await page.keyboard.press("Control+Comma");
+    await page.getByRole("dialog", { name: "Settings", exact: true }).getByRole("button", { name: "Appearance", exact: true }).click();
     await page.locator("#settings-theme").selectOption(theme);
     await page.keyboard.press("Escape");
     for (const [name, width] of [["normal", 1100], ["narrow", 540]]) {
@@ -83,6 +87,7 @@ test("light and dark surfaces resize coherently and System and reduced motion fo
   }
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
   await page.keyboard.press("Control+Comma");
+  await page.getByRole("dialog", { name: "Settings", exact: true }).getByRole("button", { name: "Appearance", exact: true }).click();
   await page.locator("#settings-theme").selectOption("system");
   await page.waitForFunction(() => document.documentElement.dataset.theme === "light");
   assert.equal(await page.locator("#settings").evaluate(node => getComputedStyle(node).animationName), "none");

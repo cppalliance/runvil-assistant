@@ -536,18 +536,32 @@
       <p id="activity-empty">You’re all caught up. Running chats and unread results appear here.</p>
       <ul id="activity-rows" aria-label="Chat activity"></ul>
     </dialog>
-    <dialog id="settings" aria-labelledby="settings-title">
+    <dialog id="settings" class="settings" aria-labelledby="settings-title">
       <header><h2 id="settings-title">Settings</h2><button type="button" id="close-settings" aria-label="Close settings" autofocus>Close</button></header>
-      <label for="send-key">Send message with</label>
-      <select id="send-key" aria-describedby="send-key-help"><option value="enter">Enter</option><option value="ctrlEnter">Ctrl+Enter</option></select>
-      <p id="send-key-help">Shift+Enter inserts a newline. During a reply, the send shortcut uses your Follow-up choice; Cmd/Ctrl+Shift+Enter uses the other action once.</p>
-      <label for="settings-theme">Appearance</label>
-      <select id="settings-theme"><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select>
-      <label for="taskbar-attention">Taskbar attention</label>
-      <select id="taskbar-attention" aria-describedby="taskbar-attention-help"><option value="all">Approvals and completions</option><option value="approvals">Approvals only</option><option value="off">Off</option></select>
-      <p id="taskbar-attention-help">Signals when this window is not focused. Completions includes completed, incomplete and failed replies. Changes clear current attention; enabling it does not repeat events already observed. Activity still shows work that needs review.</p>
-      <p id="settings-status" role="status" hidden></p>
-      <button type="button" id="retry-settings" hidden>Retry saving</button>
+      <div class="settings-layout">
+        <nav class="settings-sections" aria-label="Settings sections">
+          <button type="button" id="settings-general-nav" aria-controls="settings-general" aria-current="page">General</button>
+          <button type="button" id="settings-appearance-nav" aria-controls="settings-appearance">Appearance</button>
+        </nav>
+        <div class="settings-content">
+          <section id="settings-general" aria-labelledby="settings-general-title">
+            <h3 id="settings-general-title">General</h3>
+            <label for="send-key">Send message with</label>
+            <select id="send-key" aria-describedby="send-key-help"><option value="enter">Enter</option><option value="ctrlEnter">Ctrl+Enter</option></select>
+            <p id="send-key-help">Shift+Enter inserts a newline. During a reply, the send shortcut uses your Follow-up choice; Cmd/Ctrl+Shift+Enter uses the other action once.</p>
+            <label for="taskbar-attention">Taskbar attention</label>
+            <select id="taskbar-attention" aria-describedby="taskbar-attention-help"><option value="all">Approvals and completions</option><option value="approvals">Approvals only</option><option value="off">Off</option></select>
+            <p id="taskbar-attention-help">Signals when this window is not focused. Completions includes completed, incomplete and failed replies. Changes clear current attention; enabling it does not repeat events already observed. Activity still shows work that needs review.</p>
+          </section>
+          <section id="settings-appearance" aria-labelledby="settings-appearance-title" hidden>
+            <h3 id="settings-appearance-title">Appearance</h3>
+            <label for="settings-theme">Appearance</label>
+            <select id="settings-theme"><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select>
+          </section>
+          <p id="settings-status" role="status" hidden></p>
+          <button type="button" id="retry-settings" hidden>Retry saving</button>
+        </div>
+      </div>
     </dialog>
     <dialog id="keyboard" class="keyboard-help" aria-labelledby="keyboard-title">
       <form method="dialog">

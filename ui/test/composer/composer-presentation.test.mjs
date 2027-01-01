@@ -68,6 +68,7 @@ test("composer presents a compact input, multiline expansion, truthful Send reas
   }
   await page.setViewportSize({ width: 1121, height: 800 });
   await prompt.press("Control+Comma");
+  await page.getByRole("dialog", { name: "Settings", exact: true }).getByRole("button", { name: "General", exact: true }).click();
   await page.locator("#send-key").selectOption("ctrlEnter");
   await page.getByRole("button", { name: "Close settings", exact: true }).click();
   await prompt.fill("Keyboard mode");

@@ -58,6 +58,7 @@ test("command palette preserves drafts, IME, focus and existing picker handoffs 
   await settings.waitFor(); await page.keyboard.down("Enter");
   assert.equal(await settings.isVisible(), true); assert.equal(await page.locator("dialog[open]").count(), 1);
   await page.keyboard.up("Enter");
+  await page.getByRole("dialog", { name: "Settings", exact: true }).getByRole("button", { name: "Appearance", exact: true }).click();
   await settings.getByRole("combobox", { name: "Appearance" }).selectOption("light");
   await page.keyboard.press("Escape");
   await prompt.focus(); await open();

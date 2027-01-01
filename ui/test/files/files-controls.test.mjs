@@ -32,6 +32,7 @@ test("Files shortcuts respect dialogs and input guards, reveal a selected chat a
   await page.keyboard.press("Control+Shift+f");
   assert.ok(await panel.isHidden());
   assert.ok(await settings.isVisible());
+  await page.getByRole("dialog", { name: "Settings", exact: true }).getByRole("button", { name: "Appearance", exact: true }).click();
   await settings.getByRole("combobox", { name: "Appearance" }).selectOption("light");
   await page.keyboard.press("Escape");
   await prompt.click();
@@ -139,8 +140,9 @@ test("Search project files uses the project picker and retains failed and attach
   await panel.getByRole("treeitem", { name: "broken.bin", exact: true }).waitFor();
   await filter.press("ArrowDown");
   await page.keyboard.press("Enter");
-  const failed = panel.getByText("Only UTF-8 text, PNG, and JPEG files can be previewed.", { exact: true });
-  await failed.waitFor();
+  const failed = panel.locator("#file-loading");
+  await failed.getByRole("button", { name: "Retry preview", exact: true }).waitFor();
+  assert.equal(await failed.evaluate(node => node.firstChild?.textContent), "Only UTF-8 text, PNG, and JPEG files can be previewed.");
   const reads = commands.filter(command => command.kind === "previewFile").length;
   await page.keyboard.press("Control+p");
   assert.ok(await failed.isVisible());

@@ -212,6 +212,7 @@ test("shortcut search remains readable and dismissible at native 200 percent zoo
   await page.waitForFunction(baseline => Math.abs(devicePixelRatio / baseline - 1) < 0.015, baseline);
   await page.keyboard.press("Control+,");
   const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+  await page.getByRole("dialog", { name: "Settings", exact: true }).getByRole("button", { name: "Appearance", exact: true }).click();
   await settings.getByRole("combobox", { name: "Appearance" }).selectOption("light");
   await page.keyboard.press("Escape");
   await settings.waitFor({ state: "hidden" });
@@ -226,6 +227,7 @@ test("shortcut search remains readable and dismissible at native 200 percent zoo
   await help.waitFor({ state: "hidden" });
   assert.deepEqual(await selection(prompt), ["Keep layout draft", 5, 9, true, "backward"]);
   await page.keyboard.press("Control+,");
+  await page.getByRole("dialog", { name: "Settings", exact: true }).getByRole("button", { name: "Appearance", exact: true }).click();
   await settings.getByRole("combobox", { name: "Appearance" }).selectOption("dark");
   await page.keyboard.press("Escape");
   await settings.waitFor({ state: "hidden" });
