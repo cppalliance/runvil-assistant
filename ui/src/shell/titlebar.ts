@@ -18,37 +18,75 @@ async function titlebar(host: HTMLElement) {
   const close = host.querySelector<HTMLButtonElement>(".close");
   if (!minimize || !maximize || !close) return;
   const desktop = getCurrentWindow();
+  let enabled = true;
+  let updating = false;
+  let dirty = false;
+  let frame: number | undefined;
   const update = async () => {
-    const full = await desktop.isMaximized();
-    maximize.classList.toggle("restore", full);
-    maximize.title = full ? "Restore" : "Maximize";
-    maximize.setAttribute("aria-label", maximize.title);
+    updating = true;
+    dirty = false;
+    try {
+      const full = await desktop.isMaximized();
+      if (!enabled) return;
+      maximize.classList.toggle("restore", full);
+      maximize.title = full ? "Restore" : "Maximize";
+      maximize.setAttribute("aria-label", maximize.title);
+    } finally {
+      updating = false;
+    }
   };
   const fallback = async () => {
+    if (!enabled) return;
+    enabled = false;
+    dirty = false;
+    if (frame !== undefined) window.cancelAnimationFrame(frame);
+    frame = undefined;
     await desktop.setDecorations(true);
     host.hidden = true;
   };
   const run = (action: () => Promise<void>) => {
+    if (!enabled) return;
     void action().catch(fallback).catch(() => {
       close.title = "Use Alt+F4 to close";
     });
   };
+  const refresh = async () => {
+    await update();
+    if (dirty) requestUpdate();
+  };
+  // Resize bursts share a frame and one native read. Changes during a read
+  // request another frame so the last window state is never dropped.
+  function requestUpdate(immediate = false) {
+    if (!enabled || host.hidden) return;
+    dirty = true;
+    if (updating) return;
+    if (frame !== undefined) {
+      if (!immediate) return;
+      window.cancelAnimationFrame(frame);
+      frame = undefined;
+    }
+    if (immediate) run(refresh);
+    else frame = window.requestAnimationFrame(() => {
+      frame = undefined;
+      if (!host.hidden) run(refresh);
+    });
+  }
+  await update();
+  await desktop.setDecorations(false);
+  host.hidden = false;
   minimize.onclick = () => {
     run(() => desktop.minimize());
   };
   maximize.onclick = () => {
     run(async () => {
       await desktop.toggleMaximize();
-      await update();
+      requestUpdate(true);
     });
   };
   close.onclick = () => {
     run(() => desktop.close());
   };
-  await update();
-  await desktop.setDecorations(false);
-  host.hidden = false;
   window.addEventListener("resize", () => {
-    if (!host.hidden) run(update);
+    requestUpdate();
   });
 }
