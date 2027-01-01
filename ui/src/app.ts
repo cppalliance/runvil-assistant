@@ -6,6 +6,7 @@ import { activityOverview } from "./chats/activity-overview";
 import { approvalMode } from "./turns/approval-mode";
 import { toastStack } from "./shell/toasts";
 import { startupSurface } from "./shell/startup";
+import { sidebarResize } from "./shell/sidebar-resize";
 import { settings } from "./shell/settings";
 import { chatHistory } from "./chats/chat-history";
 import type { Chat, Workspace } from "./chats/chat";
@@ -37,6 +38,7 @@ import { rememberChat, rememberProject } from "./turns/turn-recovery";
 
 const startup = startupSurface(document.body, element("startup", HTMLElement));
 const toasts = toastStack(document);
+sidebarResize(element("sidebar", HTMLElement), element("sidebar-resize", HTMLElement), element("toggle", HTMLElement));
 const workspace: Workspace = { active: undefined, project: null, chats: [], online: false };
 const prompt = element("prompt", HTMLTextAreaElement);
 const retry = element("retry", HTMLButtonElement);

@@ -61,7 +61,10 @@
   }
 
   @media (width < 720px) {
-    :where(#sidebar):not([hidden]) { box-shadow: 18px 14px 36px #0003; }
+    :where(#sidebar):not([hidden]) {
+      background: var(--surface);
+      box-shadow: 18px 14px 36px #0003;
+    }
     #shortcuts span { display: none; }
   }
 }

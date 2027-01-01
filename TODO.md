@@ -3,30 +3,28 @@
 ## Active: Codex parity Wave 1
 
 Goal and thirty-minute instruction refresh are active. Current outcome: sidebar
-sizing, readable code and inline titles. Wave 1 is UI-only. Coordinator owns TODO,
+activity rows, composer presentation and consistent dialogs. Wave 1 is UI-only. Coordinator owns TODO,
 review, integration and delivery; workers implement in detached worktrees. Reread
 root/family/area AGENTS at handoff; responsibility replaces the old file-size cap.
 
 ## Exclusive assignments
 
-- Worktree 1: keyboard sidebar resizing and shared syntax colors; owns shell
-  modules/tests and app.ts/app.css/index.html exclusively.
-  Dialog adoption waits for chats coordination; no chats state changes.
+- Worktree 1: composer presentation, disabled-send explanations and responsive
+  input shape; owns composer source/tests and composer markup in index.html.
+  Verified sidebar resizing is integrated; other shared roots remain frozen.
 - Worktree 2: activity-row presentation and existing execution durations in turns
-  source/tests. Outcome-aware summaries stay intact; private output, approval
-  policy and protocol changes remain excluded. Code highlighting is delivered.
-- Worktree 3: local inline rename and delete
-  focus recovery in chats/tests. No individual save-confirmation promise. Sidebar
-  resize belongs to Worktree 1. Native verification is reserved to Worktree 3,
-  followed by Worktree 1; coordinator verifies integrated candidates afterward.
+  source/tests; preserve reported outcomes, output identity and approval policy.
+- Worktree 3: dialog surfaces in shell/chats CSS and focused visual tests.
+  Verified inline rename/delete focus is frozen for coordinator integration.
+  Native runs are serialized: activity verification, then integrated rename.
 - Protocol/transport/shared harnesses remain unassigned. Coordinator owns dependency
   snapshots and serializes hidden native runs; never invoke blocking host pickers.
 
 ## Verified state and next action
 
-Delivered commits are pushed; CI results pending. Balance: forty-five UI, sixteen
+Delivered commits are pushed; CI results pending. Balance: forty-six UI, sixteen
 agent-loop outcomes. Sidebar attention/actions, shell appearance/startup/motion,
-scrollbars, notices, archive Undo, typography and bounded code highlighting pass
+scrollbars, notices, archive Undo, typography, sidebar resizing and bounded code highlighting pass
 integrated checks/screenshots. Highlighting preserves exact Copy/Files snapshots,
 uses explicit languages and inert nodes, and leaves previews/oversized code plain.
 
@@ -39,7 +37,7 @@ retain backend retry, cache, persistence and checker findings outside this wave.
 Open audit decisions concern profile fallback, journal trust and unseen MCP
 configuration round trips; no speculative fixes or permanent instruction edits.
 
-Fresh-reader feedback adds Enter reset and Escape drag cancellation to resize;
+Verified resizing supports keyboard reset and cancelled drags with focus recovery;
 preserve the Files panel's content allowance and width after viewport clamps.
 Keep exact chat/turn identities, uncertain-outcome locks and explicit
 retry; reconnect never resends or restores grants. Shared Storage status cannot
@@ -81,7 +79,8 @@ Status: authorized and in progress. Check items only after integrated verificati
 
 - [x] Sidebar "Needs approval"/"Failed" labels, collapsing Pin/More/Archive actions, unread dots and glass menus; verified keyboard targets, reload outcomes and light/dark layouts.
 - [x] Optimistic archive with captured Undo/View and menu Delete shortcut; verified receipt waits, uncertainty recovery, pinned-row restoration and keyboard confirmation.
-- [ ] Polish dialogs (16px/24px glass radii, Delete autofocus/fallback), inline title rename and sidebar resize keys/reset. BLOCKED in part: per-rename pending/save-error needs a correlated receipt; shared Storage status cannot confirm one title change.
+- [x] Sidebar resizing supports keyboard bounds/reset, cancelled drags, remembered width and opaque narrow overlays; integrated Files and both-theme checks pass.
+- [ ] Polish dialogs (16px/24px glass radii, Delete autofocus/fallback) and inline title rename. BLOCKED in part: per-rename pending/save-error needs a correlated receipt; shared Storage status cannot confirm one title change.
 
 ### Batch 4 - Composer, model picker, right panel, file tree, and command palette (`03-composer.md`, `05-files-and-models.md`, `01-shell-and-design.md`)
 
