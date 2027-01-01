@@ -9,20 +9,24 @@ TODO.md is short working memory, never a replacement checklist.
 
 ## Exclusive work
 
-- Worktree 1: tab pinning is delivered. The large-tree benchmark found slow
-  expansion and retained DOM across ten thousand cumulative rows; scrolling was
-  mostly smooth. Implement the reviewed bounded viewport with logical navigation,
-  variable-height notices, sticky ancestry and preserved selection. The host
-  rejects oversized individual folders. No shared markup ownership.
-- Worktree 2: F6 cycling and keyboard help passed combined checks and native
-  verification, preserving live selections and modal ownership. Frozen for
-  delivery. Next design regex Find with cancellable isolated execution and explicit
-  static-worker delivery; no regex implementation or protocol changes yet.
+- Worktree 1: bounded tree rendering is verified with logical navigation,
+  variable-height notices, sticky ancestry and preserved selection. Large trees
+  retain about fifty mounted rows and improve navigation paint latency; smaller
+  trees pay a modest focus cost without a paint regression. The host still rejects
+  oversized individual folders. Investigate useful multiselect actions and Codex
+  behavior read-only before proposing a new interface.
+- Worktree 2: F6 cycling and keyboard help are delivered. Implement reviewed regex
+  Find using bounded, cancellable worker execution and stale-snapshot guards.
+  Owns its named client build entry and explicit static server asset route/tests;
+  browser policy and host protocol stay unchanged. No shared markup ownership yet.
 - Worktree 3: diff line navigation is delivered with verified exact addressing,
   cancellation, stale-render cleanup, Find handoff, themes and native zoom.
   Existing categorical effort controls satisfy the available host contract.
   Opt-in context visibility is implemented with best-effort same-origin storage;
-  it awaits checkbox markup after F6 releases index.html, then native verification.
+  owns checkbox markup. Meter, live-update and Settings recovery scenarios pass;
+  real drag and file-content checks pass with corrected overlay copy. The tooltip
+  preserves its exact inset against the fractional CSS viewport; verify the
+  corrected assertion before delivery.
 
 Workers implement and test exclusive paths. Root reviews, integrates, verifies,
 commits, pushes and tracks delivery. Report every assignment, completion and commit
@@ -33,7 +37,7 @@ pushes are authorized. Preserve pending bytes during fast-forward synchronizatio
 
 ## Verified state and next actions
 
-Delivered balance: eighty-seven UI outcomes, sixteen agent-loop outcomes. SPEC.md
+Delivered balance: eighty-eight UI outcomes, sixteen agent-loop outcomes. SPEC.md
 retains all sixty-two outcomes, forty-one completed. Composite features remain open
 with partial delivery recorded. Settings navigation is delivered; accessibility
 toggles remain deferred. Recent model history survives same-origin reloads without
@@ -48,7 +52,8 @@ and WebKitGTK.
 Rust formatting, lint, workspace tests and doctests passed at the integrated
 milestone; reuse those results until relevant source changes justify rerunning.
 
-Deliver F6, then release checkbox markup for context visibility. Verify bounded tree rendering against measured latency,
+Deliver context visibility, then release Regex markup. Verify bounded tree
+rendering against measured latency,
 retained DOM and existing focus guarantees. Effort levels remain categorical host
 order; a numeric strength slider would invent unavailable semantics.
 

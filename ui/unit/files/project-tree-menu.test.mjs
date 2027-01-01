@@ -109,3 +109,11 @@ test("keyboard context menus keep the existing Add action and skip it for folder
   show(folder); assert.equal(document.activeElement, f.copy);
   f.menu.onkeydown({ key: "ArrowDown", preventDefault() {} }); assert.equal(document.activeElement, f.copy);
 });
+
+test("a held menu offer neither acts on nor dismisses a newer target", async t => {
+  const f = fixture(t), first = f.row("/project/a.txt"), second = f.row("/project/b.txt");
+  f.show(first); const oldAdd = f.add.onclick, oldCopy = f.copy.onclick;
+  f.show(second); oldAdd(); oldCopy();
+  assert.equal(f.menu.open, true); assert.deepEqual(f.added, []); assert.deepEqual(f.copies, []);
+  f.copy.onclick(); await setImmediate(); assert.deepEqual(f.copies, [second.dataset.path]);
+});

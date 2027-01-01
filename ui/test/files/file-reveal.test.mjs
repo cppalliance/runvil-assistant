@@ -141,7 +141,7 @@ test("reveal only the open project file from a mention, filtered result or appro
   const resume = await listing.promise;
   await unlink(moved);
   resume();
-  await panel.getByText("File not found in this folder.", { exact: true }).waitFor();
+  await panel.getByText("File not found: /project/moved/notes.txt", { exact: true }).waitFor();
   assert.ok(await focused(filter));
   assert.equal(await panel.getByRole("treeitem", { selected: true }).count(), 0);
   assert.deepEqual(previews, [notes, notes, notes, guide, guide, "/project/moved/notes.txt"]);

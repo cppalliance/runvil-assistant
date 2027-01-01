@@ -71,6 +71,17 @@
     scrollbar-width: thin;
   }
 
+  .tree-viewport { overflow-anchor: none; }
+
+  .tree-spacer { pointer-events: none; }
+
+  .tree-notice { display: flow-root; }
+
+  .project-tree .tree-missing {
+    padding-inline: 8px;
+    overflow-wrap: anywhere;
+  }
+
   .project-tree :where([role="group"]) { position: relative; }
 
   .project-tree :where([role="group"])::before {

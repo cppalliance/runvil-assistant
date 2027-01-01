@@ -8,7 +8,14 @@ const { projectBrowser } = await loadSource("files/project-browser.ts", { "./toa
 
 class Element {
   children = []; selectors = new Map(); hidden = false; inert = false; dataset = {}; value = ""; text = "";
+  classList = { add() {} }; style = { setProperty() {} }; clientHeight = 0; scrollTop = 0;
   constructor(tag = "div") { this.tag = tag; }
+  get nextElementSibling() { return this.parent?.children[this.parent.children.indexOf(this) + 1] ?? null; }
+  insertBefore(item, before) {
+    item.remove();
+    this.children.splice(before ? this.children.indexOf(before) : this.children.length, 0, item);
+    item.parent = this;
+  }
   get isConnected() { return this.connected || !!this.parent?.isConnected; }
   get firstChild() { return this.children[0]; }
   get firstElementChild() { return this.children.find(child => child.tag !== "text"); }
@@ -25,7 +32,10 @@ class Element {
   replaceChildren(...items) { for (const child of this.children) child.parent = undefined; this.children = []; this.text = ""; this.append(...items); }
   contains(node) { return this === node || this.children.some(child => child.contains(node)); }
   checkVisibility() { return this.isConnected && !this.hidden && (!this.parent || this.parent.checkVisibility()); }
-  closest(selector) { assert.equal(selector, "[inert]"); return this.inert ? this : this.parent?.closest(selector); }
+  closest(selector) {
+    assert.ok(selector === "[inert]" || selector === "[hidden]");
+    return (selector === "[inert]" ? this.inert : this.hidden) ? this : this.parent?.closest(selector);
+  }
   querySelector(selector) { return this.selectors.get(selector) ?? this.children.find(child => child.tag === selector); }
   addEventListener() {}
   removeAttribute(name) { delete this[name]; }
@@ -33,10 +43,11 @@ class Element {
 }
 
 function fixture(t) {
-  const saved = new Map(["document", "toastFixture"].map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
+  const saved = new Map(["document", "toastFixture", "ResizeObserver"].map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
   const body = new Element(); body.connected = true;
   globalThis.document = { activeElement: null, createElement: tag => new Element(tag), createDocumentFragment: () => new Element() };
   globalThis.toastFixture = toastSpy();
+  globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
   const panel = new Element(), title = new Element(), tree = new Element(), status = new Element();
   const content = new Element(), elsewhere = new Element();
   body.append(panel, elsewhere); panel.append(title, tree, status, content);
