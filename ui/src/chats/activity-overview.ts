@@ -8,12 +8,13 @@ import type { ReadStates } from "./read-state";
 import { windowAttention } from "../shell/window-attention";
 
 type Live = Pick<Pending, "key" | "chat" | "review" | "stopping">;
-export type ActivityRow = { chat: Chat; label: string; unread: boolean; waiting: boolean };
-type Filter = "all" | "approval" | "unread";
+export type ActivityRow = { chat: Chat; label: string; unread: boolean; waiting: boolean; outcome: Chat["lastOutcome"] };
+type Filter = "all" | "approval" | "unread" | "failures";
 
 export function filterActivity(items: readonly ActivityRow[], query: string, filter: Filter): ActivityRow[] {
   const text = query.trim().toLocaleLowerCase();
-  return items.filter(item => (filter === "all" || (filter === "approval" ? item.waiting : item.unread))
+  return items.filter(item => (filter === "all" || (filter === "approval" ? item.waiting
+    : filter === "failures" ? item.unread && (item.outcome === "Failed" || item.outcome === "Interrupted") : item.unread))
     && (!text || (item.chat.button.textContent || "New chat").toLocaleLowerCase().includes(text)));
 }
 
@@ -29,7 +30,7 @@ export function activityRows(chats: readonly Chat[], live: readonly Live[], onli
       ? (turn.stopping ? "Stopping" : waiting ? "Needs approval" : "Running")
       : (chat.lastOutcome ?? "Unread");
     const label = turn && !online ? "Reconnecting · " + state : state;
-    return [{ chat, label, unread, waiting }];
+    return [{ chat, label, unread, waiting, outcome: turn ? undefined : chat.lastOutcome }];
   }).sort((a, b) => Number(b.waiting) - Number(a.waiting));
 }
 
@@ -65,7 +66,8 @@ export function activityOverview(
   const filterLabel = document.createElement("label");
   filterLabel.htmlFor = filter.id;
   filterLabel.textContent = "Show";
-  for (const [value, title] of [["all", "All activity"], ["approval", "Needs approval"], ["unread", "Unread"]] as const) {
+  for (const [value, title] of [["all", "All activity"], ["approval", "Needs approval"], ["unread", "Unread"],
+    ["failures", "Unread failures"]] as const) {
     const option = document.createElement("option");
     option.value = value;
     option.textContent = title;
@@ -74,7 +76,16 @@ export function activityOverview(
   queryLabel.append(query);
   filterLabel.append(filter);
   filters.append(queryLabel, filterLabel);
-  read.before(filters);
+  const help = document.createElement("p");
+  help.id = "activity-filter-help";
+  help.className = "activity-help";
+  help.textContent = "Unread failed or interrupted results. An interrupted request may have completed. Reading a chat removes it from this list.";
+  const readHelp = document.createElement("p");
+  readHelp.id = "activity-read-help";
+  readHelp.className = "activity-help";
+  readHelp.textContent = "Mark all chats as read includes chats hidden by the search and filter.";
+  read.setAttribute("aria-describedby", readHelp.id);
+  read.before(filters, help, readHelp);
   read.textContent = "Mark all chats as read";
   read.title = "Includes chats hidden by the search and filter.";
   empty.role = "status";
@@ -85,13 +96,18 @@ export function activityOverview(
   let restoreFocus = true;
   let composing = false;
   let handoffEnter = false;
-  const currentFilter = (): Filter => filter.value === "approval" || filter.value === "unread" ? filter.value : "all";
+  const currentFilter = (): Filter => filter.value === "approval" || filter.value === "unread" || filter.value === "failures"
+    ? filter.value : "all";
 
   function sync() {
     const state = snapshot();
     attention.sync(state.live, state.online, state.taskbarAttention);
     const all = activityRows(state.chats, state.live, state.online);
-    const items = filterActivity(all, query.value, currentFilter());
+    const selection = currentFilter();
+    const items = filterActivity(all, query.value, selection);
+    help.hidden = selection !== "failures";
+    if (help.hidden) filter.removeAttribute("aria-describedby");
+    else filter.setAttribute("aria-describedby", help.id);
     const unread = all.filter(item => item.unread).length;
     const waiting = all.filter(item => item.waiting).length;
     count.textContent = String(unread + all.filter(item => item.waiting && !item.unread).length);
@@ -101,7 +117,9 @@ export function activityOverview(
       + (waiting ? ", " + waiting.toString() + " need approval" : "");
     read.disabled = !unread;
     empty.hidden = items.length !== 0;
-    empty.textContent = all.length ? "No chats match this search and filter." : noActivity;
+    empty.textContent = selection === "failures"
+      ? (query.value.trim() ? "No unread failed or interrupted chats match this search." : "No unread failed or interrupted chats.")
+      : all.length ? "No chats match this search and filter." : noActivity;
     const focused = document.activeElement;
     const oldIndex = Array.from(rows.children).findIndex(row => row.contains(focused));
     for (const [id, button] of buttons) {
@@ -145,7 +163,7 @@ export function activityOverview(
         if (focused instanceof HTMLElement && row.contains(focused)) focused.focus({ preventScroll: true });
       }
     }
-    if (oldIndex >= 0 && focused instanceof HTMLElement && !rows.contains(focused)) {
+    if (dialog.open && oldIndex >= 0 && focused instanceof HTMLElement && !rows.contains(focused)) {
       const next = rows.children[Math.min(oldIndex, rows.children.length - 1)]?.querySelector("button");
       if (next) next.focus();
       else query.focus();

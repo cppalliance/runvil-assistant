@@ -59,6 +59,12 @@
   }
   #activity-read:disabled { opacity: 0.5; }
 
+  .activity-help {
+    margin-block: 8px;
+    color: var(--secondary);
+    font-size: 12px;
+  }
+
   #activity-empty {
     padding-block: 24px;
     color: var(--secondary);

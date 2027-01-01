@@ -41,13 +41,12 @@ TODO.md is short working memory, never a replacement checklist.
   restores the latest admitted prompts; the reload regression verifies ordering,
   the bounded ring, steering and uncertain-delivery recovery without resending.
   The Search sent prompts palette action is verified with stale-chat,
-  availability, focus and held-Enter guards. Implement the reviewed Activity filter
-  for unread typed failed/interrupted outcomes, excluding every live turn. Keep
-  global mark-all scope visible and preserve predictable focus as rows disappear;
-  shared markup remains reserved to the approval-navigation worker. Native checks
-  found inconsistent fixture read state and an older modal-read expectation;
-  baseline confirmed the latter. Correct fixtures through authoritative read
-  operations while retaining production unread behavior under open dialogs.
+  availability, focus and held-Enter guards. The Activity filter for unread typed
+  failed/interrupted outcomes is verified, excluding every live turn. Global
+  mark-all scope is visible and disappearing rows preserve predictable focus.
+  Combined native recovery, draft and attachment checks pass. Baseline-proven
+  fixture corrections use authoritative reads and requested resume responses;
+  production unread behavior under open dialogs remains intact.
   No browser history storage or unadmitted-attempt retention is implemented.
 
 Workers implement and test exclusive paths. Root reviews, integrates, verifies,
@@ -59,7 +58,7 @@ pushes are authorized. Preserve pending bytes during fast-forward synchronizatio
 
 ## Verified state and next actions
 
-Delivered balance: ninety-three UI outcomes, sixteen agent-loop outcomes. SPEC.md
+Delivered balance: ninety-four UI outcomes, sixteen agent-loop outcomes. SPEC.md
 retains all sixty-two outcomes, forty-three completed. Composite features remain open
 with partial delivery recorded. Settings navigation is delivered; accessibility
 toggles remain deferred. Recent model history survives same-origin reloads without
@@ -74,7 +73,7 @@ integrated in native Tauri and WebKitGTK.
 Rust formatting, lint, workspace tests and doctests passed at the integrated
 milestone; reuse those results until relevant source changes justify rerunning.
 
-Finish Activity verification, Collapse all folders and Linux multiselect coverage.
+Deliver Collapse all folders and Linux multiselect coverage; assess mention layout.
 Synchronize idle worktrees after delivery while preserving pending bytes.
 Effort levels remain categorical host
 order; a numeric strength slider would invent unavailable semantics.

@@ -19,6 +19,7 @@ Live `[ ]` / `[x]` tracker for Codex parity work in `runvil-assistant/`. Keep `T
 - [x] Compact code block frame, max-height cap, and syntax highlighting (`b474488`).
 - [x] Markdown typography hierarchy, inline code pills, tables, and user bubble layout (`4218da8`).
 - [x] Permission/approval card hierarchy, narrow stacking, scoped choices, and keyboard controls (`e89a5b7`).
+  - Follow-up: Exact pending-approval cycling, command-palette discovery and per-chat draft-selection preservation delivered (`81866e6`); navigation never decides or resends work.
 - [x] Activity row polish (icons, rail, scale, chevron, stdout footer, and reported `Output.durationMs`) (`c785fe0`).
 - [x] Sidebar inline attention badges, hover quick actions, unread dot, and glass menus (`57e1e06`).
 - [x] Reversible optimistic chat archiving with Undo toast and fixed Delete shortcut in row menu (`b1cae84`, `6e432bb`).

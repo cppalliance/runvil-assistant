@@ -8,11 +8,20 @@ test("Activity search and filters preserve live focus, global unread scope, draf
   const { fixture, launch } = await session(t);
   const desktop = await launch(), { page } = desktop;
   const commands = [], permissions = [];
+  let latestRead, markRead;
   await page.routeWebSocket("**/socket", client => {
     const server = client.connectToServer();
+    markRead = thread => {
+      const state = latestRead.states.find(state => state.thread === thread && state.kind === "available");
+      assert.ok(state);
+      server.send(JSON.stringify({ kind: "setReadState", request: crypto.randomUUID(), thread,
+        expected: state.revision, operation: "read" }));
+    };
     client.onMessage(frame => { commands.push(JSON.parse(frame)); server.send(frame); });
     server.onMessage(frame => {
       const event = JSON.parse(frame);
+      if (event.kind === "ready") latestRead = event.readStates;
+      if (event.kind === "readStates") latestRead = event.snapshot;
       if (event.kind === "turn" && event.event.kind === "permission") permissions.push(event);
       client.send(frame);
     });
@@ -37,6 +46,9 @@ test("Activity search and filters preserve live focus, global unread scope, draf
   await open(); assert.equal(await focused(query), true);
   await row("C running").focus();
   fixture.finish(" C done", undefined, "stop", fixture.exchanges[2]);
+  await row("C running").getByText("Completed · Unread", { exact: true }).waitFor();
+  assert.equal(await focused(row("C running")), true, "An open modal prevents automatic reading and preserves row focus");
+  markRead(commands.find(command => command.kind === "ask" && command.prompt === "C running").thread);
   await row("C running").waitFor({ state: "detached" });
   assert.equal(await focused(row("B running")), true, "Removing the last focused row selects its previous neighbor");
   fixture.finish(" B done", undefined, "stop", fixture.exchanges[1]);

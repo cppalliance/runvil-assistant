@@ -44,6 +44,31 @@ test("Activity searches titles and filters typed approval/unread state without m
   assert.deepEqual(filterActivity(activityRows([a, b, c], live, true), "", "approval").map(row => row.chat.id), ["b"]);
 });
 
+test("Unread failures use idle typed outcomes and retain the existing Activity universe", () => {
+  const outcomes = ["Failed", "Interrupted", "Stopped", "Incomplete", "Completed", undefined];
+  const chats = outcomes.map((outcome, index) => {
+    const value = chat(String(index), true);
+    value.lastOutcome = outcome;
+    value.button.textContent = "Failed interrupted title " + index;
+    return value;
+  });
+  const ids = (live = [], online = true) => filterActivity(activityRows(chats, live, online), "", "failures").map(row => row.chat.id);
+  assert.deepEqual(ids(), ["0", "1"]);
+  assert.deepEqual(filterActivity(activityRows(chats, [], true), " TITLE 1 ", "failures").map(row => row.chat.id), ["1"]);
+  for (const state of [{}, { stopping: "requested" }, { review: { step: 1, request: 1 } }]) {
+    for (const online of [true, false]) {
+      assert.deepEqual(ids([{ chat: chats[0], ...state }, { chat: chats[1], ...state }], online), []);
+    }
+  }
+  const snapshot = activityRows(chats, [], true);
+  chats[0].lastOutcome = "Completed";
+  assert.deepEqual(filterActivity(snapshot, "", "failures").map(row => row.chat.id), ["0", "1"], "Outcome belongs to the synchronous row snapshot");
+  assert.deepEqual(ids(), ["1"]);
+  confirmRead(chats);
+  assert.deepEqual(ids(), []);
+  assert.deepEqual(activityRows(chats, [], true), [], "All activity is not historical failure discovery");
+});
+
 test("Activity filters track new statuses and do not infer approvals from a title or failure text", () => {
   const a = chat("a", true); a.button.textContent = "Needs approval"; a.lastOutcome = "Failed";
   assert.deepEqual(filterActivity(activityRows([a], [], true), "", "approval"), []);
