@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   rust:
-    uses: cppalliance/.github/.github/workflows/runvil-rust-checks.yml@7cfbcd61ac16f80e335140f27faa5525e2574530
+    uses: cppalliance/.github/.github/workflows/runvil-rust-checks.yml@1368bfde58fe1430801e40442bb6ffbd1ed4678d
     with:
       enable-fmt: true
       enable-clippy-linux: true
@@ -58,7 +58,7 @@ jobs:
         run: npm run test:unit
 
   supply-chain:
-    uses: cppalliance/.github/.github/workflows/runvil-supply-chain.yml@7cfbcd61ac16f80e335140f27faa5525e2574530
+    uses: cppalliance/.github/.github/workflows/runvil-supply-chain.yml@1368bfde58fe1430801e40442bb6ffbd1ed4678d
     with:
       runs-on: '["self-hosted","Linux","X64","runvil"]'
       check-single-rustls: true
