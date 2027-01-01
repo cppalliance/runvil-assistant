@@ -17,6 +17,7 @@
 @import url("./composer/draft-find.css");
 @import url("./transcript/go-to-turn.css");
 @import url("./transcript/turn-bookmarks.css");
+@import url("./transcript/answer-links.css");
 @import url("./models/generation-limit.css");
 @import url("./models/tool-limit.css");
 @import url("./composer/chat-instructions.css");

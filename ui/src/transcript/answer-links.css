@@ -1,0 +1,40 @@
+@layer shell {
+  .answer-links {
+    inline-size: min(600px, calc(100dvw - 32px));
+    max-block-size: calc(100dvh - 32px);
+    overflow: auto;
+  }
+
+  .answer-links header {
+    position: static;
+    inset: auto;
+    block-size: auto;
+    padding: 0;
+    z-index: auto;
+    color: var(--ink);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .answer-links h2 { margin: 0; }
+
+  .answer-links label {
+    display: block;
+    margin-block-start: 16px;
+  }
+  .answer-links p { overflow-wrap: anywhere; }
+
+  .answer-links ul {
+    padding: 0;
+    list-style: none;
+  }
+
+  .answer-links li {
+    padding-block: 12px;
+    border-block-start: 1px solid var(--line);
+  }
+  .answer-links strong { overflow-wrap: anywhere; }
+  .answer-links li button { margin-inline-end: 12px; }
+}

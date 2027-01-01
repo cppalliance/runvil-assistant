@@ -17,6 +17,7 @@ import type {
   TurnKey,
 } from "../protocol";
 import { answerActions } from "../shell/clipboard";
+import { answerLinksButton } from "../transcript/answer-links";
 import { turnMarkdown } from "../transcript/conversation-copy";
 import { renderMarkdown } from "../transcript/markdown";
 import { duration, turn } from "../transcript/transcript";
@@ -113,7 +114,10 @@ export function showReply(pending: Pending, event: Reply): void {
   chat.usage = reportedUsage(pending.model, event);
   renderMarkdown(view.answer, event.text, { links: true, codeViews: !event.partial, codeSaves: !event.partial });
   view.finish(event.text);
-  view.row.append(answerActions(event.text, turnMarkdown(view.row), { completed: !event.partial }));
+  const controls = answerActions(event.text, turnMarkdown(view.row), { completed: !event.partial });
+  const links = answerLinksButton(view.answer);
+  if (links) controls.append(links);
+  view.row.append(controls);
   view.activity.end(
     "Worked for " + duration(event.elapsedMs) + (event.partial ? " · Incomplete" : ""),
     event.partial ? incompleteGuidance(event.incompleteReason) : undefined,
