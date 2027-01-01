@@ -38,6 +38,7 @@ test("local keys choose exact action once, with native button and editor excepti
   const decisions = [], view = open(decision => { decisions.push(decision); return true; });
   const button = nodes(view.element).find(node => node.getAttribute("aria-label") === "Deny");
   key(view, "Enter", { target: button });
+  key(view, "Enter", { target: new Node("a") });
   key(view, "Enter", { target: new Node("textarea") });
   assert.ok(key(view, "Enter", { repeat: true }).prevented);
   assert.ok(key(view, "Enter", { isComposing: true }).prevented);
