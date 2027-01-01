@@ -1,15 +1,15 @@
-// Scope: Safe Markdown AST-to-DOM rendering, GFM tables, and fenced code snippet blocks with word-wrap, copy, and code-reader actions.
+// Scope: Safe Markdown AST-to-DOM rendering, read-only task items, tables, and fenced code blocks with word-wrap, copy, and code-reader actions.
 // Excludes: External HTTP/HTTPS link validation and browser opening (shell/web-links.ts), file snapshot storage (files/file-snapshot.ts), and clipboard execution (shell/clipboard.ts).
 
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmTableFromMarkdown } from "mdast-util-gfm-table";
 import { gfmTable } from "micromark-extension-gfm-table";
-import type { RootContent, Table } from "mdast";
+import type { ListItem, RootContent, Table } from "mdast";
 import { openFileButton } from "../files/file-snapshot";
 import { copyButton } from "../shell/clipboard";
 import { webLink } from "../shell/web-links";
 
-type Context = { links: boolean; codeViews: boolean; codeActions: boolean; definitions: Map<string, string> };
+type Context = { source: string; links: boolean; codeViews: boolean; codeActions: boolean; definitions: Map<string, string> };
 
 function describe(button: HTMLButtonElement, label: string) {
   button.setAttribute("aria-label", label);
@@ -67,6 +67,9 @@ function snippet(value: string, language?: string | null, options: { viewInFiles
 function table(node: Table, context: Context) {
   const wrapper = document.createElement("div");
   wrapper.className = "table-scroll";
+  wrapper.tabIndex = 0;
+  wrapper.setAttribute("role", "region");
+  wrapper.setAttribute("aria-label", "Scrollable table");
   const result = document.createElement("table");
   const head = result.createTHead();
   const body = result.createTBody();
@@ -74,12 +77,50 @@ function table(node: Table, context: Context) {
     const tr = (index === 0 ? head : body).insertRow();
     for (const cell of row.children) {
       const td = document.createElement(index === 0 ? "th" : "td");
+      if (index === 0) td.setAttribute("scope", "col");
       children(td, cell.children, context);
       tr.append(td);
     }
   }
   wrapper.append(result);
   return wrapper;
+}
+
+function listItem(node: ListItem, context: Context) {
+  const item = document.createElement("li");
+  const first = node.children[0];
+  const offset = first?.position?.start.offset;
+  // Inspect original list-paragraph source before decoding escapes/entities.
+  // An inline/fenced code node or an escaped marker remains literal text.
+  const marker = first?.type === "paragraph" && offset !== undefined
+    ? /^\[([ xX])\](?=[\t \r\n]|$)[\t ]*/u.exec(context.source.slice(offset))
+    : null;
+  if (!marker || first?.type !== "paragraph" || offset === undefined) {
+    children(item, node.children, context);
+    return item;
+  }
+  const end = offset + marker[0].length;
+  const content = first.children.flatMap(child => {
+    const start = child.position?.start.offset;
+    const stop = child.position?.end.offset;
+    if (start === undefined || stop === undefined || start >= end) return [child];
+    if (stop <= end) return [];
+    return child.type === "text" ? [{ ...child, value: child.value.slice(end - start) }] : [child];
+  });
+  item.className = "task-item";
+  const layout = document.createElement("div");
+  layout.className = "task-layout";
+  const checkbox = document.createElement("input");
+  checkbox.type = "checkbox";
+  checkbox.checked = marker[1]?.toLowerCase() === "x";
+  checkbox.disabled = true;
+  checkbox.setAttribute("aria-label", "Task status");
+  const body = document.createElement("div");
+  body.className = "task-content";
+  children(body, [{ ...first, children: content }, ...node.children.slice(1)], context);
+  layout.append(checkbox, body);
+  item.append(layout);
+  return item;
 }
 
 function children(container: HTMLElement | DocumentFragment, nodes: RootContent[], context: Context) {
@@ -117,6 +158,9 @@ function children(container: HTMLElement | DocumentFragment, nodes: RootContent[
         container.append(list);
         break;
       }
+      case "listItem":
+        container.append(listItem(node, context));
+        break;
       case "image":
       case "imageReference":
         container.append(node.alt ?? "");
@@ -142,7 +186,6 @@ function children(container: HTMLElement | DocumentFragment, nodes: RootContent[
       case "blockquote":
       case "heading":
       case "delete":
-      case "listItem":
       case "strong":
       case "emphasis": {
         const tag = {
@@ -150,7 +193,6 @@ function children(container: HTMLElement | DocumentFragment, nodes: RootContent[
           blockquote: "blockquote",
           heading: "h2",
           delete: "del",
-          listItem: "li",
           strong: "strong",
           emphasis: "em",
         }[node.type];
@@ -189,6 +231,7 @@ export function renderMarkdown(
     });
     const content = document.createDocumentFragment();
     children(content, tree.children, {
+      source,
       links: options.links ?? false,
       codeViews: options.codeViews ?? false,
       codeActions: options.codeActions ?? true,

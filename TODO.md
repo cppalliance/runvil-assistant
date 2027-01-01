@@ -29,7 +29,7 @@ refresh; module responsibilities replace the old file-size cap.
 
 Delivered: sidebar attention/actions and shell tokens, neutral startup, motion and
 scrollbars pass integrated checks and light/dark screenshots; commits are pushed,
-CI results pending. Balance: forty-three UI, sixteen agent-loop outcomes.
+CI results pending. Balance: forty-four UI, sixteen agent-loop outcomes.
 
 Streaming passes integrated lint, units, Rust, native recovery and ordinary/denied
 local CheapSeek turns. Verification used the matching existing Runvil binary with
@@ -37,8 +37,8 @@ disposable routing; the temporary daemon stopped and normal settings stayed inta
 Delivered shared notices and archive Undo pass lint, units, Rust checks, native
 recovery and light/dark normal/narrow screenshots. Isolated Linux Save cancellation
 and exact replacement pass after including icons in container build inputs.
-Typography passes combined checks after refreshing copied asset timestamps;
-finish screenshot review and delivery. Independent API reviews are complete;
+Typography passes combined checks and light/dark normal/narrow screenshot review
+after refreshing copied asset timestamps. Independent API reviews are complete;
 reconcile the challenge and retain backend findings outside this UI-only wave.
 
 Fresh-reader feedback requires deterministic toast action-removal/modal focus
@@ -73,8 +73,8 @@ Status: authorized and in progress. Check items only after integrated verificati
 
 - [x] Frame-batched streaming Markdown preserves selection, scroll, exact copies and recovery; integrated fixtures and ordinary/denied local turns pass.
 - [ ] Tighten code block frame (`var(--radius-md)`, `56.25cqw` max-height cap) and add syntax highlighting using `--codeblock-syntax-1` to `5`.
-- [ ] Align Markdown typography (`h3`-`h6` hierarchy, `--markdown-space` rhythm, sticky `thead`, task lists, `0.92em` inline code pills).
-- [ ] Align user bubble geometry (70% max-width, 22px radius, translucent `--alpha-05`/`--alpha-08` fill).
+- [x] Markdown hierarchy, spacing, bounded keyboard-scrollable tables, sticky headers, read-only task lists and inline code; integrated rendering and exact-copy checks pass.
+- [x] User bubbles use 70% width, 22px radius and theme-aware translucent fill; narrow long-text wrapping and both themes verified.
 - [ ] Redesign approval card (elevated container, split button/menu hiding `Disable approvals until restart`, `@container` narrow stacking, `Enter`/`Escape` hotkeys, safe auto-focus, `<kbd>` pills).
 - [ ] Polish activity rows (16px leading icons, 24px rail indent, 13px/12px scale, smooth chevron, stdout status footer, render existing `Output.durationMs`).
 

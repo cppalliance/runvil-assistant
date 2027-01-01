@@ -175,14 +175,16 @@
   .user-message {
     margin-inline-start: auto;
     width: fit-content;
-    max-width: 80%;
+    max-width: 70%;
+    min-inline-size: 0;
   }
 
   .question {
-    background: var(--panel);
-    border-radius: 20px;
+    background: var(--user-message-background);
+    border-radius: 22px;
     padding: 10px 16px;
     white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
 
   ::highlight(draft-mentions) {

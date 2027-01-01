@@ -33,45 +33,129 @@
   }
 
   .answer { white-space: pre-wrap; }
-  .formatted { white-space: normal; }
+
+  .formatted {
+    --markdown-font-size: var(--text-base);
+    --markdown-space: calc(var(--markdown-font-size) / 4);
+    --markdown-line-height: calc(var(--markdown-font-size) * 1.5);
+
+    font-size: var(--markdown-font-size);
+    line-height: var(--markdown-line-height);
+    white-space: normal;
+  }
 
   :where(.formatted) :where(h2, h3, h4, h5, h6) {
-    font-size: 1.1em;
-    line-height: 1.35;
+    font-size: 1em;
+    line-height: var(--markdown-line-height);
     font-weight: 600;
-    margin: 0;
+    margin-block: calc(var(--markdown-space) * 4) var(--markdown-space);
   }
 
-  :where(.formatted) h2 { font-size: 1.25em; }
-  .formatted > * + * { margin-block-start: 0.9em; }
+  /* Markdown reserves the page h1, so source heading depths start at h2. */
+  :where(.formatted) h2 {
+    font-size: 1.5em;
+    line-height: calc(var(--markdown-space) * 8);
+    margin-block-end: calc(var(--markdown-space) * 2);
+  }
+
+  :where(.formatted) h3 {
+    font-size: 1.25em;
+    line-height: calc(var(--markdown-space) * 7);
+  }
+
+  :where(.formatted) h4 {
+    font-size: 1.125em;
+    line-height: calc(var(--markdown-space) * 7);
+  }
+
+  :where(.formatted) h5 { margin-block-end: 0; }
+  :where(.formatted) h6 { margin-block: 0; }
+
+  .formatted :where(p) { margin-block: 0 var(--markdown-space); }
 
   .formatted :where(ul, ol) {
-    margin-block-end: 0;
-    padding-inline-start: 1.5em;
+    margin-block: 0 var(--markdown-space);
+    padding-inline-start: var(--markdown-line-height);
   }
 
-  .formatted li + li { margin-block-start: 0.25em; }
+  .formatted ul { list-style-type: disc; }
+  .formatted ul ul { list-style-type: circle; }
+  .formatted ul ul ul { list-style-type: square; }
+  .formatted ol > li::marker { font-weight: 600; }
+  .formatted li { padding-inline-start: calc(var(--markdown-space) * 1.5); }
+  .formatted li + li { margin-block-start: var(--markdown-space); }
+  .formatted li > :last-child { margin-block-end: 0; }
+
+  .formatted .task-item { padding-inline-start: 0; }
+  .formatted ul:has(> .task-item) { padding-inline-start: 0; }
+  .formatted ul > .task-item { list-style: none; }
+  .formatted ul:has(> .task-item) > :not(.task-item) { margin-inline-start: var(--markdown-line-height); }
+
+  .task-layout {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: calc(var(--markdown-space) * 2);
+  }
+
+  .task-layout > input {
+    inline-size: var(--markdown-font-size);
+    block-size: var(--markdown-font-size);
+    margin: var(--markdown-space) 0 0;
+    accent-color: var(--ink);
+  }
+
+  .task-content > :last-child { margin-block-end: 0; }
 
   .formatted blockquote {
     margin-inline: 0;
+    margin-block: 0 calc(var(--markdown-space) * 2);
     border-inline-start: 3px solid var(--line);
-    padding-inline-start: 12px;
+    padding-block: calc(var(--markdown-space) * 2);
+    padding-inline-start: calc(var(--markdown-space) * 6);
   }
 
-  .table-scroll { overflow-x: auto; }
+  .formatted hr {
+    border: 0;
+    border-block-start: 1px solid var(--line);
+    margin-block: calc(var(--markdown-space) * 7);
+  }
+
+  .table-scroll {
+    max-block-size: min(28rem, 60dvh);
+    max-inline-size: 100%;
+    overflow: auto;
+    overscroll-behavior: contain;
+    outline-offset: -2px;
+  }
 
   .formatted table {
-    border-collapse: collapse;
+    border-collapse: separate;
+    border-spacing: 0;
     width: 100%;
     font-size: 0.93em;
   }
 
+  .formatted thead {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 10;
+    background: var(--paper);
+  }
+
   .formatted :where(th, td) {
     text-align: start;
-    padding: 8px 10px;
+    vertical-align: top;
+    padding-block: calc(var(--markdown-space) * 2);
+    padding-inline: var(--markdown-space) calc(var(--markdown-space) * 6);
     min-width: 6em;
     border-bottom: 1px solid var(--line);
   }
+
+  .formatted > * + * { margin-block-start: calc(var(--markdown-space) * 4); }
+  .formatted > :first-child { margin-block-start: 0; }
+  .formatted > :last-child { margin-block-end: 0; }
+  .formatted > h6 { margin-block-start: 0; }
+  .formatted :where(h2, h3, h4, h5, h6) + p { margin-block-start: 0; }
 
   code {
     font-family: ui-monospace, SFMono-Regular, "SF Mono", menlo, consolas, "Liberation Mono", monospace;
@@ -79,9 +163,12 @@
   }
 
   :not(pre) > code {
-    padding: 0.12em 0.3em;
+    font-size: 0.92em;
+    padding: 1px 6px;
     background: var(--hover);
-    border-radius: 5px;
+    border-radius: 6px;
+    box-decoration-break: clone;
+    overflow-wrap: anywhere;
   }
 
   .snippet {
