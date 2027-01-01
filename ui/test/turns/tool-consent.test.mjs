@@ -65,7 +65,8 @@ test("disable approvals applies across chats and reload but resets on restart", 
   fixture.requestCommands({ target_directory: "/" }, { target_directory: "/" });
   await page.locator("#prompt").fill("List the workspace twice");
   await page.locator("#send").click();
-  await page.locator(".approval").getByRole("button", { name: "Disable approvals until restart", exact: true }).click();
+  await page.locator(".approval").getByRole("button", { name: "Approval options", exact: true }).click();
+  await page.locator(".approval").getByRole("menuitem", { name: "Disable approvals until restart", exact: true }).click();
   await page.locator("#approval-mode").getByText("Approvals disabled", { exact: true }).waitFor();
   await page.locator(".answer").last().getByText("Hello", { exact: true }).waitFor();
   assert.equal(fixture.exchanges.at(-1).messages.filter(message => message.role === "tool").length, 2);

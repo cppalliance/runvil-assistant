@@ -74,8 +74,8 @@ test("two chats run, reload and stop independently while a third draft and Files
   await page.locator("article").getByText("B queued request", { exact: true }).waitFor();
   await page.locator(".answer").last().getByText("Hello", { exact: true }).waitFor();
   assert.equal(fixture.exchanges.length, 3);
-  assert.match(fixture.exchanges[2].messages.filter(m => m.role === "user").at(-1).content, /\n\nB queued request$/);
-  assert.doesNotMatch(JSON.stringify(fixture.exchanges[2].messages), /A queued request/);
+  assert.equal(fixture.exchanges[2].messages.filter(m => m.role === "user").at(-1).content, "B queued request");
+  assert.doesNotMatch(JSON.stringify(fixture.exchanges[2].messages), /Chat A work|A queued request|A unsent follow-up|B unsent follow-up|Third draft stays selected/);
   fixture.finish(" B queue complete");
   await page.locator(".answer").last().getByText("Hello B queue complete", { exact: true }).waitFor();
   assert.equal(await prompt.inputValue(), "B unsent follow-up");
@@ -101,7 +101,8 @@ test("Disable approvals resolves pending questions in both chats for this proces
     await page.locator(".approval").getByText("/" + name + ".txt", { exact: true }).waitFor();
   }
   assert.equal(await page.locator("nav .chat.waiting").count(), 2);
-  await page.locator(".approval").getByRole("button", { name: "Disable approvals until restart", exact: true }).click();
+  await page.locator(".approval").getByRole("button", { name: "Approval options", exact: true }).click();
+  await page.locator(".approval").getByRole("menuitem", { name: "Disable approvals until restart", exact: true }).click();
   await page.locator("#approval-mode").waitFor();
   await page.waitForFunction(() => document.querySelectorAll("nav .chat.waiting").length === 0);
   await page.locator(".answer").getByText("Hello", { exact: true }).waitFor();

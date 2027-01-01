@@ -3,7 +3,7 @@
 ## Active: Codex parity Wave 1
 
 Goal and thirty-minute instruction refresh are active. Wave 1 is UI-only.
-Next outcomes: readable approval cards, compact composer and clearer file trees.
+Next outcomes: readable approval cards, model search, grouped commands and diffs.
 Coordinator owns TODO, review, integration and delivery; workers implement in
 existing detached worktrees. Refresh root/family/area AGENTS at each handoff.
 
@@ -12,19 +12,19 @@ existing detached worktrees. Refresh root/family/area AGENTS at each handoff.
 - Worktree 1: model-picker implementation in models, with picker-only markup and
   exact-key preservation in shell search reserved exclusively;
   composer presentation passed integrated checks and native verification.
-- Worktree 2: approval-card source/tests in turns; concurrent-chat/live tests may
-  adopt the new options menu. Preserve exact decision authority and reconnect
-  locks. Activity styling is delivered.
-- Worktree 3: right-panel geometry and diff presentation design in files;
-  file-tree presentation and recovery passed integrated verification.
+- Worktree 2: command-palette groups/actions and focused shell tests; shared
+  search, model markup and new global shortcuts remain excluded. Approval
+  source/tests passed integrated verification and real-model permission turns.
+- Worktree 3: diff presentation in files, its tests and viewer font styling;
+  panel geometry remains a separate proposal. File-tree recovery is delivered.
 - Other shared roots, protocol and transport remain unassigned. Native Windows
-  runs are serialized; integrated approval verification owns the current gate,
-  followed by model-picker and panel checks. Use hidden
+  runs are serialized; model-picker verification owns the current gate,
+  followed by diff checks. Use hidden
   windows, disposable profiles and intercepted host dialogs.
 
 ## Verified state and next action
 
-Delivered changes are pushed; CI results remain pending. Balance: fifty-one UI,
+Delivered changes are pushed; CI results remain pending. Balance: fifty-two UI,
 sixteen agent-loop outcomes. Integrated checks/screenshots cover sidebar actions,
 resize, local rename/Delete focus, archive Undo, shared notices, appearance,
 motion, streaming Markdown, typography, highlighting and activity durations.
@@ -37,9 +37,9 @@ Refresh copied source timestamps before embedded builds; finish root builds befo
 root native runs to avoid executable locks. Worktrees are synchronized with edits
 preserved.
 
-Next: finish approval verification and live turns, then model-picker and panel work.
-Approval changes require ordinary/denied real model turns. Broader approval
-choices move into a menu; Escape restores its trigger.
+Next: finish model-picker verification, then grouped commands and diff presentation.
+Approval cards passed integrated checks, native recovery scenarios and real
+ordinary/denied turns. Broader choices use a menu; Escape restores its trigger.
 A false send means not queued; a true send does not promise server acceptance.
 Approval-menu bounds and Stop interactions passed worker verification.
 Root tree checks cover retry, sticky boundaries, exact identities and navigation.
@@ -84,8 +84,8 @@ items and promote Wave 2 from ../chat-gpt/spec/assistant-vs-codex-gaps.md.
 - [x] Bounded code frames/five-color highlighting; inert parsing and fallbacks.
 - [x] Markdown hierarchy/tables/task lists/inline code and translucent user bubbles.
 - [x] Activity icons/rails/type/chevrons and reported outcome/duration footer.
-- [ ] Approval card: elevated responsive surface, secondary scope menu, local
-  Enter/Escape, safe focus and keyboard hints; implementation active.
+- [x] Approval card: elevated responsive surface, secondary scope menu, local
+  Enter/Escape, safe focus and keyboard hints; exact authority remains guarded.
 
 ### Chats/dialogs (`02-chats-and-dialogs.md`)
 

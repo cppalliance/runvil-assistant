@@ -4,7 +4,8 @@
 import type { Decision, Resume, TurnEvent } from "../protocol";
 import type { TurnSource } from "../transcript/conversation-copy";
 import { activityHistory, type Output } from "./activity-history";
-import { permissionDetails, type Permission, type ToolDescription } from "./tool-description";
+import { type Permission, type ToolDescription } from "./tool-description";
+import { approvalCard } from "./approval-card";
 
 type Decide = (decision: Decision) => boolean;
 type ToolStarted = Extract<TurnEvent, { kind: "toolStarted" }>;
@@ -108,6 +109,7 @@ export function activity(
       }
     | undefined;
   let approval: HTMLElement | undefined;
+  let review: ReturnType<typeof approvalCard> | undefined;
   let card: HTMLElement | undefined;
   let scopeRecorded = false;
   let scopeState: "none" | "sending" | "active" | "unknown" = "none";
@@ -135,6 +137,8 @@ export function activity(
   }
 
   function dismiss() {
+    review?.dispose();
+    review = undefined;
     approval = undefined;
     card?.remove();
     card = undefined;
@@ -172,46 +176,17 @@ export function activity(
     if (!pending?.question) return;
     const { event, decide } = pending.question;
     if (!decide) return;
-    const section = document.createElement("section");
-    section.className = "approval";
-    section.tabIndex = -1;
-    section.ariaLabel = "Permission requested · " + pending.description.tool;
-    const heading = document.createElement("h2");
-    heading.textContent = "Allow " + pending.description.tool + "?";
-    const actions = document.createElement("div");
-    actions.className = "dialog-actions";
-    const turnHelp = document.createElement("p");
-    turnHelp.id = "turn-approval-help-" + crypto.randomUUID();
-    turnHelp.textContent =
-      "Allow remaining approvals for this turn covers this request and all later tool approval requests in this turn. Other chats and future turns keep their existing approval settings.";
-    const choices = [
-      ["Deny", "deny"],
-      ["Allow once", "once"],
-      ["Allow remaining approvals for this turn", "turn"],
-      ["Disable approvals until restart", "disableApprovals"],
-    ] as const;
-    for (const [label, decision] of choices) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent = label;
-      if (decision === "once") button.className = "allow";
-      if (decision === "turn") {
-        button.setAttribute("aria-describedby", turnHelp.id);
-      }
-      button.onclick = () => {
-        if (approval !== section || !section.isConnected || !decide(decision)) return;
-        if (decision === "turn") showScope("sending");
-        approval = undefined;
-        actions.replaceChildren();
-        heading.textContent = "Sending decision…";
-        indicator.show(null);
-      };
-      actions.append(button);
-    }
-    section.append(heading, permissionDetails(event), turnHelp, actions);
-    card = approval = section;
+    const current = approvalCard(pending.description.tool, event, decision => {
+      if (approval !== current.element || !current.element.isConnected || !decide(decision)) return false;
+      if (decision === "turn") showScope("sending");
+      approval = undefined;
+      indicator.show(null);
+      return true;
+    });
+    review = current;
+    card = approval = current.element;
     indicator.show("Waiting for approval");
-    element.append(section);
+    element.append(current.element);
   }
 
   function permission(event: Permission, decide: Decide | undefined) {

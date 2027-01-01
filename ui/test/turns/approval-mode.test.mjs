@@ -13,7 +13,8 @@ async function disable(page, fixture) {
   fixture.requestCommands({ target_directory: "/" });
   await page.locator("#prompt").fill("List before enabling review again");
   await page.locator("#send").click();
-  await page.getByRole("button", { name: "Disable approvals until restart", exact: true }).click();
+  await page.locator(".approval").getByRole("button", { name: "Approval options", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Disable approvals until restart", exact: true }).click();
   await page.locator("#approval-mode").getByText("Approvals disabled", { exact: true }).waitFor();
   await page.locator(".answer").last().getByText("Hello", { exact: true }).waitFor();
 }

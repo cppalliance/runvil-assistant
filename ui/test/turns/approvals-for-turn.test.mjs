@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { chooseModel, session } from "../desktop.mjs";
 
 const options = { skip: process.platform !== "win32", timeout: 60000 };
-const choice = page => page.getByRole("button", { name: "Allow remaining approvals for this turn", exact: true });
+const choice = page => page.getByRole("menuitem", { name: "Allow remaining approvals for this turn", exact: true });
 const active = page => page.getByText("Approvals allowed for this turn.", { exact: true });
 const unknown = page => page.getByText("Connection lost. Reconnect to confirm this turn’s approval scope.", { exact: true });
 const online = page => page.waitForFunction(() => document.querySelector("#connection")?.textContent === "");
@@ -16,6 +16,7 @@ async function ask(page, fixture, prompt, ...commands) {
   fixture.requestCommands(...commands);
   await page.locator("#prompt").fill(prompt);
   await page.locator("#send").click();
+  await page.getByRole("button", { name: "Approval options", exact: true }).click();
   await choice(page).waitFor();
 }
 
@@ -48,9 +49,20 @@ test("turn scope isolates two waiting chats, confirms after reconnect, ends on S
   await ask(page, fixture, "Scope B", { path: "/other.txt" });
   const b = commands.findLast(command => command.kind === "ask");
   await page.locator("nav .chat").filter({ hasText: "Scope A" }).click();
+  await page.getByRole("button", { name: "Approval options", exact: true }).click();
   const card = page.getByRole("region", { name: "Permission requested · Read", exact: true });
   for (const width of [1121, 390]) {
     await page.setViewportSize({ width, height: 758 });
+    await page.waitForFunction(() => {
+      const menu = document.querySelector(".approval-options:popover-open");
+      if (!menu) return false;
+      const bounds = menu.getBoundingClientRect();
+      return bounds.left >= 0 && bounds.top >= 0 && bounds.right <= innerWidth && bounds.bottom <= innerHeight;
+    });
+    t.diagnostic(JSON.stringify(await page.locator(".approval-options:popover-open").evaluate(node => {
+      const { left, top, right, bottom, width } = node.getBoundingClientRect();
+      return { viewport: [innerWidth, innerHeight], menu: { left, top, right, bottom, width } };
+    })));
     const help = await choice(page).getAttribute("aria-describedby");
     assert.ok(help);
     await card.locator(`[id="${help}"]`).waitFor();
@@ -79,6 +91,7 @@ test("turn scope isolates two waiting chats, confirms after reconnect, ends on S
   assert.equal(permission(events, b.thread).automatic, false);
   await page.setViewportSize({ width: 1121, height: 758 });
   await page.locator("nav .chat").filter({ hasText: "Scope B" }).click();
+  await page.getByRole("button", { name: "Approval options", exact: true }).click();
   await choice(page).waitFor();
   assert.equal(await active(page).count(), 0);
   await page.locator("nav .chat").filter({ hasText: "Scope A" }).click();
@@ -99,6 +112,7 @@ test("turn scope isolates two waiting chats, confirms after reconnect, ends on S
   assert.equal(await next.getByText("Remaining approvals were allowed for this turn.", { exact: true }).count(), 1);
   await ask(next, fixture, "Next A turn", { path: "/new.txt" });
   await choice(next).waitFor();
+  await next.getByRole("menu", { name: "Approval options", exact: true }).press("Escape");
   await next.getByRole("button", { name: "Stop", exact: true }).click();
   await next.getByText("Stopped", { exact: true }).last().waitFor();
   await restarted.close(true);
@@ -132,6 +146,7 @@ test("lost unaccepted turn decision reoffers the exact review without automatic 
   await choice(page).click();
   await unknown(page).waitFor();
   reconnect.resolve();
+  await page.getByRole("button", { name: "Approval options", exact: true }).click();
   await choice(page).waitFor();
   assert.equal(resumes.at(-1).resume.approvalsForTurn, false);
   assert.deepEqual(resumes.at(-1).resume.approval, { step: 1, request: 1 });

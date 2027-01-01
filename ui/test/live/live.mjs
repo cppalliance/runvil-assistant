@@ -67,7 +67,8 @@ for (const [label, decision, approved] of [["Allow once", "once", true], ["Deny"
     const card = page.getByRole("region", { name: "Permission requested · Read", exact: true });
     await card.getByText("/sample.txt", { exact: true }).waitFor();
     assert.ok(!(await page.getByRole("log").textContent()).includes(secret));
-    await card.getByRole("button", { name: label, exact: true }).click();
+    if (decision === "turn") await card.getByRole("button", { name: "Approval options", exact: true }).click();
+    await card.getByRole(decision === "turn" ? "menuitem" : "button", { name: label, exact: true }).click();
     await waitForTurn(page, events, 1);
     assert.equal(asks.length, 1);
     assert.equal(asks[0].model, model);

@@ -7,7 +7,7 @@ const { activity } = await loadSource("turns/activity.ts", {
   "./activity-history": "./turns/plain-activity.mjs",
 });
 beforeEach(t => {
-  const names = ["document", "IntersectionObserver"];
+  const names = ["document", "window", "IntersectionObserver", "requestAnimationFrame", "cancelAnimationFrame"];
   const previous = new Map(names.map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
   globalThis.IntersectionObserver = class {
     observe() {}
@@ -19,6 +19,9 @@ beforeEach(t => {
     addEventListener() {},
     removeEventListener() {},
   };
+  globalThis.requestAnimationFrame = () => 1;
+  globalThis.cancelAnimationFrame = () => {};
+  globalThis.window = { addEventListener() {}, removeEventListener() {} };
   t.after(() => {
     for (const [name, descriptor] of previous) {
       if (descriptor) Object.defineProperty(globalThis, name, descriptor);
@@ -34,12 +37,13 @@ function open() {
   view.toolStarted({ kind: "toolStarted", id: "turn", step: 1, name: "Unfamiliar" }, true);
   return view;
 }
-function button(view, label) { return view.approval.children.at(-1).children.find(node => node.textContent === label); }
+const nodes = root => [root, ...root.children.flatMap(nodes)];
+function button(view, label) { return nodes(view.approval).find(node => node.tagName === "button" && node.textContent === label); }
 
 test("literal ordered plugin metadata and four generic choices survive repeated questions", () => {
   const view = open(), answers = [];
   view.permission(request(1), decision => { answers.push([1, decision]); return true; });
-  assert.deepEqual(view.approval.children[1].children.map(node => node.textContent),
+  assert.deepEqual(nodes(view.approval).find(node => node.tagName === "dl").children.map(node => node.textContent),
     ["Action", "Publish <draft>", "Target", "Unfamiliar target", "Scope", "One", "Scope", "Two"]);
   const stale = button(view, "Allow once");
   stale.onclick();
@@ -75,7 +79,7 @@ test("turn choice keeps once emphasis and visible scope help; send and request r
   const view = open(), decisions = [];
   view.permission(request(1), decision => { decisions.push(decision); return true; });
   const choice = button(view, "Allow remaining approvals for this turn");
-  const help = view.approval.children[2];
+  const help = nodes(view.approval).find(node => node.id === choice.attributes.get("aria-describedby"));
   assert.equal(choice.attributes.get("aria-describedby"), help.id);
   assert.equal(help.textContent, "Allow remaining approvals for this turn covers this request and all later tool approval requests in this turn. Other chats and future turns keep their existing approval settings.");
   assert.equal(button(view, "Allow once").className, "allow");
@@ -83,7 +87,7 @@ test("turn choice keeps once emphasis and visible scope help; send and request r
   choice.onclick(); choice.onclick();
   assert.deepEqual(decisions, ["turn"]);
   assert.equal(view.approval, undefined);
-  assert.equal(view.element.children.at(-1).children[0].textContent, "Sending decision…");
+  assert.ok(nodes(view.element).some(node => node.textContent === "Sending decision…"));
   assert.equal(scopeText(view), undefined);
   view.permissionResolved({ kind: "permissionResolved", step: 1, request: 1, approved: true }, true);
   assert.equal(scopeText(view), undefined);

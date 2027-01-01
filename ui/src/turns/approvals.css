@@ -1,4 +1,78 @@
 @layer chat {
+  .permission-card {
+    container: approval-card / inline-size;
+    border-radius: 20px;
+    background: var(--surface-elevated);
+    padding: 0;
+    overflow: clip;
+  }
+
+  .approval-content {
+    max-block-size: 20rem;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 16px 16px 12px;
+  }
+
+  .approval-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 8px 16px 16px;
+    border-block-start: 1px solid var(--line);
+  }
+
+  .approval-actions button {
+    border: 1px solid var(--line);
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .approval-actions kbd {
+    color: inherit;
+    background: transparent;
+    font: inherit;
+    font-size: 11px;
+    padding: 1px 4px;
+    border: 1px solid currentcolor;
+    border-radius: 4px;
+  }
+
+  .approval-options {
+    position: fixed;
+    margin: 0;
+    padding: 8px;
+    inline-size: 24rem;
+    max-inline-size: min(24rem, calc(100vw - 16px));
+    max-block-size: min(28rem, calc(100dvh - 16px));
+    overflow: auto;
+    background: var(--surface-menu);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-md);
+  }
+
+  .approval-options button {
+    display: block;
+    width: 100%;
+    text-align: start;
+    white-space: normal;
+  }
+
+  .approval-options p {
+    margin: 4px 8px 12px;
+    font-size: 12px;
+    color: var(--secondary);
+  }
+
+  @container approval-card (width < 28rem) {
+    .approval-actions { flex-direction: column; }
+    .approval-actions kbd { display: none; }
+  }
+
   .permission-details {
     display: grid;
     grid-template-columns: minmax(5rem, auto) minmax(0, 1fr);
@@ -15,6 +89,10 @@
     margin: 0;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+
+  @container approval-card (width < 24rem) {
+    .permission-details { grid-template-columns: minmax(0, 1fr); }
   }
 
   .approval .dialog-actions {
