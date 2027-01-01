@@ -169,7 +169,7 @@ const controller = turnController(workspace, {
   queued: recovery.queued,
   rendered: readStates.rendered,
   addChat: draft => workspace.chats.find(chat => chat.id === draft.id) ?? list.add(draft),
-  shouldFollow: () => layout.atBottom() && !find.hasMatch(),
+  shouldFollow: () => layout.pinnedToBottom() && !find.hasMatch(),
   restorePrompt: turn => editor.restorePrompt(turn),
   retractRetryDraft: turn => {
     editor.retractRetryDraft(turn);
@@ -302,7 +302,7 @@ function renderSelection(chat?: Chat, project = chat?.project ?? null, view: "ch
   if (chat !== active) find.reset();
   if (active) {
     active.button.removeAttribute("aria-current");
-    active.scroll = layout.atBottom() ? null : transcript.scrollTop;
+    active.scroll = layout.pinnedToBottom() ? null : transcript.scrollTop;
     layout.unobserve(active.body);
   }
   workspace.active = chat;
