@@ -4,6 +4,87 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join, toNamespacedPath } from "node:path";
 import { session, savedState } from "../desktop.mjs";
 
+test("pinned tabs survive targeted bulk closes but explicit close and Close all retain their meaning", {
+  skip: process.platform !== "win32", timeout: 60000,
+}, async t => {
+  const { profile, fixture, launch } = await session(t);
+  const root = join(profile, "Project"); await mkdir(root); await mkdir(join(profile, "state"));
+  for (const name of ["a", "b", "c", "d"]) await writeFile(join(root, name + ".txt"), "Project " + name);
+  await writeFile(join(profile, "state", "drafts.json"), JSON.stringify(savedState({
+    items: [{ project: "project", text: "Keep this draft", model: "" }], selected: 0,
+    projects: [{ id: "project", name: "Project", path: toNamespacedPath(root) }],
+  })));
+  const desktop = await launch(), { page } = desktop, commands = [];
+  page.on("websocket", socket => socket.on("framesent", ({ payload }) => commands.push(JSON.parse(String(payload)))));
+  await page.reload(); await page.setViewportSize({ width: 1121, height: 758 });
+  await page.waitForFunction(() => document.querySelector("#prompt")?.value === "Keep this draft"
+    && document.querySelector("#connection")?.textContent === "");
+  const prompt = page.locator("#prompt"), panel = page.locator("#file-viewer"), source = panel.locator("#file-source");
+  const tabs = panel.getByRole("tab"), tab = name => panel.getByRole("tab", { name: name + ".txt", exact: true });
+  const menu = page.getByRole("menu", { name: "Tab actions", exact: true });
+  const reads = () => commands.filter(command => command.kind === "previewFile").length;
+  const action = async (name, label) => {
+    await tab(name).press("Shift+F10");
+    await menu.getByRole("menuitem", { name: label, exact: true }).click();
+  };
+  await prompt.evaluate(node => node.setSelectionRange(3, 8, "backward"));
+  await page.locator("#toggle-panel").click();
+  for (const name of ["a", "b", "c", "d", "a"]) {
+    await panel.getByRole("treeitem", { name: name + ".txt", exact: true }).click();
+    await source.getByText("Project " + name, { exact: true }).waitFor();
+  }
+  const count = reads(), content = await source.evaluateHandle(node => node.firstChild);
+  await action("a", "Pin tab"); await action("c", "Pin tab");
+  assert.deepEqual(await tabs.allTextContents(), ["a.txt", "b.txt", "c.txt", "d.txt"]);
+  assert.equal(await tab("a").getAttribute("aria-selected"), "true");
+  assert.equal(await tab("c").getAttribute("aria-description"), "Pinned tab");
+  assert.ok(await source.evaluate((node, original) => node.firstChild === original, content));
+  assert.equal(reads(), count);
+  await action("b", "Close unpinned tabs to right");
+  assert.deepEqual(await tabs.allTextContents(), ["a.txt", "b.txt", "c.txt"]);
+  assert.equal(reads(), count);
+  await tab("b").press("Shift+F10");
+  assert.ok(await menu.getByRole("menuitem", { name: "Close other unpinned tabs", exact: true }).isDisabled());
+  await page.keyboard.press("Escape");
+  for (const width of [1121, 390]) for (const theme of ["light", "dark"]) {
+    await page.setViewportSize({ width, height: 758 });
+    await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
+    await tab("a").press("Shift+F10");
+    await menu.getByRole("menuitem", { name: "Unpin tab", exact: true }).waitFor();
+    const box = await menu.boundingBox();
+    assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= width + 1 && box.y + box.height <= 759);
+    if (process.env.ASSISTANT_SCREENSHOT) await page.screenshot({ path: join(process.env.ASSISTANT_SCREENSHOT, `pinned-tabs-${theme}-${width}.png`), scale: "css" });
+    await page.keyboard.press("Escape");
+  }
+  await page.setViewportSize({ width: 1121, height: 758 });
+  await action("a", "Unpin tab"); await action("b", "Close other unpinned tabs");
+  await source.getByText("Project b", { exact: true }).waitFor();
+  assert.deepEqual(await tabs.allTextContents(), ["b.txt", "c.txt"]);
+  await action("c", "Close tab");
+  await page.keyboard.press("Control+Shift+t"); await source.getByText("Project c", { exact: true }).waitFor();
+  assert.equal(await tab("c").getAttribute("aria-description"), null);
+  await action("c", "Pin tab"); await tab("c").press("Control+w");
+  await page.keyboard.press("Control+Shift+t"); await source.getByText("Project c", { exact: true }).waitFor();
+  assert.equal(await tab("c").getAttribute("aria-description"), null);
+  await action("b", "Pin tab"); await action("c", "Pin tab");
+  await action("b", "Close all tabs…");
+  const review = page.getByRole("dialog", { name: "Close 2 tabs?", exact: true });
+  await review.getByText(/including pinned tabs/).waitFor();
+  // A selection-only update preserves the captured set. Native modality must
+  // keep focus inside the review even when preview activation tries to focus.
+  await tab("b").evaluate(node => node.click());
+  await source.getByText("Project b", { exact: true }).waitFor();
+  assert.ok(await review.isVisible());
+  assert.ok(await review.evaluate(node => node.contains(document.activeElement)));
+  await review.getByRole("button", { name: "Close all tabs", exact: true }).click();
+  assert.equal(await tabs.count(), 0);
+  assert.deepEqual(await prompt.evaluate(node => [node.value, node.selectionStart, node.selectionEnd, node.selectionDirection]),
+    ["Keep this draft", 3, 8, "backward"]);
+  assert.equal(commands.some(command => ["ask", "askQueued", "decide", "stop", "steer"].includes(command.kind)), false);
+  assert.equal(fixture.exchanges.length, 0);
+  await content.dispose(); await desktop.close(true);
+});
+
 test("Close all confirms exact previews, preserves cancellation and reopens snapshots after Files closes", {
   skip: process.platform !== "win32", timeout: 60000,
 }, async t => {
@@ -59,7 +140,7 @@ test("Close all confirms exact previews, preserves cancellation and reopens snap
     } else await closeAll.click();
     await dialog.waitFor();
     assert.ok(await dialog.getByRole("button", { name: "Cancel", exact: true }).evaluate(node => node === document.activeElement));
-    assert.match(await dialog.textContent(), /Closes previews without changing your files or draft/);
+    assert.match(await dialog.textContent(), /Closes every preview, including pinned tabs, without changing your files or draft/);
     assert.equal(await tabs.count(), 2); assert.equal(reads(), count);
     if (escape) await page.keyboard.press("Escape"); else await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
     await dialog.waitFor({ state: "hidden" });

@@ -14,7 +14,7 @@ export function fileTabCloseReview(): {
   const confirm = document.createElement("button");
   heading.id = "file-tabs-close-title";
   description.id = "file-tabs-close-description";
-  description.textContent = "Closes previews without changing your files or draft.";
+  description.textContent = "Closes every preview, including pinned tabs, without changing your files or draft.";
   dialog.setAttribute("aria-labelledby", heading.id);
   dialog.setAttribute("aria-describedby", description.id);
   buttons.className = "dialog-actions";

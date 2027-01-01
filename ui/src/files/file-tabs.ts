@@ -8,8 +8,10 @@ export type FileTab =
   | { kind: "project"; project: string; path: string }
   | { kind: "snapshot"; file: Snapshot; owner: HTMLButtonElement };
 
-type TabAction = "one" | "others" | "right" | "move-left" | "move-right" | "all";
+type TabAction = "one" | "others" | "right" | "move-left" | "move-right" | "all" | "pin";
 type MenuContext = {
+  pinned: boolean;
+  hasPins: boolean;
   valid: () => boolean;
   enabled: (which: TabAction) => boolean;
   run: (which: TabAction) => void;
@@ -44,6 +46,7 @@ function fileTabMenu(root: HTMLElement): {
     ["move-left", "Move tab left"],
     ["move-right", "Move tab right"],
     ["all", "Close all tabs…"],
+    ["pin", "Pin tab"],
   ];
   const buttons = labels.map(([which, label]) => {
     const action = document.createElement("button");
@@ -73,6 +76,9 @@ function fileTabMenu(root: HTMLElement): {
       dismiss();
       shown = context;
       for (const { which, action } of buttons) {
+        if (which === "pin") action.textContent = context.pinned ? "Unpin tab" : "Pin tab";
+        if (which === "others") action.textContent = context.hasPins ? "Close other unpinned tabs" : "Close other tabs";
+        if (which === "right") action.textContent = context.hasPins ? "Close unpinned tabs to right" : "Close tabs to right";
         action.disabled = !context.enabled(which);
         action.onclick = () => {
           if (shown !== context || !menu.matches(":popover-open") || action.disabled
@@ -105,7 +111,7 @@ export function fileTabs(
   // Select the adjacent live tab in visible order; zero or one never reloads.
   selectAdjacent: (direction: "previous" | "next") => void;
 } {
-  type Entry = { tab: FileTab; row: HTMLElement; button: HTMLButtonElement };
+  type Entry = { tab: FileTab; row: HTMLElement; button: HTMLButtonElement; pinned: boolean };
   let entries: Entry[] = [];
   let active: Entry | undefined;
   const menu = fileTabMenu(root);
@@ -124,11 +130,12 @@ export function fileTabs(
     for (const entry of entries) {
       entry.button.ariaSelected = String(entry === active);
       entry.button.tabIndex = entry === active ? 0 : -1;
+      entry.row.className = entry.pinned ? "pinned-file-tab" : "";
+      entry.button.ariaDescription = entry.pinned ? "Pinned tab" : null;
     }
   }
 
   function activate(entry: Entry) {
-    dismissReview();
     menu.dismiss();
     active = entry;
     sync();
@@ -184,6 +191,7 @@ export function fileTabs(
         return;
       }
       const row = document.createElement("div");
+      dismissReview();
       row.role = "presentation";
       const button = document.createElement("button");
       button.type = "button";
@@ -195,7 +203,7 @@ export function fileTabs(
       close.className = "close-file-tab";
       close.textContent = "×";
       close.ariaLabel = "Close " + title(tab);
-      const entry = { tab, row, button };
+      const entry = { tab, row, button, pinned: false };
       button.onclick = () => {
         activate(entry);
       };
@@ -203,17 +211,31 @@ export function fileTabs(
         if (entries.includes(entry)) remove([entry], true);
       };
       const showMenu = (event: MouseEvent | KeyboardEvent) => {
+        const pin = !entry.pinned;
+        const candidates = (which: "others" | "right") => entries.filter((candidate, position) =>
+          !candidate.pinned && (which === "others" ? candidate !== entry : position > entries.indexOf(entry)));
         menu.show(event, button, {
+          pinned: entry.pinned,
+          hasPins: entries.some(candidate => candidate.pinned),
           valid: () => entries.includes(entry) && root.contains(row) && button.checkVisibility(),
           enabled(which) {
             const index = entries.indexOf(entry);
             if (index < 0) return false;
-            if (which === "others" || which === "all") return entries.length > 1;
-            if (which === "right" || which === "move-right") return index < entries.length - 1;
+            if (which === "pin") return entry.pinned !== pin;
+            if (which === "others" || which === "right") return candidates(which).length > 0;
+            if (which === "all") return entries.length > 1;
+            if (which === "move-right") return index < entries.length - 1;
             if (which === "move-left") return index > 0;
             return true;
           },
           run(which) {
+            if (which === "pin") {
+              dismissReview();
+              entry.pinned = pin;
+              sync();
+              button.focus({ preventScroll: true });
+              return;
+            }
             if (which === "all") { reviewAll(button); return; }
             const currentIndex = entries.indexOf(entry);
             if (which === "move-left" || which === "move-right") {
@@ -228,12 +250,7 @@ export function fileTabs(
               button.focus({ preventScroll: true });
               return;
             }
-            const selected = entries.filter((candidate, position) =>
-              which === "one"
-                ? candidate === entry
-                : which === "others"
-                  ? candidate !== entry
-                  : position > currentIndex);
+            const selected = which === "one" ? [entry] : candidates(which);
             remove(selected, true);
           },
         });

@@ -69,6 +69,7 @@ Live `[ ]` / `[x]` tracker for Codex parity work in `runvil-assistant/`. Keep `T
 - [ ] File-tree virtualization, `Ctrl+A`/`Shift` multi-select, tab pin/close-all confirm, and per-tab error boundary.
   - Partial: Close all tabs confirmation delivered (`51b0c56`); other parts remain unfinished.
 - [ ] Syntax highlighting and `go-to-line` inside diff view.
+  - Partial: Text-preserving syntax highlighting delivered (`53f8fb4`); diff line navigation remains unfinished.
 - [ ] Unified tabbed search modal (`F6` focus cycle) and regex find toggle.
 - [ ] Two-pane Settings dialog with reduced-motion and high-contrast toggles.
   - Partial: Responsive General/Appearance navigation, focus restoration and save recovery delivered (`d2e8d8c`); accessibility toggles await persistent client-device preference ownership.

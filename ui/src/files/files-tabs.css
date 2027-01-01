@@ -31,4 +31,11 @@
     padding-inline: 6px;
     border-radius: 0;
   }
+
+  .pinned-file-tab::before {
+    content: "📌" / "";
+    align-self: center;
+    padding-inline-start: 8px;
+    font-size: 12px;
+  }
 }

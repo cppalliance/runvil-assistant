@@ -10,16 +10,16 @@ lands. TODO.md holds short working memory, never a replacement checklist.
 ## Exclusive work and pending delivery
 
 - Worktree 1: recent-model persistence and bounded Choose width are delivered
-  after integrated native and real-model allow/deny checks. Tab pinning passes
-  static/unit and native checks and is frozen for delivery; tree virtualization
-  is under read-only assessment.
+  after integrated native and real-model allow/deny checks. Tab pinning is delivered after
+  static/unit, native and visual checks. A disposable large-tree baseline is being
+  prepared before deciding whether virtualization earns its complexity.
 - Worktree 2: implementing a single Actions/Chats modal with preserved query,
-  selection, project scope and activation guards. Shared markup and native
-  callers are released after Settings delivery. Bulk deletion remains blocked by
+  selection, project scope and activation guards. Native verification is diagnosing
+  long-caption presentation and a duplicate-draft recovery case. Bulk deletion is blocked by
   incorrect host recovery receipts after a failed deletion.
 - Worktree 3: Settings navigation and composer containment are delivered after
   combined native verification. Diff syntax highlighting is delivered after static/unit,
-  native and visual verification. Diff line navigation is under caller review.
+  native and visual verification. Diff line navigation is being implemented; shared markup awaits Search delivery.
 
 Workers implement and test exclusive files; root owns tracking, review, integration,
 verification and Git. Every assignment, completion and commit gets one main-chat
@@ -29,7 +29,7 @@ Never create branches or merge commits. Rebase is authorized; push to origin/mas
 
 ## Verified state and next actions
 
-Delivered balance: eighty-three UI outcomes, sixteen agent-loop outcomes. SPEC.md
+Delivered balance: eighty-four UI outcomes, sixteen agent-loop outcomes. SPEC.md
 records completed features and remaining work. Notification placement, Actions/Chats
 search handoff and independent live code following passed full integrated UI/Rust
 checks, native scenarios and responsive theme review. Live code positions survive
