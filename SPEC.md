@@ -46,7 +46,7 @@ Live `[ ]` / `[x]` tracker for Codex parity work in `runvil-assistant/`. Keep `T
 
 ### Remaining
 
-- [ ] Actions/Chats search-session handoff preserving query, caret, focus, and project scope without executing work (in progress).
+- [x] Actions/Chats search-session handoff preserving query, caret, focus, and project scope without executing work (`9077a40`).
 - [x] Modal-surface notification presentation keeping notices usable above modal glass (`7ace448`).
 - [x] Live code-pane following in transcript/streaming areas with independent paused scroll and Resume cue (`3747059`).
 - [ ] `Cmd/Ctrl+Shift+Enter` steer/queue invert and default follow-up toggle in composer.

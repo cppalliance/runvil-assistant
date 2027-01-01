@@ -12,23 +12,20 @@ in the existing detached worktrees. Refresh root/family/area AGENTS at each hand
 
 ## Exclusive assignments and acceptance
 
-- Worktree 1: Actions/Chats search-session implementation preserves query, caret,
-  original focus and project scope across handoffs without executing work.
-  Fresh-reader review established shared session ownership and stale-row retirement.
-  Search is frozen and verified, awaiting integration. Its notification prerequisite
-  is delivered: modal-only manual presentation preserves viewport placement, focus,
-  timers, dismissal and command guards; ordinary body notices remain non-popovers.
-  The next sidebar history-error slice awaits the shared app composition seam.
+- Worktree 1: sidebar history-error feedback is verified and frozen in app composition,
+  root markup, chat-list synchronization, sidebar CSS and its owning native test.
+  A separate hidden-row CSS fix is now earned: later-layer grid display overrides
+  hidden rows, exposing paginated chats. Preserve the original pagination assertions.
+  Notification and search-session outcomes are delivered.
   Container screenshot preparation is delivered; smoke and native Save pass with
   actual saved-state image inspection and bounded capture preparation.
 - Worktree 2: Close all tabs with confirmation, restricted to the tab owner and
   its unit/native menu suites. Capture exact entries, preserve draft and focus,
   retire stale offers, and keep existing bounded reopen policy. Fresh-reader
   questions clarified the external reopen command and project-scoped history.
-- Worktree 3: larger navigation targets and clearer preview-card styling, preserving
-  Codex's existing tick scaling. Visible-rail fixtures need a wider viewport under
-  the existing margin guard. An unrelated folder-count assertion prevents the full
-  projects scenario; verify its navigation section separately without weakening it.
+- Worktree 3: larger navigation targets and clearer preview-card styling are verified
+  and frozen, preserving Codex's tick scaling and margin guard. A fresh reader now
+  reviews the Project options rename flow before worktree two implements it.
 - App composition and root markup are reserved to worktree one for sidebar history
   feedback after synchronization. Root styles and protocol remain unassigned.
   Native Windows runs require the coordinator's serialized gate, hidden windows,
@@ -41,7 +38,7 @@ A changed query removes old matches immediately. Retyping retries failed search.
 
 ## Verified state and next action
 
-Delivered feature balance: sixty-six UI, sixteen agent-loop outcomes.
+Delivered feature balance: sixty-seven UI, sixteen agent-loop outcomes.
 Wave 1 verification covers neutral surfaces, motion, notices, streaming Markdown,
 code highlighting and typography, activity outcomes/durations, approval cards,
 sidebar actions and resizing, local rename/Delete focus, archive Undo, composer
@@ -111,9 +108,13 @@ growth, background completion and Files/composer reveal. Resume preserves focus;
 terminal rendering retires live resources and retains authoritative action text.
 Full integrated checks, owning native scenarios and responsive theme review pass.
 
-Next: integrate verified search, then mark its SPEC item complete after its commit
-lands. Search project-option refresh passes its focused native check. Notification
-checks and responsive visuals pass. Sidebar error and Close all remain in progress.
+Search handoffs are delivered with exact query/caret and original-focus retention,
+project-filter lifetime, stale-offer retirement and guarded accepted actions.
+Full integrated checks, native recovery and responsive theme review pass.
+
+Next: verify and deliver the isolated hidden-row correction, then integrate sidebar
+history feedback, Close all tabs and rail polish separately. Mark SPEC items only
+after their verified implementation commits land; composite items stay incomplete.
 Ranked alternatives:
 live code-pane following, transcript navigation rail, remaining searchable scope
 handoffs. Re-rank against the gap audit after each delivery.
