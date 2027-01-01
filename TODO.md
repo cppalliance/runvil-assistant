@@ -13,20 +13,26 @@ TODO.md is short working memory, never a replacement checklist.
   variable-height notices, sticky ancestry and preserved selection. Large trees
   retain about fifty mounted rows and improve navigation paint latency; smaller
   trees pay a modest focus cost without a paint regression. The host still rejects
-  oversized individual folders. Investigate useful multiselect actions and Codex
-  behavior read-only before proposing a new interface.
+  oversized individual folders. Implement reviewed Select files mode, shared
+  logical range selection, batch reference insertion and Copy paths. Owns the
+  composer-files wiring seam; preserve draft and selection on refusal and verify
+  native Undo plus stale-offer protection.
 - Worktree 2: F6 cycling and keyboard help are delivered. Implement reviewed regex
   Find using bounded, cancellable worker execution and stale-snapshot guards.
-  Owns its named client build entry and explicit static server asset route/tests;
-  browser policy and host protocol stay unchanged. No shared markup ownership yet.
+  Owns its named client build entry, static server asset route/tests and Regex
+  control markup; browser policy and host protocol stay unchanged. Regex and
+  existing Find native batches pass; combined UI and full Rust milestone checks
+  pass. Deliver the frozen candidate before assigning another source change.
 - Worktree 3: diff line navigation is delivered with verified exact addressing,
   cancellation, stale-render cleanup, Find handoff, themes and native zoom.
   Existing categorical effort controls satisfy the available host contract.
   Opt-in context visibility is verified with best-effort same-origin storage;
   meter, live-update, Settings recovery and full-window scenarios pass. Existing
   per-tab Retry and source fallbacks contain demonstrated preview failures, so no
-  new boundary is justified. Verify integrated tree and context in the unattended
-  Linux GUI container; release shared markup for Regex after context lands.
+  new boundary is justified. Unattended Linux verification passed. Host replay
+  appears to restore the latest admitted prompts already; add only a reload
+  regression proving ordering, the bounded ring, steering and uncertain-delivery
+  recovery without resending. No browser history storage is implemented.
 
 Workers implement and test exclusive paths. Root reviews, integrates, verifies,
 commits, pushes and tracks delivery. Report every assignment, completion and commit
@@ -37,7 +43,7 @@ pushes are authorized. Preserve pending bytes during fast-forward synchronizatio
 
 ## Verified state and next actions
 
-Delivered balance: eighty-nine UI outcomes, sixteen agent-loop outcomes. SPEC.md
+Delivered balance: ninety UI outcomes, sixteen agent-loop outcomes. SPEC.md
 retains all sixty-two outcomes, forty-one completed. Composite features remain open
 with partial delivery recorded. Settings navigation is delivered; accessibility
 toggles remain deferred. Recent model history survives same-origin reloads without
@@ -47,12 +53,12 @@ protect targeted bulk closes while explicit closing and confirmed Close all work
 
 Combined UI checks and units pass. Owning native scenarios, theme captures and
 real-model ordinary/denied turns pass for delivered model integration. The latest
-unattended Linux GUI container smoke passes with Search integrated in native Tauri
-and WebKitGTK.
+unattended Linux GUI container smoke passes with bounded tree and context visibility
+integrated in native Tauri and WebKitGTK.
 Rust formatting, lint, workspace tests and doctests passed at the integrated
 milestone; reuse those results until relevant source changes justify rerunning.
 
-Deliver context visibility, then release Regex markup. Design tree multiselect
+Deliver Regex after owning verification. Design tree multiselect
 around one atomic insertion of selected references with explicit refusal recovery.
 Effort levels remain categorical host
 order; a numeric strength slider would invent unavailable semantics.

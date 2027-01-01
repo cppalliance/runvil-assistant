@@ -59,7 +59,7 @@ function fixture(t) {
   Object.assign(globalThis, { Element, HTMLDetailsElement: Details, Text, Range, Highlight: class extends Array {},
     CSS: { highlights: new Map() }, NodeFilter: { SHOW_TEXT: 4 },
     getComputedStyle: node => ({ display: "block", visibility: "visible", opacity: "1", contentVisibility: "visible", ...node.style }),
-    MutationObserver: class { constructor(run) { observer = run; } observe() {} disconnect() {} },
+    MutationObserver: class { constructor(run) { observer = run; } observe() {} disconnect() {} takeRecords() { return []; } },
     requestAnimationFrame: run => { callbacks.push(run); return callbacks.length; }, cancelAnimationFrame() {},
     document: { createElement: tag => new Element(tag), getSelection: () => null, createTreeWalker(root) {
       const nodes = [];
@@ -71,9 +71,10 @@ function fixture(t) {
     if (descriptor) Object.defineProperty(globalThis, name, descriptor); else delete globalThis[name];
   } });
   const bar = new Element(), root = new Element(), editor = new Element(); bar.hidden = true;
-  const controls = Object.fromEntries(["input", "output", ".previous", ".next", ".close", ".return-position", ".match-case", ".whole-word"]
+  const controls = Object.fromEntries(["input", "output", ".previous", ".next", ".close", ".return-position", ".match-case", ".whole-word", ".regex"]
     .map(name => [name, new Element()]));
   bar.querySelector = selector => controls[selector]; bar.nextElementSibling = new Element();
+  bar.append(...Object.values(controls));
   const find = findInView(bar, root, editor);
   function entry(value, parent = root) {
     const group = new Details(), summary = new Element("summary"), pre = new Element("pre"), text = new Text(value);
@@ -86,6 +87,122 @@ function fixture(t) {
     manual(summary) { root.listeners.get("click")({ target: summary }); summary.parentElement.open = !summary.parentElement.open; },
   };
 }
+
+function regexWorkers(t) {
+  const saved = Object.getOwnPropertyDescriptor(globalThis, "Worker");
+  const workers = [];
+  globalThis.Worker = class {
+    constructor() { workers.push(this); }
+    postMessage(message) { this.message = message; }
+    terminate() { this.terminated = true; }
+    reply(outcome) { this.onmessage({ data: { type: "result", id: this.message.id, outcome } }); }
+  };
+  t.after(() => { if (saved) Object.defineProperty(globalThis, "Worker", saved); else delete globalThis.Worker; });
+  return workers;
+}
+const flushRegex = async () => { await Promise.resolve(); await Promise.resolve(); };
+
+test("pending regex follows streaming replacements and retires on Close, target switch, release, and chat reset", async t => {
+  const workers = regexWorkers(t), f = fixture(t), entry = f.entry("alpha");
+  f.find.open(); f.query("alpha"); f.controls[".regex"].onclick(); await flushRegex();
+  const old = workers.at(-1);
+  entry.text.data = "alpha streamed"; f.refresh(); await flushRegex();
+  assert.ok(old.terminated);
+  const streamed = workers.at(-1);
+  assert.deepEqual(streamed.message.request.blocks, ["alpha streamed"]);
+  f.root.children.length = 0;
+  f.entry("alpha replacement"); f.refresh(); await flushRegex();
+  assert.ok(streamed.terminated);
+  assert.deepEqual(workers.at(-1).message.request.blocks, ["alpha replacement"]);
+  const chat = workers.at(-1), file = new Element();
+  f.entry("alpha file", file).group.open = true;
+  f.find.open(file);
+  assert.ok(chat.terminated);
+  assert.equal(f.controls[".regex"].ariaPressed, "false");
+  f.query("alpha"); f.controls[".regex"].onclick(); await flushRegex();
+  const fileWorker = workers.at(-1);
+  f.find.close();
+  assert.ok(fileWorker.terminated);
+  fileWorker.reply({ kind: "matches", matches: [{ block: 0, start: 0, end: 5 }], capped: false, skippedZeroWidth: false });
+  await flushRegex();
+  assert.equal(f.find.isOpen(), false);
+  assert.equal(CSS.highlights.has("chat-match"), false);
+  f.find.open(file); await flushRegex();
+  const reopening = workers.at(-1);
+  f.find.releaseFile();
+  assert.ok(reopening.terminated);
+  f.find.open(); await flushRegex();
+  assert.equal(f.controls.input.value, "alpha");
+  assert.equal(f.controls[".regex"].ariaPressed, "true");
+  const returned = workers.at(-1);
+  f.find.reset();
+  assert.ok(returned.terminated);
+  returned.reply({ kind: "matches", matches: [{ block: 0, start: 0, end: 5 }], capped: false, skippedZeroWidth: false });
+  await flushRegex();
+  assert.equal(f.controls.input.value, "");
+  assert.equal(f.find.hasMatch(), false);
+});
+
+test("regex maps inline UTF-16 ranges and composition start immediately retires navigation", async t => {
+  const workers = regexWorkers(t), f = fixture(t), entry = f.entry("😀a");
+  const tail = new Text("bc"); entry.pre.append(tail);
+  f.find.open(); f.query("abc"); f.controls[".regex"].onclick(); await flushRegex();
+  assert.deepEqual(workers[0].message.request.blocks, ["😀abc"]);
+  workers[0].reply({ kind: "matches", matches: [{ block: 0, start: 2, end: 5 }], capped: false, skippedZeroWidth: false });
+  await flushRegex();
+  const range = CSS.highlights.get("chat-match")[0];
+  assert.equal(range.startContainer, entry.text); assert.equal(range.start, 2);
+  assert.equal(range.endContainer, tail); assert.equal(range.end, 2);
+  assert.equal(f.find.hasMatch(), true);
+  f.controls.input.listeners.get("compositionstart")();
+  assert.equal(f.find.hasMatch(), false);
+  assert.equal(f.find.move(false), false);
+  assert.equal(f.controls[".next"].disabled, true);
+  assert.equal(CSS.highlights.has("chat-match"), false);
+  f.query("bc"); await flushRegex();
+  assert.equal(workers.length, 1);
+  f.controls.input.listeners.get("compositionend")(); await flushRegex();
+  assert.equal(workers.length, 2);
+  f.find.close();
+});
+
+test("regex retires old source ranges, cancelled scans, and late replies without changing Return", async t => {
+  const workers = regexWorkers(t), f = fixture(t), entry = f.entry("alpha beta");
+  f.root.scrollTop = 75;
+  f.find.open(); f.query("alpha"); f.controls[".regex"].onclick();
+  await flushRegex();
+  const first = workers.at(-1);
+  f.query("beta"); await flushRegex();
+  assert.ok(first.terminated);
+  first.reply({ kind: "matches", matches: [{ block: 1, start: 0, end: 5 }], capped: false, skippedZeroWidth: false });
+  assert.equal(f.controls.output.value, "Searching…");
+  const latest = workers.at(-1);
+  entry.text.data = "gone";
+  latest.reply({ kind: "matches", matches: [{ block: 0, start: 6, end: 10 }], capped: false, skippedZeroWidth: false });
+  await flushRegex();
+  assert.equal(f.find.hasMatch(), false);
+  f.controls[".return-position"].onclick();
+  assert.equal(f.root.scrollTop, 75);
+  assert.ok(workers.at(-1).terminated);
+  assert.equal(f.bar.hidden, true);
+});
+
+test("regex failure pauses automatic retries but reopening preserves mode and retries", async t => {
+  const workers = regexWorkers(t), f = fixture(t);
+  f.entry("alpha"); f.find.open(); f.query("["); f.controls[".regex"].onclick();
+  await flushRegex();
+  workers.at(-1).reply({ kind: "invalid" }); await flushRegex();
+  assert.equal(f.controls.input.ariaInvalid, "true");
+  assert.match(f.controls.output.value, /Invalid regular expression/);
+  f.refresh(); await flushRegex();
+  assert.equal(workers.length, 1);
+  f.find.close(); f.find.open(); await flushRegex();
+  assert.equal(f.controls[".regex"].ariaPressed, "true");
+  assert.equal(workers.length, 2);
+  f.find.reset();
+  assert.ok(workers.at(-1).terminated);
+  assert.equal(f.controls[".regex"].ariaPressed, "false");
+});
 
 test("Find restores its temporary expansions when changing matches, clearing and closing", t => {
   const f = fixture(t), a = f.entry("needle alpha"), b = f.entry("needle beta");

@@ -31,10 +31,12 @@
   :where(#find) input:where(:focus-visible) { outline: none; }
   #find:has(input:focus-visible) { border-color: var(--secondary); }
 
-  #find output {
+  [id="find"] output {
     font-size: 12px;
     color: var(--secondary);
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    max-inline-size: 100%;
   }
 
   :where(#find) button {

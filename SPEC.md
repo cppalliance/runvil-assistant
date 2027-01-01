@@ -66,6 +66,7 @@ Live `[ ]` / `[x]` tracker for Codex parity work in `runvil-assistant/`. Keep `T
 - [x] Auto-link URLs inside approval `Reason` text (`5401713`).
 - [x] Persist recent models across same-origin reloads and cap `#choose` at 256px (`14e47ec`); existing failed-catalog Retry verified with preserved drafts.
 - [ ] Effort tick slider and opt-in context meter visibility toggle.
+  - Partial: Opt-in context visibility with same-origin preference storage delivered (`c933e60`). Effort retains host-defined categorical choices; a numeric slider would invent unavailable strength semantics.
 - [ ] File-tree virtualization, `Ctrl+A`/`Shift` multi-select, tab pin/close-all confirm, and per-tab error boundary.
   - Partial: Close all tabs confirmation (`51b0c56`), tab pinning (`0a6492f`) and bounded tree rendering (`0d97d34`) delivered; multi-select remains unfinished. Existing preview Retry and source fallbacks contain demonstrated per-tab failures; no additional boundary is justified without a reproducible gap.
 - [x] Syntax highlighting and `go-to-line` inside diff view (`53f8fb4`, `cf3a4bd`); exact file/side addressing, cancellation and stale-render cleanup verified.

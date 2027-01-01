@@ -2,8 +2,62 @@
 // Excludes: Prompt draft find bar (composer/draft-find.ts), bulk activity disclosure button state (turns/activity-disclosure.ts), and cross-chat message search (chats/chat-search.ts).
 
 import { observeActivityDisclosure } from "../turns/activity-disclosure";
+import { regexFind } from "./find-regex";
+import { REGEX_LIMITS } from "./find-regex-protocol";
+import type { RegexFindMatch } from "./find-regex-protocol";
 
 const limit = 1000;
+
+interface FindBlock { nodes: { node: Text; value: string }[]; value: string }
+
+// Yield during collection; a changed generation abandons the entire snapshot.
+async function regexSnapshot(root: HTMLElement, folded: boolean, current: () => boolean): Promise<FindBlock[] | "oversized" | "cancelled"> {
+  const blocks: FindBlock[] = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let owner: Element | null = null;
+  let block: FindBlock | undefined;
+  let size = 0;
+  let visited = 0;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (++visited > REGEX_LIMITS.blocks) return "oversized";
+    if (visited % 128 === 0) {
+      await new Promise<void>(resolve => { setTimeout(resolve, 0); });
+      if (!current()) return "cancelled";
+    }
+    if (!(node instanceof Text) || !node.length || !node.parentElement || !searchable(node.parentElement, root, folded)) continue;
+    const nextOwner = node.parentElement.closest("p, pre, h2, h3, h4, h5, h6, li, dt, dd, td, th, summary, .answer, .progress-message, .file-preview");
+    if (!nextOwner) continue;
+    size += node.length;
+    if (size > REGEX_LIMITS.source) return "oversized";
+    if (nextOwner !== owner || !block) {
+      block = { nodes: [], value: "" };
+      blocks.push(block);
+      owner = nextOwner;
+    }
+    block.nodes.push({ node, value: node.data });
+    block.value += node.data;
+  }
+  return current() ? blocks : "cancelled";
+}
+
+function regexRanges(blocks: FindBlock[], matches: readonly RegexFindMatch[]): Range[] {
+  return matches.map(match => {
+    const block = blocks[match.block];
+    if (!block) throw new Error("Missing validated regex block");
+    const point = (offset: number, end: boolean): [Text, number] => {
+      let base = 0;
+      for (const { node, value } of block.nodes) {
+        if (offset < base + value.length || (end && offset === base + value.length)) return [node, offset - base];
+        base += value.length;
+      }
+      throw new Error("Regex match outside validated block");
+    };
+    const range = new Range();
+    range.setStart(...point(match.start, false));
+    range.setEnd(...point(match.end, true));
+    return range;
+  });
+}
 
 function literalPattern(query: string, matchCase: boolean, wholeWord: boolean): RegExp {
   const literal = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -190,8 +244,9 @@ export function findInView(
   const back = bar.querySelector<HTMLButtonElement>(".return-position");
   const matchCase = bar.querySelector<HTMLButtonElement>(".match-case");
   const wholeWord = bar.querySelector<HTMLButtonElement>(".whole-word");
+  const regex = bar.querySelector<HTMLButtonElement>(".regex");
   const home = bar.nextElementSibling;
-  if (!input || !count || !previous || !next || !dismiss || !back || !home || !matchCase || !wholeWord) {
+  if (!input || !count || !previous || !next || !dismiss || !back || !home || !matchCase || !wholeWord || !regex) {
     throw new Error("Missing find controls");
   }
   // One visible search bar and one set of highlights. Move the bar into
@@ -200,7 +255,20 @@ export function findInView(
   let returnPosition: (() => void) | undefined;
   let chatQuery = "";
   let fileQuery = "";
+  let chatRegex = false;
+  let fileRegex = false;
+  let generation = 0;
+  let paused = false;
+  const scanner = regexFind();
+  const invalidate = () => { generation++; scanner.cancel(); };
   let results: Range[] = [];
+  const clearRegexResults = () => {
+    results = [];
+    CSS.highlights.delete("chat-match");
+    CSS.highlights.delete("chat-current");
+    previous.disabled = true;
+    next.disabled = true;
+  };
   let active = 0;
   let capped = false;
   const expanded = new Set<HTMLDetailsElement>();
@@ -253,13 +321,61 @@ export function findInView(
     }
   };
   const move = (previous: boolean) => {
+    if (regex.ariaPressed === "true" && observer.takeRecords().length) { search(false); return false; }
     if (bar.hidden || !results.length) return false;
     show(active + (previous ? -1 : 1), true);
+    if (regex.ariaPressed === "true") observer.takeRecords();
     return true;
   };
+  const searchRegex = async (changed: boolean, empty: boolean) => {
+    const token = generation;
+    const source = root;
+    const current = () => token === generation && root === source && !bar.hidden;
+    const snapshot = await regexSnapshot(source, source === transcript, current);
+    if (!current() || snapshot === "cancelled") return;
+    if (snapshot === "oversized") {
+      count.value = "This view is too large for regex. Use literal search.";
+      paused = true;
+      return;
+    }
+    const result = await scanner.search({ pattern: input.value, matchCase: source !== transcript && matchCase.ariaPressed === "true", blocks: snapshot.map(block => block.value) });
+    if (!current() || result.kind === "cancelled") return;
+    if (observer.takeRecords().length || snapshot.some(block => block.nodes.some(({ node, value }) => !source.contains(node) || node.data !== value))) {
+      search(false);
+      return;
+    }
+    if (result.kind !== "matches") {
+      paused = true;
+      input.ariaInvalid = result.kind === "invalid" ? "true" : "false";
+      count.value = result.kind === "invalid" ? "Invalid regular expression. Edit your search."
+        : result.kind === "timeout" ? "Regex search took too long. Edit your search or reopen Find to retry."
+        : result.kind === "unavailable" ? "Regex search unavailable. Reopen Find to retry."
+        : result.limit === "pattern" ? "Regex pattern is too long. Shorten your search."
+        : "This view is too large for regex. Use literal search.";
+      return;
+    }
+    results = regexRanges(snapshot, result.matches);
+    capped = result.capped;
+    CSS.highlights.set("chat-match", new Highlight(...results));
+    show(changed ? 0 : Math.min(active, results.length - 1), (changed || (empty && source === transcript)) && bar.contains(document.activeElement));
+    observer.takeRecords();
+    if (!results.length && result.skippedZeroWidth) count.value = "No non-empty matches";
+  };
   const search = (changed: boolean) => {
+    invalidate();
+    if (changed) paused = false;
     const empty = !results.length;
     const file = root !== transcript;
+    if (!paused) input.ariaInvalid = "false";
+    if (regex.ariaPressed === "true") {
+      clearRegexResults();
+      restore();
+      observer.takeRecords();
+      if (paused) return;
+      count.value = input.value ? "Searching…" : "";
+      if (input.value && !composing) void searchRegex(changed, empty);
+      return;
+    }
     const pattern = literalPattern(
       input.value,
       file && matchCase.ariaPressed === "true",
@@ -275,6 +391,10 @@ export function findInView(
   };
   let frame = 0;
   const observer = new MutationObserver(() => {
+    if (regex.ariaPressed === "true") {
+      invalidate();
+      clearRegexResults();
+    }
     if (frame || !input.value) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
@@ -282,6 +402,7 @@ export function findInView(
     });
   });
   const hide = () => {
+    invalidate();
     returnPosition = undefined;
     observer.disconnect();
     restore();
@@ -305,11 +426,14 @@ export function findInView(
     input.setAttribute("aria-controls", root.id);
     matchCase.hidden = !file;
     wholeWord.hidden = !file;
+    regex.ariaPressed = String(file ? fileRegex : chatRegex);
+    wholeWord.disabled = regex.ariaPressed === "true";
     input.value = file ? fileQuery : chatQuery;
   };
   const releaseFile = () => {
     target(transcript);
     fileQuery = "";
+    fileRegex = false;
     matchCase.ariaPressed = "false";
     wholeWord.ariaPressed = "false";
   };
@@ -317,13 +441,37 @@ export function findInView(
     hide();
     (root === transcript ? editor : root).focus({ preventScroll: true });
   };
+  let composing = false;
+  input.addEventListener("compositionstart", () => {
+    composing = true;
+    invalidate();
+    if (regex.ariaPressed === "true") {
+      clearRegexResults();
+      count.value = "";
+    }
+  });
+  input.addEventListener("compositionend", () => { composing = false; search(true); });
   input.oninput = () => {
     if (root === transcript) {
       chatQuery = input.value;
     } else {
       fileQuery = input.value;
     }
+    if (!composing || regex.ariaPressed !== "true") search(true);
+    else {
+      invalidate();
+      clearRegexResults();
+      count.value = "";
+    }
+  };
+  regex.onclick = () => {
+    const enabled = regex.ariaPressed !== "true";
+    regex.ariaPressed = String(enabled);
+    if (root === transcript) chatRegex = enabled;
+    else fileRegex = enabled;
+    wholeWord.disabled = enabled;
     search(true);
+    input.focus();
   };
   bar.onkeydown = event => {
     if (event.isComposing) return;
@@ -371,12 +519,19 @@ export function findInView(
       releaseFile();
       hide();
       chatQuery = "";
+      chatRegex = false;
+      regex.ariaPressed = "false";
+      wholeWord.disabled = false;
       input.value = "";
     },
     open(file) {
       const selected = selectedQuery(file ?? transcript, input.maxLength);
       target(file ?? transcript);
       if (selected !== undefined) {
+        regex.ariaPressed = "false";
+        wholeWord.disabled = false;
+        if (root === transcript) chatRegex = false;
+        else fileRegex = false;
         input.value = selected;
         if (root === transcript) {
           chatQuery = selected;

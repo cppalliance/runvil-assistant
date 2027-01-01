@@ -22,6 +22,15 @@ pub(super) fn routes() -> Router {
             }),
         )
         .route(
+            "/find-regex-worker.js",
+            routing::get(async || {
+                (
+                    [(CONTENT_TYPE, "text/javascript")],
+                    include_str!(concat!(env!("OUT_DIR"), "/find-regex-worker.js")),
+                )
+            }),
+        )
+        .route(
             "/app.css",
             routing::get(async || {
                 (

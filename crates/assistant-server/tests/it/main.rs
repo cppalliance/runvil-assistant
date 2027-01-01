@@ -175,6 +175,7 @@ async fn exercise_session() {
     for (path, mime, content) in [
         ("/", "text/html", "id=\"prompt\""),
         ("/app.js", "text/javascript", "/socket"),
+        ("/find-regex-worker.js", "text/javascript", "postMessage"),
         ("/app.css", "text/css", ".composer"),
     ] {
         let response = get(address, path, address, "").await;
@@ -186,6 +187,13 @@ async fn exercise_session() {
 
     for (path, host, header, status) in [
         ("/", "example.org", "", 403),
+        ("/find-regex-worker.js", "example.org", "", 403),
+        (
+            "/find-regex-worker.js",
+            address,
+            "Sec-Fetch-Site: cross-site\r\n",
+            403,
+        ),
         ("/", address, "Sec-Fetch-Site: cross-site\r\n", 403),
         ("/%2e%2e/Cargo.toml", address, "", 404),
         ("/missing.js", address, "", 404),

@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 const outdir = process.argv[2];
 await build({
-  entryPoints: ["src/app.ts", "src/app.css"],
+  entryPoints: ["src/app.ts", "src/app.css", { in: "src/transcript/find-regex-worker.ts", out: "find-regex-worker" }],
   outdir,
   bundle: true,
   format: "esm",
