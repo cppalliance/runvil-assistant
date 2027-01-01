@@ -9,18 +9,14 @@ lands. TODO.md holds short working memory, never a replacement checklist.
 
 ## Exclusive work and pending delivery
 
-- Worktree 1: drag feedback and canonical-content paste correction are delivered
-  after native checks and responsive theme review. Implemented Ctrl+N/P
-  navigation in the existing composer popup with file/model coverage; digits remain
-  filename text as observed in Codex. Owns markup and composer-files, not app.
-- Worktree 2: Close all, project rename and approval Reason links are delivered,
-  including native and configured-model Allow/Deny verification. Implementing a
-  distinct ten-pixel transcript pinned threshold and explicit latest-jump cancellation;
-  owns latest-message and its tests plus exactly two app composition call sites.
-- Worktree 3: rail polish and titlebar throttling are delivered. Projects fixture
-  corrections cover layout anchors, canonical workspace
-  content and current continuation guidance passed the full native scenario and are
-  delivered. Implementing About in shell with narrow native version capability.
+- Worktree 1: Ctrl+N/P mention/model navigation is delivered; digits remain filename
+  text. Frozen implementation copies await synchronization. Read-only milestone
+  review now covers MCP after chat review completed.
+- Worktree 2: verified ten-pixel transcript pinning and explicit latest-jump
+  cancellation are frozen for delivery, including two app call sites. Read-only
+  milestone review now covers plugins after inference review completed.
+- Worktree 3: verified About dialog and narrow native version capability are frozen
+  for delivery. Read-only milestone review now covers journals after input review.
 
 Workers implement and test exclusive files; root owns tracking, review, integration,
 verification and Git. Every assignment, completion and commit gets one main-chat
@@ -30,7 +26,7 @@ Never create branches or merge commits. Rebase is authorized; push to origin/mas
 
 ## Verified state and next actions
 
-Delivered balance: seventy-four UI outcomes, sixteen agent-loop outcomes. SPEC.md
+Delivered balance: seventy-five UI outcomes, sixteen agent-loop outcomes. SPEC.md
 records completed features and remaining work. Notification placement, Actions/Chats
 search handoff and independent live code following passed full integrated UI/Rust
 checks, native scenarios and responsive theme review. Live code positions survive
@@ -47,9 +43,12 @@ Integrated checks and full UI/Rust suites pass; Linux native container smoke pas
 Windows project and approval scenarios now pass with smoke. Existing Resume code
 scrolling already satisfies Codex's streaming-only inner Scroll to bottom behavior;
 recorded its delivered evidence without adding a redundant control or outcome count.
-Next: verify mention navigation, pinned-scroll behavior and About independently.
-The required milestone VibeLight generation is running; queue read-only outline
-reviews as implementation workers finish, preserving all pending candidates.
+Combined UI/Rust checks, all current units and focused native scenarios pass;
+About's screenshot directory omission was corrected in the invocation and its
+rerun passes. Updated Linux container smoke passes. Deliver pinning and About next.
+Milestone VibeLight generated twelve outlines. Three reviews are complete and three
+are verifying; continue one independent caller/implementation review per outline,
+then reconcile architecture and challenge substantial findings before any changes.
 Mark only completed SPEC outcomes; composite items stay unchecked
 with partial progress recorded. Existing rail scaling is intentional in Codex CSS.
 
@@ -57,8 +56,9 @@ Prompt-history client storage remains unchecked. Journals reconstruct ordinary
 recall but do not implement the requested cache. Origin plus chat identity suffices
 for same-origin reload; no cross-restart guarantee is promised. Admission/replay
 identities, repeated text, deletion and storage bounds need caller-first design.
-Composer drag feedback can reuse file-transfer ownership and attachment availability;
-it must not advertise unsupported workspace or directory drag types.
+Keep audit findings separate from implementation: mixed attachment ordering and
+inference retry acceptance need independent challenge; stale documentation needs
+precise correction. Permanent AGENTS changes still require explicit user direction.
 
 ## Boundaries and verification limits
 

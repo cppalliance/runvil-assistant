@@ -55,6 +55,7 @@ Live `[ ]` / `[x]` tracker for Codex parity work in `runvil-assistant/`. Keep `T
 - [ ] Persistent `PromptHistory` across reloads (20 per chat) in client storage.
 - [x] Drag-active composer dimming (`[data-composer-drag-active]`) and drop copy polish (`de7cca8`).
 - [ ] `@` mention popup quick-select (`1`-`3`), `Ctrl+N`/`Ctrl+P`, and popup layout polish.
+  - Partial: `Ctrl+N`/`Ctrl+P` navigation delivered (`a605abb`). Inspected Codex file mentions keep digits literal; its numeric quick-select belongs to a recent-model submenu. Preserve filename digits pending a distinct numeric-selection gesture.
 - [x] Add `Rename project` to `projectMenu` (`309a8e5`).
 - [ ] Bulk delete loop with partial-failure retry.
 - [x] Visible `historyError` state in sidebar (`2281472`).
