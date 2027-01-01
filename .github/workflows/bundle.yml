@@ -1,0 +1,185 @@
+name: Bundle
+run-name: Assistant bundles (${{ github.event_name == 'pull_request' && 'pull request' || 'dispatched' }})
+
+# Builds Runvil Assistant's release bundle for the five targets (Windows x64,
+# macOS ARM and Intel, Linux x64 and ARM64).
+# cppalliance/runvil packages Runvil Suite installers from these bundles,
+# installs them on a fresh machine of each kind, and publishes releases;
+# nothing here is installed or published.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/bundle.yml
+      - Cargo.toml
+      - Cargo.lock
+      - crates/runvil-assistant/**
+      - crates/assistant-server/Cargo.toml
+      - crates/assistant-server/build.rs
+      - icons/**
+      - ui/package.json
+      - ui/package-lock.json
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bundle-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: build (${{ matrix.platform }})
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        # `bundle` is the platform's bundle directory, and `files` matches
+        # what this job uploads from there: rv-assistant.exe on Windows, a
+        # tarball of Runvil Assistant.app on macOS (to preserve POSIX modes,
+        # symlinks, and extended attributes across upload-artifact), or the
+        # AppImage on Linux.
+        include:
+          - platform: windows
+            runner: [self-hosted, Windows, X64, runvil]
+            triple: x86_64-pc-windows-msvc
+            bundle: windows
+            files: rv-assistant.exe
+          - platform: macos-arm
+            runner: [self-hosted, macOS, ARM64, runvil]
+            triple: aarch64-apple-darwin
+            bundle: macos
+            files: Runvil-Assistant.app.tar.gz
+          - platform: macos-intel
+            runner: [self-hosted, macOS, ARM64, runvil]
+            triple: x86_64-apple-darwin
+            bundle: macos
+            files: Runvil-Assistant.app.tar.gz
+          # Ubuntu 22.04 self-hosted runners keep the AppImage at the glibc 2.35 floor.
+          - platform: linux
+            runner: [self-hosted, Linux, X64, runvil-ubuntu22]
+            triple: x86_64-unknown-linux-gnu
+            bundle: appimage
+            files: "*.AppImage"
+          # The installer build in cppalliance/runvil runs Linux ARM64 on
+          # 24.04, for the glibc 2.38 its Qt IFW needs, so this build does
+          # too.
+          - platform: linux-arm
+            runner: [self-hosted, Linux, ARM64, runvil]
+            triple: aarch64-unknown-linux-gnu
+            bundle: appimage
+            files: "*.AppImage"
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Add Homebrew and Cargo to PATH (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          for d in "$HOME/.cargo/bin" /opt/homebrew/bin /usr/local/bin; do
+            [ -d "$d" ] && echo "$d" >> "$GITHUB_PATH"
+          done
+
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        if: runner.environment == 'github-hosted'
+
+      - name: Add the Rust target
+        shell: bash
+        run: rustup target add ${{ matrix.triple }}
+
+      - name: Cache cargo
+        if: runner.environment == 'github-hosted'
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          key: ${{ matrix.triple }}
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
+          cache-dependency-path: ui/package-lock.json
+
+      # Provides esbuild for the UI build and the pinned Tauri CLI for macOS/Linux.
+      - name: Install UI dependencies
+        shell: bash
+        run: npm ci --prefix ui --ignore-scripts
+
+      # xdg-utils: the AppImage bundler shells out to xdg-open, which the ARM
+      # runner images do not preinstall. Assistant has bundleMediaFramework: false,
+      # so no GStreamer plugins or patchelf are needed.
+      - name: Install the Linux build packages
+        timeout-minutes: 20
+        if: startsWith(matrix.platform, 'linux')
+        uses: cppalliance/.github/.github/actions/runvil-install-tauri-apt@1368bfde58fe1430801e40442bb6ffbd1ed4678d
+        with:
+          extra-packages: xdg-utils
+
+      - name: Extract linuxdeploy without FUSE
+        if: startsWith(matrix.platform, 'linux')
+        shell: bash
+        run: echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"
+
+      - name: Build the Windows binary
+        if: matrix.platform == 'windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --locked --release -p runvil-assistant --target ${{ matrix.triple }}
+          bundle_dir="target/${{ matrix.triple }}/release/bundle/windows"
+          rm -rf "$bundle_dir"
+          mkdir -p "$bundle_dir"
+          cp "target/${{ matrix.triple }}/release/rv-assistant.exe" "$bundle_dir/rv-assistant.exe"
+
+      - name: Build the macOS app bundle
+        if: startsWith(matrix.platform, 'macos')
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf "target/${{ matrix.triple }}/release/bundle/macos"
+          (cd crates/runvil-assistant && node ../../ui/node_modules/@tauri-apps/cli/tauri.js build --ci --target ${{ matrix.triple }} --bundles app)
+
+      - name: Build the Linux AppImage
+        if: startsWith(matrix.platform, 'linux')
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf "target/${{ matrix.triple }}/release/bundle/appimage"
+          (cd crates/runvil-assistant && node ../../ui/node_modules/@tauri-apps/cli/tauri.js build --ci --target ${{ matrix.triple }} --bundles appimage)
+
+      - name: Verify the Windows bundle includes Assistant
+        if: matrix.platform == 'windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s target/${{ matrix.triple }}/release/rv-assistant.exe
+          test -s target/${{ matrix.triple }}/release/bundle/windows/rv-assistant.exe
+
+      - name: Clean tree
+        shell: bash
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "the bundle build dirtied the repository:"
+            git status --porcelain
+            exit 1
+          fi
+
+      - name: Archive the macOS app bundle
+        if: startsWith(matrix.platform, 'macos')
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle_dir="target/${{ matrix.triple }}/release/bundle/macos"
+          tar -C "$bundle_dir" -czf "$bundle_dir/Runvil-Assistant.app.tar.gz" "Runvil Assistant.app"
+          test -s "$bundle_dir/Runvil-Assistant.app.tar.gz"
+
+      - name: Upload the bundle's files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: bundle-${{ matrix.platform }}
+          path: target/${{ matrix.triple }}/release/bundle/${{ matrix.bundle }}/${{ matrix.files }}
+          if-no-files-found: error
+          retention-days: 7
