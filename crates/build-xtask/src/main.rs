@@ -1187,7 +1187,11 @@ fn validate_and_record_css_import(
     imported: &mut BTreeSet<String>,
     errors: &mut Vec<String>,
 ) {
-    if raw_spec.starts_with("@runvil/look/") && raw_spec.ends_with(".css") {
+    if raw_spec.starts_with("@runvil/look/")
+        && Path::new(raw_spec)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("css"))
+    {
         return;
     }
     let Some(rel) = raw_spec.strip_prefix("./") else {
