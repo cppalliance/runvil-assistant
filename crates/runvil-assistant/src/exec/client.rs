@@ -748,63 +748,50 @@ fn thread_last_modified(data_dir: &Path, thread_id: &str) -> Option<SystemTime> 
 }
 
 fn parse_string_map(value: &Value) -> BTreeMap<String, String> {
-    value
-        .as_object()
-        .map(|map| {
-            map.iter()
-                .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned())))
-                .collect()
-        })
-        .unwrap_or_default()
+    value.as_object().map_or_default(|map| {
+        map.iter()
+            .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned())))
+            .collect()
+    })
 }
 
 fn parse_project_ids(value: &Value) -> HashSet<String> {
-    value
-        .as_array()
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(|item| item.get("id")?.as_str().map(str::to_owned))
-                .collect()
-        })
-        .unwrap_or_default()
+    value.as_array().map_or_default(|items| {
+        items
+            .iter()
+            .filter_map(|item| item.get("id")?.as_str().map(str::to_owned))
+            .collect()
+    })
 }
 
 fn parse_active_threads(value: &Value) -> HashSet<String> {
-    value
-        .as_array()
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(|item| item.get("thread")?.as_str().map(str::to_owned))
-                .collect()
-        })
-        .unwrap_or_default()
+    value.as_array().map_or_default(|items| {
+        items
+            .iter()
+            .filter_map(|item| item.get("thread")?.as_str().map(str::to_owned))
+            .collect()
+    })
 }
 
 fn parse_string_set(value: &Value) -> HashSet<String> {
-    value
-        .as_array()
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(|item| item.as_str().map(str::to_owned))
-                .collect()
-        })
-        .unwrap_or_default()
+    value.as_array().map_or_default(|items| {
+        items
+            .iter()
+            .filter_map(|item| item.as_str().map(str::to_owned))
+            .collect()
+    })
 }
 
 fn parse_read_threads(value: &Value) -> HashSet<String> {
     value
         .get("states")
         .and_then(Value::as_array)
-        .map(|items| {
+        .map_or_default(|items| {
             items
                 .iter()
                 .filter_map(|item| item.get("thread")?.as_str().map(str::to_owned))
                 .collect()
         })
-        .unwrap_or_default()
 }
 
 fn json_str<'a>(value: &'a Value, key: &str) -> &'a str {
