@@ -29,7 +29,6 @@ allow = [
     "BSD-3-Clause",
     "ISC",
     "Zlib",
-    "MPL-2.0",
     "Unicode-3.0",
     "CDLA-Permissive-2.0",
     "bzip2-1.0.6",
@@ -43,6 +42,29 @@ confidence-threshold = 0.8
 crate = "cfg_block"
 expression = "Apache-2.0"
 license-files = [{ path = "LICENSE", hash = 0xc9663a1e }]
+
+# Unavoidable transitive MPL-2.0 crates; new MPL-2.0 dependencies fail review.
+# cssparser, cssparser-macros, dtoa-short, and selectors enter via dom_query (tauri-utils/wry)
+# and scraper (readabilityrs). option-ext enters via dirs-sys/dirs (tauri/tray-icon/wry).
+[[licenses.exceptions]]
+allow = ["MPL-2.0"]
+crate = "cssparser"
+
+[[licenses.exceptions]]
+allow = ["MPL-2.0"]
+crate = "cssparser-macros"
+
+[[licenses.exceptions]]
+allow = ["MPL-2.0"]
+crate = "dtoa-short"
+
+[[licenses.exceptions]]
+allow = ["MPL-2.0"]
+crate = "option-ext"
+
+[[licenses.exceptions]]
+allow = ["MPL-2.0"]
+crate = "selectors"
 
 [bans]
 # Warn on duplicate versions of the same crate so unification regressions are
