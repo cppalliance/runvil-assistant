@@ -4207,6 +4207,7 @@ dependencies = [
  "runvil-types",
  "serde",
  "serde_json",
+ "sysinfo",
  "tauri",
  "tauri-build",
  "tauri-plugin-opener",

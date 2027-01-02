@@ -28,8 +28,33 @@ const STOP_POLL_INTERVAL: Duration = Duration::from_millis(50);
 pub(crate) struct InstanceInfo {
     pub(crate) port: u16,
     pub(crate) pid: u32,
+    #[serde(default)]
+    pub(crate) process_start_time: Option<u64>,
     pub(crate) origin: String,
     pub(crate) token: String,
+}
+
+pub(crate) fn process_start_time(id: u32) -> Option<u64> {
+    use sysinfo::{Pid, ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System};
+    if id == 0 {
+        return None;
+    }
+    let pid = Pid::from_u32(id);
+    let mut system = System::new();
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::Some(&[pid]),
+        true,
+        ProcessRefreshKind::nothing(),
+    );
+    let process = system.process(pid)?;
+    (process.status() != ProcessStatus::Zombie && process.start_time() > 0)
+        .then(|| process.start_time())
+}
+
+impl InstanceInfo {
+    fn is_current(&self) -> bool {
+        self.process_start_time.is_some() && self.process_start_time == process_start_time(self.pid)
+    }
 }
 
 impl fmt::Debug for InstanceInfo {
@@ -37,6 +62,7 @@ impl fmt::Debug for InstanceInfo {
         f.debug_struct("InstanceInfo")
             .field("port", &self.port)
             .field("pid", &self.pid)
+            .field("process_start_time", &self.process_start_time)
             .field("origin", &self.origin)
             .field("token", &"[REDACTED]")
             .finish()
@@ -55,7 +81,7 @@ pub(crate) struct HealthStatus {
 /// RAII guard for `<data_dir>/assistant.json` with PID-guarded removal on drop.
 pub(crate) struct InstanceFile {
     path: PathBuf,
-    pid: u32,
+    owner: InstanceInfo,
 }
 
 impl InstanceFile {
@@ -76,14 +102,14 @@ impl InstanceFile {
         persist_atomic(temp, &path)?;
         Ok(Self {
             path,
-            pid: info.pid,
+            owner: info.clone(),
         })
     }
 }
 
 impl Drop for InstanceFile {
     fn drop(&mut self) {
-        let _ = remove_if_pid(&self.path, self.pid);
+        let _ = remove_if_owner(&self.path, &self.owner);
     }
 }
 
@@ -118,8 +144,8 @@ pub(crate) fn read_instance(data_dir: &Path) -> Option<InstanceInfo> {
     Some(info)
 }
 
-/// Remove an instance discovery file only if its recorded `pid` matches `expected_pid`.
-pub(crate) fn remove_if_pid(path: &Path, expected_pid: u32) -> io::Result<bool> {
+/// Remove an instance discovery file only if the original record still owns it.
+pub(crate) fn remove_if_owner(path: &Path, expected: &InstanceInfo) -> io::Result<bool> {
     let bytes = match fs::read(path) {
         Ok(bytes) => bytes,
         Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(false),
@@ -128,7 +154,7 @@ pub(crate) fn remove_if_pid(path: &Path, expected_pid: u32) -> io::Result<bool> 
     let Ok(info) = serde_json::from_slice::<InstanceInfo>(&bytes) else {
         return Ok(false);
     };
-    if info.pid != expected_pid {
+    if &info != expected || !info.is_current() {
         return Ok(false);
     }
     match fs::remove_file(path) {
@@ -412,12 +438,18 @@ pub(crate) async fn probe_health(port: u16) -> Option<HealthStatus> {
 /// Probe whether `<data_dir>/assistant.json` points to a healthy live instance with matching PID.
 pub(crate) async fn probe_live(data_dir: &Path) -> Option<(InstanceInfo, HealthStatus)> {
     let info = read_instance(data_dir)?;
+    if !info.is_current() {
+        return None;
+    }
     let health = probe_health(info.port).await?;
-    (health.pid == info.pid).then_some((info, health))
+    (health.pid == info.pid && info.is_current()).then_some((info, health))
 }
 
 /// Ask a running instance to open or focus its desktop window.
 pub(crate) async fn request_focus(info: &InstanceInfo) -> io::Result<()> {
+    if !info.is_current() {
+        return Err(io::Error::other("Assistant process identity changed"));
+    }
     let (status, _) =
         loopback_http(info.port, "POST", "/internal/focus", Some(&info.token)).await?;
     if status == 200 {
@@ -431,6 +463,9 @@ pub(crate) async fn request_focus(info: &InstanceInfo) -> io::Result<()> {
 
 /// Ask a running instance to shut down cleanly.
 pub(crate) async fn request_shutdown(info: &InstanceInfo) -> io::Result<()> {
+    if !info.is_current() {
+        return Err(io::Error::other("Assistant process identity changed"));
+    }
     let (status, _) =
         loopback_http(info.port, "POST", "/internal/shutdown", Some(&info.token)).await?;
     if status == 200 {
@@ -471,7 +506,7 @@ pub(crate) async fn run_stop(data_dir: &Path) -> ExitCode {
         let health_gone = probe_health(info.port)
             .await
             .is_none_or(|health| health.pid != info.pid);
-        let file_gone = read_instance(data_dir).is_none_or(|current| current.pid != info.pid);
+        let file_gone = read_instance(data_dir).is_none_or(|current| current != info);
         if health_gone && file_gone {
             println!("Stopped Runvil Assistant (pid {})", info.pid);
             return ExitCode::SUCCESS;
@@ -498,7 +533,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let info = InstanceInfo {
             port: 43210,
-            pid: 9999,
+            pid: std::process::id(),
+            process_start_time: process_start_time(std::process::id()),
             origin: "http://127.0.0.1:43210".into(),
             token: "secret-window-token".into(),
         };
@@ -514,13 +550,23 @@ mod tests {
         }
 
         // Another PID cannot remove this file.
-        assert!(!remove_if_pid(&path, 1234).unwrap());
+        assert!(
+            !remove_if_owner(
+                &path,
+                &InstanceInfo {
+                    pid: 1234,
+                    ..info.clone()
+                }
+            )
+            .unwrap()
+        );
         assert!(path.exists());
 
-        // Overwriting with a newer PID protects it from the older guard's Drop.
+        // A replacement record is protected even when the PID is unchanged.
         let newer = InstanceInfo {
             port: 43211,
-            pid: 10000,
+            pid: info.pid,
+            process_start_time: info.process_start_time,
             origin: "http://127.0.0.1:43211".into(),
             token: "newer-token".into(),
         };
@@ -538,6 +584,7 @@ mod tests {
         let info = InstanceInfo {
             port: 8191,
             pid: 42,
+            process_start_time: process_start_time(42),
             origin: "http://127.0.0.1:8191".into(),
             token: "top-secret-bearer-token".into(),
         };
@@ -662,6 +709,7 @@ mod tests {
         let info = InstanceInfo {
             port: server.port(),
             pid: std::process::id(),
+            process_start_time: process_start_time(std::process::id()),
             origin: server.origin(),
             token: server.window_token(),
         };
@@ -675,6 +723,12 @@ mod tests {
         assert_eq!(found, info);
         assert_eq!(health.status, "ok");
         assert_eq!(health.pid, std::process::id());
+        let mut stale = info.clone();
+        stale.process_start_time = Some(1);
+        assert!(!stale.is_current());
+        stale.process_start_time = None;
+        assert!(!stale.is_current());
+        assert_eq!(process_start_time(0), None);
         assert_eq!(health.active_turns, 0);
         assert_eq!(health.port, info.port);
 
