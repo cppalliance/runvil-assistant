@@ -99,7 +99,7 @@ impl InstanceFile {
         temp.flush()?;
         temp.as_file().sync_all()?;
         let path = data_dir.join(INSTANCE_FILE);
-        persist_atomic(temp, &path)?;
+        assistant_server::persist_atomic(temp, &path)?;
         Ok(Self {
             path,
             owner: info.clone(),
@@ -110,23 +110,6 @@ impl InstanceFile {
 impl Drop for InstanceFile {
     fn drop(&mut self) {
         let _ = remove_if_owner(&self.path, &self.owner);
-    }
-}
-
-fn persist_atomic(mut file: NamedTempFile, path: &Path) -> io::Result<()> {
-    let mut delays = [20, 40, 80, 160].into_iter();
-    loop {
-        let Err(failure) = file.persist(path) else {
-            return Ok(());
-        };
-        if !cfg!(windows) || !matches!(failure.error.raw_os_error(), Some(5 | 32 | 33)) {
-            return Err(failure.error);
-        }
-        let Some(ms) = delays.next() else {
-            return Err(failure.error);
-        };
-        file = failure.file;
-        std::thread::sleep(Duration::from_millis(ms));
     }
 }
 

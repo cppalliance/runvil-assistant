@@ -237,21 +237,7 @@ pub(crate) fn atomic_write_in(dir: &Path, target: &Path, bytes: &[u8]) -> io::Re
     file.write_all(bytes)?;
     file.flush()?;
     file.as_file().sync_all()?;
-    let mut delays = [20_u64, 40, 80, 160].into_iter();
-    loop {
-        let Err(failure) = file.persist(target) else {
-            return Ok(());
-        };
-        // Retry briefly on Windows sharing/lock violations.
-        if !cfg!(windows) || !matches!(failure.error.raw_os_error(), Some(5 | 32 | 33)) {
-            return Err(failure.error);
-        }
-        let Some(ms) = delays.next() else {
-            return Err(failure.error);
-        };
-        file = failure.file;
-        std::thread::sleep(std::time::Duration::from_millis(ms));
-    }
+    assistant_server::persist_atomic(file, target)
 }
 
 fn default_drafts_object() -> Map<String, Value> {
