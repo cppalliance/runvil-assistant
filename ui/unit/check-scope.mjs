@@ -324,6 +324,7 @@ if (appCssSource === null) {
     process.exitCode = 1;
   }
   const importedCss = new Set();
+  const externalImportedCss = new Set();
   for (const stmt of parsed.statements) {
     if (stmt.kind === "semicolon" && isCssImportPrelude(stmt.prelude)) {
       const rawTarget = extractCssImportSpecifier(stmt.prelude.slice(7).trim());
@@ -332,7 +333,12 @@ if (appCssSource === null) {
         process.exitCode = 1;
         continue;
       }
-      if (rawTarget.startsWith("@runvil/look/") && rawTarget.endsWith(".css")) {
+      if (rawTarget === "@runvil/look/tokens.css") {
+        if (externalImportedCss.has(rawTarget)) {
+          console.error(`app.css has duplicate @import for '${rawTarget}'.`);
+          process.exitCode = 1;
+        }
+        externalImportedCss.add(rawTarget);
         continue;
       }
       if (!rawTarget.startsWith("./")) {

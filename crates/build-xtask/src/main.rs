@@ -1101,6 +1101,7 @@ fn check_app_css_and_collect_imports(
     errors: &mut Vec<String>,
 ) -> BTreeSet<String> {
     let mut imported = BTreeSet::new();
+    let mut external_imported = BTreeSet::new();
     for stmt in parse_css_top_statements(css_without_comments, "ui/src/app.css", errors) {
         match stmt {
             CssTopStatement::Semicolon { prelude } if is_css_import_prelude(prelude) => {
@@ -1111,7 +1112,12 @@ fn check_app_css_and_collect_imports(
                     ));
                     continue;
                 };
-                validate_and_record_css_import(raw_spec, &mut imported, errors);
+                validate_and_record_css_import(
+                    raw_spec,
+                    &mut imported,
+                    &mut external_imported,
+                    errors,
+                );
             }
             CssTopStatement::Semicolon { prelude } if is_valid_app_layer_order_decl(prelude) => {}
             CssTopStatement::Block { prelude, body }
@@ -1185,13 +1191,15 @@ fn extract_css_import_specifier(rest: &str) -> Option<&str> {
 fn validate_and_record_css_import(
     raw_spec: &str,
     imported: &mut BTreeSet<String>,
+    external_imported: &mut BTreeSet<String>,
     errors: &mut Vec<String>,
 ) {
-    if raw_spec.starts_with("@runvil/look/")
-        && Path::new(raw_spec)
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("css"))
-    {
+    if raw_spec == "@runvil/look/tokens.css" {
+        if !external_imported.insert(raw_spec.to_owned()) {
+            errors.push(format!(
+                "ui/src/app.css: duplicate `@import` for `{raw_spec}`"
+            ));
+        }
         return;
     }
     let Some(rel) = raw_spec.strip_prefix("./") else {
