@@ -332,6 +332,9 @@ if (appCssSource === null) {
         process.exitCode = 1;
         continue;
       }
+      if (rawTarget.startsWith("@runvil/look/") && rawTarget.endsWith(".css")) {
+        continue;
+      }
       if (!rawTarget.startsWith("./")) {
         console.error(`app.css has invalid @import target '${rawTarget}'; expected './<area>/<file>.css'.`);
         process.exitCode = 1;

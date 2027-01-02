@@ -7,7 +7,7 @@
 
   @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
     .thinking {
-      --highlight: light-dark(#000000bf, #ffffffbf);
+      --highlight: var(--rv-text);
 
       width: fit-content;
       background-color: var(--secondary);

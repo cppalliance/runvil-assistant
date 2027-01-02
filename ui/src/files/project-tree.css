@@ -239,7 +239,7 @@
 
   .tree-picking [role="treeitem"][aria-current="true"] span { text-decoration: underline; }
 
-  .project-tree [role="alert"] { color: light-dark(#b42318, #ff938a); }
+  .project-tree [role="alert"] { color: var(--danger); }
 }
 
 @layer chat {

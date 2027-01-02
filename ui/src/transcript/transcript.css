@@ -188,7 +188,7 @@
   }
 
   ::highlight(draft-mentions) {
-    color: light-dark(#0169cc, #76b9ff);
+    color: var(--rv-accent);
     text-decoration: underline;
   }
 
@@ -198,7 +198,7 @@
   }
 
   .file-reference {
-    color: light-dark(#0169cc, #339cff);
+    color: var(--rv-accent);
     font-weight: 500;
   }
 

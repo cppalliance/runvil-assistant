@@ -115,12 +115,12 @@
 
   .send {
     flex: none;
-    border-radius: 50%;
+    border-radius: var(--rv-radius-md);
     inline-size: 28px;
     min-block-size: 28px;
     height: 28px;
     color: white;
-    background: light-dark(#b4b4b4, #626262);
+    background: var(--rv-edge);
   }
 
   .copy svg, .image-actions svg {
@@ -138,16 +138,16 @@
   .send svg { stroke-width: 2; }
 
   .send:enabled {
-    background: var(--ink);
-    color: var(--paper);
+    background: var(--rv-accent);
+    color: var(--rv-accent-ink);
   }
 
-  .send:enabled:hover { opacity: 0.84; }
+  .send:enabled:hover { background: var(--rv-accent-strong); }
   .send:where(.stop) svg { display: none; }
 
   .send.stop::before {
     content: "";
-    background: var(--paper);
+    background: var(--rv-accent-ink);
     width: 9px;
     height: 9px;
     border-radius: 2px;

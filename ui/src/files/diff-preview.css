@@ -6,10 +6,10 @@
 
   .diff-preview {
     --diff-surface: color-mix(in srgb, var(--paper) 94%, var(--ink));
-    --diff-added: light-dark(#008635, #40c977);
-    --diff-deleted: light-dark(#ba2623, #fa423e);
-    --diff-add-base: light-dark(#0dbe4e, #5ecc71);
-    --diff-delete-base: light-dark(#ff2e3f, #ff6762);
+    --diff-added: var(--rv-green);
+    --diff-deleted: var(--rv-red);
+    --diff-add-base: var(--rv-green);
+    --diff-delete-base: var(--rv-red);
 
     width: max-content;
     min-width: 100%;
@@ -141,24 +141,15 @@
   }
 
   .diff-preview p:has(ins, del) {
-    background: light-dark(
-      color-mix(in srgb, var(--paper) 92%, var(--diff-change)),
-      color-mix(in srgb, var(--paper) 88%, var(--diff-change))
-    );
+    background: color-mix(in srgb, var(--paper) 88%, var(--diff-change));
   }
 
   .diff-preview p:has(ins, del):hover {
-    background: light-dark(
-      color-mix(in srgb, var(--paper) 80%, var(--diff-change)),
-      color-mix(in srgb, var(--paper) 70%, var(--diff-change))
-    );
+    background: color-mix(in srgb, var(--paper) 78%, var(--diff-change));
   }
 
   .diff-preview p:has(ins, del)::before, .diff-preview p:has(ins, del)::after {
     color: inherit;
-    background: light-dark(
-      color-mix(in srgb, var(--paper) 91%, var(--diff-change)),
-      color-mix(in srgb, var(--paper) 85%, var(--diff-change))
-    );
+    background: color-mix(in srgb, var(--paper) 86%, var(--diff-change));
   }
 }

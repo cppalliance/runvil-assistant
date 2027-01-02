@@ -24,6 +24,7 @@
     "typescript-eslint": "^8.60.0"
   },
   "dependencies": {
+    "@runvil/look": "github:cppalliance/runvil-look#73fcef2",
     "@tauri-apps/api": "^2.13.0",
     "highlight.js": "11.11.1",
     "lowlight": "3.3.0",

@@ -15,16 +15,13 @@
     <a class="skip" href="#prompt">Skip to message</a>
     <header data-tauri-drag-region>
       <button type="button" class="icon" id="toggle" aria-controls="sidebar" aria-expanded="true" aria-keyshortcuts="Control+B Control+Shift+S" aria-label="Hide sidebar" title="Hide sidebar">
-        <svg viewBox="0 0 20 20" aria-hidden="true">
-          <rect x="2.5" y="3" width="15" height="14" rx="3"/>
-          <path d="M8 3v14"/>
-        </svg>
+        <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40ZM40,56H80V200H40ZM216,200H96V56H216V200Z"/></svg>
       </button>
       <button type="button" class="icon" id="previous" aria-label="Previous chat" title="Previous chat (Ctrl+Alt+Left)" disabled>
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5"/></svg>
+        <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M165.66,202.34a8,8,0,0,1-11.32,11.32l-80-80a8,8,0,0,1,0-11.32l80-80a8,8,0,0,1,11.32,11.32L91.31,128Z"/></svg>
       </button>
       <button type="button" class="icon" id="next" aria-label="Next chat" title="Next chat (Ctrl+Alt+Right)" disabled>
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg>
+        <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z"/></svg>
       </button>
       <div id="shortcuts"></div>
       <div id="menus" role="group" aria-label="Application menus"></div>
@@ -45,46 +42,45 @@
     </header>
     <nav id="sidebar" aria-label="Chats">
       <div id="brand">
-        <strong>Runvil</strong>
+        <span class="brand-lockup">
+          <strong>Runvil</strong>
+          <small>Assistant</small>
+        </span>
         <button type="button" id="sidebar-options" class="icon" aria-label="Chat sidebar options" title="Chat sidebar options" aria-haspopup="menu" popovertarget="sidebar-menu">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.5h14M5.5 10h9M8 14.5h4"/></svg>
+          <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M40,88H73a32,32,0,0,0,62,0h81a8,8,0,0,0,0-16H135a32,32,0,0,0-62,0H40a8,8,0,0,0,0,16Zm64-24A16,16,0,1,1,88,80,16,16,0,0,1,104,64ZM216,168H199a32,32,0,0,0-62,0H40a8,8,0,0,0,0,16h97a32,32,0,0,0,62,0h17a8,8,0,0,0,0-16Zm-48,24a16,16,0,1,1,16-16A16,16,0,0,1,168,192Z"/></svg>
         </button>
         <div id="sidebar-menu" class="chat-menu" role="menu" aria-label="Chat sidebar options" popover>
           <button type="button" role="menuitem" aria-haspopup="menu" popovertarget="sections-menu" popovertargetaction="show">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/></svg>
+            <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M224,128a8,8,0,0,1-8,8H40a8,8,0,0,1,0-16H216A8,8,0,0,1,224,128ZM40,72H216a8,8,0,0,0,0-16H40a8,8,0,0,0,0,16ZM216,184H40a8,8,0,0,0,0,16H216a8,8,0,0,0,0-16Z"/></svg>
             Show sections
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg>
           </button>
           <div id="sections-menu" class="chat-menu" role="menu" aria-label="Show sections" popover>
             <button type="button" role="menuitemcheckbox" aria-controls="pinned-group" aria-checked="true">
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m3 17 4.5-4.5m-3.5-4.5 3.5-.5L12 3l-1-1 7 7-1-1-4.5 4.5L12 16Z"/></svg>
+              <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M235.32,81.37,174.63,20.69a16,16,0,0,0-22.63,0L98.37,74.49c-10.66-3.34-35-7.37-60.4,13.14a16,16,0,0,0-1.29,23.78L85,159.71,42.34,202.34a8,8,0,0,0,11.32,11.32L96.29,171l48.29,48.29A16,16,0,0,0,155.9,224c.38,0,.75,0,1.13,0a15.93,15.93,0,0,0,11.64-6.33c19.64-26.1,17.75-47.32,13.19-60L235.33,104A16,16,0,0,0,235.32,81.37ZM224,92.69h0l-57.27,57.46a8,8,0,0,0-1.49,9.22c9.46,18.93-1.8,38.59-9.34,48.62L48,100.08c12.08-9.74,23.64-12.31,32.48-12.31A40.13,40.13,0,0,1,96.81,91a8,8,0,0,0,9.25-1.51L163.32,32,224,92.68Z"/></svg>
               Pinned
             </button>
             <button type="button" role="menuitemcheckbox" aria-controls="project-group" aria-checked="true">
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 14V5q0-1.5 1.5-1.5H8l2 2h6Q18 5.5 18 7v7q0 2-2 2H4q-2 0-2-2Z"/></svg>
+              <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M216,72H131.31L104,44.69A15.86,15.86,0,0,0,92.69,40H40A16,16,0,0,0,24,56V200.62A15.4,15.4,0,0,0,39.38,216H216.89A15.13,15.13,0,0,0,232,200.89V88A16,16,0,0,0,216,72ZM40,56H92.69l16,16H40ZM216,200H40V88H216Z"/></svg>
               Projects
             </button>
           </div>
         </div>
         <button type="button" id="search" class="icon" aria-haspopup="dialog" aria-label="Search" title="Search (Ctrl+K)" aria-keyshortcuts="Control+K">
-          <svg viewBox="0 0 20 20" aria-hidden="true">
-            <circle cx="8.7" cy="8.7" r="5.9"/><path d="M13 13l4.2 4.2"/>
-          </svg>
+          <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z"/></svg>
         </button>
       </div>
       <div id="primary">
         <button type="button" id="browse-plugins" aria-label="Browse plugins" title="Browse plugins" aria-haspopup="dialog" aria-controls="plugin-browser" aria-expanded="false" disabled>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 3v4M13 3v4M5 7h10v3a5 5 0 0 1-10 0Zm5 8v3"/></svg>
+          <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M237.66,66.34a8,8,0,0,0-11.32,0L192,100.69,155.31,64l34.35-34.34a8,8,0,1,0-11.32-11.32L144,52.69,117.66,26.34a8,8,0,0,0-11.32,11.32L112.69,44l-53,53a40,40,0,0,0,0,56.57l15.71,15.71L26.34,218.34a8,8,0,0,0,11.32,11.32l49.09-49.09,15.71,15.71a40,40,0,0,0,56.57,0l53-53,6.34,6.35a8,8,0,0,0,11.32-11.32L203.31,112l34.35-34.34A8,8,0,0,0,237.66,66.34ZM147.72,185a24,24,0,0,1-33.95,0L71,142.23a24,24,0,0,1,0-33.95l53-53L200.69,132Z"/></svg>
           <span>Plugins</span>
         </button>
         <button type="button" id="activity-toggle" aria-controls="activity-overview" aria-expanded="false" aria-haspopup="dialog" aria-keyshortcuts="Control+Alt+U" aria-label="Activity" title="Activity (Ctrl+Alt+U)">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8a5 5 0 0 1 10 0v4l2 3H3l2-3Zm3 9h4"/></svg>
+          <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M221.8,175.94C216.25,166.38,208,139.33,208,104a80,80,0,1,0-160,0c0,35.34-8.26,62.38-13.81,71.94A16,16,0,0,0,48,200H88.81a40,40,0,0,0,78.38,0H208a16,16,0,0,0,13.8-24.06ZM128,216a24,24,0,0,1-22.62-16h45.24A24,24,0,0,1,128,216ZM48,184c7.7-13.24,16-43.92,16-80a64,64,0,1,1,128,0c0,36.05,8.28,66.73,16,80Z"/></svg>
           <span>Activity</span><span id="activity-count" aria-hidden="true" hidden></span>
         </button>
         <button type="button" id="create" aria-label="New chat" title="New chat (Ctrl+N)">
-          <svg viewBox="0 0 20 20" aria-hidden="true">
-            <path d="M10 3H7Q3 3 3 7v6q0 4 4 4h6q4 0 4-4v-3M8 12l.5-2.5L15 3a1.6 1.6 0 0 1 2.3 2.3L10.6 12l-2.6.5Z"/>
-          </svg>
+          <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M229.66,58.34l-32-32a8,8,0,0,0-11.32,0l-96,96A8,8,0,0,0,88,128v32a8,8,0,0,0,8,8h32a8,8,0,0,0,5.66-2.34l96-96A8,8,0,0,0,229.66,58.34ZM124.69,152H104V131.31l64-64L188.69,88ZM200,76.69,179.31,56,192,43.31,212.69,64ZM224,128v80a16,16,0,0,1-16,16H48a16,16,0,0,1-16-16V48A16,16,0,0,1,48,32h80a8,8,0,0,1,0,16H48V208H208V128a8,8,0,0,1,16,0Z"/></svg>
           <span>New chat</span>
         </button>
       </div>
@@ -94,7 +90,7 @@
           <div class="section-heading">
             <button type="button" class="caption" id="pinned-heading" aria-expanded="true" aria-controls="pinned">
               Pinned
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg>
+              <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z"/></svg>
             </button>
             <span class="section-unread" role="status" aria-label="Unread"></span>
           </div>
@@ -107,7 +103,7 @@
           <div class="project-heading">
             <span class="caption">Projects</span>
             <button type="button" class="icon" id="add-project" aria-label="Add new project" title="Add new project (Ctrl+O)" aria-keyshortcuts="Control+O" disabled>
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>
+              <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z"/></svg>
             </button>
           </div>
           <div id="projects"></div>
@@ -125,9 +121,7 @@
               </button>
               <button type="button" class="icon folder-options">•••</button>
               <button type="button" class="icon start-chat">
-                <svg viewBox="0 0 20 20" aria-hidden="true">
-                  <path d="M10 3H7Q3 3 3 7v6q0 4 4 4h6q4 0 4-4v-3M8 12l.5-2.5L15 3a1.6 1.6 0 0 1 2.3 2.3L10.6 12l-2.6.5Z"/>
-                </svg>
+                <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M229.66,58.34l-32-32a8,8,0,0,0-11.32,0l-96,96A8,8,0,0,0,88,128v32a8,8,0,0,0,8,8h32a8,8,0,0,0,5.66-2.34l96-96A8,8,0,0,0,229.66,58.34ZM124.69,152H104V131.31l64-64L188.69,88ZM200,76.69,179.31,56,192,43.31,212.69,64ZM224,128v80a16,16,0,0,1-16,16H48a16,16,0,0,1-16-16V48A16,16,0,0,1,48,32h80a8,8,0,0,1,0,16H48V208H208V128a8,8,0,0,1,16,0Z"/></svg>
               </button>
               <span class="section-unread" role="status" aria-label="Unread"></span>
             </div>
@@ -138,7 +132,7 @@
         <div class="section-heading">
           <button type="button" class="caption" id="recents" aria-expanded="true" aria-controls="chats">
             Recents
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg>
+            <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z"/></svg>
           </button>
           <span class="section-unread" role="status" aria-label="Unread"></span>
         </div>
@@ -169,7 +163,7 @@
         <span id="project-name" hidden></span>
         <button type="button" id="current" aria-label="Current chat options" aria-haspopup="menu" hidden>
           <span id="current-title"></span>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg>
+          <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z"/></svg>
         </button>
         <button type="button" class="icon" id="toggle-panel" aria-label="Files"
           title="Files (Ctrl+Alt+B)" aria-keyshortcuts="Control+Alt+B"
@@ -189,13 +183,13 @@
         <button type="button" class="regex" aria-label="Regular expression" title="Match a regular expression within each text block; matches do not cross blocks." aria-pressed="false">.*</button>
         <output id="find-status" aria-live="polite"></output>
         <button type="button" class="previous" aria-label="Previous result" title="Previous result (Shift+Enter)" aria-keyshortcuts="Control+Shift+G Meta+Shift+G Shift+F3">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 12 5-5 5 5"/></svg>
+          <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M213.66,165.66a8,8,0,0,1-11.32,0L128,91.31,53.66,165.66a8,8,0,0,1-11.32-11.32l80-80a8,8,0,0,1,11.32,0l80,80A8,8,0,0,1,213.66,165.66Z"/></svg>
         </button>
         <button type="button" class="next" aria-label="Next result" title="Next result (Enter)" aria-keyshortcuts="Control+G Meta+G F3">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg>
+          <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z"/></svg>
         </button>
         <button type="button" class="close" aria-label="Close find" title="Close find (Esc)">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M5 15 15 5"/></svg>
+          <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z"/></svg>
         </button>
         <button type="button" class="return-position">Return to reading position</button>
       </div>
@@ -206,7 +200,7 @@
         <div class="composer">
           <div class="composer-body">
           <button type="button" class="icon latest" id="latest" aria-controls="transcript" aria-label="Scroll to bottom" aria-hidden="true" tabindex="-1">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.5v13M4.5 11l5.5 5.5 5.5-5.5"/></svg>
+            <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M205.66,149.66l-72,72a8,8,0,0,1-11.32,0l-72-72a8,8,0,0,1,11.32-11.32L120,196.69V40a8,8,0,0,1,16,0V196.69l58.34-58.35a8,8,0,0,1,11.32,11.32Z"/></svg>
           </button>
           <section id="follow-ups" aria-label="Queued messages" aria-live="polite" hidden>
             <div class="queue-status"><p hidden></p><button type="button" hidden>Resume</button></div>
@@ -216,37 +210,31 @@
           <template id="follow-up">
             <li class="queued-message">
               <button type="button" class="grip" hidden aria-description="Press Space to pick up the message, use the arrow keys to move it, then press Space to drop it or Escape to cancel">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor" stroke="none">
-                  <circle cx="9.5" cy="5.5" r="1.5"/><circle cx="9.5" cy="12" r="1.5"/><circle cx="9.5" cy="18.5" r="1.5"/>
-                  <circle cx="14.5" cy="5.5" r="1.5"/><circle cx="14.5" cy="12" r="1.5"/><circle cx="14.5" cy="18.5" r="1.5"/>
-                </g></svg>
+                <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M104,60A12,12,0,1,1,92,48,12,12,0,0,1,104,60Zm60,12a12,12,0,1,0-12-12A12,12,0,0,0,164,72ZM92,116a12,12,0,1,0,12,12A12,12,0,0,0,92,116Zm72,0a12,12,0,1,0,12,12A12,12,0,0,0,164,116ZM92,184a12,12,0,1,0,12,12A12,12,0,0,0,92,184Zm72,0a12,12,0,1,0,12,12A12,12,0,0,0,164,184Z"/></svg>
               </button>
               <span></span>
               <div class="sr-only" role="status" hidden>Sending</div>
               <button type="button" class="steer" aria-label="Steer" title="Steer" hidden>
-                <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" stroke="none"
-                  d="M3.3375 4.1375c0.2875 0 0.525 0.2375 0.525 0.525v2.7c0 0.2875 0.0875 0.4875 0.2 0.6 0.125 0.1125 0.3125 0.2125 0.6 0.2125h6.7375l-1.8-1.8c-0.2125-0.2125-0.2125-0.5375 0-0.75 0.2-0.2 0.525-0.2 0.7375 0l2.3125 2.3125c0.4 0.4 0.4 1.05 0 1.45l-2.3125 2.3125c-0.2125 0.2125-0.5375 0.2125-0.7375 0-0.2125-0.2-0.2125-0.5375 0-0.7375l1.7375-1.7375h-6.675c-0.5125 0-0.9875-0.175-1.3375-0.525-0.35-0.3375-0.5125-0.8125-0.5125-1.3375v-2.7c0-0.2875 0.225-0.525 0.525-0.525z"/></svg>
+                <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M229.66,109.66l-48,48a8,8,0,0,1-11.32-11.32L204.69,112H128a88.1,88.1,0,0,0-88,88,8,8,0,0,1-16,0A104.11,104.11,0,0,1,128,96h76.69L170.34,61.66a8,8,0,0,1,11.32-11.32l48,48A8,8,0,0,1,229.66,109.66Z"/></svg>
                 Steer
               </button>
               <button type="button" title="Delete queued message" class="icon remove">
-                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.75 3.75 8.5 8.5m0-8.5-8.5 8.5"/></svg>
+                <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z"/></svg>
               </button>
               <button type="button" class="icon" aria-label="Queued message actions" aria-haspopup="menu">
-                <svg viewBox="0 0 21 21" aria-hidden="true"><g fill="currentColor" stroke="none">
-                  <circle cx="4.7" cy="10.55" r="1.5"/><circle cx="10.2" cy="10.55" r="1.5"/><circle cx="15.7" cy="10.55" r="1.5"/>
-                </g></svg>
+                <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M140,128a12,12,0,1,1-12-12A12,12,0,0,1,140,128Zm56-12a12,12,0,1,0,12,12A12,12,0,0,0,196,116ZM60,116a12,12,0,1,0,12,12A12,12,0,0,0,60,116Z"/></svg>
               </button>
               <div class="chat-menu" role="menu" aria-label="Queued message actions" popover>
                 <button type="button" role="menuitem" value="edit">
-                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.34 13.66l.6-3.3 7.54-7.54a1.91 1.91 0 0 1 2.7 2.7l-7.54 7.54-3.3.6ZM9.54 3.76l2.7 2.7"/></svg>
+                  <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M227.31,73.37,182.63,28.68a16,16,0,0,0-22.63,0L36.69,152A15.86,15.86,0,0,0,32,163.31V208a16,16,0,0,0,16,16H92.69A15.86,15.86,0,0,0,104,219.31L227.31,96a16,16,0,0,0,0-22.63ZM92.69,208H48V163.31l88-88L180.69,120ZM192,108.68,147.31,64l24-24L216,84.68Z"/></svg>
                   Edit message
                 </button>
                 <button type="button" role="menuitem" value="up">
-                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13.34V2.8M3.34 7.46 8 2.8l4.66 4.66"/></svg>
+                  <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M205.66,117.66a8,8,0,0,1-11.32,0L136,59.31V216a8,8,0,0,1-16,0V59.31L61.66,117.66a8,8,0,0,1-11.32-11.32l72-72a8,8,0,0,1,11.32,0l72,72A8,8,0,0,1,205.66,117.66Z"/></svg>
                   Move up
                 </button>
                 <button type="button" role="menuitem" value="down">
-                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.66V13.2M3.34 8.54 8 13.2l4.66-4.66"/></svg>
+                  <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M205.66,149.66l-72,72a8,8,0,0,1-11.32,0l-72-72a8,8,0,0,1,11.32-11.32L120,196.69V40a8,8,0,0,1,16,0V196.69l58.34-58.35a8,8,0,0,1,11.32,11.32Z"/></svg>
                   Move down
                 </button>
               </div>
@@ -259,34 +247,34 @@
             <small>This turn</small>
             <bdi id="instructions-name"></bdi>
             <button type="button" id="remove-project-instructions" class="icon" title="Remove project instructions" aria-label="Remove project instructions" aria-describedby="instructions-name">
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M6 14l8-8"/></svg>
+              <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z"/></svg>
             </button>
           </div>
           <div id="mcp-selected" role="group" aria-label="MCP server for the next message" hidden>
             <small>MCP</small>
             <bdi id="mcp-name"></bdi>
             <button type="button" id="remove-mcp" class="icon" title="Remove MCP server" aria-label="Remove MCP server" aria-describedby="mcp-name">
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M6 14l8-8"/></svg>
+              <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z"/></svg>
             </button>
           </div>
             <div id="quotes" hidden></div>
           <div id="selected" aria-live="polite" hidden></div>
           <template id="remove-file">
-            <button type="button" class="icon"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M6 14l8-8"/></svg></button>
+            <button type="button" class="icon"><svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z"/></svg></button>
           </template>
           <div class="composer-entry">
             <button type="button" class="icon" id="attach" aria-label="Attach files" title="Attach files and images" aria-keyshortcuts="Control+U Meta+U">
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v14M3 10h14"/></svg>
+              <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z"/></svg>
             </button>
           <label class="sr-only" for="prompt">Message</label>
           <textarea id="prompt" rows="1" placeholder="Work with Runvil" aria-keyshortcuts="Alt+M Control+R Control+Shift+E" autofocus></textarea>
             <div id="composer-submit">
             <button type="button" id="queue" aria-label="Queue" class="send icon" title="Queue (Ctrl+Enter)" aria-keyshortcuts="Control+Enter" hidden>
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4M4.5 9.5 10 4l5.5 5.5"/></svg>
+              <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M205.66,117.66a8,8,0,0,1-11.32,0L136,59.31V216a8,8,0,0,1-16,0V59.31L61.66,117.66a8,8,0,0,1-11.32-11.32l72-72a8,8,0,0,1,11.32,0l72,72A8,8,0,0,1,205.66,117.66Z"/></svg>
             </button>
               <span id="send-description" role="group" aria-label="Send unavailable" aria-describedby="send-reason" tabindex="0">
             <button type="button" id="send" aria-label="Send" class="send icon" title="Send" disabled>
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4M4.5 9.5 10 4l5.5 5.5"/></svg>
+              <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M205.66,117.66a8,8,0,0,1-11.32,0L136,59.31V216a8,8,0,0,1-16,0V59.31L61.66,117.66a8,8,0,0,1-11.32-11.32l72-72a8,8,0,0,1,11.32,0l72,72A8,8,0,0,1,205.66,117.66Z"/></svg>
             </button>
                 <span id="send-reason" role="tooltip"></span>
               </span>
@@ -297,7 +285,7 @@
           <div class="actions">
             <input type="file" id="source" multiple hidden aria-label="Files and images">
             <button type="button" class="icon prompt-recall-opener" id="recall-prompt" aria-label="Search sent prompts" title="Search sent prompts (Ctrl+R)" aria-haspopup="dialog" aria-keyshortcuts="Control+R">
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8a7 7 0 1 1 1 7M3 3v5h5m2-3v5l3 2"/></svg>
+              <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M136,80v43.47l36.12,21.67a8,8,0,0,1-8.24,13.72l-40-24A8,8,0,0,1,120,128V80a8,8,0,0,1,16,0Zm-8-48A95.44,95.44,0,0,0,60.08,60.15C52.81,67.51,46.35,74.59,40,82V64a8,8,0,0,0-16,0v40a8,8,0,0,0,8,8H72a8,8,0,0,0,0-16H49c7.15-8.42,14.27-16.35,22.39-24.57a80,80,0,1,1,1.66,114.75,8,8,0,1,0-11,11.64A96,96,0,1,0,128,32Z"/></svg>
             </button>
             <button type="button" class="icon" id="expand-prompt" aria-label="Expand message editor" title="Expand message editor (Ctrl+Shift+E)" aria-controls="prompt" aria-expanded="false" aria-keyshortcuts="Control+Shift+E">
               <svg viewBox="0 0 20 20" aria-hidden="true"><path class="expand-editor" d="M8 3H3v5m9-5h5v5M3 12v5h5m4 0h5v-5"/><path class="collapse-editor" d="M3 8h5V3m4 0v5h5M8 17v-5H3m14 0h-5v5"/></svg>
@@ -307,7 +295,7 @@
             <button type="button" id="mcp" aria-label="MCP servers" title="MCP servers" aria-haspopup="menu" popovertarget="mcp-menu" disabled>MCP</button>
             <button type="button" id="choose" aria-haspopup="dialog" aria-keyshortcuts="Control+Shift+M Meta+Shift+M" title="Select model">
               <span id="model-name">Choose model</span>
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4"/></svg>
+              <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z"/></svg>
             </button>
             <select id="effort" hidden aria-label="Reasoning effort" aria-describedby="effort-notice" title="Reasoning effort"></select>
             <button type="button" id="generation-limit" class="generation-limit-opener" aria-haspopup="dialog" aria-controls="generation-limit-dialog" title="Generation limit">Generation limit: <span id="generation-limit-value">Default</span></button>
@@ -340,48 +328,42 @@
           <h2 id="file-title"></h2>
           <button type="button" class="icon" id="reveal-in-tree" title="Reveal open file in tree"
             aria-label="Reveal open file in tree" aria-controls="project-files" hidden>
-            <svg viewBox="0 0 20 20" aria-hidden="true">
-              <path transform="translate(2 2)" fill="currentColor" stroke="none" d="M8 0.8125c0.2875 0 0.525 0.2375 0.525 0.525 0 0.2875-0.2375 0.525-0.525 0.525-3.3875 0-6.1375 2.75-6.1375 6.1375 0 3.3875 2.75 6.1375 6.1375 6.1375 3.3875 0 6.1375-2.75 6.1375-6.1375 0-0.2875 0.2375-0.525 0.525-0.525 0.3 0 0.525 0.2375 0.525 0.525 0 3.975-3.2125 7.1875-7.1875 7.1875-3.975 0-7.1875-3.2125-7.1875-7.1875 0-3.975 3.2125-7.1875 7.1875-7.1875zM6.875 3.9375c0.2875-0.0875 0.575 0.075 0.65 0.35 0.0875 0.2875-0.075 0.575-0.35 0.65-1.3 0.375-2.25 1.575-2.25 2.9875 0 1.725 1.4 3.1125 3.1125 3.1125 1.4 0 2.575-0.9125 2.975-2.175 0.075-0.2875 0.375-0.4375 0.65-0.35 0.275 0.0875 0.4375 0.375 0.35 0.6625-0.525 1.6875-2.1125 2.9125-3.975 2.9125-2.3 0-4.1625-1.8625-4.1625-4.1625 0-1.8875 1.275-3.4875 3-3.9875zM11.375 0.95c0.5-0.3625 1.2375-0.0125 1.225 0.6375l-0.0125 1.8125 1.8-0.025 0.125 0.0125c0.6125 0.0875 0.9 0.85 0.4375 1.3125l-2.025 2.025c-0.1875 0.1875-0.45 0.3-0.725 0.3h-2.5l-1.325 1.325c-0.2125 0.2-0.5375 0.2-0.75 0-0.2-0.2125-0.2-0.5375 0-0.75l1.3375-1.325v-2.5c0-0.2625 0.1125-0.525 0.3-0.725l2.0125-2.0125 0.1-0.0875zM10.0125 3.7875v2.1875h2.175l1.5375-1.5375-2.2 0.025 0.025-2.2125-1.5375 1.5375z" fill-rule="evenodd" clip-rule="evenodd"/>
-            </svg>
+            <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M232,120h-8.34A96.14,96.14,0,0,0,136,32.34V24a8,8,0,0,0-16,0v8.34A96.14,96.14,0,0,0,32.34,120H24a8,8,0,0,0,0,16h8.34A96.14,96.14,0,0,0,120,223.66V232a8,8,0,0,0,16,0v-8.34A96.14,96.14,0,0,0,223.66,136H232a8,8,0,0,0,0-16Zm-96,87.6V200a8,8,0,0,0-16,0v7.6A80.15,80.15,0,0,1,48.4,136H56a8,8,0,0,0,0-16H48.4A80.15,80.15,0,0,1,120,48.4V56a8,8,0,0,0,16,0V48.4A80.15,80.15,0,0,1,207.6,120H200a8,8,0,0,0,0,16h7.6A80.15,80.15,0,0,1,136,207.6ZM128,88a40,40,0,1,0,40,40A40,40,0,0,0,128,88Zm0,64a24,24,0,1,1,24-24A24,24,0,0,1,128,152Z"/></svg>
           </button>
           <button type="button" class="icon" id="files-full-view" title="Enter full view" aria-label="Enter full view" aria-pressed="false" aria-keyshortcuts="Control+Shift+F">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path class="expand-view" d="M6 2H2v4m8-4h4v4M2 10v4h4m4 0h4v-4" stroke="currentColor"/><path class="collapse-view" d="M2 6h4V2m4 0v4h4M6 14v-4H2m12 0h-4v4" stroke="currentColor"/></svg>
           </button>
           <button type="button" class="icon" id="file-options" title="File viewer options" aria-label="File viewer options" aria-haspopup="menu" popovertarget="file-menu">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h.01M10 10h.01M16 10h.01" stroke-width="2.6"/></svg>
+            <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M140,128a12,12,0,1,1-12-12A12,12,0,0,1,140,128Zm56-12a12,12,0,1,0,12,12A12,12,0,0,0,196,116ZM60,116a12,12,0,1,0,12,12A12,12,0,0,0,60,116Z"/></svg>
           </button>
           <div class="chat-menu" id="file-menu" role="menu" aria-label="File viewer options" popover>
             <button type="button" role="menuitem" autofocus>
-              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.34 5.29V3.96a2 2 0 0 1 2-2H12a2 2 0 0 1 2 2v4.66a2 2 0 0 1-2 2h-1.34M4 5.29h4.66a2 2 0 0 1 2 2v4.67a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7.29a2 2 0 0 1 2-2Z"/></svg>
+              <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M216,32H88a8,8,0,0,0-8,8V80H40a8,8,0,0,0-8,8V216a8,8,0,0,0,8,8H168a8,8,0,0,0,8-8V176h40a8,8,0,0,0,8-8V40A8,8,0,0,0,216,32ZM160,208H48V96H160Zm48-48H176V88a8,8,0,0,0-8-8H96V48H208Z"/></svg>
               Copy file contents
             </button>
             <button type="button" role="menuitem" id="file-save" hidden>
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10m-4-4 4 4 4-4M4 14v3h12v-3"/></svg>
+              <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M224,144v64a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V144a8,8,0,0,1,16,0v56H208V144a8,8,0,0,1,16,0Zm-101.66,5.66a8,8,0,0,0,11.32,0l40-40a8,8,0,0,0-11.32-11.32L136,124.69V32a8,8,0,0,0-16,0v92.69L93.66,98.34a8,8,0,0,0-11.32,11.32Z"/></svg>
               Save a copy…
             </button>
             <button type="button" role="menuitem" id="file-show-in-chat" hidden>
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4 2 9l5 5M2 9h11a4 4 0 0 1 4 4v3"/></svg>
+              <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M232,200a8,8,0,0,1-16,0,88.1,88.1,0,0,0-88-88H51.31l34.35,34.34a8,8,0,0,1-11.32,11.32l-48-48a8,8,0,0,1,0-11.32l48-48A8,8,0,0,1,85.66,61.66L51.31,96H128A104.11,104.11,0,0,1,232,200Z"/></svg>
               Show in chat
             </button>
             <button type="button" role="menuitemcheckbox" id="rich-preview" aria-checked="true" hidden>
-              <svg class="photo-icon" viewBox="0 0 16 16" aria-hidden="true">
-                <rect x="2" y="2.67" width="12" height="10.66" rx="2"/>
-                <circle cx="10.08" cy="6.53" r="1.5"/>
-                <path d="M2 10.33 3.94 8.4a1.5 1.5 0 0 1 2.12 0L11 13.33"/>
-              </svg>
+              <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40Zm0,16V158.75l-26.07-26.06a16,16,0,0,0-22.63,0l-20,20-44-44a16,16,0,0,0-22.62,0L40,149.37V56ZM40,172l52-52,80,80H40Zm176,28H194.63l-36-36,20-20L216,181.38V200ZM144,100a12,12,0,1,1,12,12A12,12,0,0,1,144,100Z"/></svg>
               Rich preview
             </button>
             <button type="button" role="menuitemcheckbox" id="file-wrap" aria-checked="false">
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h11a3 3 0 0 1 0 6h-4m2-2-2 2 2 2M3 15h3"/></svg>
+              <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M87.24,52.59a8,8,0,0,0-14.48,0l-64,136a8,8,0,1,0,14.48,6.81L39.9,160h80.2l16.66,35.4a8,8,0,1,0,14.48-6.81ZM47.43,144,80,74.79,112.57,144ZM200,96c-12.76,0-22.73,3.47-29.63,10.32a8,8,0,0,0,11.26,11.36c3.8-3.77,10-5.68,18.37-5.68,13.23,0,24,9,24,20v3.22A42.76,42.76,0,0,0,200,128c-22.06,0-40,16.15-40,36s17.94,36,40,36a42.73,42.73,0,0,0,24-7.25,8,8,0,0,0,16-.75V132C240,112.15,222.06,96,200,96Zm0,88c-13.23,0-24-9-24-20s10.77-20,24-20,24,9,24,20S213.23,184,200,184Z"/></svg>
               Word wrap
             </button>
             <button type="button" role="menuitem" id="use-project-instructions" hidden>
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M9 17H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v4M7 7h6M7 10h3m1 5 2 2 5-5"/></svg>
+              <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M213.66,82.34l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V88A8,8,0,0,0,213.66,82.34ZM160,51.31,188.69,80H160ZM200,216H56V40h88V88a8,8,0,0,0,8,8h48V216Zm-32-80a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,136Zm0,32a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,168Z"/></svg>
               Use for this turn
             </button>
           </div>
           <button type="button" class="icon close" title="Close tab (Ctrl+W)" aria-label="Close tab" aria-keyshortcuts="Control+W Control+F4">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M5 15 15 5"/></svg>
+            <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z"/></svg>
           </button>
         </div>
         <div id="files-empty" class="files-empty" tabindex="-1" hidden>
@@ -406,14 +388,14 @@
           <span id="line-count"></span>
           <span id="line-error" class="sr-only" aria-live="polite">Enter a valid whole line number</span>
           <button class="line-dismiss" type="button" aria-label="Close go to line" title="Close go to line">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8m0-8-8 8"/></svg>
+            <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z"/></svg>
           </button>
         </div>
         <div id="file-preview" class="file-preview" aria-labelledby="file-title" tabindex="0" hidden></div>
         <form id="file-note" popover="manual">
           <textarea rows="2" aria-label="Note" placeholder="Add an optional comment…" autofocus></textarea>
           <button type="submit" class="send icon" aria-label="Add to chat" title="Add to chat">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4M4.5 9.5 10 4l5.5 5.5"/></svg>
+            <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M205.66,117.66a8,8,0,0,1-11.32,0L136,59.31V216a8,8,0,0,1-16,0V59.31L61.66,117.66a8,8,0,0,1-11.32-11.32l72-72a8,8,0,0,1,11.32,0l72,72A8,8,0,0,1,205.66,117.66Z"/></svg>
           </button>
         </form>
       </section>
@@ -421,10 +403,10 @@
       <div id="project-files" aria-labelledby="file-tree-title" tabindex="-1" hidden>
         <h2 id="file-tree-title">Files</h2>
         <div class="file-filter">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.75"/><path d="m13 13 4.5 4.5"/></svg>
+          <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z"/></svg>
           <input type="text" aria-label="Filter files" placeholder="Filter files…" autocomplete="off" spellcheck="false">
           <button type="button" aria-label="Clear file filter" title="Clear file filter" hidden>
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M5 15 15 5"/></svg>
+            <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z"/></svg>
           </button>
         </div>
       </div>
@@ -477,7 +459,7 @@
       <p id="prompt-recall-empty" role="status" hidden></p>
     </div>
     <button type="button" id="add-quote" popover="manual" title="Add to chat (Ctrl+1)" aria-keyshortcuts="Control+1">
-      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h5v5q0 4-4 5m-1-5h5M3 5v5m9-5h5v5q0 4-4 5m-1-5h5m-5-5v5"/></svg>
+      <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M100,56H40A16,16,0,0,0,24,72v64a16,16,0,0,0,16,16h60v8a32,32,0,0,1-32,32,8,8,0,0,0,0,16,48.05,48.05,0,0,0,48-48V72A16,16,0,0,0,100,56Zm0,80H40V72h60ZM216,56H156a16,16,0,0,0-16,16v64a16,16,0,0,0,16,16h60v8a32,32,0,0,1-32,32,8,8,0,0,0,0,16,48.05,48.05,0,0,0,48-48V72A16,16,0,0,0,216,56Zm0,80H156V72h60Z"/></svg>
       Add to chat
     </button>
     <div id="file-mentions" class="chat-menu" role="listbox" aria-labelledby="mentions-title" popover>
@@ -639,7 +621,7 @@
       <button type="button" id="image-zoom" title="Zoom" aria-label="Zoom" aria-haspopup="menu" popovertarget="zoom-menu"
         aria-keyshortcuts="Control+Plus Control+- Control+0">
         <span>Fit</span>
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.33 6.92 7.76 9.35Q8 9.59 8.24 9.35L10.67 6.92"/></svg>
+        <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z"/></svg>
       </button>
       <div class="chat-menu" id="zoom-menu" role="menu" aria-label="Zoom" popover>
         <button type="button" role="menuitem" value="25" autofocus>25%</button>
@@ -648,17 +630,17 @@
         <button type="button" role="menuitem" value="150">150%</button>
         <button type="button" role="menuitem" value="200">200%</button>
         <hr>
-        <button type="button" role="menuitem" title="Zoom to fit (Ctrl+0)">Zoom to fit<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8.66 6.98 11.6 12 4.33"/></svg></button>
+        <button type="button" role="menuitem" title="Zoom to fit (Ctrl+0)">Zoom to fit<svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M229.66,77.66l-128,128a8,8,0,0,1-11.32,0l-56-56a8,8,0,0,1,11.32-11.32L96,188.69,218.34,66.34a8,8,0,0,1,11.32,11.32Z"/></svg></button>
       </div>
       <button type="button" class="close" aria-label="Close image preview" autofocus>
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M5 15 15 5"/></svg>
+        <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z"/></svg>
       </button>
       <button type="button" class="previous" aria-label="Previous image" aria-keyshortcuts="ArrowLeft">
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 4-6 6 6 6"/></svg>
+        <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M165.66,202.34a8,8,0,0,1-11.32,11.32l-80-80a8,8,0,0,1,0-11.32l80-80a8,8,0,0,1,11.32,11.32L91.31,128Z"/></svg>
       </button>
       <img alt="" width="1" height="1" draggable="false">
       <button type="button" class="next" aria-label="Next image" aria-keyshortcuts="ArrowRight">
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 4 6 6-6 6"/></svg>
+        <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z"/></svg>
       </button>
     </dialog>
     <dialog id="remove-project" aria-labelledby="remove-heading" aria-describedby="remove-help">
@@ -695,7 +677,7 @@
     <dialog id="switcher" class="switcher" aria-label="Search">
       <section id="command-palette" role="tabpanel" aria-labelledby="search-tab-actions" hidden inert>
       <div class="search-field">
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 5 5-5 5m6 0h5"/></svg>
+        <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M128,128a8,8,0,0,1-3,6.25l-40,32a8,8,0,1,1-10-12.5L107.19,128,75,102.25a8,8,0,1,1,10-12.5l40,32A8,8,0,0,1,128,128Zm48,24H136a8,8,0,0,0,0,16h40a8,8,0,0,0,0-16Zm56-96V200a16,16,0,0,1-16,16H40a16,16,0,0,1-16-16V56A16,16,0,0,1,40,40H216A16,16,0,0,1,232,56ZM216,200V56H40V200H216Z"/></svg>
         <label class="sr-only" for="command-query">Search commands</label>
         <input id="command-query" placeholder="Search commands" role="combobox" aria-expanded="true" aria-controls="command-results" aria-autocomplete="list" autocomplete="off" autofocus>
       </div>
@@ -704,9 +686,7 @@
       </section>
       <section id="chat-search" role="tabpanel" aria-labelledby="search-tab-chats" hidden inert>
       <div class="search-field">
-        <svg viewBox="0 0 20 20" aria-hidden="true">
-          <circle cx="8.7" cy="8.7" r="5.9"/><path d="M13 13l4.2 4.2"/>
-        </svg>
+        <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z"/></svg>
         <label class="sr-only" for="query">Search chats</label>
         <input id="query" placeholder="Search chats and messages" role="combobox" aria-expanded="true" aria-controls="results" aria-autocomplete="list" autocomplete="off" autofocus>
       </div>
@@ -719,7 +699,7 @@
       </section>
       <div class="dialog-actions">
         <button type="button" id="close-search" class="icon" aria-label="Close search">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M5 15 15 5"/></svg>
+          <svg class="rv-icon" viewBox="0 0 256 256" aria-hidden="true"><path d="M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z"/></svg>
         </button>
       </div>
     </dialog>

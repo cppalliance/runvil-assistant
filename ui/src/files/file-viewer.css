@@ -48,8 +48,8 @@
   #find .whole-word { text-decoration: underline; }
 
   :where(#find) [aria-pressed="true"] {
-    color: light-dark(#0056ac, #a6ceff);
-    background: light-dark(#d7eaff, #243e5f);
+    color: var(--rv-accent);
+    background: var(--rv-accent-soft);
   }
 
   .file-bar {
@@ -133,7 +133,7 @@
   }
 
   :where(#go-to-line) input:where([aria-invalid="true"]) {
-    color: light-dark(#b42318, #ff9991);
+    color: var(--danger);
     outline-color: currentcolor;
   }
 
@@ -155,7 +155,7 @@
     height: 12px;
   }
 
-  ::highlight(file-line) { background-color: light-dark(#d7eaff, #243e5f); }
+  ::highlight(file-line) { background-color: var(--rv-accent-soft); }
 
   @media (forced-colors: active) {
     ::highlight(file-line) {

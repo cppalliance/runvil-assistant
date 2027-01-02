@@ -1,5 +1,6 @@
 @layer reset, theme, shell, chat;
 
+@import url("@runvil/look/tokens.css");
 @import url("./files/project-tree.css");
 @import url("./files/file-pane-resize.css");
 @import url("./shell/sidebar-resize.css");
@@ -95,72 +96,78 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
+
+  svg.rv-icon {
+    fill: currentcolor;
+    stroke: none;
+  }
 }
 
 @layer theme {
   :root {
-    color-scheme: light dark;
+    color-scheme: dark;
 
-    --surface: light-dark(#fff, #212121);
-    --surface-secondary: light-dark(#f9f9f9, #181818);
-    --surface-tertiary: light-dark(#f3f3f3, #131313);
-    --surface-elevated: light-dark(#fff, #303030);
-    --surface-menu: light-dark(#f9f9f9, #414141);
-    --sidebar-fill: color-mix(in oklab, var(--surface) 65%, transparent);
-    --paper: var(--surface);
-    --frame: var(--surface-tertiary);
-    --panel: var(--surface-elevated);
-    --ink: light-dark(#282828, #dcdcdc);
-    --emphasis: light-dark(#0d0d0d, #fff);
-    --secondary: light-dark(#5d5d5d, #afafaf);
-    --tertiary: light-dark(#767676, #8f8f8f);
-    --frame-text: var(--ink);
-    --line: light-dark(#0d0d0d1a, #ffffff1f);
-    --edge: light-dark(#0d0d0d0d, #ffffff0f);
-    --hover: light-dark(#0d0d0d0d, #ffffff0f);
-    --selected: light-dark(#0d0d0d14, #ffffff1a);
-    --focus: #339cff;
-    --unread: #0285ff;
-    --danger: light-dark(#ba2623, #ff8583);
-    --danger-soft: light-dark(#ba262314, #ff85831a);
-    --danger-fill: #ba2623;
-    --danger-fill-hover: #971b11;
-    --warning: light-dark(#923b0f, #ffb855);
-    --warning-soft: light-dark(#923b0f14, #ffb8551a);
-    --success: light-dark(#008635, #40c977);
-    --success-soft: light-dark(#00863514, #40c9771a);
-    --user-message-background: light-dark(#0d0d0d0d, #ffffff14);
-    --codeblock-background: light-dark(#fcfcfc, #101010);
-    --codeblock-syntax-1: light-dark(#a7580b, #ffe48c);
-    --codeblock-syntax-2: light-dark(#0169cc, #66b5ff);
-    --codeblock-syntax-3: light-dark(#008635, #40c977);
-    --codeblock-syntax-4: light-dark(#c02f76, #e04c91);
-    --codeblock-syntax-5: light-dark(#8046d9, #ad7bf9);
-    --modal-backdrop: light-dark(#0000004d, #00000080);
-    --scrollbar-thumb: light-dark(#0d0d0d40, #ffffff40);
-    --font-sans: -apple-system, blinkmacsystemfont, "Segoe UI", sans-serif;
-    --font-mono: ui-monospace, "SFMono-Regular", consolas, monospace;
+    /* Alias bridge: map Assistant's existing token names to @runvil/look (Amber & Steel). */
+    --surface: var(--rv-surface);
+    --surface-secondary: var(--rv-deep);
+    --surface-tertiary: var(--rv-bg);
+    --surface-elevated: var(--rv-raised);
+    --surface-menu: var(--rv-overlay);
+    --sidebar-fill: color-mix(in oklab, var(--rv-deep) 82%, transparent);
+    --paper: var(--rv-surface);
+    --frame: var(--rv-bg);
+    --panel: var(--rv-raised);
+    --ink: var(--rv-text);
+    --emphasis: var(--rv-text);
+    --secondary: var(--rv-sub);
+    --tertiary: var(--rv-dim);
+    --frame-text: var(--rv-text);
+    --line: var(--rv-line);
+    --edge: var(--rv-edge);
+    --hover: var(--rv-hover);
+    --selected: var(--rv-selected);
+    --focus: var(--rv-accent);
+    --unread: var(--rv-accent);
+    --danger: var(--rv-red);
+    --danger-soft: var(--rv-red-soft);
+    --danger-fill: var(--rv-red-fill);
+    --danger-fill-hover: color-mix(in oklab, var(--rv-red-fill) 86%, black);
+    --warning: var(--rv-accent);
+    --warning-soft: var(--rv-accent-soft);
+    --success: var(--rv-green);
+    --success-soft: var(--rv-green-soft);
+    --user-message-background: var(--rv-accent-soft);
+    --codeblock-background: var(--rv-deep);
+    --codeblock-syntax-1: var(--rv-syntax-1);
+    --codeblock-syntax-2: var(--rv-syntax-2);
+    --codeblock-syntax-3: var(--rv-syntax-3);
+    --codeblock-syntax-4: var(--rv-syntax-4);
+    --codeblock-syntax-5: var(--rv-syntax-5);
+    --modal-backdrop: var(--rv-scrim);
+    --scrollbar-thumb: color-mix(in oklab, var(--rv-dim) 45%, transparent);
+    --font-sans: var(--rv-font-sans);
+    --font-mono: var(--rv-font-mono);
     --font-ui-weight: 400;
     --text-xs: 11px;
     --text-sm: 12px;
     --text-base: 14px;
     --text-lg: 16px;
-    --radius-sm: 6px;
-    --radius-md: 8px;
+    --radius-sm: var(--rv-radius-sm);
+    --radius-md: var(--rv-radius-md);
     --radius-lg: 10px;
-    --radius-xl: 12px;
+    --radius-xl: var(--rv-radius-lg);
     --radius-2xl: 16px;
-    --shadow-sm: 0 1px 2px #00000014;
-    --shadow-md: 0 2px 4px -1px #00000014;
-    --shadow-lg: 0 4px 8px -2px #0000001a;
-    --shadow-xl: 0 8px 16px -4px #0000001f;
-    --shadow-2xl: 0 16px 32px -8px #00000030;
+    --shadow-sm: 0 1px 2px var(--rv-shadow);
+    --shadow-md: 0 2px 4px -1px var(--rv-shadow);
+    --shadow-lg: 0 4px 8px -2px var(--rv-shadow);
+    --shadow-xl: 0 8px 16px -4px var(--rv-shadow-lg);
+    --shadow-2xl: 0 16px 32px -8px var(--rv-shadow-lg);
     --layer-chrome: 2;
     --layer-focus: 3;
     --layer-notice: 80;
-    --motion-fast: 150ms;
-    --motion-normal: 200ms;
-    --ease-enter: cubic-bezier(0.19, 1, 0.22, 1);
+    --motion-fast: var(--rv-motion-fast);
+    --motion-normal: var(--rv-motion-normal);
+    --ease-enter: var(--rv-ease);
     --hairline: 1px;
     --sidebar: clamp(240px, 260px, min(520px, calc(100vw - 320px)));
     --titlebar: 44px;
