@@ -293,6 +293,7 @@ fn launch(
         &InstanceInfo {
             port,
             pid: std::process::id(),
+            process_start_time: instance::process_start_time(std::process::id()),
             origin,
             token,
         },

@@ -19,7 +19,9 @@
 
 mod archiving;
 mod assets;
+mod atomic;
 mod closing;
+pub use atomic::persist_atomic;
 mod drafts;
 mod inbox;
 mod server;

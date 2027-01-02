@@ -270,27 +270,7 @@ impl Store {
         }
         file.flush()?;
         file.as_file().sync_all()?;
-        replace(file, &self.root.join("drafts.json"))
-    }
-}
-
-// Windows readers can briefly deny delete sharing. Retry only the atomic
-// replacement on the blocking writer, reusing the already synced file.
-fn replace(mut file: NamedTempFile, path: &Path) -> io::Result<()> {
-    let mut delays = [20, 40, 80, 160].into_iter();
-    loop {
-        let Err(failure) = file.persist(path) else {
-            return Ok(());
-        };
-        // ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION.
-        if !cfg!(windows) || !matches!(failure.error.raw_os_error(), Some(5 | 32 | 33)) {
-            return Err(failure.error);
-        }
-        let Some(ms) = delays.next() else {
-            return Err(failure.error);
-        };
-        file = failure.file;
-        std::thread::sleep(std::time::Duration::from_millis(ms));
+        crate::persist_atomic(file, &self.root.join("drafts.json"))
     }
 }
 

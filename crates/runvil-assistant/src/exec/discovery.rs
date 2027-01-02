@@ -20,6 +20,8 @@ const MAX_DRAFTS_BYTES: usize = 1024 * 1024;
 pub(crate) struct AssistantDiscovery {
     pub(crate) port: u16,
     pub(crate) pid: u32,
+    #[serde(default)]
+    process_start_time: Option<u64>,
     pub(crate) origin: String,
     pub(crate) token: String,
 }
@@ -41,6 +43,7 @@ impl fmt::Debug for AssistantDiscovery {
         f.debug_struct("AssistantDiscovery")
             .field("port", &self.port)
             .field("pid", &self.pid)
+            .field("process_start_time", &self.process_start_time)
             .field("origin", &self.origin)
             .field("token", &"[REDACTED]")
             .finish()
@@ -57,7 +60,8 @@ pub(crate) fn read_discovery(data_dir: &Path) -> Option<AssistantDiscovery> {
         return None;
     }
     let raw = fs::read_to_string(&path).ok()?;
-    parse_discovery(&raw)
+    let info = parse_discovery(&raw)?;
+    (info.process_start_time? == crate::instance::process_start_time(info.pid)?).then_some(info)
 }
 
 /// Parse and validate discovery JSON text.
@@ -233,21 +237,7 @@ pub(crate) fn atomic_write_in(dir: &Path, target: &Path, bytes: &[u8]) -> io::Re
     file.write_all(bytes)?;
     file.flush()?;
     file.as_file().sync_all()?;
-    let mut delays = [20_u64, 40, 80, 160].into_iter();
-    loop {
-        let Err(failure) = file.persist(target) else {
-            return Ok(());
-        };
-        // Retry briefly on Windows sharing/lock violations.
-        if !cfg!(windows) || !matches!(failure.error.raw_os_error(), Some(5 | 32 | 33)) {
-            return Err(failure.error);
-        }
-        let Some(ms) = delays.next() else {
-            return Err(failure.error);
-        };
-        file = failure.file;
-        std::thread::sleep(std::time::Duration::from_millis(ms));
-    }
+    assistant_server::persist_atomic(file, target)
 }
 
 fn default_drafts_object() -> Map<String, Value> {
@@ -305,6 +295,26 @@ mod tests {
         let debug = format!("{info:?}");
         assert!(debug.contains("[REDACTED]"), "{debug}");
         assert!(!debug.contains("secret-window-token-xyz"), "{debug}");
+    }
+
+    #[test]
+    fn exec_requires_a_verified_process() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(DISCOVERY_FILE);
+        let mut record = serde_json::json!({
+            "port": 43123, "pid": std::process::id(),
+            "origin": "http://127.0.0.1:43123", "token": "fixture"
+        });
+        fs::write(&path, record.to_string()).unwrap();
+        assert!(read_discovery(dir.path()).is_none());
+        record["process_start_time"] = 1.into();
+        fs::write(&path, record.to_string()).unwrap();
+        assert!(read_discovery(dir.path()).is_none());
+        record["process_start_time"] = crate::instance::process_start_time(std::process::id())
+            .unwrap()
+            .into();
+        fs::write(&path, record.to_string()).unwrap();
+        assert!(read_discovery(dir.path()).is_some());
     }
 
     #[test]

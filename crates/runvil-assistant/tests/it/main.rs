@@ -670,9 +670,13 @@ async fn live_server_fixture() {
         .expect("loopback origin")
         .parse()
         .expect("port number");
+    let pid = sysinfo::Pid::from_u32(std::process::id());
+    let mut system = sysinfo::System::new();
+    system.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[pid]), true);
     let discovery = json!({
         "port": port,
         "pid": std::process::id(),
+        "process_start_time": system.process(pid).unwrap().start_time(),
         "origin": origin,
         "token": token,
     });

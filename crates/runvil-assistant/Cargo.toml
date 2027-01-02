@@ -12,6 +12,7 @@ name = "rv-assistant"
 path = "src/main.rs"
 
 [dependencies]
+sysinfo = { version = "0.37.2", default-features = false, features = ["system"] }
 assistant-server.workspace = true
 futures-util.workspace = true
 tauri = { workspace = true, features = ["tray-icon"] }
