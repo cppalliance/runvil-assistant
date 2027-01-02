@@ -889,7 +889,7 @@ providers: Array<string>,
 /**
  * Saved Runvil role names mapped to their configured model selectors.
  */
-models: { [key in string]?: string }, } | { "kind": "resumed",
+models: { [key in string]: string }, } | { "kind": "resumed",
 /**
  * Requested chat and turn identity.
  */
@@ -918,7 +918,7 @@ id: string,
 /**
  * Discovered model selectors mapped to context window tokens (null when unknown), or null on lookup failure.
  */
-models: { [key in string]?: number | null } | null, } | { "kind": "storage",
+models: { [key in string]: number | null } | null, } | { "kind": "storage",
 /**
  * Whether the latest save failed.
  */
