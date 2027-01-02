@@ -1187,6 +1187,9 @@ fn validate_and_record_css_import(
     imported: &mut BTreeSet<String>,
     errors: &mut Vec<String>,
 ) {
+    if raw_spec.starts_with("@runvil/look/") && raw_spec.ends_with(".css") {
+        return;
+    }
     let Some(rel) = raw_spec.strip_prefix("./") else {
         errors.push(format!(
             "ui/src/app.css: `@import` target `{raw_spec}` must use `./<area>/<file>.css`"
