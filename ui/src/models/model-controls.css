@@ -6,7 +6,7 @@
     gap: 2px;
     margin-inline-start: auto;
     padding-inline: 6px;
-    color: var(--ink);
+    color: var(--rv-text);
     font-weight: 500;
   }
 
@@ -25,21 +25,21 @@
     display: flex;
     justify-content: space-between;
     padding: 5px 9px;
-    color: var(--secondary);
+    color: var(--rv-sub);
     font-size: 13px;
   }
 
-  :where(#recent-models) button:is(:focus, [aria-selected="true"]) { background: var(--hover); }
+  :where(#recent-models) button:is(:focus, [aria-selected="true"]) { background: var(--rv-hover); }
 
   #recent-models button kbd {
-    border: 1px solid var(--line);
+    border: 1px solid var(--rv-line);
     border-radius: 5px;
     min-width: 20px;
     line-height: 18px;
   }
 
   #recent-models small {
-    color: var(--secondary);
+    color: var(--rv-sub);
     font-size: 13px;
     flex: none;
   }
@@ -47,7 +47,7 @@
   #effort {
     max-width: 32%;
     min-height: 32px;
-    color: var(--secondary);
+    color: var(--rv-sub);
     background: transparent;
     border: 0;
     border-radius: 8px;
@@ -55,7 +55,7 @@
     cursor: pointer;
   }
 
-  #effort:enabled:hover { background: var(--hover); }
+  #effort:enabled:hover { background: var(--rv-hover); }
 
   #context { position: relative; }
 
@@ -88,10 +88,10 @@
     left: clamp(8px, calc(anchor(center) - 76px), calc(100dvw - 160px));
     width: min(152px, calc(100dvw - 16px));
     padding: 8px;
-    background: var(--surface-elevated);
-    color: var(--ink);
-    border: var(--hairline) solid var(--line);
-    border-radius: var(--radius-md);
+    background: var(--rv-raised);
+    color: var(--rv-text);
+    border: var(--hairline) solid var(--rv-line);
+    border-radius: var(--rv-radius-md);
     text-align: center;
     font-size: var(--text-sm);
     box-shadow: var(--shadow-lg);

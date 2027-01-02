@@ -9,11 +9,11 @@
     align-items: center;
     gap: 4px 6px;
     padding: 8px 12px;
-    background: var(--paper);
-    border: 1px solid var(--line);
+    background: var(--rv-surface);
+    border: 1px solid var(--rv-line);
     border-radius: 12px;
     box-shadow: 0 4px 16px #0002;
-    color: var(--ink);
+    color: var(--rv-text);
     font-size: 13px;
     line-height: 20px;
   }
@@ -53,5 +53,5 @@
   }
 
   #project-preview [hidden] { display: none; }
-  #project-preview input { background: var(--panel); }
+  #project-preview input { background: var(--rv-raised); }
 }

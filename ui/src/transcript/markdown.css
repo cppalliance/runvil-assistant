@@ -5,7 +5,7 @@
     height: 20px;
     margin-block-start: 6px;
     gap: 2px;
-    color: var(--secondary);
+    color: var(--rv-sub);
     font-size: 13px;
   }
 
@@ -96,7 +96,7 @@
     inline-size: var(--markdown-font-size);
     block-size: var(--markdown-font-size);
     margin: var(--markdown-space) 0 0;
-    accent-color: var(--ink);
+    accent-color: var(--rv-text);
   }
 
   .task-content > :last-child { margin-block-end: 0; }
@@ -104,14 +104,14 @@
   .formatted blockquote {
     margin-inline: 0;
     margin-block: 0 calc(var(--markdown-space) * 2);
-    border-inline-start: 3px solid var(--line);
+    border-inline-start: 3px solid var(--rv-line);
     padding-block: calc(var(--markdown-space) * 2);
     padding-inline-start: calc(var(--markdown-space) * 6);
   }
 
   .formatted hr {
     border: 0;
-    border-block-start: 1px solid var(--line);
+    border-block-start: 1px solid var(--rv-line);
     margin-block: calc(var(--markdown-space) * 7);
   }
 
@@ -127,7 +127,7 @@
     display: flex;
     justify-content: flex-end;
     margin-block-end: var(--markdown-space);
-    color: var(--secondary);
+    color: var(--rv-sub);
     font-size: 12px;
   }
 
@@ -160,7 +160,7 @@
     position: sticky;
     inset-block-start: 0;
     z-index: 10;
-    background: var(--paper);
+    background: var(--rv-surface);
   }
 
   .formatted :where(th, td) {
@@ -169,7 +169,7 @@
     padding-block: calc(var(--markdown-space) * 2);
     padding-inline: var(--markdown-space) calc(var(--markdown-space) * 6);
     min-width: 6em;
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px solid var(--rv-line);
   }
 
   .formatted > * + * { margin-block-start: calc(var(--markdown-space) * 4); }
@@ -186,7 +186,7 @@
   :not(pre) > code {
     font-size: 0.92em;
     padding: 1px 6px;
-    background: var(--hover);
+    background: var(--rv-hover);
     border-radius: 6px;
     box-decoration-break: clone;
     overflow-wrap: anywhere;
@@ -195,9 +195,9 @@
   .snippet {
     position: relative;
     container-type: inline-size;
-    border-radius: var(--radius-md);
-    border: 1px solid var(--line);
-    background: var(--codeblock-background);
+    border-radius: var(--rv-radius-md);
+    border: 1px solid var(--rv-line);
+    background: var(--rv-deep);
     overflow: clip;
   }
 
@@ -220,7 +220,7 @@
   }
 
   .snippet-bar button { flex: none; }
-  .snippet-bar [aria-pressed="true"] { background: var(--hover); }
+  .snippet-bar [aria-pressed="true"] { background: var(--rv-hover); }
 
   .snippet pre {
     max-block-size: 56.25cqw;
@@ -243,20 +243,20 @@
     inset-inline-end: 12px;
     width: 32px;
     min-height: 32px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--rv-line);
     border-radius: 50%;
-    background: var(--surface-menu);
+    background: var(--rv-overlay);
     box-shadow: var(--shadow-md);
   }
 
-  .code-resume[aria-disabled="true"] { color: var(--secondary); }
+  .code-resume[aria-disabled="true"] { color: var(--rv-sub); }
 
-  .snippet .syntax-1 { color: var(--codeblock-syntax-1); }
-  .snippet .syntax-2 { color: var(--codeblock-syntax-2); }
-  .snippet .syntax-3 { color: var(--codeblock-syntax-3); }
-  .snippet .syntax-4 { color: var(--codeblock-syntax-4); }
-  .snippet .syntax-5 { color: var(--codeblock-syntax-5); }
-  .snippet .syntax-muted { color: var(--secondary); }
+  .snippet .syntax-1 { color: var(--rv-syntax-1); }
+  .snippet .syntax-2 { color: var(--rv-syntax-2); }
+  .snippet .syntax-3 { color: var(--rv-syntax-3); }
+  .snippet .syntax-4 { color: var(--rv-syntax-4); }
+  .snippet .syntax-5 { color: var(--rv-syntax-5); }
+  .snippet .syntax-muted { color: var(--rv-sub); }
 
   @media print {
     .code-resume { display: none; }

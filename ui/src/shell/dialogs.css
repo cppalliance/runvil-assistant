@@ -14,12 +14,12 @@
     margin-block: 6px;
     padding: 9px;
     border-radius: var(--radius-lg);
-    border: 1px solid var(--line);
+    border: 1px solid var(--rv-line);
   }
 
   dialog p {
     font-size: 13px;
-    color: var(--secondary);
+    color: var(--rv-sub);
   }
 
   .dialog-actions {
@@ -30,12 +30,12 @@
   }
 
   button[type="submit"] {
-    background: var(--ink);
-    color: var(--paper);
+    background: var(--rv-text);
+    color: var(--rv-surface);
   }
 
   #delete-name {
-    color: var(--ink);
+    color: var(--rv-text);
     font-weight: 500;
     margin-block-end: 8px;
     white-space: nowrap;
@@ -45,7 +45,7 @@
 
   .danger {
     color: white;
-    background: var(--danger-fill);
+    background: var(--rv-red-fill);
   }
 
   .danger:enabled:hover { background: var(--danger-fill-hover); }
@@ -73,16 +73,16 @@
   [id="switcher"] [role="tab"] {
     flex: 1;
     justify-content: center;
-    border-radius: var(--radius-md);
+    border-radius: var(--rv-radius-md);
   }
-  [id="switcher"] [role="tab"][aria-selected="true"] { background: var(--selected); }
+  [id="switcher"] [role="tab"][aria-selected="true"] { background: var(--rv-selected); }
 
   .search-field {
     display: flex;
     align-items: center;
     gap: 10px;
     padding: 4px 6px 4px 10px;
-    color: var(--secondary);
+    color: var(--rv-sub);
   }
 
   .search-field input {
@@ -92,11 +92,11 @@
     font-size: 16px;
     border: 0;
     outline: none;
-    color: var(--ink);
+    color: var(--rv-text);
   }
 
   [role="listbox"]:not(:empty) {
-    border-block-start: 1px solid var(--line);
+    border-block-start: 1px solid var(--rv-line);
     max-height: 52dvh;
     overflow: auto;
     padding-block-start: 6px;

@@ -5,7 +5,7 @@
     margin-inline-start: auto;
     min-inline-size: 20px;
     border-radius: 10px;
-    background: var(--unread);
+    background: var(--rv-accent);
     color: white;
     text-align: center;
     font-size: 12px;
@@ -38,7 +38,7 @@
     display: grid;
     gap: 6px;
     font-size: 12px;
-    color: var(--secondary);
+    color: var(--rv-sub);
   }
 
   .activity-filters input, .activity-filters select {
@@ -46,28 +46,28 @@
     max-inline-size: 100%;
     min-block-size: 32px;
     padding: 6px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--rv-line);
     border-radius: 6px;
-    background: var(--paper);
-    color: var(--ink);
+    background: var(--rv-surface);
+    color: var(--rv-text);
     font: inherit;
   }
 
   #activity-read {
     margin-block: 12px;
-    color: var(--secondary);
+    color: var(--rv-sub);
   }
   #activity-read:disabled { opacity: 0.5; }
 
   .activity-help {
     margin-block: 8px;
-    color: var(--secondary);
+    color: var(--rv-sub);
     font-size: 12px;
   }
 
   #activity-empty {
     padding-block: 24px;
-    color: var(--secondary);
+    color: var(--rv-sub);
   }
   #activity-rows { list-style: none; }
 
@@ -88,10 +88,10 @@
   }
 
   #activity-rows span {
-    color: var(--secondary);
+    color: var(--rv-sub);
     font-size: 12px;
   }
-  #activity-rows [data-waiting] span { color: var(--ink); }
+  #activity-rows [data-waiting] span { color: var(--rv-text); }
 
   #activity-rows [data-unread] strong::after {
     content: "";
@@ -100,6 +100,6 @@
     inline-size: 6px;
     block-size: 6px;
     border-radius: 50%;
-    background: var(--unread);
+    background: var(--rv-accent);
   }
 }

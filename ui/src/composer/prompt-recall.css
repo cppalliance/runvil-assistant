@@ -8,10 +8,10 @@
     max-height: min(440px, 70dvh);
     margin: 0 0 8px;
     padding: 12px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--rv-line);
     border-radius: 12px;
-    background: var(--paper);
-    color: var(--ink);
+    background: var(--rv-surface);
+    color: var(--rv-text);
     box-shadow: 0 8px 24px #0002;
   }
 
@@ -44,10 +44,10 @@
     cursor: pointer;
   }
 
-  .prompt-recall [aria-selected="true"] { background: var(--hover); }
+  .prompt-recall [aria-selected="true"] { background: var(--rv-hover); }
 
   .prompt-recall [role="status"] {
     margin-block-start: 8px;
-    color: var(--secondary);
+    color: var(--rv-sub);
   }
 }

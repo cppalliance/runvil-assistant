@@ -14,14 +14,14 @@
     max-width: 100%;
     margin-block-end: 8px;
     padding-inline: 10px 2px;
-    background: var(--paper);
-    border: 1px solid var(--line);
+    background: var(--rv-surface);
+    border: 1px solid var(--rv-line);
     border-radius: 16px;
     font-size: 13px;
   }
 
   #mcp-selected small {
-    color: var(--secondary);
+    color: var(--rv-sub);
     font-size: 12px;
   }
 
@@ -64,7 +64,7 @@
 
   #mcp-menu p:not(:empty) {
     padding: 5px 9px;
-    color: var(--secondary);
+    color: var(--rv-sub);
     line-height: 18px;
   }
 
@@ -80,9 +80,9 @@
     outline-offset: -2px;
   }
 
-  #mcp-menu button:focus-visible { background: var(--hover); }
+  #mcp-menu button:focus-visible { background: var(--rv-hover); }
 
-  #mcp-menu button:disabled { color: var(--secondary); }
+  #mcp-menu button:disabled { color: var(--rv-sub); }
 
   #mcp-menu small {
     flex: none;

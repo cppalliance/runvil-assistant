@@ -29,7 +29,7 @@
     stroke-width: 1.05;
   }
 
-  #toggle-panel[aria-pressed="true"] { background: var(--hover); }
+  #toggle-panel[aria-pressed="true"] { background: var(--rv-hover); }
 
   #toggle-panel[aria-pressed="true"] .collapsed,
   #toggle-panel[aria-pressed="false"] .visible { display: none; }
@@ -40,9 +40,9 @@
     inset: 12px;
     display: grid;
     place-items: center;
-    border: 2px dashed var(--focus);
+    border: 2px dashed var(--rv-accent);
     border-radius: 20px;
-    color: var(--ink);
+    color: var(--rv-text);
     font-size: 18px;
     font-weight: 500;
     pointer-events: none;
@@ -50,9 +50,9 @@
 
   #drop-target > span {
     padding: 10px 16px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    background: var(--surface-elevated);
+    border: 1px solid var(--rv-line);
+    border-radius: var(--rv-radius-md);
+    background: var(--rv-raised);
     box-shadow: 0 4px 16px #0002;
   }
 

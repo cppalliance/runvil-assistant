@@ -10,10 +10,10 @@
     max-height: var(--model-picker-available);
     overflow: auto;
     padding: 8px;
-    border: var(--hairline) solid var(--line);
+    border: var(--hairline) solid var(--rv-line);
     border-radius: var(--radius-2xl);
-    background: var(--surface-elevated);
-    color: var(--ink);
+    background: var(--rv-raised);
+    color: var(--rv-text);
     box-shadow: var(--shadow-xl);
   }
 
@@ -35,7 +35,7 @@
   .model-picker p {
     font-size: 12px;
     margin: 6px 4px;
-    color: var(--secondary);
+    color: var(--rv-sub);
   }
 
   .model-picker label:not(.sr-only) {
@@ -48,15 +48,15 @@
     width: 100%;
     box-sizing: border-box;
     padding: 7px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--rv-line);
     border-radius: 8px;
-    background: var(--paper);
-    color: var(--ink);
+    background: var(--rv-surface);
+    color: var(--rv-text);
     font: inherit;
   }
 
   .model-picker :is(input, button):focus-visible {
-    outline: 2px solid var(--focus);
+    outline: 2px solid var(--rv-accent);
     outline-offset: 1px;
   }
 
@@ -75,11 +75,11 @@
     cursor: pointer;
     overflow-wrap: anywhere;
   }
-  .model-picker [role="option"][aria-selected="true"] { background: var(--hover); }
+  .model-picker [role="option"][aria-selected="true"] { background: var(--rv-hover); }
 
   .model-picker small {
     display: block;
-    color: var(--secondary);
+    color: var(--rv-sub);
     font-size: 12px;
   }
 

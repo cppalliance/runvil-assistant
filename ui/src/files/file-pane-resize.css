@@ -21,12 +21,12 @@
     inset-block: 0;
     inset-inline-start: 50%;
     inline-size: 1px;
-    background: var(--line);
+    background: var(--rv-line);
     pointer-events: none;
   }
 
   :is(#files-resize, #files-tree-resize):is(:hover, :focus-visible, [data-resizing])::after {
-    background: var(--focus);
+    background: var(--rv-accent);
     inline-size: 1px;
   }
 

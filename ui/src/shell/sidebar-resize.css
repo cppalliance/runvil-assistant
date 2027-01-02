@@ -20,7 +20,7 @@
     pointer-events: none;
   }
 
-  #sidebar-resize:is(:hover, :focus-visible, [data-resizing])::after { background: var(--focus); }
+  #sidebar-resize:is(:hover, :focus-visible, [data-resizing])::after { background: var(--rv-accent); }
 
   @media (width < 768px) {
     #sidebar-resize { display: none; }

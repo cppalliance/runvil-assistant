@@ -22,7 +22,7 @@
     resize: vertical;
   }
 
-  #chat-instructions-help { color: var(--secondary); }
+  #chat-instructions-help { color: var(--rv-sub); }
   #chat-instructions-error:empty { display: none; }
 
   #chat-instructions-form .dialog-actions {
@@ -38,7 +38,7 @@
   .captured-chat-instructions summary {
     width: fit-content;
     cursor: pointer;
-    color: var(--secondary);
+    color: var(--rv-sub);
   }
 
   .captured-chat-instructions pre {

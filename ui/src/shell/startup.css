@@ -21,7 +21,7 @@
     justify-content: center;
     background: #737373;
     color: #fff;
-    font: var(--text-base)/1.5 var(--font-sans);
+    font: var(--text-base)/1.5 var(--rv-font-sans);
   }
 
   #startup svg {

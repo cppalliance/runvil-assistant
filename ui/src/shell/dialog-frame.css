@@ -1,23 +1,23 @@
 @layer chat {
   dialog {
-    border: var(--hairline) solid var(--line);
+    border: var(--hairline) solid var(--rv-line);
     border-radius: var(--radius-2xl);
-    background: var(--surface-elevated);
-    color: var(--ink);
+    background: var(--rv-raised);
+    color: var(--rv-text);
     padding: 22px;
     width: min(90vw, 380px);
     box-shadow: var(--shadow-2xl);
   }
 
   dialog::backdrop {
-    background: var(--modal-backdrop);
+    background: var(--rv-scrim);
     backdrop-filter: blur(3px);
   }
 
   dialog:is(#rename, #delete-chat, #remove-project, .archived-chats, #activity-overview), dialog[id="switcher"] {
     max-width: 92vw;
     max-height: calc(100dvh - 32px);
-    background: color-mix(in oklab, var(--surface-elevated) 90%, transparent);
+    background: color-mix(in oklab, var(--rv-raised) 90%, transparent);
     backdrop-filter: blur(20px);
     box-shadow: var(--shadow-lg);
   }
@@ -30,7 +30,7 @@
 
   @media (prefers-reduced-transparency: reduce) {
     dialog:is(#rename, #delete-chat, #remove-project, .archived-chats, #activity-overview), dialog[id="switcher"] {
-      background: var(--surface-elevated);
+      background: var(--rv-raised);
       backdrop-filter: none;
     }
   }

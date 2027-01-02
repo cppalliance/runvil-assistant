@@ -32,7 +32,7 @@
 
   .command-group-title {
     padding: 10px 10px 4px;
-    color: var(--secondary);
+    color: var(--rv-sub);
     font-size: var(--text-sm);
   }
 

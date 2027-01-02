@@ -5,7 +5,7 @@
     border: 0;
     border-radius: 2px;
     background: none;
-    color: var(--ink);
+    color: var(--rv-text);
     font: inherit;
     text-align: inherit;
     text-decoration: underline;

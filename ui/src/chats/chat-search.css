@@ -4,7 +4,7 @@
     align-items: center;
     gap: 10px;
     padding: 4px 12px 10px;
-    color: var(--secondary);
+    color: var(--rv-sub);
     font-size: 13px;
   }
 
@@ -12,10 +12,10 @@
     flex: 1;
     min-width: 0;
     padding: 5px 8px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--rv-line);
     border-radius: 8px;
-    background: var(--paper);
-    color: var(--ink);
+    background: var(--rv-surface);
+    color: var(--rv-text);
     font: inherit;
   }
 
@@ -23,19 +23,19 @@
 
   [id="results"] [role="option"] {
     padding: 8px 10px;
-    border-radius: var(--radius-md);
+    border-radius: var(--rv-radius-md);
     cursor: pointer;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  [id="results"] [aria-selected="true"] { background: var(--selected); }
+  [id="results"] [aria-selected="true"] { background: var(--rv-selected); }
 
   [id="results"] small {
     display: block;
     overflow: hidden;
     margin-block-start: 3px;
-    color: var(--secondary);
+    color: var(--rv-sub);
     font-size: 13px;
     text-overflow: ellipsis;
   }
@@ -44,7 +44,7 @@
     max-block-size: 30dvh;
     overflow: auto;
     padding: 12px;
-    border-block-start: 1px solid var(--line);
+    border-block-start: 1px solid var(--rv-line);
     font-size: 14px;
     line-height: 1.5;
     overflow-wrap: anywhere;
@@ -58,7 +58,7 @@
 
   .chat-search-preview h3 {
     margin-block: 12px 4px;
-    color: var(--secondary);
+    color: var(--rv-sub);
     font-size: 13px;
     font-weight: 500;
   }

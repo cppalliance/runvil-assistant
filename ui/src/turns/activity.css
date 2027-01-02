@@ -1,7 +1,7 @@
 @layer chat {
   .activity {
     margin-block: 4px 12px;
-    color: var(--secondary);
+    color: var(--rv-sub);
     font-size: 14px;
   }
 
@@ -10,7 +10,7 @@
       --highlight: var(--rv-text);
 
       width: fit-content;
-      background-color: var(--secondary);
+      background-color: var(--rv-sub);
       background-image: linear-gradient(90deg, transparent, var(--highlight) 10% 15%, transparent 25%);
       background-repeat: no-repeat;
       background-size: 200% 100%;
@@ -31,7 +31,7 @@
 
   .approval {
     border-radius: 18px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--rv-line);
     padding: 16px;
     font-size: 14px;
   }
@@ -44,12 +44,12 @@
 
   :where(.approval) p {
     font-size: 14px;
-    color: var(--secondary);
+    color: var(--rv-sub);
   }
 
   .history {
     font-size: 13px;
-    color: var(--secondary);
+    color: var(--rv-sub);
   }
 
   .tool-running h2 { font-size: 13px; }
@@ -58,7 +58,7 @@
   .history > :not(summary) { margin-block: 15px; }
 
   .progress-message {
-    color: var(--ink);
+    color: var(--rv-text);
     white-space: pre-wrap;
   }
 
@@ -73,7 +73,7 @@
     position: absolute;
     inset-block: 0;
     inset-inline-start: 8px;
-    border-inline-start: 1px solid var(--line);
+    border-inline-start: 1px solid var(--rv-line);
   }
 
   .history details > summary::before, .tool-running h2::before {
@@ -128,7 +128,7 @@
 
   @media (prefers-reduced-motion: no-preference) {
     .history summary::after {
-      transition: transform var(--motion-fast) var(--ease-enter), opacity var(--motion-fast) var(--ease-enter);
+      transition: transform var(--rv-motion-fast) var(--rv-ease), opacity var(--rv-motion-fast) var(--rv-ease);
     }
   }
 
@@ -136,7 +136,7 @@
     .history summary:not(:hover, :focus-visible)::after { opacity: 0; }
   }
 
-  .history summary:hover { color: var(--ink); }
+  .history summary:hover { color: var(--rv-text); }
 
   .approval pre {
     padding: 12px;
@@ -144,19 +144,19 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     overflow: auto;
-    background: var(--panel);
-    color: var(--ink);
+    background: var(--rv-raised);
+    color: var(--rv-text);
     border-radius: 12px;
     line-height: 1.45;
   }
 
   .shell-result {
     margin-block-start: 8px;
-    background: var(--panel);
-    border: 1px solid var(--line);
+    background: var(--rv-raised);
+    border: 1px solid var(--rv-line);
     border-radius: 12px;
     overflow: hidden;
-    color: var(--ink);
+    color: var(--rv-text);
   }
 
   .shell-result > div { position: relative; }
@@ -166,7 +166,7 @@
     padding: 8px 34px 8px 8px;
     max-height: 9rem;
     overflow: auto;
-    font: 400 12px/1.5 var(--font-mono);
+    font: 400 12px/1.5 var(--rv-font-mono);
   }
 
   .output-footer {
@@ -175,8 +175,8 @@
     flex-wrap: wrap;
     gap: 8px;
     padding: 6px 10px;
-    border-block-start: 1px solid var(--line);
-    color: var(--secondary);
+    border-block-start: 1px solid var(--rv-line);
+    color: var(--rv-sub);
     font-size: 12px;
   }
 
@@ -255,7 +255,7 @@
 
   .script pre::before {
     content: "$ ";
-    color: var(--secondary);
+    color: var(--rv-sub);
   }
 
   .shell-result .copy {
@@ -263,20 +263,20 @@
     inset: 2px 4px auto auto;
     min-height: 26px;
     width: 26px;
-    background: var(--panel);
-    color: var(--secondary);
+    background: var(--rv-raised);
+    color: var(--rv-sub);
     font-size: 12px;
   }
 
   :where(.shell-result) p {
     padding: 6px 10px;
-    border-top: 1px solid var(--line);
-    color: var(--secondary);
+    border-top: 1px solid var(--rv-line);
+    color: var(--rv-sub);
     font-size: 12px;
   }
 
   .approval .allow {
-    background: var(--ink);
-    color: var(--paper);
+    background: var(--rv-text);
+    color: var(--rv-surface);
   }
 }

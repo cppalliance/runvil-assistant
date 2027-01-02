@@ -2,7 +2,7 @@
   .permission-card {
     container: approval-card / inline-size;
     border-radius: 20px;
-    background: var(--surface-elevated);
+    background: var(--rv-raised);
     padding: 0;
     overflow: clip;
   }
@@ -19,11 +19,11 @@
     justify-content: flex-end;
     gap: 8px;
     padding: 8px 16px 16px;
-    border-block-start: 1px solid var(--line);
+    border-block-start: 1px solid var(--rv-line);
   }
 
   .approval-actions button {
-    border: 1px solid var(--line);
+    border: 1px solid var(--rv-line);
     display: inline-flex;
     justify-content: center;
     align-items: center;
@@ -48,9 +48,9 @@
     max-inline-size: min(24rem, calc(100vw - 16px));
     max-block-size: min(28rem, calc(100dvh - 16px));
     overflow: auto;
-    background: var(--surface-menu);
-    color: var(--ink);
-    border: 1px solid var(--line);
+    background: var(--rv-overlay);
+    color: var(--rv-text);
+    border: 1px solid var(--rv-line);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-md);
   }
@@ -65,7 +65,7 @@
   .approval-options p {
     margin: 4px 8px 12px;
     font-size: 12px;
-    color: var(--secondary);
+    color: var(--rv-sub);
   }
 
   @container approval-card (width < 28rem) {
@@ -82,7 +82,7 @@
   }
 
   .permission-details dt {
-    color: var(--secondary);
+    color: var(--rv-sub);
   }
 
   .permission-details dd {
@@ -101,17 +101,17 @@
 
   .approval-mode {
     margin: 0;
-    color: var(--secondary);
+    color: var(--rv-sub);
     font-size: 12px;
   }
 
   .approval-mode button {
     display: inline-flex;
-    border: 1px solid var(--line);
-    color: var(--ink);
+    border: 1px solid var(--rv-line);
+    color: var(--rv-text);
   }
 
-  .approval-mode button:disabled { color: var(--secondary); }
+  .approval-mode button:disabled { color: var(--rv-sub); }
 
   .tool-progress {
     white-space: pre-wrap;

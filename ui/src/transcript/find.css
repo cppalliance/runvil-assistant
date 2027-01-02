@@ -11,8 +11,8 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 3px;
-    background: var(--panel);
-    border: 1px solid var(--line);
+    background: var(--rv-raised);
+    border: 1px solid var(--rv-line);
     border-radius: 20px;
     box-shadow: 0 8px 16px -4px #0002;
   }
@@ -23,17 +23,17 @@
     padding: 0;
     height: 24px;
     background: transparent;
-    color: var(--ink);
+    color: var(--rv-text);
     border: none;
     font: inherit;
   }
 
   :where(#find) input:where(:focus-visible) { outline: none; }
-  #find:has(input:focus-visible) { border-color: var(--secondary); }
+  #find:has(input:focus-visible) { border-color: var(--rv-sub); }
 
   [id="find"] output {
     font-size: 12px;
-    color: var(--secondary);
+    color: var(--rv-sub);
     white-space: normal;
     overflow-wrap: anywhere;
     max-inline-size: 100%;

@@ -51,7 +51,7 @@
   .marker::before, .marker[data-bookmarked]::after {
     content: "";
     height: 2px;
-    background: var(--secondary);
+    background: var(--rv-sub);
     opacity: var(--saved-opacity, 0.4);
   }
 
@@ -72,7 +72,7 @@
   }
 
   .markers:not(:hover) [aria-current]::before, .markers:not(:hover) [aria-current]::after {
-    background: var(--ink);
+    background: var(--rv-text);
     opacity: var(--saved-opacity, 0.6);
   }
 
@@ -85,7 +85,7 @@
 
   #message-nav .marker:is([aria-describedby], :focus-visible)::before,
   #message-nav .marker:is([aria-describedby], :focus-visible)::after {
-    background: var(--ink);
+    background: var(--rv-text);
     opacity: 1;
   }
 
@@ -104,9 +104,9 @@
     width: 20rem;
     padding: 8px;
     border-radius: 12px;
-    border: 0.5px solid var(--line);
+    border: 0.5px solid var(--rv-line);
     box-shadow: var(--shadow-xl);
-    background: var(--surface-menu);
+    background: var(--rv-overlay);
     font-size: 14px;
     line-height: 20px;
     overflow: hidden;
@@ -127,7 +127,7 @@
     min-block-size: 24px;
     inline-size: 24px;
     border-radius: 6px;
-    color: var(--frame-text);
+    color: var(--rv-text);
   }
 
   #message-preview .bookmark svg {
@@ -180,7 +180,7 @@
   }
 
   .question {
-    background: var(--user-message-background);
+    background: var(--rv-accent-soft);
     border-radius: 22px;
     padding: 10px 16px;
     white-space: pre-wrap;
@@ -215,7 +215,7 @@
 
   .history .file-reference {
     margin-inline-start: 0.25em;
-    color: var(--secondary);
+    color: var(--rv-sub);
     font-weight: inherit;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -227,7 +227,7 @@
     text-underline-offset: 2px;
   }
 
-  .file-reference:disabled { color: var(--secondary); }
+  .file-reference:disabled { color: var(--rv-sub); }
 
   .file-reference :where(svg) {
     width: 16px;
@@ -256,8 +256,8 @@
     max-width: min(320px, 100vw - 16px);
     white-space: pre-wrap;
     z-index: 1;
-    background: var(--ink);
-    color: var(--paper);
+    background: var(--rv-text);
+    color: var(--rv-surface);
     font: 400 12px/18px "Segoe UI", sans-serif;
     padding: 4px 8px;
     border-radius: 6px;

@@ -15,7 +15,7 @@
     display: flex;
     justify-content: space-between;
     padding: 5px 9px;
-    color: var(--secondary);
+    color: var(--rv-sub);
     font-size: 13px;
   }
 
@@ -27,14 +27,14 @@
     text-align: start;
   }
 
-  #file-mentions button:is(:focus, [aria-selected="true"]) { background: var(--hover); }
+  #file-mentions button:is(:focus, [aria-selected="true"]) { background: var(--rv-hover); }
 
   #file-mentions svg {
     width: 16px;
     height: 16px;
     align-self: start;
     stroke: none;
-    color: var(--secondary);
+    color: var(--rv-sub);
   }
 
   #file-mentions :is(span, small) {
@@ -45,7 +45,7 @@
   }
 
   #file-mentions small {
-    color: var(--secondary);
+    color: var(--rv-sub);
     font-size: 13px;
   }
 

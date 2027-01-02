@@ -3,14 +3,14 @@
     gap: 6px;
     margin-block-end: 8px;
     border-radius: 16px;
-    background: var(--paper);
+    background: var(--rv-surface);
     font-size: 13px;
     font-weight: 400;
   }
 
   #project-instructions small {
     flex: none;
-    color: var(--secondary);
+    color: var(--rv-sub);
     font-size: 12px;
   }
 

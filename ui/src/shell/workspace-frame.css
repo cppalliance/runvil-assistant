@@ -6,9 +6,9 @@
     display: grid;
     place-items: center;
     height: calc(100dvh - var(--titlebar));
-    background: var(--paper);
-    border-top: 1px solid var(--edge);
-    border-left: 1px solid var(--edge);
+    background: var(--rv-surface);
+    border-top: 1px solid var(--rv-edge);
+    border-left: 1px solid var(--rv-edge);
     border-start-start-radius: 12px;
     padding: 46px clamp(12px, 3vw, 32px) max(60px, 14dvh);
   }

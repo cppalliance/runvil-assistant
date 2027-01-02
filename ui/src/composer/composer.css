@@ -12,8 +12,8 @@
 
   .composer-body {
     padding: 0;
-    background: var(--surface-elevated);
-    border: 1px solid var(--edge);
+    background: var(--rv-raised);
+    border: 1px solid var(--rv-edge);
     border-radius: var(--rv-radius-lg);
     box-shadow: var(--rv-shadow-panel);
   }
@@ -21,7 +21,7 @@
   .composer[data-layout="single"] .composer-body { border-radius: var(--rv-radius-lg); }
 
   .composer[data-composer-drag-active] .composer-body {
-    background: color-mix(in srgb, var(--surface-elevated) 50%, transparent);
+    background: color-mix(in srgb, var(--rv-raised) 50%, transparent);
   }
 
   .composer-entry {
@@ -70,16 +70,16 @@
     max-height: 35dvh;
   }
 
-  textarea::placeholder { color: var(--secondary); }
+  textarea::placeholder { color: var(--rv-sub); }
   textarea:focus-visible { outline: none; }
 
   .composer-body:has(#prompt:focus-visible) {
-    outline: 2px solid var(--focus);
+    outline: 2px solid var(--rv-accent);
     outline-offset: 2px;
   }
 
   .composer :is(button, .grip, #send-description):focus-visible {
-    outline: 2px solid var(--focus);
+    outline: 2px solid var(--rv-accent);
     outline-offset: 2px;
   }
 
@@ -109,10 +109,10 @@
     inline-size: max-content;
     max-inline-size: min(280px, 80vw);
     padding: 8px 12px;
-    border: var(--hairline) solid var(--line);
-    border-radius: var(--radius-md);
-    background: var(--surface-elevated);
-    color: var(--ink);
+    border: var(--hairline) solid var(--rv-line);
+    border-radius: var(--rv-radius-md);
+    background: var(--rv-raised);
+    color: var(--rv-text);
     font-size: var(--text-sm);
     box-shadow: var(--shadow-lg);
     z-index: 1;
@@ -145,9 +145,9 @@
     padding: 4px 10px;
     max-height: 24dvh;
     overflow: auto;
-    color: var(--secondary);
-    background: var(--panel);
-    border-block-end: 1px solid var(--line);
+    color: var(--rv-sub);
+    background: var(--rv-raised);
+    border-block-end: 1px solid var(--rv-line);
     border-radius: 20px 20px 0 0;
   }
 
@@ -180,7 +180,7 @@
   .queued-message.moving {
     position: relative;
     z-index: 1;
-    background: var(--panel);
+    background: var(--rv-raised);
     border-radius: 8px;
     box-shadow: 0 2px 6px #0003;
   }
@@ -217,7 +217,7 @@
     text-overflow: ellipsis;
     user-select: text;
     line-height: 20px;
-    color: var(--secondary);
+    color: var(--rv-sub);
   }
 
   .queued-label:where(:has(+ :popover-open)) { anchor-name: --queued; }
@@ -245,7 +245,7 @@
   }
 
   .queued-images .open-image:focus-visible {
-    outline: 2px solid var(--ink);
+    outline: 2px solid var(--rv-text);
     outline-offset: -2px;
   }
 
@@ -270,11 +270,11 @@
     padding: 16px;
     overflow: auto;
     overscroll-behavior: contain;
-    border: 1px solid var(--line);
+    border: 1px solid var(--rv-line);
     border-radius: 14px;
     box-shadow: 0 4px 14px #0002;
-    color: var(--ink);
-    background: var(--paper);
+    color: var(--rv-text);
+    background: var(--rv-surface);
     overflow-wrap: anywhere;
     white-space: pre-wrap;
     user-select: text;
@@ -282,7 +282,7 @@
 
   :where(#follow-ups) button {
     flex: none;
-    color: var(--ink);
+    color: var(--rv-text);
     font-size: 12px;
   }
 
@@ -298,8 +298,8 @@
     position: absolute;
     inset-block-end: calc(100% + 24px);
     inset-inline-start: calc(50% - 16px);
-    background: var(--paper);
-    border: 1px solid var(--line);
+    background: var(--rv-surface);
+    border: 1px solid var(--rv-line);
     border-radius: 50%;
     box-shadow: 0 4px 6px -1px #0000001a, 0 2px 4px -2px #0000001a;
   }
@@ -318,7 +318,7 @@
     align-items: center;
     width: fit-content;
     max-width: 100%;
-    border: 1px solid var(--line);
+    border: 1px solid var(--rv-line);
     border-radius: 12px;
     margin-block-end: 10px;
     padding: 6px 12px;
@@ -342,15 +342,15 @@
     inset: auto;
     margin: 0;
     padding: 6px 12px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--rv-line);
     border-radius: 18px;
-    background: var(--panel);
+    background: var(--rv-raised);
     box-shadow: 0 4px 14px #0002;
-    color: var(--ink);
+    color: var(--rv-text);
     font-size: 13px;
   }
 
-  #add-quote:hover { background: var(--selected); }
+  #add-quote:hover { background: var(--rv-selected); }
   #add-quote:not(:popover-open) { display: none; }
 
   #file-note:popover-open {
@@ -362,7 +362,7 @@
     font-size: 14px;
   }
 
-  #file-note:has(textarea:focus-visible) { border-color: var(--secondary); }
+  #file-note:has(textarea:focus-visible) { border-color: var(--rv-sub); }
 
   ::highlight(file-quote) { background-color: var(--rv-accent-soft); }
 
@@ -384,9 +384,9 @@
     width: fit-content;
     margin: 0 0 8px;
     padding-inline: 3px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--rv-line);
     border-radius: 16px;
-    background: var(--paper);
+    background: var(--rv-surface);
     font-size: 13px;
   }
 
@@ -398,7 +398,7 @@
 
   .quote-chip button:first-child::before {
     content: "❞";
-    color: var(--secondary);
+    color: var(--rv-sub);
   }
 
   .composer .file:not([hidden]) {

@@ -5,7 +5,7 @@
   }
 
   .diff-preview {
-    --diff-surface: color-mix(in srgb, var(--paper) 94%, var(--ink));
+    --diff-surface: color-mix(in srgb, var(--rv-surface) 94%, var(--rv-text));
     --diff-added: var(--rv-green);
     --diff-deleted: var(--rv-red);
     --diff-add-base: var(--rv-green);
@@ -13,17 +13,17 @@
 
     width: max-content;
     min-width: 100%;
-    font: 12px/1.8 var(--font-mono);
+    font: 12px/1.8 var(--rv-font-mono);
     white-space: pre;
     background: var(--diff-surface);
   }
 
-  .diff-preview .syntax-1 { color: var(--codeblock-syntax-1); }
-  .diff-preview .syntax-2 { color: var(--codeblock-syntax-2); }
-  .diff-preview .syntax-3 { color: var(--codeblock-syntax-3); }
-  .diff-preview .syntax-4 { color: var(--codeblock-syntax-4); }
-  .diff-preview .syntax-5 { color: var(--codeblock-syntax-5); }
-  .diff-preview .syntax-muted { color: var(--secondary); }
+  .diff-preview .syntax-1 { color: var(--rv-syntax-1); }
+  .diff-preview .syntax-2 { color: var(--rv-syntax-2); }
+  .diff-preview .syntax-3 { color: var(--rv-syntax-3); }
+  .diff-preview .syntax-4 { color: var(--rv-syntax-4); }
+  .diff-preview .syntax-5 { color: var(--rv-syntax-5); }
+  .diff-preview .syntax-muted { color: var(--rv-sub); }
 
   .diff-preview section {
     display: grid;
@@ -47,8 +47,8 @@
     gap: 6px;
     cursor: pointer;
     outline-offset: -2px;
-    background: var(--panel);
-    font-family: var(--font-sans);
+    background: var(--rv-raised);
+    font-family: var(--rv-font-sans);
   }
 
   .diff-preview summary::before {
@@ -98,8 +98,8 @@
 
   .diff-preview h4 {
     padding-block: 3px;
-    background: var(--frame);
-    color: var(--secondary);
+    background: var(--rv-bg);
+    color: var(--rv-sub);
   }
 
   .diff-preview p {
@@ -113,7 +113,7 @@
     user-select: none;
     text-align: end;
     padding-inline: 1.5ch;
-    color: var(--secondary);
+    color: var(--rv-sub);
   }
 
   .diff-preview p::before {
@@ -141,15 +141,15 @@
   }
 
   .diff-preview p:has(ins, del) {
-    background: color-mix(in srgb, var(--paper) 88%, var(--diff-change));
+    background: color-mix(in srgb, var(--rv-surface) 88%, var(--diff-change));
   }
 
   .diff-preview p:has(ins, del):hover {
-    background: color-mix(in srgb, var(--paper) 78%, var(--diff-change));
+    background: color-mix(in srgb, var(--rv-surface) 78%, var(--diff-change));
   }
 
   .diff-preview p:has(ins, del)::before, .diff-preview p:has(ins, del)::after {
     color: inherit;
-    background: color-mix(in srgb, var(--paper) 86%, var(--diff-change));
+    background: color-mix(in srgb, var(--rv-surface) 86%, var(--diff-change));
   }
 }

@@ -4,7 +4,7 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     width: min(256px, 90vw);
-    color: var(--ink);
+    color: var(--rv-text);
   }
 
   .app-menu button {
@@ -14,7 +14,7 @@
 
   #window-controls:not([hidden]) {
     display: flex;
-    color: var(--ink);
+    color: var(--rv-text);
     margin-inline: auto -3px;
   }
 
@@ -27,7 +27,7 @@
 
   #window-controls .close:hover {
     color: white;
-    background: var(--danger-fill);
+    background: var(--rv-red-fill);
   }
 
   #window-controls svg {
@@ -43,7 +43,7 @@
     #window-controls button { width: 33px; }
   }
 
-  .destructive { color: var(--danger); }
+  .destructive { color: var(--rv-red); }
 
   .waiting::before {
     content: "";
@@ -52,7 +52,7 @@
     height: 8px;
     margin-inline-end: 8px;
     border-radius: 50%;
-    background: var(--warning);
+    background: var(--rv-accent);
     vertical-align: middle;
   }
 
@@ -62,7 +62,7 @@
 
   @media (width < 768px) {
     :where(#sidebar):not([hidden]) {
-      background: var(--surface);
+      background: var(--rv-surface);
       box-shadow: 18px 14px 36px #0003;
     }
     #shortcuts span { display: none; }

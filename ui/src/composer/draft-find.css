@@ -31,7 +31,7 @@
 
   #draft-find-results small {
     display: block;
-    color: var(--secondary);
+    color: var(--rv-sub);
   }
 
   #draft-find mark {
@@ -64,7 +64,7 @@
 
   .draft-replacement-preview {
     display: block;
-    color: var(--secondary);
+    color: var(--rv-sub);
   }
 
   #draft-find > :not(#draft-find-results) { flex-shrink: 0; }

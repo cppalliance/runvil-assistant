@@ -5,7 +5,7 @@
     width: var(--sidebar);
     padding: 0 16px 12px 8px;
     background: var(--sidebar-fill, var(--frame));
-    color: var(--frame-text);
+    color: var(--rv-text);
     display: flex;
     flex-direction: column;
     z-index: 1;
@@ -18,7 +18,7 @@
     justify-content: space-between;
     padding-inline-start: 7px;
     margin-inline-end: -2px;
-    color: var(--secondary);
+    color: var(--rv-sub);
   }
 
   .brand-lockup {
@@ -28,13 +28,13 @@
   }
 
   #brand strong {
-    color: var(--frame-text);
+    color: var(--rv-text);
     font-size: 17px;
     letter-spacing: -0.045em;
   }
 
   #brand small {
-    font-family: var(--font-mono);
+    font-family: var(--rv-font-mono);
     font-size: 10px;
     font-weight: 500;
     letter-spacing: 0.08em;
@@ -51,9 +51,9 @@
     flex: none;
     margin: 0 7px 12px;
     padding: 10px 12px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    color: var(--secondary);
+    border: 1px solid var(--rv-line);
+    border-radius: var(--rv-radius-md);
+    color: var(--rv-sub);
     font-size: 12px;
     line-height: 1.5;
   }
@@ -67,7 +67,7 @@
   .caption {
     padding: 5px 7px;
     gap: 3px;
-    color: var(--secondary);
+    color: var(--rv-sub);
     font-size: 14px;
     font-weight: 600;
   }
@@ -82,7 +82,7 @@
     mask-image: linear-gradient(to bottom, transparent, #000 6px, #000 calc(100% - 6px), transparent);
   }
 
-  .chat-lists:is(:hover, :focus-within) { scrollbar-color: var(--line) transparent; }
+  .chat-lists:is(:hover, :focus-within) { scrollbar-color: var(--rv-line) transparent; }
 
   .chat-lists :focus-visible { outline-offset: -2px; }
 
@@ -97,13 +97,13 @@
     justify-content: space-between;
   }
 
-  .project-heading .icon { color: var(--secondary); }
+  .project-heading .icon { color: var(--rv-sub); }
   .project-heading svg, .project-row svg { width: 16px; }
   .project-row button { min-block-size: 30px; }
   .project-row svg { flex-shrink: 0; }
 
   .folder-options {
-    color: var(--secondary);
+    color: var(--rv-sub);
     font-size: 11px;
     letter-spacing: 1px;
   }
@@ -146,7 +146,7 @@
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: var(--unread);
+    background: var(--rv-accent);
   }
 
   .unread::after {
@@ -178,7 +178,7 @@
     width: 100%;
     min-height: 30px;
     padding-inline-start: 30px;
-    color: var(--secondary);
+    color: var(--rv-sub);
   }
 
   nav li { position: relative; }
@@ -189,7 +189,7 @@
     border-radius: 10px;
   }
 
-  .chat-row:has([aria-current]), .chat-row:hover { background: var(--selected); }
+  .chat-row:has([aria-current]), .chat-row:hover { background: var(--rv-selected); }
 
   .chat-rename-inline {
     grid-column: 1 / -1;
@@ -200,14 +200,14 @@
     width: 100%;
     min-width: 0;
     padding: 5px 7px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    background: var(--surface);
-    color: var(--ink);
+    border: 1px solid var(--rv-line);
+    border-radius: var(--rv-radius-md);
+    background: var(--rv-surface);
+    color: var(--rv-text);
     font: inherit;
   }
 
-  .chat-rename-inline input[aria-invalid="true"] { border-color: var(--danger); }
+  .chat-rename-inline input[aria-invalid="true"] { border-color: var(--rv-red); }
 
   .chat-rename-inline span {
     display: flex;
@@ -217,7 +217,7 @@
 
   .chat-rename-inline p {
     margin-block: 4px;
-    color: var(--danger);
+    color: var(--rv-red);
     font-size: 12px;
   }
 
@@ -226,10 +226,10 @@
     padding: 0 8px 5px 30px;
     font-size: 11px;
     line-height: 16px;
-    color: var(--warning);
+    color: var(--rv-accent);
   }
 
-  .chat-status[data-state="failed"] { color: var(--danger); }
+  .chat-status[data-state="failed"] { color: var(--rv-red); }
 
   nav .chat {
     display: block;
@@ -249,16 +249,16 @@
   nav .chat[hidden] { display: none; }
 
   [aria-current] {
-    color: var(--ink);
-    background: var(--selected);
+    color: var(--rv-text);
+    background: var(--rv-selected);
   }
 
   .section-activity:empty, .running:not(.waiting)::after {
     box-sizing: content-box;
     width: 8px;
     height: 8px;
-    border: 1.5px solid color-mix(in srgb, var(--ink) 70%, transparent);
-    border-top-color: var(--paper);
+    border: 1.5px solid color-mix(in srgb, var(--rv-text) 70%, transparent);
+    border-top-color: var(--rv-surface);
     border-radius: 50%;
   }
 
@@ -297,7 +297,7 @@
     min-height: 28px;
     width: 28px;
     justify-content: center;
-    color: var(--secondary);
+    color: var(--rv-sub);
     font-size: 11px;
     letter-spacing: 1px;
   }
@@ -316,7 +316,7 @@
     justify-content: center;
     min-height: 28px;
     padding: 0;
-    color: var(--secondary);
+    color: var(--rv-sub);
   }
 
   .chat-actions svg {
@@ -329,9 +329,9 @@
     stroke-linecap: round;
   }
 
-  .chat-pin[aria-pressed="true"] svg { fill: var(--selected); }
+  .chat-pin[aria-pressed="true"] svg { fill: var(--rv-selected); }
 
-  .chat-archive[aria-disabled="true"] { color: var(--tertiary, var(--secondary)); }
+  .chat-archive[aria-disabled="true"] { color: var(--rv-dim, var(--secondary)); }
 
   @media (hover: hover) {
     .project-row:not(:hover, :focus-within) > .icon { opacity: 0; }
@@ -357,10 +357,10 @@
     margin: 0;
     padding: 4px;
     width: min(240px, calc(100vw - 16px));
-    background: color-mix(in srgb, var(--surface-menu, var(--paper)) 90%, transparent);
+    background: color-mix(in srgb, var(--rv-overlay, var(--paper)) 90%, transparent);
     backdrop-filter: blur(20px);
-    color: var(--ink);
-    border: var(--hairline, 1px) solid var(--line);
+    color: var(--rv-text);
+    border: var(--hairline, 1px) solid var(--rv-line);
     border-radius: var(--radius-2xl, 16px);
     box-shadow: var(--shadow-lg, 0 10px 15px -3px #0000001a);
   }
@@ -368,6 +368,6 @@
   .chat-menu button, .app-menu button {
     width: 100%;
     min-height: 36px;
-    border-radius: var(--radius-md, 8px);
+    border-radius: var(--rv-radius-md, 8px);
   }
 }

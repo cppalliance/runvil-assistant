@@ -1,8 +1,8 @@
 @layer shell {
   body {
-    background: var(--frame);
-    color: var(--ink);
-    font: var(--font-ui-weight) var(--text-base)/1.5 var(--font-sans);
+    background: var(--rv-bg);
+    color: var(--rv-text);
+    font: var(--font-ui-weight) var(--text-base)/1.5 var(--rv-font-sans);
     padding-block-start: var(--titlebar);
   }
 
@@ -17,8 +17,8 @@
   .skip:focus {
     position: fixed;
     z-index: var(--layer-focus);
-    background: var(--paper);
-    color: var(--ink);
+    background: var(--rv-surface);
+    color: var(--rv-text);
   }
 
   header {
@@ -27,7 +27,7 @@
     display: flex;
     align-items: center;
     height: var(--titlebar);
-    color: var(--secondary);
+    color: var(--rv-sub);
     padding-inline: 3px;
     z-index: var(--layer-chrome);
     user-select: none;
@@ -58,14 +58,14 @@
     text-underline-offset: 2px;
   }
 
-  #menus [aria-expanded="true"] { background: var(--hover); }
+  #menus [aria-expanded="true"] { background: var(--rv-hover); }
 
   kbd {
-    color: var(--secondary);
-    font: var(--text-sm)/16px var(--font-sans);
+    color: var(--rv-sub);
+    font: var(--text-sm)/16px var(--rv-font-sans);
     padding: 1px 5px;
-    border-radius: var(--radius-sm);
-    background: var(--hover);
+    border-radius: var(--rv-radius-sm);
+    background: var(--rv-hover);
     white-space: nowrap;
   }
 

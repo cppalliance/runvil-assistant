@@ -38,8 +38,8 @@
   .settings-sections button { min-block-size: 36px; }
 
   .settings-sections [aria-current="page"] {
-    background: var(--selected);
-    color: var(--emphasis);
+    background: var(--rv-selected);
+    color: var(--rv-text);
     font-weight: 600;
   }
 
@@ -79,11 +79,11 @@
   .settings select {
     inline-size: 100%;
     min-block-size: 36px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--rv-line);
     border-radius: 8px;
     padding-inline: 10px;
-    background: var(--paper);
-    color: var(--ink);
+    background: var(--rv-surface);
+    color: var(--rv-text);
     font: inherit;
   }
 

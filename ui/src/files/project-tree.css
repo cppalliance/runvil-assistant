@@ -5,7 +5,7 @@
     grid-template-rows: 36px auto minmax(0, 1fr);
     grid-template-columns: minmax(0, 1fr);
     min-width: 0;
-    border-inline-start: 1px solid var(--edge);
+    border-inline-start: 1px solid var(--rv-edge);
   }
 
   #file-tree-title {
@@ -13,7 +13,7 @@
     align-items: center;
     margin: 0;
     padding-inline: 12px 44px;
-    border-block-end: 1px solid var(--edge);
+    border-block-end: 1px solid var(--rv-edge);
     font-size: 13px;
     font-weight: 600;
   }
@@ -42,9 +42,9 @@
     height: 32px;
     margin: 8px 12px;
     padding-inline: 12px 5px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--rv-line);
     border-radius: 16px;
-    color: var(--secondary);
+    color: var(--rv-sub);
   }
 
   .file-filter svg {
@@ -52,13 +52,13 @@
     height: 16px;
   }
 
-  .file-filter:has(input:focus-visible) { border-color: var(--focus); }
+  .file-filter:has(input:focus-visible) { border-color: var(--rv-accent); }
 
   .file-filter input {
     flex: 1;
     min-width: 0;
     padding: 0;
-    color: var(--ink);
+    color: var(--rv-text);
     background: transparent;
     border: none;
     outline: none;
@@ -106,7 +106,7 @@
     position: absolute;
     inset-block: 0;
     inset-inline-start: min(65%, 2px + var(--tree-depth) * var(--tree-indent));
-    border-inline-start: 1px solid var(--edge);
+    border-inline-start: 1px solid var(--rv-edge);
     pointer-events: none;
     opacity: 0;
   }
@@ -117,7 +117,7 @@
     position: sticky;
     inset-block-start: 0;
     z-index: 1;
-    background: var(--surface);
+    background: var(--rv-surface);
   }
 
   .project-tree button {
@@ -130,7 +130,7 @@
     user-select: none;
   }
 
-  .project-tree [aria-selected="true"] { background: var(--selected); }
+  .project-tree [aria-selected="true"] { background: var(--rv-selected); }
 
   .project-tree span {
     overflow: hidden;
@@ -142,7 +142,7 @@
     flex: none;
     width: 16px;
     height: 16px;
-    color: var(--secondary);
+    color: var(--rv-sub);
     fill: currentcolor;
     stroke: none;
   }
@@ -172,8 +172,8 @@
     flex: none;
     inline-size: 20px;
     block-size: 20px;
-    border: 2px solid var(--line);
-    border-block-start-color: var(--secondary);
+    border: 2px solid var(--rv-line);
+    border-block-start-color: var(--rv-sub);
     border-radius: 50%;
   }
 
@@ -189,12 +189,12 @@
   .project-tree p {
     padding-block: 8px;
     padding-inline-start: min(65%, 8px + var(--tree-depth) * var(--tree-indent));
-    color: var(--secondary);
+    color: var(--rv-sub);
   }
 
   .tree-selection {
     padding: 8px;
-    border-block-start: 1px solid var(--edge);
+    border-block-start: 1px solid var(--rv-edge);
   }
 
   .tree-selection > div > div {
@@ -223,7 +223,7 @@
     box-sizing: border-box;
     inline-size: 13px;
     block-size: 13px;
-    border: 1px solid var(--secondary);
+    border: 1px solid var(--rv-sub);
     border-radius: 3px;
   }
 
@@ -231,15 +231,15 @@
     content: "✓" / "";
     display: grid;
     place-items: center;
-    color: var(--ink);
+    color: var(--rv-text);
     font-size: 11px;
     line-height: 1;
-    background: var(--selected);
+    background: var(--rv-selected);
   }
 
   .tree-picking [role="treeitem"][aria-current="true"] span { text-decoration: underline; }
 
-  .project-tree [role="alert"] { color: var(--danger); }
+  .project-tree [role="alert"] { color: var(--rv-red); }
 }
 
 @layer chat {
@@ -249,12 +249,12 @@
     align-items: flex-start;
     gap: 16px;
     padding: 24px;
-    color: var(--secondary);
+    color: var(--rv-sub);
   }
 
   .files-empty button {
-    background: var(--ink);
-    color: var(--paper);
+    background: var(--rv-text);
+    color: var(--rv-surface);
   }
 
   .files-empty button:disabled { opacity: 0.5; }

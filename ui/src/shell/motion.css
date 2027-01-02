@@ -11,14 +11,14 @@
 
   @media (prefers-reduced-motion: no-preference) {
     button, a {
-      transition: background-color var(--motion-fast), color var(--motion-fast), opacity var(--motion-fast);
+      transition: background-color var(--rv-motion-fast), color var(--rv-motion-fast), opacity var(--rv-motion-fast);
     }
 
     dialog[open], [popover]:popover-open {
-      animation: surface-enter var(--motion-normal) var(--ease-enter);
+      animation: surface-enter var(--rv-motion-normal) var(--rv-ease);
     }
 
-    body:not([data-starting]) > main { animation: workspace-enter var(--motion-normal) var(--ease-enter); }
+    body:not([data-starting]) > main { animation: workspace-enter var(--rv-motion-normal) var(--rv-ease); }
   }
 
   @keyframes surface-enter {

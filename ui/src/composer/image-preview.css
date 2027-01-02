@@ -38,15 +38,15 @@
   #image-preview > button {
     z-index: 1;
     position: absolute;
-    background: var(--paper);
-    color: var(--ink);
-    border: 1px solid var(--line);
+    background: var(--rv-surface);
+    color: var(--rv-text);
+    border: 1px solid var(--rv-line);
     width: 40px;
     height: 40px;
     justify-content: center;
     border-radius: 50%;
   }
-  #image-preview > button:where(:hover) { background: var(--panel); }
+  #image-preview > button:where(:hover) { background: var(--rv-raised); }
 
   #image-preview #image-zoom {
     anchor-name: --image-zoom;
@@ -80,7 +80,7 @@
 
   #zoom-menu hr {
     border: 0;
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--rv-line);
     margin: 4px;
   }
 

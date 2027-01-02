@@ -36,10 +36,10 @@
     margin-block-start: 10px;
   }
 
-  .plugin-browser-actions [aria-pressed="true"] { background: var(--selected); }
+  .plugin-browser-actions [aria-pressed="true"] { background: var(--rv-selected); }
 
   .plugin-browser-actions span {
-    color: var(--secondary);
+    color: var(--rv-sub);
     font-size: 12px;
   }
 
@@ -71,9 +71,9 @@
     overflow-wrap: anywhere;
   }
 
-  [id="installed-plugin-list"] [aria-pressed="true"] { background: var(--selected); }
+  [id="installed-plugin-list"] [aria-pressed="true"] { background: var(--rv-selected); }
   .plugin-browser-actions button:disabled { opacity: 0.5; }
-  [id="installed-plugin-list"] small { color: var(--secondary); }
+  [id="installed-plugin-list"] small { color: var(--rv-sub); }
 
   .plugin-browser-content {
     min-inline-size: 0;
@@ -99,7 +99,7 @@
 
   .plugin-detail-heading span {
     font-size: 12px;
-    color: var(--secondary);
+    color: var(--rv-sub);
   }
 
   .plugin-browser-choice {
@@ -112,19 +112,19 @@
   .plugin-browser-choice input {
     inline-size: auto;
     margin: 0;
-    accent-color: var(--focus);
+    accent-color: var(--rv-accent);
   }
 
   .plugin-catalog-label { font-weight: 600; }
 
   [id="plugin-browser-status"]:not(:empty) {
     margin-block-start: 16px;
-    color: var(--ink);
+    color: var(--rv-text);
   }
 
   [id="plugin-browser-retry"] {
     margin-block-start: 8px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--rv-line);
   }
 
   [id="plugin-detail-packs"] {
@@ -150,13 +150,13 @@
     display: grid;
     gap: 4px;
     padding-inline-start: 12px;
-    border-inline-start: 2px solid var(--line);
+    border-inline-start: 2px solid var(--rv-line);
   }
   .plugin-pack strong, .plugin-pack code, .plugin-pack p { overflow-wrap: anywhere; }
   .plugin-pack strong { font-size: 13px; }
 
   .plugin-pack code {
-    color: var(--secondary);
+    color: var(--rv-sub);
     font-size: 12px;
   }
 

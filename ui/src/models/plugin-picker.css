@@ -19,10 +19,10 @@
     max-height: var(--menu-height);
     margin: 0;
     padding: 14px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--rv-line);
     border-radius: 14px;
-    background: var(--paper);
-    color: var(--ink);
+    background: var(--rv-surface);
+    color: var(--rv-text);
     box-shadow: 0 8px 28px #0002;
     font-size: 13px;
     overflow: auto;
@@ -35,7 +35,7 @@
 
   [id="plugin-menu"] p {
     margin-block: 8px;
-    color: var(--secondary);
+    color: var(--rv-sub);
   }
 
   [id="plugin-menu"] .plugin-actions {
@@ -43,7 +43,7 @@
     gap: 8px;
     margin-block: 12px;
   }
-  [id="plugin-menu"] [aria-pressed="true"] { background: var(--selected); }
+  [id="plugin-menu"] [aria-pressed="true"] { background: var(--rv-selected); }
 
   [id="plugin-list"] label {
     display: flex;
@@ -55,16 +55,16 @@
     cursor: pointer;
   }
 
-  [id="plugin-list"] label:hover { background: var(--hover); }
+  [id="plugin-list"] label:hover { background: var(--rv-hover); }
 
   [id="plugin-list"] input {
     flex: none;
-    accent-color: var(--focus);
+    accent-color: var(--rv-accent);
   }
   [id="plugin-list"] bdi { overflow-wrap: anywhere; }
 
   [id="plugin-list"] small {
     margin-inline-start: auto;
-    color: var(--secondary);
+    color: var(--rv-sub);
   }
 }

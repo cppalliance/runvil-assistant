@@ -83,9 +83,9 @@
   }
 
   [hidden] { display: none; }
-  :focus-visible { outline: 2px solid var(--focus); }
+  :focus-visible { outline: 2px solid var(--rv-accent); }
   button:disabled { cursor: default; }
-  button:enabled:hover { background: var(--hover); }
+  button:enabled:hover { background: var(--rv-hover); }
 
   svg {
     width: 20px;
@@ -107,55 +107,15 @@
   :root {
     color-scheme: dark;
 
-    /* Alias bridge: map Assistant's existing token names to @runvil/look (Amber & Steel). */
-    --surface: var(--rv-surface);
-    --surface-secondary: var(--rv-deep);
-    --surface-tertiary: var(--rv-bg);
-    --surface-elevated: var(--rv-raised);
-    --surface-menu: var(--rv-overlay);
     --sidebar-fill: color-mix(in oklab, var(--rv-deep) 82%, transparent);
-    --paper: var(--rv-surface);
-    --frame: var(--rv-bg);
-    --panel: var(--rv-raised);
-    --ink: var(--rv-text);
-    --emphasis: var(--rv-text);
-    --secondary: var(--rv-sub);
-    --tertiary: var(--rv-dim);
-    --frame-text: var(--rv-text);
-    --line: var(--rv-line);
-    --edge: var(--rv-edge);
-    --hover: var(--rv-hover);
-    --selected: var(--rv-selected);
-    --focus: var(--rv-accent);
-    --unread: var(--rv-accent);
-    --danger: var(--rv-red);
-    --danger-soft: var(--rv-red-soft);
-    --danger-fill: var(--rv-red-fill);
     --danger-fill-hover: color-mix(in oklab, var(--rv-red-fill) 86%, black);
-    --warning: var(--rv-accent);
-    --warning-soft: var(--rv-accent-soft);
-    --success: var(--rv-green);
-    --success-soft: var(--rv-green-soft);
-    --user-message-background: var(--rv-accent-soft);
-    --codeblock-background: var(--rv-deep);
-    --codeblock-syntax-1: var(--rv-syntax-1);
-    --codeblock-syntax-2: var(--rv-syntax-2);
-    --codeblock-syntax-3: var(--rv-syntax-3);
-    --codeblock-syntax-4: var(--rv-syntax-4);
-    --codeblock-syntax-5: var(--rv-syntax-5);
-    --modal-backdrop: var(--rv-scrim);
     --scrollbar-thumb: color-mix(in oklab, var(--rv-dim) 45%, transparent);
-    --font-sans: var(--rv-font-sans);
-    --font-mono: var(--rv-font-mono);
     --font-ui-weight: 400;
     --text-xs: 11px;
     --text-sm: 12px;
     --text-base: 14px;
     --text-lg: 16px;
-    --radius-sm: var(--rv-radius-sm);
-    --radius-md: var(--rv-radius-md);
     --radius-lg: 10px;
-    --radius-xl: var(--rv-radius-lg);
     --radius-2xl: 16px;
     --shadow-sm: 0 1px 2px var(--rv-shadow);
     --shadow-md: 0 2px 4px -1px var(--rv-shadow);
@@ -165,9 +125,6 @@
     --layer-chrome: 2;
     --layer-focus: 3;
     --layer-notice: 80;
-    --motion-fast: var(--rv-motion-fast);
-    --motion-normal: var(--rv-motion-normal);
-    --ease-enter: var(--rv-ease);
     --hairline: 1px;
     --sidebar: clamp(240px, 260px, min(520px, calc(100vw - 320px)));
     --titlebar: 44px;

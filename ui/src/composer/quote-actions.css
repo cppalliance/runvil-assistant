@@ -4,7 +4,7 @@
   .quote-preview .quote-remove {
     display: block;
     margin-top: 6px;
-    color: var(--secondary);
+    color: var(--rv-sub);
   }
 
   .quote-chip .quote-preview .quote-remove::before { content: none; }

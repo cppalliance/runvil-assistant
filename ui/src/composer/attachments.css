@@ -1,7 +1,7 @@
 @layer chat {
   .on-request {
     flex: none;
-    color: var(--frame-text);
+    color: var(--rv-text);
     font-size: 12px;
     font-weight: 400;
     white-space: nowrap;
@@ -12,7 +12,7 @@
   .paste:not([hidden]) {
     gap: 8px;
     width: min(100%, 256px);
-    background: var(--panel);
+    background: var(--rv-raised);
     white-space: nowrap;
   }
 
@@ -31,7 +31,7 @@
 
   .paste > span > :last-child {
     font-weight: 400;
-    color: var(--secondary);
+    color: var(--rv-sub);
     font-size: 12px;
   }
 
@@ -63,7 +63,7 @@
   .thumbnail img {
     object-fit: cover;
     border-radius: 16px;
-    background: var(--panel);
+    background: var(--rv-raised);
   }
 
   .open-image {
@@ -75,7 +75,7 @@
   .question .thumbnail img {
     width: 80px;
     height: 80px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--rv-line);
     border-radius: 8px;
   }
 
@@ -84,16 +84,16 @@
     inset: -4px -4px auto auto;
     min-block-size: 24px;
     inline-size: 24px;
-    background: var(--ink);
-    color: var(--paper);
-    border: 2px solid var(--paper);
+    background: var(--rv-text);
+    color: var(--rv-surface);
+    border: 2px solid var(--rv-surface);
     border-radius: 50%;
   }
-  .thumbnail .icon:where(:hover) { background: var(--secondary); }
+  .thumbnail .icon:where(:hover) { background: var(--rv-sub); }
 
   .draft-warning {
     padding: 4px 6px 10px;
-    color: var(--secondary);
+    color: var(--rv-sub);
     font-size: 13px;
   }
 
@@ -102,15 +102,15 @@
     align-items: center;
     gap: 4px;
     margin-block-start: 8px;
-    color: var(--secondary);
+    color: var(--rv-sub);
     font-size: 13px;
   }
 
   .approval-jump {
     display: block;
     padding-inline: 6px;
-    color: var(--ink);
-    border: 1px solid var(--line);
+    color: var(--rv-text);
+    border: 1px solid var(--rv-line);
   }
 
   .send {

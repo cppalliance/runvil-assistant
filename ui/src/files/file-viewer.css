@@ -4,10 +4,10 @@
     inset: var(--titlebar) 0 0 auto;
     width: var(--files-display-width, var(--viewer-width));
     z-index: var(--files-layer, auto);
-    color: var(--ink);
-    background: var(--paper);
-    border-block-start: 1px solid var(--edge);
-    border-inline-start: 1px solid var(--line);
+    color: var(--rv-text);
+    background: var(--rv-surface);
+    border-block-start: 1px solid var(--rv-edge);
+    border-inline-start: 1px solid var(--rv-line);
     box-shadow: -8px 0 16px -8px #0003;
   }
 
@@ -56,7 +56,7 @@
     display: flex;
     align-items: center;
     padding-inline: 16px 8px;
-    border-block-end: 1px solid var(--edge);
+    border-block-end: 1px solid var(--rv-edge);
     gap: 8px;
   }
 
@@ -74,7 +74,7 @@
 
   #file-loading, #file-placeholder {
     padding: 16px;
-    color: var(--secondary);
+    color: var(--rv-sub);
     font-size: 13px;
   }
 
@@ -87,7 +87,7 @@
     user-select: text;
   }
 
-  .file-source { font: 12px/1.8 var(--font-mono); }
+  .file-source { font: 12px/1.8 var(--rv-font-mono); }
 
   #go-to-line:not([hidden]) {
     position: absolute;
@@ -99,9 +99,9 @@
     padding: 4px;
     max-width: calc(100% - 44px);
     font-size: 13px;
-    color: var(--secondary);
-    background: var(--panel);
-    border: 1px solid var(--line);
+    color: var(--rv-sub);
+    background: var(--rv-raised);
+    border: 1px solid var(--rv-line);
     border-radius: 9px;
     box-shadow: 0 6px 18px #0002;
   }
@@ -125,15 +125,15 @@
     width: 200px;
     height: 28px;
     padding-inline: 6px;
-    background: var(--paper);
-    color: var(--ink);
+    background: var(--rv-surface);
+    color: var(--rv-text);
     font: inherit;
-    border: 1px solid var(--line);
+    border: 1px solid var(--rv-line);
     border-radius: 6px;
   }
 
   :where(#go-to-line) input:where([aria-invalid="true"]) {
-    color: var(--danger);
+    color: var(--rv-red);
     outline-color: currentcolor;
   }
 
@@ -144,11 +144,11 @@
     width: 20px;
     padding: 4px;
     border-radius: 50%;
-    background: var(--secondary);
-    color: var(--paper);
+    background: var(--rv-sub);
+    color: var(--rv-surface);
   }
 
-  .line-dismiss:hover { background: var(--ink); }
+  .line-dismiss:hover { background: var(--rv-text); }
 
   .line-dismiss svg {
     width: 12px;
@@ -172,7 +172,7 @@
   .photo-icon { stroke-width: 1.05; }
 
   .file-bar [role="status"] {
-    color: var(--secondary);
+    color: var(--rv-sub);
     font-size: 13px;
   }
 
